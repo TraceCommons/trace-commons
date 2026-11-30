@@ -129,6 +129,7 @@ fn assets_reject_traversal_aliases_fragments_and_unknown_queries() {
         "my-near-wallet.js",
         "walletconnect.js",
         "trezu.js",
+        "intear-wallet.js",
         "../connector.js",
         "%2e%2e/connector.js",
         "x/../connector.js",
@@ -181,8 +182,14 @@ fn rendered_manifest_keeps_reviewed_wallets_and_binds_versions_to_digests() {
     let config = configuration(&render(&challenge).unwrap());
     let bundled: Value = serde_json::from_str(MANIFEST).unwrap();
     let wallets = config["manifest"]["wallets"].as_array().unwrap();
-    assert_eq!(wallets.len(), WALLET_IDS.len());
-    for wallet in wallets {
+    assert_eq!(wallets.len(), WALLET_IDS.len() + 1);
+    let intear = wallets.last().unwrap();
+    assert_eq!(intear["id"], "intear-wallet");
+    assert_eq!(intear["features"]["signMessage"], true);
+    assert_eq!(intear["features"]["signInWithoutAddKey"], true);
+    assert_eq!(intear["permissions"], serde_json::json!({}));
+    assert!(intear.get("executor").is_none());
+    for wallet in &wallets[..WALLET_IDS.len()] {
         let id = wallet["id"].as_str().unwrap();
         assert!(WALLET_IDS.contains(&id));
         let label = format!("{} {}", id, wallet["name"].as_str().unwrap())

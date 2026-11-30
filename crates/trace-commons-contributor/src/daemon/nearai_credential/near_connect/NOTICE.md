@@ -48,7 +48,11 @@ now served both builds alternately, so either digest can stop matching
 without notice.
 
 MyNearWallet is excluded following the product owner's retirement report.
-Intear generates and stores an application private key during connection.
+The stock Intear executor generates and stores an application private key
+during connection and remains excluded. The selector renders a built-in
+Intear entry whose first-party browser handler uses Intear's
+[V3 popup protocol](https://github.com/INTEARnear/wallet/blob/main/POSTMESSAGE_PROTOCOL.md)
+to request a signature with a non-extractable, in-memory connection key.
 OKX returns an opaque extension access-key object whose private contents have
 not been established. Ledger exposes an additional account-creation flow.
 WalletConnect requires separate configuration; Trezu does not advertise

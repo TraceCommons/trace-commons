@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const vm = require("node:vm");
 const assert = require("node:assert/strict");
+const { webcrypto } = require("node:crypto");
 const source = fs.readFileSync(process.argv[2] ?? require("node:path").resolve(
   __dirname, "../../crates/trace-commons-contributor/src/daemon/nearai_credential/near_wallet_browser.js"
 ), "utf8").replace(
@@ -44,7 +45,7 @@ function fixture(options = {}) {
       version: "1",
       wallets: [
         {
-          id: "meteor",
+          id: options.walletId ?? "meteor",
           executor: options.executor ?? "/near-ai/near-wallet/assets/meteor.js",
           features: { signMessage: true, signInWithoutAddKey: true },
         },
@@ -88,7 +89,7 @@ function fixture(options = {}) {
     }
     async selectWallet(v) {
       calls.select.push(v);
-      return "meteor";
+      return options.walletId ?? "meteor";
     }
     async connect(v) {
       calls.connect.push(v);
@@ -104,6 +105,8 @@ function fixture(options = {}) {
   }
   const databaseRequests = [];
   const window = {
+    crypto: webcrypto,
+    open: options.open,
     indexedDB: {
       deleteDatabase(name) {
         const request = { name };
@@ -136,6 +139,9 @@ function fixture(options = {}) {
     addEventListener(k, fn) {
       events[k] = fn;
     },
+    removeEventListener(k, fn) {
+      if (events[k] === fn) delete events[k];
+    },
     localStorage: {
       get length() {
         return storage.size;
@@ -145,6 +151,9 @@ function fixture(options = {}) {
       },
       removeItem(k) {
         storage.delete(k);
+      },
+      setItem() {
+        assert.fail("wallet state must never be written to localStorage");
       },
     },
     atob,
@@ -178,6 +187,7 @@ function fixture(options = {}) {
     URLSearchParams,
     Uint8Array,
     AbortController,
+    TextEncoder,
     Error,
     Number,
     Object,
@@ -199,6 +209,74 @@ function fixture(options = {}) {
   };
 }
 (async () => {
+  const sent = deferred();
+  const walletOrigin = "https://wallet.intear.tech";
+  let closed = false;
+  const popup = {
+    postMessage: (message, target) => sent.resolve({ message, target }),
+    close: () => { closed = true; },
+  };
+  const openings = [];
+  const intear = fixture({
+    walletId: "intear-wallet",
+    open: (url) => { openings.push(url); return popup; },
+  });
+  const login = intear.connect.handlers.click();
+  await flush();
+  assert.deepEqual(openings, [walletOrigin + "/connect"], "Intear opens its own wallet window");
+  assert.equal(intear.calls.connect.length, 0, "the stock executor must not run");
+  const relay = (data, origin = walletOrigin, source = popup) =>
+    intear.events.message({ origin, source, data });
+  relay({ type: "ready" });
+  const { message, target } = await sent.promise;
+  assert.equal(target, walletOrigin);
+  assert.equal(message.type, "signIn");
+  assert.equal(message.data.networkId, "mainnet");
+  assert.equal(message.data.version, "V3");
+  assert.deepEqual(Object.keys(message.data).sort(),
+    ["message", "networkId", "nonce", "publicKey", "signature", "version"]);
+  const payload = JSON.parse(message.data.message);
+  assert.deepEqual(Object.keys(payload), ["messageToSign"]);
+  assert.deepEqual(JSON.parse(payload.messageToSign), {
+    message: "Sign in to NEAR AI Cloud", nonce: Array(32).fill(7),
+    recipient: "cloud.near.ai", callback_url: null,
+  });
+  const decodeKey = (value, length) => {
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    assert.match(value, /^ed25519:[1-9A-HJ-NP-Za-km-z]+$/);
+    const integer = [...value.slice(8)].reduce(
+      (sum, digit) => sum * 58n + BigInt(alphabet.indexOf(digit)), 0n,
+    );
+    return Buffer.from(integer.toString(16).padStart(length * 2, "0"), "hex");
+  };
+  const appPublicKey = await webcrypto.subtle.importKey(
+    "raw", decodeKey(message.data.publicKey, 32), "Ed25519", false, ["verify"],
+  );
+  const digest = await webcrypto.subtle.digest("SHA-256",
+    Buffer.from(`${message.data.nonce}|${message.data.message}`));
+  assert.equal(await webcrypto.subtle.verify("Ed25519", appPublicKey,
+    decodeKey(message.data.signature, 64), digest), true);
+  const signedMessage = {
+    accountId: "synthetic.near", publicKey: "ed25519:" + "1".repeat(32),
+    signature: btoa("\0".repeat(64)),
+  };
+  const response = {
+    type: "connected", accountId: signedMessage.accountId,
+    functionCallKeyAdded: false, signedMessage,
+  };
+  relay(response, "https://unrelated.example");
+  relay(response, walletOrigin, {});
+  await flush();
+  assert.equal(intear.calls.fetch.length, 0);
+  relay(response);
+  await login;
+  assert.equal(closed, true);
+  assert.equal(intear.calls.fetch[0].url, "/near-ai/near-wallet/result");
+  assert.equal(new URLSearchParams(intear.calls.fetch[0].opts.body).get("signature"),
+    signedMessage.signature);
+  assert.deepEqual([...intear.storage], [["meteor:session", "synthetic"], ["unrelated", "keep"]]);
+  console.log("PASS Intear popup signs once without persistent browser storage");
+
   let f = fixture();
   assert.equal(f.window.location.hash, "");
   assert.equal(f.calls.construct.length, 0);

@@ -69,6 +69,7 @@
   let connector;
   let deadlineTimer;
   let activeRequest;
+  let closeIntear;
 
   const walletUiClosed = () => phase !== "ready" && phase !== "wallet";
   function removeWalletPopups() {
@@ -111,6 +112,7 @@
     cancelButton.disabled = true;
     window.clearTimeout(deadlineTimer);
     activeRequest?.abort();
+    closeIntear?.();
     removeWalletPopups();
     clearLocalWalletState();
     if (!disposed) status.textContent = message;
@@ -123,6 +125,92 @@
       return false;
     }
     return true;
+  }
+
+  function base58(bytes) {
+    const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    let value = 0n;
+    let zeroes = 0;
+    while (bytes[zeroes] === 0) zeroes++;
+    for (const byte of bytes) value = value * 256n + BigInt(byte);
+    let encoded = "";
+    while (value > 0n) {
+      encoded = alphabet[Number(value % 58n)] + encoded;
+      value /= 58n;
+    }
+    return "1".repeat(zeroes) + encoded;
+  }
+
+  // Intear's V3 web protocol supports NEP-413 signing in the connection
+  // request. Keep its proof-of-possession key non-extractable and local to
+  // that request. The connector sandbox's storage API uses localStorage.
+  function signWithIntear() {
+    const origin = "https://wallet.intear.tech";
+    const popup = window.open(origin + "/connect", "_blank", "popup,width=460,height=740");
+    if (!popup) throw new Error();
+    return new Promise((resolve, reject) => {
+      let started = false;
+      let sent = false;
+      let closeTimer;
+      function finish(result) {
+        if (closeIntear !== cancel) return;
+        closeIntear = undefined;
+        window.clearTimeout(closeTimer);
+        window.removeEventListener("message", receive);
+        popup.close();
+        if (result) resolve(result);
+        else reject(new Error());
+      }
+      const cancel = () => finish();
+      closeIntear = cancel;
+      function checkClosed() {
+        if (popup.closed) finish();
+        else closeTimer = window.setTimeout(checkClosed, 350);
+      }
+      async function receive(event) {
+        if (event.source !== popup || event.origin !== origin || !record(event.data)
+            || phase !== "wallet" || !stillValid()) return;
+        const response = event.data;
+        if (response.type === "ready" && !started) {
+          started = true;
+          try {
+            const crypto = window.crypto.subtle;
+            const keys = await crypto.generateKey("Ed25519", false, ["sign"]);
+            const publicKey = await crypto.exportKey("raw", keys.publicKey);
+            const nonce = Date.now();
+            const message = JSON.stringify({
+              messageToSign: JSON.stringify({
+                message: challenge.message, nonce: challenge.nonce,
+                recipient: challenge.recipient, callback_url: null,
+              }),
+            });
+            const digest = await crypto.digest("SHA-256", new TextEncoder().encode(nonce + "|" + message));
+            const signature = await crypto.sign("Ed25519", keys.privateKey, digest);
+            if (closeIntear !== cancel || phase !== "wallet" || !stillValid()) return;
+            popup.postMessage({ type: "signIn", data: {
+              publicKey: "ed25519:" + base58(new Uint8Array(publicKey)),
+              nonce, message, signature: "ed25519:" + base58(new Uint8Array(signature)),
+              networkId: "mainnet", version: "V3",
+            } }, origin);
+            sent = true;
+          } catch (_) {
+            finish();
+          }
+        } else if (response.type === "connected" && sent) {
+          const signed = response.signedMessage;
+          if (response.functionCallKeyAdded !== false || !record(signed)
+              || signed.accountId !== response.accountId) {
+            finish();
+            return;
+          }
+          finish({ accountId: signed.accountId, publicKey: signed.publicKey, signature: signed.signature });
+        } else if (response.type === "error") {
+          finish();
+        }
+      }
+      window.addEventListener("message", receive);
+      checkClosed();
+    });
   }
 
   function clearExecutorCache() {
@@ -171,6 +259,7 @@
   async function deposit(body, cancelled) {
     if ((phase !== "ready" && phase !== "wallet") || !stillValid()) return;
     phase = "deposit";
+    closeIntear?.();
     removeWalletPopups();
     connectButton.disabled = true;
     cancelButton.disabled = true;
@@ -234,6 +323,11 @@
       });
       if (phase !== "wallet" || !stillValid()) return;
       const manifest = challenge.manifest.wallets.find((wallet) => wallet.id === walletId);
+      if (manifest?.id === "intear-wallet") {
+        const result = await signWithIntear();
+        if (phase === "wallet" && stillValid()) await deposit(encodeResult(result), false);
+        return;
+      }
       if (!manifest || walletId === "mynearwallet" || typeof manifest.executor !== "string"
           || manifest.executor.length > 2048) throw new Error();
       const executor = new URL(manifest.executor, window.location.origin);
