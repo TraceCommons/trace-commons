@@ -382,6 +382,7 @@ enum HarnessToolArt {
         case "gemini", "gemini-cli": .geminiCLI
         case "cline": .cline
         case "opencode": .openCode
+        case "hermes": .other(initials: "HM")
         default: nil
         }
     }
