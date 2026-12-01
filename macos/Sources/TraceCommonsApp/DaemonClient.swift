@@ -611,7 +611,7 @@ final class DaemonClient: Sendable {
     func hermesStatus(profile: String? = nil) throws -> HermesDaemonStatus {
         var params: [String: Any] = [:]
         if let profile { params["profile"] = profile }
-        return try call("hermes_status", params: params)
+        return try call("hermes_status", params: params, as: HermesDaemonStatus.self)
     }
 
     /// Installs the bundled NEAR AI Hermes plugin, skill, and optional SOUL.md starter.
@@ -625,7 +625,7 @@ final class DaemonClient: Sendable {
             "force_soul": forceSoul,
         ]
         if let profile { params["profile"] = profile }
-        return try call("hermes_install_plugin", params: params)
+        return try call("hermes_install_plugin", params: params, as: HermesPluginInstallReport.self)
     }
 
     // MARK: - The key this destination answers with
