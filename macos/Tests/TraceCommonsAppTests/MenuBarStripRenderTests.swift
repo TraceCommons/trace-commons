@@ -62,5 +62,6 @@ final class MenuBarStripRenderTests: XCTestCase {
         let body = source[label.lowerBound..<end.lowerBound]
         XCTAssertTrue(body.contains("cache.image(for: inputs"))
         XCTAssertEqual(body.components(separatedBy: "ImageRenderer(").count - 1, 1)
+        XCTAssertFalse(body.contains("@ObservedObject var model: AppModel"))
     }
 }
