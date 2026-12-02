@@ -103,6 +103,7 @@ final class AnimationFocusTests: XCTestCase {
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification,
                      NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification,
                      NSWindow.didChangeOcclusionStateNotification,
+                     NSWindow.willMiniaturizeNotification,
                      NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification] {
             XCTAssertTrue(names.contains(name), "\(name.rawValue)")
         }
@@ -155,6 +156,32 @@ final class AnimationFocusTests: XCTestCase {
             }
         }
         XCTAssertEqual(offenders, [])
+    }
+
+    /// Periodic timers (`TimelineView(.periodic(...))`) also go through
+    /// `GlassPeriodicTimeline` so minimized and hidden windows never wake up
+    /// to redraw countdowns or relative timestamps.
+    func test_noPeriodicTimelineBypassesVisibilityGate() throws {
+        var offenders: [String] = []
+        for (path, text) in try allSources() {
+            for (number, line) in text.components(separatedBy: "\n").enumerated() {
+                let code = line.trimmingCharacters(in: .whitespaces)
+                if code.hasPrefix("//") { continue }
+                if code.contains("TimelineView(.periodic"), !path.hasSuffix("TCDesign/Components/AnimationTimeline.swift") {
+                    offenders.append("\(path):\(number + 1)")
+                }
+            }
+        }
+        XCTAssertEqual(offenders, [])
+    }
+
+    /// The map shimmer host reads `glassWindowPresence` and cancels its
+    /// repeating sweep task while the window is hidden/minimized.
+    func test_mapShimmerStopsWhenHidden() throws {
+        let sources = Dictionary(try allSources(), uniquingKeysWith: { first, _ in first })
+        let indicators = try XCTUnwrap(sources["TCDesign/Components/Indicators.swift"])
+        XCTAssertTrue(indicators.contains("@Environment(\\.glassWindowPresence)"))
+        XCTAssertTrue(indicators.contains("visible: presence != .hidden"))
     }
 
     /// The surfaces named in the decision each draw through the shared

@@ -42,8 +42,8 @@ struct InsightsUsageCards: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let logins = InsightsLimitsRows.rows(subscriptions?.supportedProviders ?? [], now: context.date, copy: copy)
+        GlassPeriodicTimeline(from: .now, by: 60) { date in
+            let logins = InsightsLimitsRows.rows(subscriptions?.supportedProviders ?? [], now: date, copy: copy)
             if !logins.isEmpty || nearAiShown != nil {
                 VStack(alignment: .leading, spacing: InsightsLayout.headingGap) {
                     Text(text("analytics_usage_title")).insightsHeading()

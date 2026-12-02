@@ -440,7 +440,8 @@ private struct OpenSettingsButton: View {
 /// rather than in `App` so it can reach `openWindow`, which every
 /// `OpenMonitor` request needs.
 private struct Launcher: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
+    @StateObject private var labelModel: MenuBarLabelModel
     let compute: ComputeModel
     let navigation: MainWindowNavigation
     let appDelegate: AppDelegate
@@ -455,16 +456,34 @@ private struct Launcher: View {
     /// Whether a request is waiting for the core (`LaunchRouting.holdsForCore`).
     @State private var heldForCore = false
 
+    init(
+        model: AppModel,
+        compute: ComputeModel,
+        navigation: MainWindowNavigation,
+        appDelegate: AppDelegate,
+        missionDrafts: MissionDraftsModel,
+        menuPanel: MenuPanelStore
+    ) {
+        self.model = model
+        _labelModel = StateObject(wrappedValue: MenuBarLabelModel(model: model))
+        self.compute = compute
+        self.navigation = navigation
+        self.appDelegate = appDelegate
+        self.missionDrafts = missionDrafts
+        self.menuPanel = menuPanel
+    }
+
     var body: some View {
+        let snap = labelModel.snapshot
         MenuBarStripLabel(model: model, store: menuPanel)
             .task { launch() }
-            .onChange(of: model.launchOpening, initial: true) { _, opening in
+            .onChange(of: snap.launchOpening, initial: true) { _, opening in
                 openAtLaunch(opening)
             }
-            .onChange(of: model.onboardingKnown) { _, known in
+            .onChange(of: snap.onboardingKnown) { _, known in
                 if known { releaseHeldRequest() }
             }
-            .onChange(of: model.creditArrivalCount) { _, count in
+            .onChange(of: snap.creditArrivalCount) { _, count in
                 if count > 0 { DockCreditAnimator.shared.celebrate() }
             }
     }

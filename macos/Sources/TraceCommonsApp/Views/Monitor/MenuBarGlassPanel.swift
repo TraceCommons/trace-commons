@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TCBridge
 import TCDesign
@@ -647,23 +648,85 @@ extension NSHostingView: HostingWindowSizing {}
 /// hours as paired up-and-down bars (`GlassMenuBarStrip`), with the
 /// decisions-owed badge. Trace bars grey while paused; no bars until this
 /// Mac has a few days of trace data (`MenuPanelStore.stripShowsGraph`).
+/// Narrow equatable projection of `AppModel` for the always-visible
+/// `MenuBarExtra` label (`Launcher` and `MenuBarStripLabel`).
+///
+/// Observing `AppModel` directly re-evaluates the menu-bar label on every
+/// daemon poll, queue update, or inference event, which dirties the status
+/// bar item in WindowServer even when the rendered strip is unchanged.
+/// This projection publishes only when a field the menu-bar strip or launch
+/// router actually reads changes.
+@MainActor
+final class MenuBarLabelModel: ObservableObject {
+    struct Snapshot: Equatable {
+        let launchOpening: LaunchRouting.LaunchOpening
+        let onboardingKnown: Bool
+        let creditArrivalCount: Int
+        let available: Bool
+        let decisionsOwed: Int?
+        let unhealthy: Bool
+        let paused: Bool
+        let statusAnswered: Bool
+        let liveDataID: ObjectIdentifier?
+
+        @MainActor
+        static func of(_ model: AppModel) -> Self {
+            Self(
+                launchOpening: model.launchOpening,
+                onboardingKnown: model.onboardingKnown,
+                creditArrivalCount: model.creditArrivalCount,
+                available: model.startup == .running,
+                decisionsOwed: model.decisionsOwed,
+                unhealthy: model.health != nil,
+                paused: model.status.paused,
+                statusAnswered: model.status.answered || model.statusReadFailed,
+                liveDataID: model.liveData.map(ObjectIdentifier.init)
+            )
+        }
+    }
+
+    @Published private(set) var snapshot: Snapshot
+    private let model: AppModel
+    private var watch: AnyCancellable?
+
+    init(model: AppModel) {
+        self.model = model
+        self.snapshot = Snapshot.of(model)
+        self.watch = model.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                let next = Snapshot.of(self.model)
+                if next != self.snapshot {
+                    self.snapshot = next
+                }
+            }
+        }
+    }
+}
+
 struct MenuBarStripLabel: View {
-    @ObservedObject var model: AppModel
+    let model: AppModel
     let store: MenuPanelStore
+    @StateObject private var labelModel: MenuBarLabelModel
     @Environment(\.displayScale) private var displayScale
-    /// The last strip drawn, reused while what it draws is unchanged. The
-    /// body runs on every model publish; the bitmap is drawn only when its
-    /// inputs change.
+    /// The last strip drawn, reused while what it draws is unchanged.
     @State private var cache = MenuBarStripImageCache()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(BalanceArrival.IconAnimation.preferenceKey) private var creditIconAnimationOn = true
     /// Elapsed seconds into an active credit-arrival burst, or nil at rest.
     @State private var creditBurst: Double?
 
+    init(model: AppModel, store: MenuPanelStore) {
+        self.model = model
+        self.store = store
+        _labelModel = StateObject(wrappedValue: MenuBarLabelModel(model: model))
+    }
+
     var body: some View {
-        let available = model.startup == .running && !store.stale
+        let snap = labelModel.snapshot
+        let available = snap.available && !store.stale
         let inputs = MenuBarStripInputs.of(
-            model: model, store: store, scale: displayScale, creditBurst: creditBurst)
+            snapshot: snap, store: store, scale: displayScale, creditBurst: creditBurst)
         // The mark's words, only while the strip draws the mark: the badge
         // and condition come from a different read than the nudge, and a
         // ring or halo the strip hid is never spoken or shown as a tooltip.
@@ -673,21 +736,21 @@ struct MenuBarStripLabel: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(MenuPanelStatus.markAccessibility(
                 base: MenuBarStatus.accessibilityLabel(
-                    decisionsOwed: model.decisionsOwed, unhealthy: model.health != nil,
-                    paused: model.status.paused, available: model.startup == .running),
+                    decisionsOwed: snap.decisionsOwed, unhealthy: snap.unhealthy,
+                    paused: snap.paused, available: snap.available),
                 words: words))
             // The drawn mark's tooltip clause, in the core's words.
             .help(MenuPanelStatus.markTooltip(words))
             // The label is always alive, so it owns the subscription: the
             // app's live client, re-attached whenever the daemon restarts.
-            .task(id: model.liveData.map(ObjectIdentifier.init)) {
+            .task(id: snap.liveDataID) {
                 store.attach(model.daemonData, configDirectory: model.configDirectory)
                 await store.run()
             }
             // Gold gleam and mini coin burst across the strip whenever credits
             // arrive live during this session.
-            .task(id: model.creditArrivalCount) {
-                guard model.creditArrivalCount > 0, creditIconAnimationOn else {
+            .task(id: snap.creditArrivalCount) {
+                guard snap.creditArrivalCount > 0, creditIconAnimationOn else {
                     creditBurst = nil
                     return
                 }
@@ -761,20 +824,27 @@ struct MenuBarStripInputs: Equatable {
     static func of(
         model: AppModel, store: MenuPanelStore, scale: CGFloat, creditBurst: Double? = nil
     ) -> MenuBarStripInputs {
-        let available = model.startup == .running && !store.stale
+        of(snapshot: MenuBarLabelModel.Snapshot.of(model), store: store, scale: scale, creditBurst: creditBurst)
+    }
+
+    @MainActor
+    static func of(
+        snapshot: MenuBarLabelModel.Snapshot, store: MenuPanelStore, scale: CGFloat, creditBurst: Double? = nil
+    ) -> MenuBarStripInputs {
+        let available = snapshot.available && !store.stale
         // The strip draws the columns, so it is unavailable when either read
         // behind them did not answer, never the last bars as current.
         let condition = MenuPanelStatus.condition(
-            decisionsOwed: model.decisionsOwed, unhealthy: model.health != nil,
-            paused: model.status.paused, available: model.startup == .running,
+            decisionsOwed: snapshot.decisionsOwed, unhealthy: snapshot.unhealthy,
+            paused: snapshot.paused, available: snapshot.available,
             stale: store.stale || !store.columnsCurrent,
             // A failed read has answered: that is unknown, not loading.
-            statusAnswered: model.status.answered || model.statusReadFailed)
+            statusAnswered: snapshot.statusAnswered)
         return MenuBarStripInputs(
             traces: store.stripTraces,
             privateAI: store.stripPrivateAI,
             condition: condition,
-            badge: MenuPanelStatus.badge(model.decisionsOwed),
+            badge: MenuPanelStatus.badge(snapshot.decisionsOwed),
             mark: MenuPanelStatus.mark(store.status?.nudge, available: available),
             scale: scale,
             graph: store.stripShowsGraph,

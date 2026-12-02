@@ -788,19 +788,27 @@ private struct GlassMapMarkTile: View {
 
 /// Runs the shimmer: one pass `shimmerFirst` after the map is shown, so it
 /// is seen on launch, then one every `shimmerEvery`; none under Reduce
-/// Motion. The loop ends with the view.
+/// Motion or while the window cannot be seen (minimized, occluded, hidden).
+/// The loop ends with the view.
 private struct GlassMapShimmerHost: View {
+    private struct TaskKey: Equatable {
+        let reduceMotion: Bool
+        let visible: Bool
+    }
+
     @State private var sweep: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.glassWindowPresence) private var presence
 
     var body: some View {
+        let key = TaskKey(reduceMotion: reduceMotion, visible: presence != .hidden)
         GlassMapShimmer(sweep: sweep)
-            .task(id: reduceMotion) {
-                guard !reduceMotion else { return }
+            .task(id: key) {
+                guard !key.reduceMotion, key.visible else { return }
                 var wait = GlassMapMarks.shimmerFirst
                 while !Task.isCancelled {
                     try? await Task.sleep(for: wait)
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled, presence != .hidden else { return }
                     withAnimation(GlassMapMarks.shimmerAnimation()) { sweep += 1 }
                     wait = GlassMapMarks.shimmerEvery
                 }
