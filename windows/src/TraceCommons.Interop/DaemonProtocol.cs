@@ -185,6 +185,16 @@ public static class DaemonProtocol
         /// </remarks>
         public const string HarnessCommit = "harness_commit";
 
+        /// <summary>
+        /// Inspects Hermes discovery, routing state, profiles, and NEAR AI plugin status.
+        /// </summary>
+        public const string HermesStatus = "hermes_status";
+
+        /// <summary>
+        /// Installs the bundled NEAR AI Hermes plugin, skill, and optional SOUL.md starter.
+        /// </summary>
+        public const string HermesInstallPlugin = "hermes_install_plugin";
+
         // The NEAR AI credential. Four methods, all four already in the
         // daemon's pinned METHODS array, so naming them here adds nothing to
         // the protocol -- the gap was that no shell asked.

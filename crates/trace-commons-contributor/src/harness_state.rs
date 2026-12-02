@@ -241,7 +241,7 @@ impl PlanOutcome {
 pub fn built_in_family(id: &str) -> Option<&'static str> {
     match id {
         "claude" => Some("anthropic"),
-        "codex" | "opencode" => Some("openai"),
+        "codex" | "opencode" | "hermes" => Some("openai"),
         _ => None,
     }
 }

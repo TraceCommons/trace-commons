@@ -478,7 +478,18 @@ public static class HarnessSurface
 
     /// <summary>The <c>harness_plan</c> request body for one tool and direction.</summary>
     public static string SerializePlan(string id, string action) =>
-        JsonSerializer.Serialize(new Dictionary<string, string> { ["id"] = id, ["action"] = action });
+        SerializePlan(id, action, profile: null);
+
+    /// <summary>The <c>harness_plan</c> request body for one tool, direction, and optional profile.</summary>
+    public static string SerializePlan(string id, string action, string? profile)
+    {
+        var payload = new Dictionary<string, string> { ["id"] = id, ["action"] = action };
+        if (!string.IsNullOrEmpty(profile))
+        {
+            payload["profile"] = profile;
+        }
+        return JsonSerializer.Serialize(payload);
+    }
 
     /// <summary>
     /// The <c>harness_commit</c> request body.

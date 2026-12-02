@@ -453,6 +453,8 @@ pub const METHODS: &[&str] = &[
     "harness_commit",
     "harness_list",
     "harness_plan",
+    "hermes_install_plugin",
+    "hermes_status",
     "hello",
     "history_detail",
     "history_rollup",
@@ -658,6 +660,7 @@ pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "discover_routing",
     "harness_list",
     "harness_plan",
+    "hermes_status",
     "skill_review",
     "skill_install_plan",
     "skill_install_status",
@@ -4522,6 +4525,8 @@ pub fn handle_request(shared: &DaemonShared, req: &Request) -> Response {
         "harness_list" => super::harness::handle_list(shared, req),
         "harness_plan" => super::harness::handle_plan(shared, req),
         "harness_commit" => super::harness::handle_commit(shared, req),
+        "hermes_status" => super::harness::hermes::handle_status(shared, req),
+        "hermes_install_plugin" => super::harness::hermes::handle_install_plugin(shared, req),
         "skill_review" => super::skill_loop::handle_review(shared, req),
         // Writes only `terms-state.json`; the post to ingest is the tick's.
         "terms_accept" => super::terms_state::handle_accept(shared, req),
@@ -21087,7 +21092,7 @@ mod tests {
             src,
             "pub async fn handle_request_async(shared",
         ));
-        assert_eq!(sync.len(), 116, "synchronous dispatcher arms: {sync:?}");
+        assert_eq!(sync.len(), 118, "synchronous dispatcher arms: {sync:?}");
         assert_eq!(asy.len(), 90, "asynchronous dispatcher arms: {asy:?}");
 
         let dispatched: std::collections::BTreeSet<String> = sync.union(&asy).cloned().collect();

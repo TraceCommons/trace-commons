@@ -7,6 +7,8 @@ use std::path::PathBuf;
 mod config_cli;
 #[path = "cli/feature_flags.rs"]
 mod feature_flags_cli;
+#[path = "cli/hermes.rs"]
+mod hermes_cli;
 #[path = "cli/insights.rs"]
 mod insights_cli;
 #[path = "cli/mission_draft.rs"]
@@ -75,6 +77,8 @@ enum Command {
     SkillsCatalog(skills_catalog_cli::CatalogArgs),
     /// Discover, inspect, preview, and apply running-app settings as JSON
     Config(config_cli::ConfigArgs),
+    /// Manage Hermes Agent / Hermes Gateway Private AI routing and plugin installation
+    Hermes(hermes_cli::HermesArgs),
     /// Launch a coding tool in this terminal with an isolated saved account.
     Launch(crate::managed::cli::LaunchArgs),
     /// Manage saved native subscriptions and OS-protected API keys.
@@ -729,6 +733,10 @@ async fn dispatch(cli: Cli) -> anyhow::Result<()> {
             .map_err(|_| anyhow::anyhow!("config-state-dir-unavailable: check --config-dir"))?;
         return config_cli::run(&store, args);
     }
+    if let Command::Hermes(args) = &cli.command {
+        let store = ConfigStore::resolve_existing(cli.config_dir.clone()).ok();
+        return hermes_cli::run(store.as_ref(), args, cli.json);
+    }
     let store = ConfigStore::resolve(cli.config_dir)?;
     match cli.command {
         Command::Launch(args) => {
@@ -855,6 +863,7 @@ async fn dispatch(cli: Cli) -> anyhow::Result<()> {
         | Command::FeatureFlags(_)
         | Command::SkillsCatalog(_)
         | Command::Config(_)
+        | Command::Hermes(_)
         | Command::Insights(_)
         | Command::MissionDraft { .. }
         | Command::MissionDrafts(_)

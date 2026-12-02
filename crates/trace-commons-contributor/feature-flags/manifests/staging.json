@@ -6,6 +6,7 @@
   "expires_at": "2026-11-26T13:31:23Z",
   "flags": {
     "claude_desktop_private_ai": false,
+    "hermes_integration": false,
     "insights_skills": false,
     "skills_catalog_suggestions": false,
     "skills_server_catalog": false

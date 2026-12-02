@@ -607,6 +607,27 @@ final class DaemonClient: Sendable {
                 "harness_commit", params: HarnessSurface.commitParams(planID: planID)))
     }
 
+    /// Inspects Hermes discovery, routing state, profiles, and NEAR AI plugin status.
+    func hermesStatus(profile: String? = nil) throws -> HermesDaemonStatus {
+        var params: [String: Any] = [:]
+        if let profile { params["profile"] = profile }
+        return try call("hermes_status", params: params, as: HermesDaemonStatus.self)
+    }
+
+    /// Installs the bundled NEAR AI Hermes plugin, skill, and optional SOUL.md starter.
+    func hermesInstallPlugin(
+        profile: String? = nil,
+        withSoul: Bool = false,
+        forceSoul: Bool = false
+    ) throws -> HermesPluginInstallReport {
+        var params: [String: Any] = [
+            "with_soul": withSoul,
+            "force_soul": forceSoul,
+        ]
+        if let profile { params["profile"] = profile }
+        return try call("hermes_install_plugin", params: params, as: HermesPluginInstallReport.self)
+    }
+
     // MARK: - The key this destination answers with
 
     /// What this machine holds, and -- when this shell can name the attempt

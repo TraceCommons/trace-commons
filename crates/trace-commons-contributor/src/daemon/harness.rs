@@ -81,6 +81,7 @@ use crate::harness_state::{
     self, HarnessAction, HarnessEvidence, HarnessState, PlanOutcome, built_in_family,
 };
 
+pub(crate) mod hermes;
 mod opencode;
 
 /// How long the window looked at for "has a call actually arrived".
@@ -267,6 +268,7 @@ enum Edit {
     Upstream(tools::Planned),
     Claude(ClaudeEdit),
     OpenCode(opencode::OpenCodeEdit),
+    Hermes(hermes::HermesEdit),
 }
 
 impl Edit {
@@ -275,6 +277,7 @@ impl Edit {
             Self::Upstream(planned) => &planned.path,
             Self::Claude(edit) => &edit.path,
             Self::OpenCode(edit) => &edit.path,
+            Self::Hermes(edit) => &edit.path,
         }
     }
 
@@ -283,6 +286,7 @@ impl Edit {
             Self::Upstream(planned) => &planned.changes,
             Self::Claude(edit) => &edit.changes,
             Self::OpenCode(edit) => &edit.changes,
+            Self::Hermes(edit) => &edit.changes,
         }
     }
 
@@ -291,6 +295,7 @@ impl Edit {
             Self::Upstream(planned) => &planned.occupied,
             Self::Claude(edit) => &edit.occupied,
             Self::OpenCode(edit) => &edit.occupied,
+            Self::Hermes(edit) => &edit.occupied,
         }
     }
 
@@ -303,6 +308,7 @@ impl Edit {
             Self::Upstream(planned) => tools::commit_if_unchanged(planned),
             Self::Claude(edit) => edit.commit_if_unchanged(),
             Self::OpenCode(edit) => edit.commit_if_unchanged(),
+            Self::Hermes(edit) => edit.commit_if_unchanged(),
         }
     }
 }
@@ -340,6 +346,7 @@ fn tools_now(catalog: &Catalog) -> Vec<tools::Tool> {
         }
     }
     found.push(opencode::tool());
+    found.push(hermes::tool());
     found
 }
 
@@ -450,6 +457,10 @@ fn connected_here(tool: &tools::Tool, port: Option<u16>) -> bool {
         tool.config_path
             .as_deref()
             .is_some_and(|path| opencode::connected(path, port))
+    } else if tool.id == hermes::ID {
+        tool.config_path
+            .as_deref()
+            .is_some_and(|path| hermes::connected(path, port))
     } else {
         tool.wired && points_at_our_port(tool.config_path.as_ref(), port)
     }
@@ -656,9 +667,20 @@ pub fn plan(
     port: Option<u16>,
     credentialed: bool,
 ) -> Result<PlanView, &'static str> {
-    plan_with_opencode(store, catalog, tool_id, action, port, credentialed, None)
+    plan_with_contexts(
+        store,
+        catalog,
+        tool_id,
+        action,
+        port,
+        credentialed,
+        None,
+        None,
+        None,
+    )
 }
 
+#[cfg(test)]
 fn plan_with_opencode(
     store: &PlanStore,
     catalog: &Catalog,
@@ -667,6 +689,31 @@ fn plan_with_opencode(
     port: Option<u16>,
     credentialed: bool,
     opencode_context: Option<&opencode::Context>,
+) -> Result<PlanView, &'static str> {
+    plan_with_contexts(
+        store,
+        catalog,
+        tool_id,
+        action,
+        port,
+        credentialed,
+        opencode_context,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_with_contexts(
+    store: &PlanStore,
+    catalog: &Catalog,
+    tool_id: &str,
+    action: HarnessAction,
+    port: Option<u16>,
+    credentialed: bool,
+    opencode_context: Option<&opencode::Context>,
+    hermes_context: Option<&hermes::Context>,
+    hermes_profile: Option<&str>,
 ) -> Result<PlanView, &'static str> {
     let rows = tools_now(catalog);
     let Some(row) = rows.iter().find(|t| t.id == tool_id) else {
@@ -747,6 +794,7 @@ fn plan_with_opencode(
     // OpenCode's editor validates file type and bounded UTF-8 itself. The
     // legacy reader here would defeat that bound or block on a FIFO first.
     if tool_id != opencode::ID
+        && tool_id != hermes::ID
         && let Some(path) = row.config_path.as_ref()
         && path.exists()
         && std::fs::read_to_string(path).is_err()
@@ -783,6 +831,17 @@ fn plan_with_opencode(
             .flatten();
         match opencode::OpenCodeEdit::plan(port, opencode_context) {
             Ok(edit) => Edit::OpenCode(edit),
+            Err(outcome) => return Ok(refuse(outcome)),
+        }
+    } else if tool_id == hermes::ID {
+        if matches!(action, HarnessAction::Connect) && hermes_context.is_none() {
+            return Ok(refuse(PlanOutcome::ModelsUnavailable));
+        }
+        let port = matches!(action, HarnessAction::Connect)
+            .then_some(port)
+            .flatten();
+        match hermes::HermesEdit::plan(port, hermes_context, hermes_profile) {
+            Ok(edit) => Edit::Hermes(edit),
             Err(outcome) => return Ok(refuse(outcome)),
         }
     } else {
@@ -1338,8 +1397,10 @@ pub fn handle_list(shared: &DaemonShared, req: &Request) -> Response {
     let credentialed = shared.destination_credentialed();
     let rows = list(&catalog, &activity, destination_port);
 
+    let hermes_enabled = hermes::rollout_enabled(shared);
     let harnesses: Vec<serde_json::Value> = rows
         .iter()
+        .filter(|row| row.id != hermes::ID || hermes_enabled)
         .map(|row| {
             serde_json::json!({
                 "id": row.id,
@@ -1355,7 +1416,7 @@ pub fn handle_list(shared: &DaemonShared, req: &Request) -> Response {
                 // from `family` for tools with a fixed native vendor.
                 // OpenCode's OpenAI-compatible wire protocol says nothing
                 // about the vendor selected in its own settings.
-                "answers_at": if row.id == opencode::ID { None } else { row.family.and_then(crate::source::vendor_label) },
+                "answers_at": if row.id == opencode::ID || row.id == hermes::ID { None } else { row.family.and_then(crate::source::vendor_label) },
                 "state": row.state.label(),
                 // The time that makes "answering" mean something. Present
                 // only where the family belongs to this tool alone; a shared
@@ -1423,16 +1484,17 @@ pub fn handle_list(shared: &DaemonShared, req: &Request) -> Response {
 
 /// `harness_plan`: work out one tool's edit and write nothing.
 pub fn handle_plan(shared: &DaemonShared, req: &Request) -> Response {
-    handle_plan_with_opencode(shared, req, None)
+    handle_plan_with_contexts(shared, req, None, None)
 }
 
-/// OpenCode needs the serving proxy's actual model list before a persistent
-/// default can be selected. Every transport uses the async dispatcher; the
-/// synchronous fallback refuses that connect rather than inventing a model.
+/// OpenCode and Hermes need the serving proxy's actual model list before a
+/// persistent default can be selected. Every transport uses the async
+/// dispatcher; the synchronous fallback refuses that connect rather than
+/// inventing a model.
 pub async fn handle_plan_async(shared: &DaemonShared, req: &Request) -> Response {
-    if req.params.get("id").and_then(serde_json::Value::as_str) != Some(opencode::ID)
-        || req.params.get("action").and_then(serde_json::Value::as_str) != Some("connect")
-    {
+    let tool_id = req.params.get("id").and_then(serde_json::Value::as_str);
+    let action = req.params.get("action").and_then(serde_json::Value::as_str);
+    if action != Some("connect") || !matches!(tool_id, Some(opencode::ID) | Some(hermes::ID)) {
         return handle_plan(shared, req);
     }
     if !shared.destination_credentialed() {
@@ -1441,6 +1503,39 @@ pub async fn handle_plan_async(shared: &DaemonShared, req: &Request) -> Response
     let Some(port) = shared.destination_port() else {
         return handle_plan(shared, req);
     };
+    if tool_id == Some(hermes::ID) {
+        if !hermes::rollout_enabled(shared) {
+            return Response::err(req.id, ERR_UNAVAILABLE, hermes::ERR_FEATURE_DISABLED);
+        }
+        let profile = match req.params.get("profile") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::String(s)) => Some(s.clone()),
+            Some(_) => return Response::err(req.id, ERR_BAD_PARAMS, "hermes-profile-invalid"),
+        };
+        let models = match opencode::live_models(port).await {
+            Ok(models) => models,
+            Err(_) => {
+                return Response::ok(
+                    req.id,
+                    serde_json::json!({
+                        "id": hermes::ID, "action": "connect",
+                        "outcome": PlanOutcome::ModelsUnavailable.label(),
+                        "plan_id": null, "path": path_value(hermes::tool().config_path.as_deref()),
+                        "changes": [], "occupied": [],
+                    }),
+                );
+            }
+        };
+        if shared.destination_port() != Some(port) || !shared.destination_credentialed() {
+            return Response::err(req.id, ERR_UNAVAILABLE, ERR_NO_DESTINATION);
+        }
+        return handle_plan_with_contexts(
+            shared,
+            req,
+            None,
+            Some(&hermes::Context { models, profile }),
+        );
+    }
     let major = match tokio::task::spawn_blocking(opencode::native_major).await {
         Ok(Ok(major)) => major,
         Ok(Err(error)) => return opencode_refusal(req, version_refusal(error)),
@@ -1454,7 +1549,12 @@ pub async fn handle_plan_async(shared: &DaemonShared, req: &Request) -> Response
     if shared.destination_port() != Some(port) || !shared.destination_credentialed() {
         return Response::err(req.id, ERR_UNAVAILABLE, ERR_NO_DESTINATION);
     }
-    handle_plan_with_opencode(shared, req, Some(&opencode::Context { major, models }))
+    handle_plan_with_contexts(
+        shared,
+        req,
+        Some(&opencode::Context { major, models }),
+        None,
+    )
 }
 
 /// Why a connect stops at the version probe: a missing executable is not
@@ -1479,10 +1579,11 @@ fn opencode_refusal(req: &Request, outcome: PlanOutcome) -> Response {
     )
 }
 
-fn handle_plan_with_opencode(
+fn handle_plan_with_contexts(
     shared: &DaemonShared,
     req: &Request,
-    context: Option<&opencode::Context>,
+    opencode_context: Option<&opencode::Context>,
+    hermes_context: Option<&hermes::Context>,
 ) -> Response {
     let Some(id) = req.params.get("id").and_then(serde_json::Value::as_str) else {
         return Response::err(req.id, ERR_BAD_PARAMS, "id-required");
@@ -1496,14 +1597,26 @@ fn handle_plan_with_opencode(
         return Response::err(req.id, ERR_BAD_PARAMS, "action-invalid");
     };
 
-    match plan_with_opencode(
+    if id == hermes::ID && !hermes::rollout_enabled(shared) {
+        return Response::err(req.id, ERR_UNAVAILABLE, hermes::ERR_FEATURE_DISABLED);
+    }
+
+    let hermes_profile = match req.params.get("profile") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(s)) => Some(s.as_str()),
+        Some(_) => return Response::err(req.id, ERR_BAD_PARAMS, "hermes-profile-invalid"),
+    };
+
+    match plan_with_contexts(
         &shared.harness_plans,
         &catalog(),
         id,
         action,
         shared.destination_port(),
         shared.destination_credentialed(),
-        context,
+        opencode_context,
+        hermes_context,
+        hermes_profile,
     ) {
         Ok(view) => Response::ok(
             req.id,
@@ -2487,13 +2600,14 @@ mod tests {
     /// With no catalog the list is the two built-in tools, and every row is
     /// still a full row -- installed or not.
     #[test]
-    fn the_list_includes_the_three_built_in_tools() {
+    fn the_list_includes_the_built_in_tools() {
         let rows = list(&Catalog::default(), &FamilyActivity::default(), Some(8463));
         let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
-        assert_eq!(ids, vec!["claude", "codex", "opencode"]);
+        assert_eq!(ids, vec!["claude", "codex", "opencode", "hermes"]);
         assert_eq!(rows[0].family, Some("anthropic"));
         assert_eq!(rows[1].family, Some("openai"));
         assert_eq!(rows[2].family, Some("openai"));
+        assert_eq!(rows[3].family, Some("openai"));
     }
 
     #[test]

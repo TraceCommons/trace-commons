@@ -1,0 +1,15 @@
+name: near-ai
+version: 0.1.0
+description: NEAR AI Private AI status, TEE attestation proof inspection, model catalog, and Trace Commons configuration tools for Hermes Agent.
+author: NEAR AI / Trace Commons
+license: MIT
+entry_point: __init__.py
+tools:
+  - name: near_ai_status
+    description: Inspect Near.ai / Trace Commons daemon status, Private AI proxy state, and pending trace estimate summary.
+  - name: near_ai_proof
+    description: Check recent NEAR AI Private AI calls and TEE attestation proof verification counts from the local IronWire proxy.
+  - name: near_ai_models
+    description: List chat models currently available through the local NEAR AI Private AI proxy.
+  - name: near_ai_pending_estimates
+    description: List pending local coding traces and their estimated NEAR AI inference credit ranges.

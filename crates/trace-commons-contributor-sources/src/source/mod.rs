@@ -16,6 +16,7 @@ pub mod codex;
 pub mod compressed;
 pub mod discovery;
 pub mod gemini_cli;
+pub mod hermes_db;
 mod multi_root;
 pub mod opencode;
 pub(crate) mod opencode_db;
@@ -200,6 +201,7 @@ pub const SOURCE_GEMINI_CLI: &str = "gemini-cli";
 pub const SOURCE_CLINE: &str = "cline";
 pub const SOURCE_OPENCODE: &str = "opencode";
 pub const SOURCE_ANTIGRAVITY: &str = "antigravity";
+pub const SOURCE_HERMES: &str = "hermes";
 
 /// Alias kept for imported Antigravity trajectory conversations (`meta.source`
 /// on staged trajectory files, K13). Now shares the same `"antigravity"` slug

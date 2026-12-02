@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_version": 6,
+  "registry_version": 7,
   "flags": {
     "claude_desktop_private_ai": {
       "description": "Claude Desktop Code setup and dedicated Private AI routing",
@@ -9,6 +9,16 @@
       "default": false,
       "required_capabilities": [
         "claude_desktop_private_ai_v1"
+      ],
+      "timing": "live"
+    },
+    "hermes_integration": {
+      "description": "Hermes Agent and Hermes Gateway Private AI routing, plugin installation, and local CLI integration.",
+      "owner": "private-ai",
+      "class": "product",
+      "default": false,
+      "required_capabilities": [
+        "hermes_integration_v1"
       ],
       "timing": "live"
     },
