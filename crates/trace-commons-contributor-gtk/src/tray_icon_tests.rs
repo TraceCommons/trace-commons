@@ -18,6 +18,7 @@ fn the_lengths_are_the_macs() {
         ("static let haloInset: CGFloat = ", HALO_INSET),
         ("static let haloLine: CGFloat = ", HALO_LINE),
         ("static let markOnlyGap: CGFloat = ", MARK_GAP),
+        ("static let newsDot: CGFloat = ", DOT_SIZE),
     ] {
         let at = source.find(line).unwrap_or_else(|| panic!("{line} moved"));
         let rest = &source[at + line.len()..];
@@ -26,9 +27,11 @@ fn the_lengths_are_the_macs() {
     }
     assert!(source.contains("public static let haloReach: CGFloat = haloInset + haloLine / 2"));
     assert_eq!(HALO_REACH, 3.5);
-    // The news ring: a 9-point circle stroked 1.5 wide.
-    assert!(source.contains("lineWidth: 1.5)\n                .frame(width: 9, height: 9)"));
-    assert_eq!((RING_SIZE, RING_LINE), (9.0, 1.5));
+    // The news dot: a filled circle `newsDot` across, in the accent.
+    assert!(source.contains(
+        ".fill(ink(GlassTokens.Color.purpleText).color)\n                .frame(width: Self.newsDot, height: Self.newsDot)"
+    ));
+    assert_eq!(DOT_SIZE, 6.0);
 }
 
 /// `MenuBarGlassPanelTests.test_theStripIsDownWhenTheCoreIs`.
@@ -115,7 +118,7 @@ fn the_mark_is_only_news_or_ready_and_only_while_available() {
         Some("news-tooltip")
     );
     assert_eq!(mark_words(news, false, None, Condition::Live), None);
-    // A ring the badge hides is never spoken.
+    // A news dot the badge hides is never spoken.
     assert_eq!(mark_words(news, true, Some(2), Condition::Live), None);
 
     let ready = nudge(r#"{"mark":"ready","mark_text":{"accessibility":"a","tooltip":"t"}}"#);
@@ -214,17 +217,16 @@ fn the_halo_rings_the_badge_on_the_corner() {
     assert!(slot(&strip(Condition::Paused, Some(4), Mark::Ready), 1.0).halo);
 }
 
-/// The news ring sits in the empty slot on a live strip only.
+/// The news dot sits on the top-right corner, level with the mark's top, on
+/// a live strip with no badge only.
 #[test]
-fn the_news_ring_sits_in_the_empty_slot() {
+fn the_news_dot_sits_on_the_top_corner() {
     let news = strip(Condition::Live, None, Mark::News);
     let s = slot(&news, 1.0);
-    assert_eq!(s.ring, Some((16.75, 16.75)));
+    assert_eq!(s.dot, Some((19.0, 7.0)));
     assert_eq!(s.badge, None);
-    // Its centre is hollow and the mark under it cleared.
-    assert_eq!(pixel(&news, Scheme::Light, 16, 16)[0], 0);
-    // On the ring: the accent.
-    let [a, r, g, b] = pixel(&news, Scheme::Light, 16, 12);
+    // Inside the dot: the accent, solid.
+    let [a, r, g, b] = pixel(&news, Scheme::Light, 19, 6);
     assert!(a > 200, "{a}");
     assert!(
         (i32::from(r) - 0x02).abs() <= 2
@@ -232,6 +234,10 @@ fn the_news_ring_sits_in_the_empty_slot() {
             && (i32::from(b) - 0x83).abs() <= 2,
         "({r}, {g}, {b})"
     );
+    // The right stem is cleared within the gap of the dot; the left stem
+    // keeps its ink.
+    assert_eq!(pixel(&news, Scheme::Light, 17, 10)[0], 0);
+    assert_eq!(pixel(&news, Scheme::Light, 5, 11), [255, 0, 0, 0]);
     for hidden in [
         strip(Condition::Live, Some(1), Mark::News),
         strip(Condition::Paused, None, Mark::News),
@@ -239,7 +245,7 @@ fn the_news_ring_sits_in_the_empty_slot() {
         strip(Condition::Unavailable, None, Mark::News),
         strip(Condition::Loading, None, Mark::News),
     ] {
-        assert_eq!(slot(&hidden, 1.0).ring, None, "{hidden:?}");
+        assert_eq!(slot(&hidden, 1.0).dot, None, "{hidden:?}");
     }
 }
 
@@ -540,7 +546,7 @@ fn frame_bytes(strip: &Strip, scheme: Scheme, px: i32, t: f64, kept: bool) -> Ve
 }
 
 /// A celebration's frame drawn from the kept layers is the strip drawn
-/// whole, at every size, for a plain mark, a badge, a halo and a ring.
+/// whole, at every size, for a plain mark, a badge, a halo and a news dot.
 #[test]
 fn a_celebrations_frames_are_the_strip_drawn_whole() {
     for strip in [

@@ -6,8 +6,8 @@
 //! what it draws (`Views/Monitor/MenuBarGlassPanel.swift`,
 //! `TCShellCore/NudgeSurface.swift`): the NEAR AI N in the logo kit's single
 //! ink, the decisions-owed badge cut out of that ink (99+ past 99), the news
-//! ring in the badge's empty slot on a live strip, and the halo around a
-//! drawn badge while some of the decisions owed are idle sessions. The ring
+//! dot while the badge's slot is empty on a live strip, and the halo around
+//! a drawn badge while some of the decisions owed are idle sessions. The dot
 //! and halo are the core's: it lights `status.nudge.mark` only after its own
 //! mute (`menu_bar_mark_enabled`), cooldowns and news window, so this module
 //! never decides to light one, only whether a lit one has its slot.
@@ -15,16 +15,17 @@
 //! Not drawn here: the 24-hour bars (the Mac leaves them out until a
 //! machine has a few days of data, and nothing on Linux reads the columns
 //! yet) and the attention capsule, which the owner's decision for the tray
-//! does not name. The condition still keeps the ring off the slot whenever
-//! the Mac would draw that capsule there.
+//! does not name. The condition still keeps the dot off whenever the Mac
+//! would draw that capsule in the slot.
 //!
 //! ## Layout
 //!
 //! Every length is in the Mac's points on its 22-point item, scaled to the
 //! pixmap. The Mac's item is a row: the 14-point mark, then the slot. A
 //! tray icon is a square cell, so the mark keeps its 14 points centred in a
-//! 22-point square and the slot moves onto its bottom-right corner, the
-//! badge or the ring touching the cell's edges. The Mac pads the item by
+//! 22-point square and the slot moves onto its corners, touching the
+//! cell's edges: the badge on the bottom-right one, and the news dot on the
+//! top-right one, level with the mark's top as the Mac draws it. The Mac pads the item by
 //! the halo's reach so its halo is never clipped; in a 22-point square
 //! that padding would push the badge over the middle of the N, so here the
 //! badge stays on the corner and the cell's edge cuts the halo on its two
@@ -55,7 +56,9 @@ pub enum Condition {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     None,
-    /// Something new to look at: a small hollow ring in the badge's slot.
+    /// Something new to look at: a small solid dot, level with the mark's
+    /// top. The Mac's hollow ring in the badge's slot read as a badge that
+    /// had lost its figure (owner, 2026-12-01).
     News,
     /// Some decisions owed are idle sessions: a halo around the badge.
     Ready,
@@ -90,9 +93,8 @@ pub const BADGE_INSET: f64 = 2.5;
 pub const HALO_INSET: f64 = 2.5;
 pub const HALO_LINE: f64 = 2.0;
 pub const HALO_REACH: f64 = HALO_INSET + HALO_LINE / 2.0;
-/// The news ring: diameter and line width.
-pub const RING_SIZE: f64 = 9.0;
-pub const RING_LINE: f64 = 1.5;
+/// The news dot's diameter (`newsDot`).
+pub const DOT_SIZE: f64 = 6.0;
 /// How far the slot clears the mark (`markOnlyGap`).
 pub const MARK_GAP: f64 = 2.0;
 /// The badge figure's pixel face: cells across and down for one character,
@@ -158,7 +160,7 @@ pub fn shown_badge(badge: Option<u64>, condition: Condition) -> Option<u64> {
     badge.filter(|n| *n > 0)
 }
 
-/// `GlassMenuBarStrip.shownMark`: the ring only with no badge on a live
+/// `GlassMenuBarStrip.shownMark`: the dot only with no badge on a live
 /// strip, the halo only around a badge that is drawn.
 pub fn shown_mark(mark: Mark, badge: Option<u64>, condition: Condition) -> Mark {
     let badge_shown = shown_badge(badge, condition).is_some();
@@ -229,18 +231,19 @@ pub fn badge_width(text: &str, cell: f64) -> f64 {
 }
 
 /// The slot's geometry, in points: the badge's rectangle (x, y, w, h), and
-/// for the ring its centre.
+/// for the news dot its centre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     pub badge: Option<(f64, f64, f64, f64)>,
     pub halo: bool,
-    pub ring: Option<(f64, f64)>,
+    pub dot: Option<(f64, f64)>,
 }
 
 /// Where the slot's contents sit for `strip`, with a figure cell of `cell`
-/// points: the badge, or the ring, on the square's bottom-right corner. A
-/// halo is drawn at its own inset around the badge and the cell's edge
-/// cuts it on the two outer sides.
+/// points: the badge on the square's bottom-right corner, or the news dot
+/// on its top-right one, level with the mark's top. A halo is drawn at its
+/// own inset around the badge and the cell's edge cuts it on the two outer
+/// sides.
 pub fn slot(strip: &Strip, cell: f64) -> Slot {
     let shown = shown_mark(strip.mark, strip.badge, strip.condition);
     if let Some(n) = shown_badge(strip.badge, strip.condition) {
@@ -248,21 +251,21 @@ pub fn slot(strip: &Strip, cell: f64) -> Slot {
         return Slot {
             badge: Some((HEIGHT - w, HEIGHT - BADGE_SIZE, w, BADGE_SIZE)),
             halo: shown == Mark::Ready,
-            ring: None,
+            dot: None,
         };
     }
     if shown == Mark::News {
-        let outer = RING_SIZE / 2.0 + RING_LINE / 2.0;
+        let radius = DOT_SIZE / 2.0;
         return Slot {
             badge: None,
             halo: false,
-            ring: Some((HEIGHT - outer, HEIGHT - outer)),
+            dot: Some((HEIGHT - radius, (HEIGHT - MARK_SIZE) / 2.0 + radius)),
         };
     }
     Slot {
         badge: None,
         halo: false,
-        ring: None,
+        dot: None,
     }
 }
 
@@ -275,7 +278,7 @@ fn capsule(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64) {
     cr.close_path();
 }
 
-/// The accent the ring and halo are stroked in: `purpleText`, as the flat
+/// The accent the news dot and halo are drawn in: `purpleText`, as the flat
 /// theme resolves it.
 pub fn accent(scheme: Scheme) -> &'static str {
     use crate::ui::style::brand_tokens::map;
@@ -328,7 +331,7 @@ fn draw_mark(cr: &cairo::Context, scheme: Scheme, px: f64, burst: Option<f64>) {
 }
 
 /// The slot over the mark: the mark cleared under it with the gap to
-/// spare, then the badge or ring. It does not move with the mark.
+/// spare, then the badge or news dot. It does not move with the mark.
 fn draw_slot(cr: &cairo::Context, strip: &Strip, scheme: Scheme, px: f64) {
     cr.set_operator(cairo::Operator::DestOut);
     cut_slot(cr, strip, px);
@@ -357,11 +360,11 @@ fn cut_slot(cr: &cairo::Context, strip: &Strip, px: f64) {
         capsule(cr, x - out, y - out, w + 2.0 * out, h + 2.0 * out);
         let _ = cr.fill();
     }
-    if let Some((cx, cy)) = slot.ring {
+    if let Some((cx, cy)) = slot.dot {
         cr.arc(
             cx,
             cy,
-            RING_SIZE / 2.0 + RING_LINE / 2.0 + MARK_GAP,
+            DOT_SIZE / 2.0 + MARK_GAP,
             0.0,
             std::f64::consts::TAU,
         );
@@ -370,7 +373,7 @@ fn cut_slot(cr: &cairo::Context, strip: &Strip, px: f64) {
     let _ = cr.restore();
 }
 
-/// The badge with its figure cut out, its halo, or the ring: what the
+/// The badge with its figure cut out, its halo, or the news dot: what the
 /// slot draws on the cleared ground.
 fn draw_slot_figure(cr: &cairo::Context, strip: &Strip, scheme: Scheme, px: f64) {
     let unit = px / HEIGHT;
@@ -421,11 +424,10 @@ fn draw_slot_figure(cr: &cairo::Context, strip: &Strip, scheme: Scheme, px: f64)
             let _ = cr.stroke();
         }
     }
-    if let Some((cx, cy)) = slot.ring {
+    if let Some((cx, cy)) = slot.dot {
         mark::set_source(cr, accent(scheme));
-        cr.set_line_width(RING_LINE);
-        cr.arc(cx, cy, RING_SIZE / 2.0, 0.0, std::f64::consts::TAU);
-        let _ = cr.stroke();
+        cr.arc(cx, cy, DOT_SIZE / 2.0, 0.0, std::f64::consts::TAU);
+        let _ = cr.fill();
     }
     let _ = cr.restore();
 }
@@ -516,7 +518,7 @@ mod base {
     }
 
     /// Lays the slot over the mark `cr` has drawn: clears the mark under
-    /// it, then draws the badge or ring.
+    /// it, then draws the badge or news dot.
     pub fn compose(cr: &cairo::Context, strip: &Strip, scheme: Scheme, px: i32) -> Option<()> {
         KEPT.with(|kept| {
             let mut kept = kept.borrow_mut();

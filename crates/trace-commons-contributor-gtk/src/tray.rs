@@ -42,7 +42,7 @@
 //! ## The icon
 //!
 //! The icon is the Mac's menu-bar item: the NEAR AI N in the logo kit's
-//! single ink, with the decisions-owed badge, the news ring and the halo
+//! single ink, with the decisions-owed badge, the news dot and the halo
 //! under the Mac's conditions (`tray_icon`). It is drawn into
 //! `IconPixmap`s, re-drawn when what it shows changes, and the host is told
 //! with `NewIcon`. While pixmaps are offered `IconName` is empty, because a
