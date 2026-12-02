@@ -526,6 +526,17 @@ pub struct AgentConfigurationCopy {
     pub close: &'static str,
 }
 
+/// The sample prompt the agent guidance copies: the part of
+/// `docs/examples/agent-configuration-prompt.md` after its `---` rule. The
+/// lines above the rule speak to the person reading the doc, not to the
+/// agent, so they never reach the clipboard.
+fn agent_configuration_prompt() -> &'static str {
+    let doc = include_str!("../../../docs/examples/agent-configuration-prompt.md");
+    doc.split_once("\n---\n")
+        .map_or(doc, |(_, prompt)| prompt)
+        .trim()
+}
+
 /// Every first-run string, grouped by screen.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct FirstRunCopy {
@@ -548,9 +559,9 @@ pub fn first_run_copy() -> FirstRunCopy {
         agent_configuration: AgentConfigurationCopy {
             action: "Set up with an agent",
             title: "Set up with your AI agent",
-            body: "Copy this prompt into a terminal-capable AI agent, then replace the bracketed details with your preferences.",
-            prerequisite: "Keep the app open. If the agent reports that the app is not ready, continue setup in the app, then try again.",
-            prompt: include_str!("../../../docs/examples/agent-configuration-prompt.md"),
+            body: "Copy this prompt into an AI agent that can use your terminal.",
+            prerequisite: "Press Get started and sign in first. Keep that app open while we process the request.",
+            prompt: agent_configuration_prompt(),
             copy: "Copy prompt",
             copied: "Copied",
             close: "Close",
@@ -1362,6 +1373,19 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    /// The copied prompt is the agent's part of the doc alone, and works as
+    /// it is: no doc heading or note to the reader, and no bracketed blank
+    /// left for a person to fill in before pasting it.
+    #[test]
+    fn agent_prompt_is_ready_to_paste() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert!(prompt.starts_with("Configure my "), "{prompt}");
+        assert!(!prompt.contains("# Sample prompt"), "{prompt}");
+        assert!(!prompt.contains("---"), "{prompt}");
+        assert!(!prompt.contains('['), "a blank to fill in: {prompt}");
+        assert!(prompt.contains("Do not approve or submit individual traces"));
     }
 
     #[test]

@@ -95,9 +95,11 @@ struct WelcomeScreen: View {
 
     var body: some View {
         if showingAgentPrompt, let guidance = copy.agentConfiguration {
-            AgentConfigurationScreen(copy: guidance) {
-                showingAgentPrompt = false
-            }
+            AgentConfigurationScreen(
+                copy: guidance,
+                onClose: { showingAgentPrompt = false },
+                start: copy.welcome.start,
+                onStart: { runner.continueFromWelcome() })
         } else {
             welcome
         }

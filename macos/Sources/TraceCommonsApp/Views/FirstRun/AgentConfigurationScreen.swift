@@ -10,6 +10,12 @@ struct AgentConfigurationScreen: View {
     /// with the guidance's own Close (`agent_configuration.close`): Back is
     /// the frame's alone (`FirstRunFrameTests`).
     let onClose: () -> Void
+    /// Welcome's own Get started (`welcome.start`), and what it does. The
+    /// agent can reach the app only once setup here has begun, so the
+    /// guidance leads on to it rather than only back: a tester on
+    /// 2026-11-18 could not tell that Get started came first.
+    let start: String
+    let onStart: () -> Void
     @State private var copied = false
 
     var body: some View {
@@ -31,15 +37,20 @@ struct AgentConfigurationScreen: View {
             }
             .background(GlassColor.textSecondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
             HStack {
+                // Glass pills beside the one primary, Get started, so the way
+                // on is the action that stands out.
                 Button(copy.close, action: onClose)
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(GlassButtonStyle(.secondary))
+                    .buttonStyle(GlassButtonStyle(.glass))
                 Spacer()
                 Button(copied ? copy.copied : copy.copy) {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(copy.prompt, forType: .string)
                 }
-                .buttonStyle(GlassButtonStyle(.primary))
+                .buttonStyle(GlassButtonStyle(.glass))
+                Button(start, action: onStart)
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(GlassButtonStyle(.primary))
             }
         }
         .padding(.horizontal, FirstRunFrameLayout.barInset)

@@ -1,6 +1,6 @@
 # Configure the app with an AI agent
 
-An agent with terminal access can use `near-ai` to discover the running app's settings, preview changes, apply them, inspect trace value estimates, manage folder upload policies, and finish setup after configuring the app. No MCP server is required. Give the agent the [sample prompt](examples/agent-configuration-prompt.md) with your desired changes.
+An agent with terminal access can use `near-ai` to discover the running app's settings, preview changes, apply them, inspect trace value estimates, manage folder upload policies, and finish setup after configuring the app. No MCP server is required. Give the agent the [sample prompt](examples/agent-configuration-prompt.md). Its choices start as safe defaults (keep current settings and folder rules, report trace estimates, finish setup with only the required data use), so it works as it is; change any line to ask for something else.
 
 These configuration commands require a build containing this feature in both the CLI and the app. They do not modify settings files directly. The app's daemon validates and persists changes using the same settings path as the UI.
 
@@ -26,7 +26,7 @@ TC_DIR="$HOME/Library/Application Support/trace-commons-staging"
 "$TC_CLI" --config-dir "$TC_DIR" --json daemon status
 ```
 
-Start with `config show`: it requires the running app and does not create a missing state directory. Then check that `daemon_running` is `true` in status. Launch the chosen app if it is not running. Do not start a second daemon against the same directory or substitute the other channel's CLI. `--config-dir` selects local state; it does not change a binary's compiled channel.
+Start with `config show`: it requires the running app and does not create a missing state directory. Then check that `daemon_running` is `true` in status. On a fresh install the app starts its daemon only after the person presses Get started and declares their tools in the first run, so `daemon-unreachable` while the app window is open means setup in the app has not begun: ask the person to press Get started, choose their tools and sign in, then retry. Launch the chosen app if it is not running. Do not start a second daemon against the same directory or substitute the other channel's CLI. `--config-dir` selects local state; it does not change a binary's compiled channel.
 
 On Linux or Windows, use the installed `near-ai` binary, or the equivalent `trace-commons-contributor` binary, and the app's actual state directory. See the [platform directory table](../README.md#uninstalling). Respect any configured directory override. Paths and app installation locations may differ; confirm them before acting.
 

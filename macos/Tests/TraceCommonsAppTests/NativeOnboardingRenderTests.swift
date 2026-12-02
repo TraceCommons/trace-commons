@@ -97,7 +97,8 @@ final class NativeOnboardingRenderTests: XCTestCase {
         var closed = false
         try render(ZStack {
             FirstRunBackdrop()
-            AgentConfigurationScreen(copy: guidance) { closed = true }
+            AgentConfigurationScreen(
+                copy: guidance, onClose: { closed = true }, start: copy.welcome.start, onStart: {})
         },
             size: CGSize(width: 860, height: 640),
             to: directory.appendingPathComponent("agent-configuration-inline.png"))
