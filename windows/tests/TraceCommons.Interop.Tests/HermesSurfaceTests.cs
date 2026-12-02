@@ -23,7 +23,7 @@ public sealed class HermesSurfaceTests
             Assert.False(doc.RootElement.GetProperty("force_soul").GetBoolean());
         }
 
-        var planJson = HarnessSurface.SerializePlan("hermes", HarnessSurface.ConnectAction, "coder");
+        var planJson = HarnessSurface.SerializePlan("hermes", HarnessSurface.Connect, "coder");
         using (var doc = JsonDocument.Parse(planJson))
         {
             Assert.Equal("hermes", doc.RootElement.GetProperty("id").GetString());
