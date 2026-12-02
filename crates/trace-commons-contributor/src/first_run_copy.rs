@@ -531,10 +531,24 @@ pub struct AgentConfigurationCopy {
 /// lines above the rule speak to the person reading the doc, not to the
 /// agent, so they never reach the clipboard.
 fn agent_configuration_prompt() -> &'static str {
-    let doc = include_str!("../../../docs/examples/agent-configuration-prompt.md");
-    doc.split_once("\n---\n")
-        .map_or(doc, |(_, prompt)| prompt)
-        .trim()
+    after_rule(include_str!(
+        "../../../docs/examples/agent-configuration-prompt.md"
+    ))
+}
+
+/// What follows the first line that is only `---`, trimmed, or all of `doc`
+/// when there is no such line. A line may end in `\r\n`: a Windows checkout
+/// with `core.autocrlf` gives the included doc CRLF endings, so a search for
+/// `"\n---\n"` would miss the rule there and copy the doc's heading too.
+fn after_rule(doc: &str) -> &str {
+    let mut end = 0;
+    for line in doc.split_inclusive('\n') {
+        end += line.len();
+        if line.trim_end() == "---" {
+            return doc[end..].trim();
+        }
+    }
+    doc.trim()
 }
 
 /// Every first-run string, grouped by screen.
@@ -1386,6 +1400,21 @@ mod tests {
         assert!(!prompt.contains("---"), "{prompt}");
         assert!(!prompt.contains('['), "a blank to fill in: {prompt}");
         assert!(prompt.contains("Do not approve or submit individual traces"));
+    }
+
+    /// The rule is found with either line ending, so a Windows checkout's
+    /// CRLF copy of the doc still splits there.
+    #[test]
+    fn the_prompt_follows_the_rule_with_either_line_ending() {
+        let lf = "# Heading\n\nNote.\n\n---\n\nConfigure my app.\nSecond line.\n";
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(super::after_rule(lf), "Configure my app.\nSecond line.");
+        assert_eq!(
+            super::after_rule(&crlf),
+            "Configure my app.\r\nSecond line."
+        );
+        // A `---` inside a line is not the rule; no rule keeps everything.
+        assert_eq!(super::after_rule("a --- b\nc"), "a --- b\nc");
     }
 
     #[test]
