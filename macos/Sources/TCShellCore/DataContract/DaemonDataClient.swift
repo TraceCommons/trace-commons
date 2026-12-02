@@ -141,7 +141,7 @@ public protocol DaemonDataClient: Sendable {
     func nudgeDecline(_ kind: NudgeSurface.Kind) async throws
     /// `set_suggestions_enabled {on}`: the cards, the panel row and the mark.
     func setSuggestionsEnabled(_ on: Bool) async throws
-    /// `set_menu_bar_mark_enabled {on}`: the news ring and the idle halo.
+    /// `set_menu_bar_mark_enabled {on}`: the news dot and the idle halo.
     func setMenuBarMarkEnabled(_ on: Bool) async throws
     /// `set_notifications_enabled {on}`: "Notifications from Trace Commons".
     func setNotificationsEnabled(_ on: Bool) async throws

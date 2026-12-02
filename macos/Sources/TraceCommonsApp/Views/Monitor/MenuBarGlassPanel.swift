@@ -644,10 +644,6 @@ protocol HostingWindowSizing: AnyObject {
 extension NSHostingView: HostingWindowSizing {}
 
 
-/// The menu-bar item in the glass system: the NEAR AI mark and the last 24
-/// hours as paired up-and-down bars (`GlassMenuBarStrip`), with the
-/// decisions-owed badge. Trace bars grey while paused; no bars until this
-/// Mac has a few days of trace data (`MenuPanelStore.stripShowsGraph`).
 /// Narrow equatable projection of `AppModel` for the always-visible
 /// `MenuBarExtra` label (`Launcher` and `MenuBarStripLabel`).
 ///
@@ -704,6 +700,11 @@ final class MenuBarLabelModel: ObservableObject {
     }
 }
 
+/// The menu-bar item in the glass system: the NEAR AI mark and the last 24
+/// hours as paired up-and-down bars (`GlassMenuBarStrip`), with the
+/// decisions-owed badge. Trace bars grey while paused; no graph until traces
+/// recur over several days (`MenuPanelStore.stripShowsGraph`), and none
+/// while its span has no bar to draw.
 struct MenuBarStripLabel: View {
     let model: AppModel
     let store: MenuPanelStore
@@ -729,7 +730,7 @@ struct MenuBarStripLabel: View {
             snapshot: snap, store: store, scale: displayScale, creditBurst: creditBurst)
         // The mark's words, only while the strip draws the mark: the badge
         // and condition come from a different read than the nudge, and a
-        // ring or halo the strip hid is never spoken or shown as a tooltip.
+        // news dot or halo the strip hid is never spoken or shown as a tooltip.
         let words = MenuPanelStatus.markWords(
             store.status?.nudge, available: available, badge: inputs.badge, condition: inputs.condition)
         Image(nsImage: cache.image(for: inputs, render: Self.rendered))
@@ -806,8 +807,8 @@ struct MenuBarStripLabel: View {
 }
 
 /// Everything the menu-bar strip draws. Equal inputs draw the same bitmap.
-/// The clock can change both the day columns and whether the enrollment
-/// has reached the graph's age threshold; either invalidates the bitmap.
+/// The clock can change both the day columns and whether traces still
+/// recur over enough recent days; either invalidates the bitmap.
 struct MenuBarStripInputs: Equatable {
     let traces: [GlassDayColumn]
     let privateAI: [GlassDayColumn]?
@@ -815,7 +816,8 @@ struct MenuBarStripInputs: Equatable {
     let badge: Int?
     let mark: GlassMenuBarStrip.Mark
     let scale: CGFloat
-    /// Whether the graph is drawn: only after a few days of trace data.
+    /// Whether the graph may be drawn: only once traces recur over several
+    /// days. The strip still draws none without a bar.
     let graph: Bool
     /// Elapsed seconds into an active credit-arrival burst, or nil at rest.
     var creditBurst: Double? = nil

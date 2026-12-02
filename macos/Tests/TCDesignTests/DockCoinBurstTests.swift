@@ -107,4 +107,34 @@ final class DockCoinBurstTests: XCTestCase {
         }
         XCTAssertGreaterThan(goldPixels, 20, "menu-bar strip burst should paint gold gleam and coins")
     }
+
+    /// With no graph the strip's canvas is the mark's 14pt alone. The coins'
+    /// reach to the right shrinks to it, so the canvas's 1pt-inset edge
+    /// never culls one side to side, the held Reduce Motion frame included;
+    /// with the graph's room they fly as far as they ever did, or near it.
+    func testMenuBarStripCoinsStayInsideTheCanvasWidth() {
+        let markOnly = GlassMenuBarStrip.width(steps: 6, graph: false)
+        let withGraph = GlassMenuBarStrip.width(steps: 6, graph: true)
+        XCTAssertEqual(markOnly, GlassMenuBarStrip.markSize)
+        let centre = GlassMenuBarStrip.markSize / 2
+        for width in [markOnly, withGraph] {
+            let sideways = GlassMenuBarStrip.stripSideways(width: width)
+            var times = [GlassCoinBurst.stillAt]
+            var t = 0.0
+            while t < GlassCoinBurst.duration {
+                times.append(t)
+                t += 0.02
+            }
+            for t in times {
+                for coin in GlassMenuBarStrip.stripCoins where t > coin.delay {
+                    let x = centre + GlassMenuBarStrip.stripCoinOffset(coin, at: t, sideways: sideways).dx
+                    XCTAssertGreaterThanOrEqual(x, 1, "\(width)pt canvas: left of the edge at \(t)s")
+                    XCTAssertLessThanOrEqual(x + coin.diameter / 2, width - 1, "\(width)pt canvas: past the edge at \(t)s")
+                }
+            }
+        }
+        XCTAssertGreaterThan(GlassMenuBarStrip.stripSideways(width: markOnly), 0, "the coins still fly right a little")
+        XCTAssertGreaterThan(GlassMenuBarStrip.stripSideways(width: withGraph), 0.9, "the graph's room keeps nearly the whole reach")
+        XCTAssertEqual(GlassMenuBarStrip.stripSideways(width: 400), 1)
+    }
 }

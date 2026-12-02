@@ -95,12 +95,22 @@ struct WelcomeScreen: View {
 
     var body: some View {
         if showingAgentPrompt, let guidance = copy.agentConfiguration {
-            AgentConfigurationScreen(copy: guidance) {
-                showingAgentPrompt = false
-            }
+            AgentConfigurationScreen(
+                copy: guidance,
+                onClose: { showingAgentPrompt = false },
+                start: copy.welcome.start,
+                onStart: { Self.startFromAgentGuidance(runner: runner) { showingAgentPrompt = false } })
         } else {
             welcome
         }
+    }
+
+    /// Get started on the agent guidance: leave the guidance and take
+    /// Welcome's own step, so the daemon starts once the person declares
+    /// their tools, as the guidance's prerequisite asks.
+    static func startFromAgentGuidance(runner: FirstRunRunner, hideGuidance: () -> Void) {
+        hideGuidance()
+        runner.continueFromWelcome()
     }
 
     private var welcome: some View {
