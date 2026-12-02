@@ -1344,18 +1344,18 @@ private struct HistoryListRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The server's own reasons for this row, without opaque digests; a held
-    /// row the server said nothing about reads the core's held sentence
-    /// (`MonitorScreensCopy.heldExplanation`); without the core's words it
-    /// reads nothing, never a blank line.
+    /// The server's own reasons for this row, without opaque digests, or
+    /// nothing, never a blank line. A held row the server said nothing
+    /// about does not repeat the core's held sentence
+    /// (`MonitorScreensCopy.heldExplanation`): its Status line already says
+    /// held, and the sentence is said once on the page (the Privacy review
+    /// card) and in the opened row. Repeated on every held row it made a
+    /// folder's rows read the same (tester feedback, 2026-12-01).
     @ViewBuilder
     private var explanations: some View {
         let lines = HeldExplanations.lines(in: [row.explanations ?? []])
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             ForEach(lines, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
-            if lines.isEmpty, row.status == "quarantined", !MonitorWords.heldExplanation.isEmpty {
-                Text(MonitorWords.heldExplanation).fixedSize(horizontal: false, vertical: true)
-            }
         }
         .glassType(GlassTokens.TypeScale.caption)
         .foregroundStyle(GlassColor.textSecondary)
