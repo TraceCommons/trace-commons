@@ -3493,19 +3493,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/libyml/libyml-0.0.5.crate",
-        "sha256": "3302702afa434ffa30847a83305f0a69d6abd74293b6554c18ec85c7ef30c980",
-        "dest": "cargo/vendor/libyml-0.0.5"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"3302702afa434ffa30847a83305f0a69d6abd74293b6554c18ec85c7ef30c980\", \"files\": {}}",
-        "dest": "cargo/vendor/libyml-0.0.5",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/linux-raw-sys/linux-raw-sys-0.12.1.crate",
         "sha256": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
         "dest": "cargo/vendor/linux-raw-sys-0.12.1"
@@ -5110,6 +5097,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/serde_norway/serde_norway-0.9.42.crate",
+        "sha256": "e408f29489b5fd500fab51ff1484fc859bb655f32c671f307dcd733b72e8168c",
+        "dest": "cargo/vendor/serde_norway-0.9.42"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"e408f29489b5fd500fab51ff1484fc859bb655f32c671f307dcd733b72e8168c\", \"files\": {}}",
+        "dest": "cargo/vendor/serde_norway-0.9.42",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/serde_path_to_error/serde_path_to_error-0.1.20.crate",
         "sha256": "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457",
         "dest": "cargo/vendor/serde_path_to_error-0.1.20"
@@ -5157,19 +5157,6 @@
         "type": "inline",
         "contents": "{\"package\": \"d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd\", \"files\": {}}",
         "dest": "cargo/vendor/serde_urlencoded-0.7.1",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/serde_yml/serde_yml-0.0.12.crate",
-        "sha256": "59e2dd588bf1597a252c3b920e0143eb99b0f76e4e082f4c92ce34fbc9e71ddd",
-        "dest": "cargo/vendor/serde_yml-0.0.12"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"59e2dd588bf1597a252c3b920e0143eb99b0f76e4e082f4c92ce34fbc9e71ddd\", \"files\": {}}",
-        "dest": "cargo/vendor/serde_yml-0.0.12",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -6106,6 +6093,19 @@
         "type": "inline",
         "contents": "{\"package\": \"ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853\", \"files\": {}}",
         "dest": "cargo/vendor/unicode-xid-0.2.6",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/unsafe-libyaml-norway/unsafe-libyaml-norway-0.2.15.crate",
+        "sha256": "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104",
+        "dest": "cargo/vendor/unsafe-libyaml-norway-0.2.15"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104\", \"files\": {}}",
+        "dest": "cargo/vendor/unsafe-libyaml-norway-0.2.15",
         "dest-filename": ".cargo-checksum.json"
     },
     {

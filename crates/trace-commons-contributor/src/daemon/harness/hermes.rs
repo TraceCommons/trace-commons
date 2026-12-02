@@ -333,7 +333,7 @@ pub(crate) fn prepare_isolated_home(
             }
         }
     });
-    let yaml = serde_yml::to_string(&config)?;
+    let yaml = serde_norway::to_string(&config)?;
     atomic_private(&isolated_root.join(CONFIG_FILE), yaml.as_bytes())?;
     install_pack(isolated_root, with_soul, false)
 }
@@ -443,7 +443,7 @@ fn root(text: Option<&str>) -> Result<Value, PlanOutcome> {
     match text {
         None => Ok(json!({})),
         Some(text) if text.trim().is_empty() => Ok(json!({})),
-        Some(text) => serde_yml::from_str::<Value>(text)
+        Some(text) => serde_norway::from_str::<Value>(text)
             .ok()
             .filter(Value::is_object)
             .ok_or(PlanOutcome::Unparseable),
@@ -757,7 +757,7 @@ impl HermesEdit {
             }
         }
 
-        edit.contents = serde_yml::to_string(&value).map_err(|_| PlanOutcome::Unparseable)?;
+        edit.contents = serde_norway::to_string(&value).map_err(|_| PlanOutcome::Unparseable)?;
         Ok(edit)
     }
 
@@ -924,7 +924,7 @@ mod tests {
         assert!(!connected(&config, Some(4012)));
 
         let after_connect = std::fs::read_to_string(&config).unwrap();
-        let parsed: Value = serde_yml::from_str(&after_connect).unwrap();
+        let parsed: Value = serde_norway::from_str(&after_connect).unwrap();
         assert_eq!(parsed["model"]["provider"], "custom");
         assert_eq!(
             parsed["model"]["base_url"],
@@ -940,7 +940,7 @@ mod tests {
 
         assert!(!connected(&config, Some(4011)));
         let after_disconnect = std::fs::read_to_string(&config).unwrap();
-        let restored: Value = serde_yml::from_str(&after_disconnect).unwrap();
+        let restored: Value = serde_norway::from_str(&after_disconnect).unwrap();
         assert_eq!(restored["model"]["default"], "claude-sonnet-4");
         assert_eq!(restored["model"]["provider"], "openrouter");
         assert!(restored["model"].get("base_url").is_none());
