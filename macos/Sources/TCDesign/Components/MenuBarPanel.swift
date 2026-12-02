@@ -335,12 +335,12 @@ public struct GlassMenuBarStrip: View {
     }
 
     /// The re-engagement mark the core lit. It never replaces or hides a
-    /// higher state: the news ring sits in the badge's slot only while that
+    /// higher state: the news dot sits in the badge's slot only while that
     /// slot is empty on a live strip, and the halo only rings a badge that
     /// is drawn.
     public enum Mark: Equatable, Sendable {
         case none
-        /// Something new to look at: a small hollow ring.
+        /// Something new to look at: a small solid dot.
         case news
         /// Some decisions owed are idle sessions: a halo around the badge.
         case ready
@@ -371,7 +371,8 @@ public struct GlassMenuBarStrip: View {
     /// empty ones. A zero draws no segment either, as a trace zero does, so
     /// known steps with no calls and unknown ones draw the same; the
     /// popover has the counts. `graph` false draws no bars and no centre
-    /// line: the mark, then the badge's slot.
+    /// line: the mark, then the badge's slot. `graph` true draws them only
+    /// while some step has a bar (`drawsGraph`).
     /// `creditBurst`, when non-nil, is elapsed seconds into a credit-arrival
     /// gold gleam and mini coin burst drawn within the strip's own bounds so
     /// the menu-bar item's width never jitters.
@@ -428,6 +429,14 @@ public struct GlassMenuBarStrip: View {
         return Swift.max(least, (reach * CGFloat(count) / CGFloat(max)).rounded())
     }
 
+    /// Whether the graph is drawn: asked for, and with at least one bar to
+    /// draw. A graph with no bars is only its centre line, which says
+    /// nothing (owner, 2026-12-01), so a quiet span, a load and unreadable
+    /// data draw the mark alone.
+    static func drawsGraph(_ graph: Bool, steps: [Step]) -> Bool {
+        graph && steps.contains { $0 != Step() }
+    }
+
     /// The Private AI steps drawn: none while unknown or unavailable.
     static func shownPrivateAI(_ privateAI: [GlassDayColumn]?, condition: Condition) -> [GlassDayColumn]? {
         condition == .unavailable || condition == .loading ? nil : privateAI
@@ -475,6 +484,10 @@ public struct GlassMenuBarStrip: View {
     public static let haloReach: CGFloat = haloInset + haloLine / 2
     static let haloInset: CGFloat = 2.5
     static let haloLine: CGFloat = 2
+
+    /// The news dot's side, and its gap from what it follows.
+    static let newsDot: CGFloat = 6
+    static let newsDotGap: CGFloat = 1
 
     /// The item's height, the mark's side and the gap after it.
     static let height: CGFloat = 22
@@ -573,6 +586,7 @@ public struct GlassMenuBarStrip: View {
 
     public var body: some View {
         let steps = Self.steps(traces: traces, privateAI: privateAI, condition: condition)
+        let graph = Self.drawsGraph(self.graph, steps: steps)
         let grey = Self.grey(condition)
         let markInk = ink(GlassTokens.Color.menuItemMark)
         let paused = markInk.opacity(0.45)
@@ -677,7 +691,7 @@ public struct GlassMenuBarStrip: View {
     }
 
     /// What sits in the badge's slot past the bars: the count, the attention
-    /// mark, the news ring, or nothing.
+    /// mark, the news dot, or nothing.
     @ViewBuilder
     private var slot: some View {
         let shownMark = Self.shownMark(mark, badge: badge, condition: condition)
@@ -711,12 +725,16 @@ public struct GlassMenuBarStrip: View {
                 .background(Capsule().fill(GlassTokens.Color.menuModeNever.color))
                 .padding(.bottom, Self.badgeLift)
         } else if shownMark == .news {
-            // The news ring, hollow, in the badge's slot.
+            // The news dot: small, solid and level with the mark's top, as
+            // an unread dot is. The hollow ring it replaced sat where the
+            // count sits, at the count's size, and read as a badge that had
+            // lost its figure (owner, 2026-12-01).
             Circle()
-                .stroke(ink(GlassTokens.Color.purpleText).color, lineWidth: 1.5)
-                .frame(width: 9, height: 9)
-                .frame(width: 16, height: 16)
-                .padding(.bottom, Self.badgeLift)
+                .fill(ink(GlassTokens.Color.purpleText).color)
+                .frame(width: Self.newsDot, height: Self.newsDot)
+                .padding(.leading, Self.newsDotGap)
+                .padding(.top, (Self.height - Self.markSize) / 2)
+                .frame(height: Self.height, alignment: .top)
         }
     }
 }

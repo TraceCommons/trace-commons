@@ -143,15 +143,17 @@ final class MenuBarGlyphRenderTests: XCTestCase {
         }
     }
 
-    /// No capsule behind the bars (owner, 2026-10-21): with nothing to
-    /// draw, the graph's upper reach is the ground it is drawn on, in both
+    /// No capsule behind the bars (owner, 2026-10-21): where no bar is
+    /// drawn, the graph's upper reach is the ground it is drawn on, in both
     /// appearances. The ground is mid-grey, since a dark tint on black or a
     /// light one on white would leave the ground unchanged. The mark is the
     /// logo kit's single ink for the bar: white on a dark one, black on a
     /// light one.
     @MainActor
     func testNoCapsuleAndTheMarkTakesTheBarsInk() throws {
-        let flat = (0..<6).map { GlassDayColumn(id: "s\($0)", up: 0, down: 0) }
+        // One trace on the newest step only, so the graph is drawn (a strip
+        // with no bar draws the mark alone) and its middle stays empty.
+        let flat = (0..<6).map { GlassDayColumn(id: "s\($0)", up: $0 == 5 ? 1 : 0, down: 0) }
         func distance(_ rep: NSBitmapImageRep, _ x: CGFloat, _ y: CGFloat, from value: CGFloat) throws -> CGFloat {
             let colour = try XCTUnwrap(rep.colorAt(x: Int(x * 2), y: Int(y * 2))?.usingColorSpace(.deviceRGB))
             return abs(colour.redComponent - value) + abs(colour.greenComponent - value)
@@ -179,7 +181,7 @@ final class MenuBarGlyphRenderTests: XCTestCase {
         }
     }
 
-    /// The news ring and the halo each change what is drawn, in both
+    /// The news dot and the halo each change what is drawn, in both
     /// appearances; a mark with no slot to draw in changes nothing.
     @MainActor
     func testTheNudgeMarkAddsInkOnlyWhereItIsDrawn() throws {
@@ -187,7 +189,7 @@ final class MenuBarGlyphRenderTests: XCTestCase {
             func weight(_ condition: GlassMenuBarStrip.Condition, _ badge: Int?, _ mark: GlassMenuBarStrip.Mark) throws -> Int {
                 try XCTUnwrap(render(condition, badge: badge, mark: mark, scheme: scheme, scale: 2)).weight
             }
-            XCTAssertNotEqual(try weight(.live, nil, .news), try weight(.live, nil, .none), "news ring")
+            XCTAssertNotEqual(try weight(.live, nil, .news), try weight(.live, nil, .none), "news dot")
             XCTAssertNotEqual(try weight(.live, 3, .ready), try weight(.live, 3, .none), "halo")
             XCTAssertEqual(try weight(.live, 3, .news), try weight(.live, 3, .none), "news under a badge")
             XCTAssertEqual(try weight(.unavailable, nil, .news), try weight(.unavailable, nil, .none))
@@ -361,10 +363,14 @@ final class MenuBarGlyphRenderTests: XCTestCase {
                             condition: condition, badge: badge, mark: mark, graph: true, scheme: scheme, scale: scale)
                         // Six pairs of 1pt bars, five 1pt gaps, and the
                         // 4pt mark-to-graph gap; a slot has 2pt less gap.
+                        // Unavailable and loading draw no bars, so no graph
+                        // either: the mark alone (owner, 2026-12-01).
                         let hasSlot = ((badge ?? 0) > 0 && condition != .unavailable && condition != .loading)
                             || condition == .attention || condition == .unavailable
                             || (mark == .news && condition == .live && (badge ?? 0) == 0)
-                        XCTAssertEqual(graphed.pixelsWide - tight.pixelsWide, Int((hasSlot ? 19 : 21) * scale), label)
+                        let barless = condition == .unavailable || condition == .loading
+                        XCTAssertEqual(
+                            graphed.pixelsWide - tight.pixelsWide, barless ? 0 : Int((hasSlot ? 19 : 21) * scale), label)
                     }
                 }
             }
