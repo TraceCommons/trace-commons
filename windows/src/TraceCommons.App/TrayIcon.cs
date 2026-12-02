@@ -830,7 +830,8 @@ public sealed class TrayIcon : IDisposable
 
         // The Mac's strip in the logo kit's single ink for the bar it sits
         // on: white on a dark taskbar, black on a light one (menuItemMark),
-        // its badge cut from that ink and never red, the news ring and halo
+        // its badge cut from that ink and never red, the news ring (macOS
+        // and GTK now draw a solid dot; not yet ported here) and halo
         // in purpleText, the attention capsule in menuModeNever. Every
         // colour is a generated token (HomeTrayInks); the taskbar, not the
         // app window, decides which appearance, as Windows does not recolour

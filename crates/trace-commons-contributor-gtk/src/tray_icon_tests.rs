@@ -295,6 +295,9 @@ fn the_credit_burst_is_the_macs() {
         "let angle = slot * 0.88 * .pi + (GlassCoinBurst.noise(index, 21) - 0.5) * 0.14",
         "speed: 44 + GlassCoinBurst.noise(index, 22) * 58,",
         "return CGVector(dx: cos(coin.angle) * reach, dy: sin(coin.angle) * reach * 0.45 + fall)",
+        "return CGVector(dx: free.dx > 0 ? free.dx * sideways : free.dx, dy: free.dy)",
+        "let room = width - 1 - markSize / 2",
+        "return max(0, min(1, Double(room - stripWidest) / stripFarthest))",
         "let radius = (Self.height / 2) * CGFloat(0.45 + 0.55 * (t / GlassCoinBurst.flashDuration))",
         "let flash = (1 - t / 0.3) * 0.55",
     ] {
@@ -590,4 +593,32 @@ fn a_celebration_draws_the_slot_once_per_size() {
     // At rest nothing is kept or drawn from them.
     let _ = pixmaps_at(&strip, Scheme::Light, None);
     assert_eq!(base::drawn() - before, PIXMAP_SIZES.len());
+}
+
+/// The tray's canvas is the mark alone, so the burst shrinks to it, as the
+/// Mac's strip does (`stripSideways(width:)`): no coin passes the canvas's
+/// side edges at any moment, and only rightward reach is shortened.
+#[test]
+fn the_credit_burst_fits_the_mark_only_canvas() {
+    use credit::*;
+    let sideways = sideways(MARK_SIZE, MARK_SIZE);
+    assert!(sideways > 0.0 && sideways < 1.0, "{sideways}");
+    assert_eq!(credit::sideways(400.0, MARK_SIZE), 1.0);
+    let centre = MARK_SIZE / 2.0;
+    for coin in coins() {
+        let mut t = 0.0;
+        while t <= DURATION_SECONDS {
+            let (dx, _) = offset_within(&coin, t, sideways);
+            let edge = centre + dx + coin.diameter / 2.0;
+            assert!(
+                edge <= MARK_SIZE - 1.0 + 1e-9,
+                "coin past the edge at {t}: {edge}"
+            );
+            let (free, _) = offset(&coin, t);
+            if free <= 0.0 {
+                assert_eq!(dx, free, "leftward reach is unchanged");
+            }
+            t += 0.02;
+        }
+    }
 }

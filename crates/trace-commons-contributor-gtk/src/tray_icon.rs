@@ -643,6 +643,27 @@ pub mod credit {
         )
     }
 
+    /// `stripCoinOffset(_:at:sideways:)`: the same, with its reach to the
+    /// right, the side the canvas's edge cuts off, shortened by `sideways`,
+    /// and only that.
+    pub fn offset_within(coin: &Coin, t: f64, sideways: f64) -> (f64, f64) {
+        let (dx, dy) = offset(coin, t);
+        (if dx > 0.0 { dx * sideways } else { dx }, dy)
+    }
+
+    /// `stripSideways(width:)`: how much of its reach a coin flies to the
+    /// right in a canvas `width` wide whose mark is `mark` wide, so that no
+    /// coin passes the edge. The tray's canvas is the mark alone, so the
+    /// burst shrinks to it rather than losing the coins that would pass it.
+    pub fn sideways(width: f64, mark: f64) -> f64 {
+        let coins = coins();
+        let farthest = coins.iter().map(|c| c.speed).fold(0.0, f64::max) / DRAG;
+        let widest = coins.iter().map(|c| c.diameter).fold(0.0, f64::max);
+        // The canvas draws a coin only 1pt inside its edge.
+        let room = width - 1.0 - mark / 2.0;
+        ((room - widest) / farthest).clamp(0.0, 1.0)
+    }
+
     /// The mark's canvas `t` seconds in, `width` by `height` points with
     /// the mark at `(0, (height - mark) / 2)`, drawn as the Mac's Canvas
     /// draws it: the flash, the mark in `ink` lifted by the hop, the gold
@@ -680,18 +701,21 @@ pub mod credit {
         }
         cr.push_group();
         let spark = Rgb::hex(SPARK);
+        let sideways = sideways(width, mark);
         for coin in coins() {
             let flown = t - coin.delay;
             if flown <= 0.0 {
                 continue;
             }
-            let (dx, dy) = offset(&coin, t);
+            let (dx, dy) = offset_within(&coin, t, sideways);
             let point = (centre.0 + dx, centre.1 + dy);
+            // Side to side the reach already fits the canvas; this drops
+            // only a coin that has fallen or risen past the bar's height.
             if point.0 < 1.0 || point.0 > width - 1.0 || point.1 < 1.0 || point.1 > height - 1.0 {
                 continue;
             }
             if flown < 0.45 {
-                let (bx, by) = offset(&coin, (t - 0.04).max(0.0));
+                let (bx, by) = offset_within(&coin, (t - 0.04).max(0.0), sideways);
                 let dot = coin.diameter * 0.38;
                 spark.source(cr, 0.75 * (1.0 - flown / 0.45));
                 cr.arc(centre.0 + bx, centre.1 + by, dot / 2.0, 0.0, TAU);
