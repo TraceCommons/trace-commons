@@ -407,10 +407,21 @@ fn pixels_at(strip: &Strip, scheme: Scheme, burst: Option<f64>) -> Vec<u8> {
 
 /// The topmost row any pixel of the mark's column covers.
 fn top_row(data: &[u8]) -> usize {
+    top_row_in(data, 4..18)
+}
+
+/// The topmost row any pixel in columns `xs` covers.
+fn top_row_in(data: &[u8], xs: std::ops::Range<usize>) -> usize {
     (0..22)
-        .find(|y| (4..18).any(|x| data[(y * 22 + x) * 4] > 128))
+        .find(|y| xs.clone().any(|x| data[(y * 22 + x) * 4] > 128))
         .expect("drawn")
 }
+
+/// Columns left of the mark's centre (x = 11 at 22 px), where no coin or
+/// spark is drawn: every coin flies rightward from the centre (its angle
+/// is within +-0.44 pi, so its cosine is positive) and the widest is 3.6pt
+/// across, so the burst never reaches left of x = 9.
+const LEFT_OF_THE_COINS: std::ops::Range<usize> = 4..8;
 
 /// At rest, and once the burst has run its 1.7 s, the icon is the plain
 /// strip; between, it draws only inside the mark's 14-point column, as the
@@ -438,13 +449,31 @@ fn the_burst_stays_in_the_marks_column_and_ends_on_the_rest_frame() {
 /// The mark rises two points at the hop's peak and is back by its end.
 #[test]
 fn the_mark_hops_two_points() {
+    // Measured left of the coins: they now stay inside the 14-point canvas
+    // (`credit::sideways`), so one rising above the mark would read as the
+    // mark's top across the whole column.
     let plain = strip(Condition::Live, None, Mark::None);
-    let rest = top_row(&pixels_at(&plain, Scheme::Light, None));
+    let resting = pixels_at(&plain, Scheme::Light, None);
+    let rest = top_row_in(&resting, LEFT_OF_THE_COINS);
     assert_eq!(
-        top_row(&pixels_at(&plain, Scheme::Light, Some(0.175))),
+        rest,
+        top_row(&resting),
+        "the left columns see the mark's top"
+    );
+    assert_eq!(
+        top_row_in(
+            &pixels_at(&plain, Scheme::Light, Some(0.175)),
+            LEFT_OF_THE_COINS
+        ),
         rest - 2
     );
-    assert_eq!(top_row(&pixels_at(&plain, Scheme::Light, Some(0.36))), rest);
+    assert_eq!(
+        top_row_in(
+            &pixels_at(&plain, Scheme::Light, Some(0.36)),
+            LEFT_OF_THE_COINS
+        ),
+        rest
+    );
 }
 
 /// Held at full gleam, the N reads gold (`GlassCoinBurst.gold` #F5B921
