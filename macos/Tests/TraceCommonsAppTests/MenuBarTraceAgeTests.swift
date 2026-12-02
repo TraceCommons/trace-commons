@@ -36,6 +36,7 @@ final class MenuBarTraceAgeTests: XCTestCase {
         XCTAssertTrue(shows(days([0, 3, 6], from: now)), "the seventh day back still counts")
         XCTAssertFalse(shows(days([0, 3, 7], from: now)), "the eighth day back is out of the window")
         XCTAssertFalse(shows(days([8, 9, 10], from: now)), "old activity does not count")
+        XCTAssertFalse(shows(days([-1, 0, 1], from: now)), "future timestamps do not count")
     }
 
     func testFirstTraceAgeAloneNeverDrawsTheGraph() {

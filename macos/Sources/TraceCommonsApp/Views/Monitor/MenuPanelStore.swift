@@ -631,7 +631,7 @@ enum MenuPanelData {
     ) -> Bool {
         let today = calendar.startOfDay(for: now)
         guard let since = calendar.date(byAdding: .day, value: -(recentDays - 1), to: today) else { return false }
-        let days = Set(traceTimes.filter { $0 >= since }.map { calendar.startOfDay(for: $0) })
+        let days = Set(traceTimes.filter { $0 >= since && $0 <= now }.map { calendar.startOfDay(for: $0) })
         if days.count >= activeDaysForGraph { return true }
         guard capped, let firstTraceAt else { return false }
         return now.timeIntervalSince(firstTraceAt) >= graphAfter

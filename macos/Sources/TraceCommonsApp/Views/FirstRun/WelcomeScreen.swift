@@ -99,7 +99,10 @@ struct WelcomeScreen: View {
                 copy: guidance,
                 onClose: { showingAgentPrompt = false },
                 start: copy.welcome.start,
-                onStart: { runner.continueFromWelcome() })
+                onStart: {
+                    showingAgentPrompt = false
+                    runner.continueFromWelcome()
+                })
         } else {
             welcome
         }

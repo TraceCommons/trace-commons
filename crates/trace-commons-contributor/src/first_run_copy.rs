@@ -574,7 +574,7 @@ pub fn first_run_copy() -> FirstRunCopy {
             action: "Set up with an agent",
             title: "Set up with your AI agent",
             body: "Copy this prompt into an AI agent that can use your terminal.",
-            prerequisite: "Press Get started and sign in first. Keep that app open while we process the request.",
+            prerequisite: "Press Get started and sign in first. Keep the app open while we process the request.",
             prompt: agent_configuration_prompt(),
             copy: "Copy prompt",
             copied: "Copied",
