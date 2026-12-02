@@ -12,9 +12,9 @@
 //! mute (`menu_bar_mark_enabled`), cooldowns and news window, so this module
 //! never decides to light one, only whether a lit one has its slot.
 //!
-//! Not drawn here: the 24-hour bars (the Mac leaves them out until a
-//! machine has a few days of data, and nothing on Linux reads the columns
-//! yet) and the attention capsule, which the owner's decision for the tray
+//! Not drawn here: the 24-hour bars (the Mac leaves them out until traces
+//! fall on at least 3 of the last 7 days, and nothing on Linux reads the
+//! columns yet) and the attention capsule, which the owner's decision for the tray
 //! does not name. The condition still keeps the dot off whenever the Mac
 //! would draw that capsule in the slot.
 //!

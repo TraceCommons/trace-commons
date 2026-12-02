@@ -462,6 +462,7 @@ final class MenuPanelStore {
         MenuPanelData.showsGraph(
             traceTimes: history.compactMap(\.submittedAt) + TracesGraphModel.keptTimes(pending, tool: nil),
             capped: history.count >= HomeStore.historyLimit,
+            oldestListed: history.compactMap(\.submittedAt).min(),
             firstTraceAt: firstTraceAt, now: stripNow)
     }
 }
@@ -623,17 +624,33 @@ enum MenuPanelData {
 
     /// Whether traces have recurred over several days: at least
     /// `activeDaysForGraph` of the last `recentDays` days have a trace
-    /// shared or found. `capped` says the history page was full, so the
-    /// days before its oldest row are unknown, not quiet: a busy
-    /// enrollment whose first trace is `graphAfter` old then counts.
+    /// shared or found during this enrollment.
+    ///
+    /// History and the queue survive unenrollment and carry no enrollment,
+    /// so only times at or after `firstTraceAt` count: the daemon keeps that
+    /// date to this enrollment (`first_trace.rs`), and a previous account's
+    /// traces never open a new account's graph. With no first trace there
+    /// is nothing of this enrollment's to count.
+    ///
+    /// `capped` says the history page was full. Its rows are the newest, so
+    /// when `oldestListed`, its oldest shared time, is before the window the
+    /// page already lists every trace in it and the day count stands. Only
+    /// when the page ends inside the window are the earlier days unknown,
+    /// not quiet: a busy enrollment whose first trace is `graphAfter` old
+    /// then counts.
     static func showsGraph(
-        traceTimes: [Date], capped: Bool, firstTraceAt: Date?, now: Date, calendar: Calendar = .current
+        traceTimes: [Date], capped: Bool, oldestListed: Date?, firstTraceAt: Date?, now: Date,
+        calendar: Calendar = .current
     ) -> Bool {
+        guard let firstTraceAt else { return false }
         let today = calendar.startOfDay(for: now)
         guard let since = calendar.date(byAdding: .day, value: -(recentDays - 1), to: today) else { return false }
-        let days = Set(traceTimes.filter { $0 >= since && $0 <= now }.map { calendar.startOfDay(for: $0) })
+        let days = Set(traceTimes
+            .filter { $0 >= since && $0 >= firstTraceAt && $0 <= now }
+            .map { calendar.startOfDay(for: $0) })
         if days.count >= activeDaysForGraph { return true }
-        guard capped, let firstTraceAt else { return false }
+        guard capped else { return false }
+        if let oldestListed, oldestListed < since { return false }
         return now.timeIntervalSince(firstTraceAt) >= graphAfter
     }
 

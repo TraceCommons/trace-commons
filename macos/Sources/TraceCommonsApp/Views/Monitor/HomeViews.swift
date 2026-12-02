@@ -910,6 +910,7 @@ private struct HistoryPage: View {
                         submissionsHeader
                         refreshOutcome
                         list
+                        heldSentence
                     }
                 }
                 HistoryCreditCard(store: store)
@@ -1092,6 +1093,22 @@ private struct HistoryPage: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(words?.filterLabel ?? MonitorWords.history)
+        }
+    }
+
+    /// The core's held sentence, said once under the list while the Privacy
+    /// review card, which otherwise says it, is not drawn and the list holds
+    /// a held row: after a failed `history_rollup` read the rollup is nil
+    /// and the card goes, but the rows stay, and a held row no longer says
+    /// the sentence itself (`HistoryListRow.explanations`).
+    @ViewBuilder
+    private var heldSentence: some View {
+        if HistoryList.saysHeldSentenceUnderList(rollupQuarantined: rollup?.quarantined, rows: store.history),
+           !MonitorWords.heldExplanation.isEmpty {
+            Text(MonitorWords.heldExplanation)
+                .fixedSize(horizontal: false, vertical: true)
+                .glassType(GlassTokens.TypeScale.caption)
+                .foregroundStyle(GlassColor.textSecondary)
         }
     }
 
@@ -1348,9 +1365,12 @@ private struct HistoryListRow: View {
     /// nothing, never a blank line. A held row the server said nothing
     /// about does not repeat the core's held sentence
     /// (`MonitorScreensCopy.heldExplanation`): its Status line already says
-    /// held, and the sentence is said once on the page (the Privacy review
-    /// card) and in the opened row. Repeated on every held row it made a
-    /// folder's rows read the same (tester feedback, 2026-12-01).
+    /// held, and the sentence is said once on the page and in the opened
+    /// row. On the page the Privacy review card says it; while that card is
+    /// not drawn (a failed rollup read leaves the rows but no count) the
+    /// page says it once under the list (`HistoryPage.heldSentence`).
+    /// Repeated on every held row it made a folder's rows read the same
+    /// (tester feedback, 2026-12-01).
     @ViewBuilder
     private var explanations: some View {
         let lines = HeldExplanations.lines(in: [row.explanations ?? []])
@@ -1554,6 +1574,16 @@ enum HistoryList {
             }
         }
         return counts
+    }
+
+    /// Whether the History page says the core's held sentence under its
+    /// list: only while the Privacy review card, drawn when the rollup
+    /// counts something held, is not, and the list holds a held row. Held
+    /// rows do not say it each (`HistoryListRow.explanations`), so without
+    /// this a failed rollup read left the page with no word of why.
+    static func saysHeldSentenceUnderList(rollupQuarantined: Int?, rows: [DaemonData.HistoryRow]?) -> Bool {
+        if let quarantined = rollupQuarantined, quarantined > 0 { return false }
+        return rows?.contains { $0.status == Filter.quarantined.rawValue } ?? false
     }
 
     static func rows(_ rows: [DaemonData.HistoryRow], filter: Filter) -> [DaemonData.HistoryRow] {

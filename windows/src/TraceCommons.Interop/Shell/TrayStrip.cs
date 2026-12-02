@@ -74,7 +74,7 @@ public static class TrayStrip
     public const double HaloLine = 2;
     public const double HaloReach = HaloInset + HaloLine / 2;
 
-    /// <summary>MenuBarPanel.swift:717-719: the news ring, 9 points stroked 1.5.</summary>
+    /// <summary>The news ring, 9 points stroked 1.5: the Mac's old news mark. The Mac (GlassMenuBarStrip.slot) and GTK now draw a small solid dot (GlassMenuBarStrip.newsDot) level with the mark's top; this tray still draws the ring until it is ported to the dot.</summary>
     public const double RingSize = 9;
     public const double RingLine = 1.5;
 

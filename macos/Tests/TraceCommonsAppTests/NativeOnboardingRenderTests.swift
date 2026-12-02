@@ -106,6 +106,19 @@ final class NativeOnboardingRenderTests: XCTestCase {
         XCTAssertEqual(runner.state, before)
     }
 
+    /// Get started on the agent guidance hides it and takes Welcome's own
+    /// step to Tools, without a daemon call.
+    @MainActor
+    func testAgentGuidanceGetStartedTakesWelcomesStep() {
+        let daemon = RecordingFirstRunDaemon()
+        let runner = FirstRunRunner(state: FirstRunState(step: .welcome), daemon: daemon)
+        var hidden = false
+        WelcomeScreen.startFromAgentGuidance(runner: runner) { hidden = true }
+        XCTAssertTrue(hidden)
+        XCTAssertEqual(runner.state.step, .tools)
+        XCTAssertTrue(daemon.log.isEmpty)
+    }
+
     @MainActor
     private func render<V: View>(_ view: V, size: CGSize, to url: URL, settle: TimeInterval = 0) throws {
         // ImageRenderer cannot draw AppKit-backed TextFields: it emits a

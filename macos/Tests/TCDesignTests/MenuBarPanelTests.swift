@@ -153,7 +153,7 @@ final class MenuBarPanelTests: XCTestCase {
         XCTAssertTrue(unknown.allSatisfy { $0.verified == 0 && $0.calls == 0 }, "unknown Private AI draws nothing")
     }
 
-    /// The nudge mark: the news ring only in the badge's empty slot on a
+    /// The nudge mark: the news dot only in the badge's empty slot on a
     /// live strip; the halo only around a badge that is drawn. Never over
     /// the attention mark, never on an unavailable strip.
     @MainActor

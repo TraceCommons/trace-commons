@@ -529,11 +529,32 @@ pub struct AgentConfigurationCopy {
 /// The sample prompt the agent guidance copies: the part of
 /// `docs/examples/agent-configuration-prompt.md` after its `---` rule. The
 /// lines above the rule speak to the person reading the doc, not to the
-/// agent, so they never reach the clipboard.
+/// agent, so they never reach the clipboard. The doc names the production
+/// app; a staging build names its own channel instead, so its prompt never
+/// points the agent at production's app and state (`channel`: a staging
+/// build never shows production's command).
 fn agent_configuration_prompt() -> &'static str {
-    after_rule(include_str!(
-        "../../../docs/examples/agent-configuration-prompt.md"
-    ))
+    static PROMPT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        for_channel(
+            after_rule(include_str!(
+                "../../../docs/examples/agent-configuration-prompt.md"
+            )),
+            crate::channel::CHANNEL,
+        )
+    });
+    PROMPT.as_str()
+}
+
+/// The doc's line naming the app the agent configures, for production.
+const PRODUCTION_APP_LINE: &str = "App: the production Near AI Gateway app on this computer.";
+
+/// `prompt` with its app line naming `channel` rather than production.
+fn for_channel(prompt: &str, channel: &str) -> String {
+    prompt.replacen(
+        PRODUCTION_APP_LINE,
+        &PRODUCTION_APP_LINE.replacen("production", channel, 1),
+        1,
+    )
 }
 
 /// What follows the first line that is only `---`, trimmed, or all of `doc`
@@ -1400,6 +1421,37 @@ mod tests {
         assert!(!prompt.contains("---"), "{prompt}");
         assert!(!prompt.contains('['), "a blank to fill in: {prompt}");
         assert!(prompt.contains("Do not approve or submit individual traces"));
+    }
+
+    /// The copied prompt names this build's own channel, so a staging
+    /// build's agent never configures the production app. The doc must keep
+    /// the exact line `for_channel` rewrites, or a staging build would copy
+    /// production's.
+    #[test]
+    fn agent_prompt_names_this_builds_channel() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert_eq!(
+            prompt.matches(PRODUCTION_APP_LINE).count(),
+            usize::from(crate::channel::CHANNEL == "production")
+        );
+        assert!(prompt.contains(&format!(
+            "App: the {} Near AI Gateway app on this computer.",
+            crate::channel::CHANNEL
+        )));
+        let staging = super::for_channel(prompt, "staging");
+        assert!(staging.contains("App: the staging Near AI Gateway app on this computer."));
+        assert!(!staging.contains("production"), "{staging}");
+    }
+
+    /// The defaults keep what the person already chose and leave finishing
+    /// setup to the app, so pasting the prompt unchanged neither replaces
+    /// chosen data uses nor completes setup under an open first run.
+    #[test]
+    fn agent_prompt_defaults_keep_existing_choices() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert!(prompt.contains("Setup: leave setup for me to finish in the app."));
+        assert!(prompt.contains("Data uses: keep my current data uses."));
+        assert!(!prompt.contains("only the required use. Choose no optional uses."));
     }
 
     /// The rule is found with either line ending, so a Windows checkout's

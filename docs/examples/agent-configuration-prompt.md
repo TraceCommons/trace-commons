@@ -8,14 +8,14 @@ Configure my Near AI Gateway app through its CLI.
 
 My choices are below. Each one starts as a safe default; I may have changed some of them.
 
-App: the production app, installed in Applications.
+App: the production Near AI Gateway app on this computer.
 Settings: keep my current settings.
 Folders: keep each folder's current rule. Do not turn on automatic contributing.
 Trace value: tell me the estimated value of my traces that are waiting, where the app has an estimate.
-Setup: finish setup when you are done.
-Data uses: only the required use. Choose no optional uses.
+Setup: leave setup for me to finish in the app.
+Data uses: keep my current data uses. If none are chosen yet, choose only the required use.
 
-Use the app's bundled `near-ai` CLI when available and its matching channel/configuration directory. Read `--version` and `--help`; first run `--json config show`, which requires the running daemon without creating missing state. Only after it succeeds, check `--json daemon status` and confirm `daemon_running: true`. If `config show` reports `daemon-unreachable` while the app is open, setup in the app has not begun: ask me to press Get started in the app, choose my tools and sign in, then try again. If the selected app is not installed or not running, explain that instead of changing another app or creating offline state.
+Use the app's bundled `near-ai` CLI when available and its matching channel/configuration directory. Read `--version` and `--help`; first run `--json config show`, which requires the running daemon without creating missing state. Only after it succeeds, check `--json daemon status` and confirm `daemon_running: true`. If `config show` reports `daemon-unreachable` while the app is open and I have not yet pressed Get started, setup in the app has not begun: ask me to press Get started in the app, choose my tools and sign in, then try again. Otherwise check that you are using the app's state directory and can open its socket, and report the failure. If the selected app is not installed or not running, explain that instead of changing another app or creating offline state.
 
 1. Read `--json config schema` and `--json config show`. Use the running daemon's schema to discover supported settings. Do not infer writable fields from the full settings output or edit settings files directly.
 2. Read `--json daemon projects` to identify folder paths, saved `folder_mode`, effective `mode`, and backlog scope. Read `--json daemon pending` for requested trace estimates. Report an absent estimate as unknown. `settlement_estimate.low_usd_micros` and `high_usd_micros` are an estimated inference-credit range: divide by 1,000,000 for dollars, never promise payment, and never interpret legacy `credit_estimate` as dollars. Inspect aggregate provenance from `daemon status` if available. Mark any saved-state response as stale rather than live.

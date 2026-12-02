@@ -730,7 +730,7 @@ struct MenuBarStripLabel: View {
             snapshot: snap, store: store, scale: displayScale, creditBurst: creditBurst)
         // The mark's words, only while the strip draws the mark: the badge
         // and condition come from a different read than the nudge, and a
-        // ring or halo the strip hid is never spoken or shown as a tooltip.
+        // news dot or halo the strip hid is never spoken or shown as a tooltip.
         let words = MenuPanelStatus.markWords(
             store.status?.nudge, available: available, badge: inputs.badge, condition: inputs.condition)
         Image(nsImage: cache.image(for: inputs, render: Self.rendered))

@@ -218,7 +218,9 @@ old behaviour, because no application has shipped against `v1` yet. See
 - **Nudge A3 (the news mark and the halo).** `status.nudge` gains `mark`
   (`news`, `ready`, `none` or `unknown`) and `mark_kinds` (the kind labels
   that lit it), both always present: the menu-bar icon state. `news` is a
-  hollow ring below paused, only while `decisions_owed` is 0, for verdict
+  small solid dot past the mark, level with its top (macOS and GTK; the
+  Windows tray still draws a hollow ring in the badge's slot until it is
+  ported), below paused, only while `decisions_owed` is 0, for verdict
   news that is unacknowledged and younger than 72 hours; `ready` is a halo
   around the badge, only while `decisions_owed` is above 0, for idle-session
   candidates. No new method and no new event: the mark reads
@@ -1348,7 +1350,7 @@ decides where it draws, and it never replaces or hides a higher state.
 
 | `mark` | Means | Holds only while |
 |---|---|---|
-| `news` | Something new to look at, nothing to decide: a hollow ring in the badge's slot, below paused | `decisions_owed` is 0, every gate below is open, the history poll is fresh, and verdict news is waiting unacknowledged and its newest verdict is less than 72 hours old (DRAFT, owner decision 19) |
+| `news` | Something new to look at, nothing to decide: a small solid dot past the mark, level with its top, while the badge's slot is empty (macOS and GTK; the Windows tray still draws a hollow ring in the badge's slot until it is ported), below paused | `decisions_owed` is 0, every gate below is open, the history poll is fresh, and verdict news is waiting unacknowledged and its newest verdict is less than 72 hours old (DRAFT, owner decision 19) |
 | `ready` | Some of the decisions owed are idle sessions: a halo around the badge. The number is unchanged | `decisions_owed` is above 0, every gate below is open, `status.idle_sessions.count` is at least 1, `notify.idle_sessions` is on, and no in-app "Not now" for `idle_sessions` or `review_backlog` is in force |
 | `none` | Nothing is lit | otherwise, or a gate below is closed |
 | `unknown` | The daemon cannot say | the daemon is unhealthy (`health.last_error_label` set), or, with nothing owed, the history poll is stale (as for `state`) |
@@ -1394,7 +1396,7 @@ publishes `status_changed` for it, as for every time-driven change to
 `status`.
 
 **Older daemons.** A daemon predating A3 sends no `mark`. A shell draws no
-ring and no halo for an absent `mark`, for `none` or for `unknown`: absent
+news mark and no halo for an absent `mark`, for `none` or for `unknown`: absent
 news is no news, and the badge, attention, unavailable and paused states keep
 their own fail-closed rules.
 
