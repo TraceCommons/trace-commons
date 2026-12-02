@@ -343,14 +343,12 @@ fn round_trip_fixture(hash: &str, policy_label: &str, credential: &str) -> Invit
         allowed_consent_scopes: vec!["model_training".to_string()],
         allowed_uses: vec!["research".to_string()],
         max_uses: 3,
-        // A fixed, whole-second timestamp (not `Utc::now()`): `timestamptz`
-        // truncates to microsecond precision, and `Utc::now()` carries
-        // nanoseconds, which would make the round-trip equality assertion
-        // below flaky.
+        // A whole-second future timestamp: `timestamptz` truncates to
+        // microsecond precision, and `Utc::now()` carries nanoseconds, which
+        // would make the round-trip equality assertion below flaky.
         expires_at: Some(
-            chrono::DateTime::parse_from_rfc3339("2026-12-01T00:00:00Z")
-                .expect("parse fixture expires_at")
-                .with_timezone(&chrono::Utc),
+            chrono::DateTime::from_timestamp(chrono::Utc::now().timestamp() + 30 * 86_400, 0)
+                .expect("future fixture expires_at"),
         ),
         issuance_source: "issuance-source-round-trip".to_string(),
         issued_by_label: Some("issued-by-round-trip".to_string()),
