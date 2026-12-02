@@ -455,11 +455,8 @@ fn the_mark_hops_two_points() {
     let plain = strip(Condition::Live, None, Mark::None);
     let resting = pixels_at(&plain, Scheme::Light, None);
     let rest = top_row_in(&resting, LEFT_OF_THE_COINS);
-    assert_eq!(
-        rest,
-        top_row(&resting),
-        "the left columns see the mark's top"
-    );
+    // The left columns see the mark's top.
+    assert_eq!(rest, top_row(&resting));
     assert_eq!(
         top_row_in(
             &pixels_at(&plain, Scheme::Light, Some(0.175)),
@@ -639,13 +636,10 @@ fn the_credit_burst_fits_the_mark_only_canvas() {
         while t <= DURATION_SECONDS {
             let (dx, _) = offset_within(&coin, t, sideways);
             let edge = centre + dx + coin.diameter / 2.0;
-            assert!(
-                edge <= MARK_SIZE - 1.0 + 1e-9,
-                "coin past the edge at {t}: {edge}"
-            );
+            assert!(edge <= MARK_SIZE - 1.0 + 1e-9, "{t}: {edge}");
             let (free, _) = offset(&coin, t);
             if free <= 0.0 {
-                assert_eq!(dx, free, "leftward reach is unchanged");
+                assert_eq!(dx, free);
             }
             t += 0.02;
         }
