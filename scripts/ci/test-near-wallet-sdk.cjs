@@ -117,6 +117,17 @@ const server = http.createServer(async (req, res) => {
           platform: { web: origin },
           permissions: { storage: true },
         },
+        {
+          id: "intear-wallet",
+          name: "Intear Wallet",
+          icon: "https://wallet.intear.tech/favicon.svg",
+          website: "https://wallet.intear.tech",
+          type: "sandbox",
+          version: "1.0.0",
+          features: { mainnet: true, signMessage: true, signInWithoutAddKey: true },
+          platform: { web: "https://wallet.intear.tech" },
+          permissions: {},
+        },
       ],
     },
   };
@@ -136,7 +147,10 @@ const { chromium } = require(
     server.listen(0, "127.0.0.1", resolve);
   });
   const origin = "http://127.0.0.1:" + server.address().port;
-  const browserInstance = await chromium.launch({ headless: true });
+  const browserInstance = await chromium.launch({
+    headless: true,
+    ignoreDefaultArgs: ["--disable-popup-blocking"],
+  });
   try {
     const context = await browserInstance.newContext();
     const page = await context.newPage();
@@ -179,9 +193,75 @@ const { chromium } = require(
         .getByRole("button", { name: "Connect wallet", exact: true })
         .click();
       await page
-        .locator(".hot-connector-popup .connect-item")
+        .locator(".hot-connector-popup .connect-item[data-type=fixture-wallet]")
         .waitFor({ state: "visible" });
     }
+
+    await context.route("https://wallet.intear.tech/connect", (route) =>
+      route.fulfill({ contentType: "text/html", body: `<script>
+        window.addEventListener("message", (event) => {
+          if (event.source === window.opener && event.origin === ${JSON.stringify(origin)}
+              && event.data.type === "signIn") window.signIn = event.data.data;
+        });
+        window.opener.postMessage({type: "ready"}, ${JSON.stringify(origin)});
+      </script>` }),
+    );
+    await fresh();
+    await openChooser();
+    const popupOpened = page.waitForEvent("popup", { timeout: 5000 });
+    await page.locator(".hot-connector-popup .connect-item[data-type=intear-wallet]").click();
+    const popup = await popupOpened;
+    await popup.waitForFunction(() => window.signIn);
+    const signIn = await popup.evaluate(() => window.signIn);
+    assert.equal(signIn.version, "V3");
+    assert.deepEqual(Object.keys(JSON.parse(signIn.message)), ["messageToSign"]);
+    assert.equal(signIn.contractId, undefined);
+    assert.deepEqual(await page.evaluate(() => ({
+      local: Object.keys(localStorage),
+      session: Object.keys(sessionStorage),
+    })), { local: [], session: [] });
+    assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
+    await popup.evaluate((target) => {
+      window.opener.postMessage({
+        type: "connected",
+        accountId: "synthetic.near",
+        functionCallKeyAdded: false,
+        signedMessage: {
+          accountId: "synthetic.near", publicKey: "ed25519:" + "1".repeat(32),
+          signature: btoa("\0".repeat(64)),
+        },
+      }, target);
+    }, origin);
+    await statusIs("canonical-received");
+    assert.equal(popup.isClosed(), true);
+    assert.equal(requests.filter((r) => r.method === "POST" && r.validForm).length, 1);
+    console.log("PASS real IIFE Intear selection and cross-origin popup with no loopback storage");
+
+    await fresh();
+    await openChooser();
+    const pendingPopup = page.waitForEvent("popup", { timeout: 5000 });
+    await page.locator(".hot-connector-popup .connect-item[data-type=intear-wallet]").click();
+    const pending = await pendingPopup;
+    await pending.waitForFunction(() => window.signIn);
+    let finishCancellation;
+    const cancellationReceipt = new Promise((resolve) => { finishCancellation = resolve; });
+    const holdCancellation = async (route) => {
+      await cancellationReceipt;
+      await route.continue();
+    };
+    await page.route("**/near-ai/near-wallet/result", holdCancellation);
+    const popupClosed = pending.waitForEvent("close", { timeout: 2500 });
+    await page.locator("#cancel").click();
+    try {
+      await popupClosed;
+    } finally {
+      finishCancellation();
+    }
+    await statusIs("canonical-cancelled");
+    await page.unroute("**/near-ai/near-wallet/result", holdCancellation);
+    assert.equal(pending.isClosed(), true);
+    assert.equal(requests.filter((r) => r.method === "POST" && r.validForm).length, 1);
+    console.log("PASS cancelling Intear sign-in closes the pending wallet window");
 
     await fresh();
     await page.evaluate(async () => {
