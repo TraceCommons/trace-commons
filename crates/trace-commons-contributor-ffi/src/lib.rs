@@ -1888,6 +1888,12 @@ unsafe fn subscribe_inner(
         // point, so an event published between this call returning and the
         // background task's first poll is still delivered instead of lost.
         let mut rx = shared.events.subscribe();
+        let mut chat_rx = declaration
+            .as_ref()
+            .is_some_and(|d| {
+                d.accepts_any(trace_commons_contributor::daemon::chat::CHAT_OPT_IN_EVENTS)
+            })
+            .then(|| shared.chat_events.subscribe());
 
         let token = handle_ref.next_subscription.fetch_add(1, Ordering::Relaxed);
         let shutdown = Arc::clone(&shared);
@@ -1898,41 +1904,80 @@ unsafe fn subscribe_inner(
                 if shutdown.shutdown.load(Ordering::Relaxed) {
                     break;
                 }
-                match tokio::time::timeout(std::time::Duration::from_millis(250), rx.recv()).await {
-                    // An opt-in event reaches only a subscriber that declared
-                    // it, exactly as the socket withholds it from one that
-                    // did not. `tc_subscribe` declares nothing. See
-                    // `ipc::OPT_IN_EVENTS`.
-                    Ok(Ok(event))
-                        if ipc::event_is_opt_in(&event.event)
-                            && !declaration
-                                .as_ref()
-                                .is_some_and(|d| d.accepts(&event.event)) =>
-                    {
-                        continue;
-                    }
-                    Ok(Ok(event)) => {
-                        let json = serde_json::to_string(&event).unwrap_or_default();
-                        if let Ok(c) = CString::new(json) {
-                            cb(c.as_ptr(), ctx.0);
+                let mut tick =
+                    std::pin::pin!(tokio::time::sleep(std::time::Duration::from_millis(250)));
+                tokio::select! {
+                    () = &mut tick => continue,
+                    res = rx.recv() => {
+                        match res {
+                            // An opt-in event reaches only a subscriber that declared
+                            // it, exactly as the socket withholds it from one that
+                            // did not. `tc_subscribe` declares nothing. See
+                            // `ipc::OPT_IN_EVENTS`.
+                            Ok(event)
+                                if ipc::event_is_opt_in(&event.event)
+                                    && !declaration
+                                        .as_ref()
+                                        .is_some_and(|d| d.accepts(&event.event)) =>
+                            {
+                                continue;
+                            }
+                            Ok(event) => {
+                                let json = serde_json::to_string(&event).unwrap_or_default();
+                                if let Ok(c) = CString::new(json) {
+                                    cb(c.as_ptr(), ctx.0);
+                                }
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                                // A gap in the event stream is itself information
+                                // the host needs -- silently continuing here would
+                                // drop UI updates with no signal that anything was
+                                // missed.
+                                let json = serde_json::json!({
+                                    "event": "lagged",
+                                    "data": { "skipped": skipped },
+                                })
+                                .to_string();
+                                if let Ok(c) = CString::new(json) {
+                                    cb(c.as_ptr(), ctx.0);
+                                }
+                            }
                         }
                     }
-                    Ok(Err(tokio::sync::broadcast::error::RecvError::Closed)) => break,
-                    Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped))) => {
-                        // A gap in the event stream is itself information
-                        // the host needs -- silently continuing here would
-                        // drop UI updates with no signal that anything was
-                        // missed.
-                        let json = serde_json::json!({
-                            "event": "lagged",
-                            "data": { "skipped": skipped },
-                        })
-                        .to_string();
-                        if let Ok(c) = CString::new(json) {
-                            cb(c.as_ptr(), ctx.0);
+                    chat_res = async {
+                        match chat_rx.as_mut() {
+                            Some(rx) => rx.recv().await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        match chat_res {
+                            Ok(event)
+                                if declaration
+                                    .as_ref()
+                                    .is_some_and(|d| d.accepts(&event.event)) =>
+                            {
+                                let json = serde_json::to_string(&event).unwrap_or_default();
+                                if let Ok(c) = CString::new(json) {
+                                    cb(c.as_ptr(), ctx.0);
+                                }
+                            }
+                            Ok(_) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                                chat_rx = None;
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(skipped)) => {
+                                let json = serde_json::json!({
+                                    "event": "lagged",
+                                    "data": { "skipped": skipped },
+                                })
+                                .to_string();
+                                if let Ok(c) = CString::new(json) {
+                                    cb(c.as_ptr(), ctx.0);
+                                }
+                            }
                         }
                     }
-                    Err(_timeout) => continue,
                 }
             }
         });
@@ -6426,6 +6471,47 @@ pub extern "C" fn tc_shell_words_copy_json() -> *mut c_char {
     })
 }
 
+/// Near AI Gateway Chat words (`chat_copy::chat_copy`): a JSON object of
+/// `ChatCopy`'s fields, shared across desktop shells.
+///
+/// Returns an owned JSON string; free it with [`tc_string_free`]. NULL only
+/// on a caught panic.
+#[unsafe(no_mangle)]
+pub extern "C" fn tc_chat_copy_json() -> *mut c_char {
+    guarded_string_no_err(|| {
+        let copy = trace_commons_contributor::chat_copy::chat_copy();
+        Ok(to_owned_cstring(&serde_json::to_string(&copy)?))
+    })
+}
+
+/// One-line composer disclosure for a Gateway Chat privacy tier
+/// (`chat_copy::tier_disclosure`): `"near_ai"`, `"external"`, or
+/// `"incognito"`.
+///
+/// Fails closed on NULL, non-UTF-8, or any unknown tier string to the
+/// `"incognito"` disclosure line, which claims the least.
+///
+/// Returns an owned string; free it with [`tc_string_free`]. NULL only on a
+/// caught panic.
+///
+/// # Safety
+/// `tier`, if non-null, must point to a valid, NUL-terminated C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_chat_tier_disclosure_line(tier: *const c_char) -> *mut c_char {
+    guarded_string_no_err(|| {
+        use trace_commons_contributor::managed::models::ModelTier;
+        let parsed = match unsafe { borrow_optional_str(tier) } {
+            Some("near_ai") => ModelTier::NearAi,
+            Some("external") => ModelTier::External,
+            Some("incognito") => ModelTier::Incognito,
+            _ => ModelTier::Unknown,
+        };
+        Ok(to_owned_cstring(
+            trace_commons_contributor::chat_copy::tier_disclosure(parsed),
+        ))
+    })
+}
+
 /// The grant screens' words for one disclosure the daemon chose and named
 /// (`consent_copy::automatic_grant_copy_named`): a JSON object of
 /// `AutomaticGrantCopy`'s fields. An armed folder's `list_projects` row says
@@ -7778,5 +7864,71 @@ mod terms_document_tests {
         let round_trip = TermsDocument::parse(value["document"].to_string().as_bytes())
             .expect("the document crosses the boundary intact");
         assert_eq!(round_trip, document);
+    }
+}
+
+#[cfg(test)]
+mod chat_ffi_tests {
+    use super::*;
+    use trace_commons_contributor::chat_copy::{
+        ChatCopy, TIER_DISCLOSURE_EXTERNAL, TIER_DISCLOSURE_INCOGNITO, TIER_DISCLOSURE_NEAR_AI,
+        chat_copy,
+    };
+
+    fn take_owned(ptr: *mut c_char) -> String {
+        assert!(!ptr.is_null());
+        let text = unsafe { CStr::from_ptr(ptr) }
+            .to_str()
+            .expect("owned string is UTF-8")
+            .to_string();
+        unsafe { tc_string_free(ptr) };
+        text
+    }
+
+    #[test]
+    fn chat_copy_json_round_trips_core_table() {
+        let json = take_owned(tc_chat_copy_json());
+        let decoded: ChatCopy = serde_json::from_str(&json).expect("ChatCopy JSON decodes");
+        assert_eq!(decoded, chat_copy());
+    }
+
+    #[test]
+    fn chat_tier_disclosure_line_fails_closed_on_null_unknown_and_invalid_utf8() {
+        let near = CString::new("near_ai").unwrap();
+        let ext = CString::new("external").unwrap();
+        let inc = CString::new("incognito").unwrap();
+        let unknown = CString::new("future_tier").unwrap();
+        let empty = CString::new("").unwrap();
+        let invalid_utf8: [u8; 3] = [0xff, 0xfe, 0x00];
+
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(near.as_ptr()) }),
+            TIER_DISCLOSURE_NEAR_AI
+        );
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(ext.as_ptr()) }),
+            TIER_DISCLOSURE_EXTERNAL
+        );
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(inc.as_ptr()) }),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        // NULL, unknown, empty, and non-UTF-8 must all fail closed to Incognito.
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(std::ptr::null()) }),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(unknown.as_ptr()) }),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(empty.as_ptr()) }),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        assert_eq!(
+            take_owned(unsafe { tc_chat_tier_disclosure_line(invalid_utf8.as_ptr().cast()) }),
+            TIER_DISCLOSURE_INCOGNITO
+        );
     }
 }

@@ -1112,6 +1112,9 @@ struct FoldJob {
     /// The managed routes' ledgers, as the daemon's snapshot holds them;
     /// `Err` when they could not be read.
     managed: Result<Option<Arc<crate::routing::managed_history::ManagedHistory>>, ()>,
+    /// Gateway Chat's own ledger rows (raw SQLite rowids, folded under the
+    /// `"gateway-chat"` cursor in `managed_folded`).
+    chat: Vec<crate::routing::RoutedExchange>,
     now: DateTime<Utc>,
 }
 
@@ -4784,7 +4787,11 @@ pub(crate) fn fold_ledger_after_refresh(
             .exchanges_since(now - Duration::hours(crate::routing::ironwire::REFRESH_WINDOW_HOURS))
     });
     let managed = super::managed_history::snapshot(shared);
-    if ledger.is_none() && !matches!(managed, Ok(Some(_))) {
+    let chat = shared
+        .chat
+        .ledger()
+        .raw_rows_since(DateTime::<Utc>::UNIX_EPOCH);
+    if ledger.is_none() && !matches!(managed, Ok(Some(_))) && chat.is_empty() {
         return;
     }
     submit_ledger_fold(
@@ -4792,6 +4799,7 @@ pub(crate) fn fold_ledger_after_refresh(
         FoldJob {
             window,
             managed,
+            chat,
             now,
         },
     );
@@ -4804,11 +4812,12 @@ pub(crate) fn fold_ledger_after_refresh(
 }
 
 /// Whether any proxy ledger feeds the route tallies: the shared proxy's,
-/// or a managed route's (the Private AI sessions started from the app),
-/// which are folded with or without a shared one.
+/// a managed route's (the Private AI sessions started from the app), or
+/// Gateway Chat's own ledger, which are folded with or without a shared one.
 pub(crate) fn any_ledger(shared: &DaemonShared) -> bool {
     shared.routing_ledger().is_some()
         || matches!(super::managed_history::snapshot(shared), Ok(Some(_)))
+        || shared.chat.ledger().has_rows()
 }
 
 /// Both switches the fold needs, `insights_ledger_feed` and
@@ -4827,11 +4836,19 @@ fn run_fold_job(shared: &DaemonShared, job: FoldJob) {
     let mut speakers =
         || super::inference_map::speakers_from_rows(&super::harness::rows_now(shared));
     let ledger = crate::routing::FixedLedger::new(job.window);
-    let homes = match &job.managed {
+    let mut homes = match &job.managed {
         Ok(Some(history)) => Some(history.rows_by_home()),
         Ok(None) => Some(ManagedRows::new()),
         Err(()) => None,
     };
+    if !job.chat.is_empty() {
+        if let Some(map) = homes.as_mut() {
+            map.insert(
+                crate::source::SOURCE_GATEWAY_CHAT.to_string(),
+                job.chat.iter().collect(),
+            );
+        }
+    }
     let _ = shared.insights_counter.fold_ledgers(
         &enabled,
         &ledger,

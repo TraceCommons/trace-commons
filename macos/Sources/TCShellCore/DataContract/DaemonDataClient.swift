@@ -319,6 +319,42 @@ public protocol DaemonDataClient: Sendable {
     /// Authenticated server contribution facts; unavailable never becomes zero progress.
     func activityMissionsStatus() async throws -> DaemonData.ActivityMissionsStatus
 
+    // MARK: Gateway Chat (§2.3)
+
+    /// `chat_list_models`: 3-tier NEAR AI chat model catalog and default selection.
+    func chatListModels(cacheOnly: Bool) async throws -> DaemonData.ChatModelCatalog
+    /// `chat_list_threads`: local persisted threads, filtered and paginated.
+    func chatListThreads(query: String?, limit: Int?, cursor: String?) async throws -> DaemonData.ChatThreadList
+    /// `chat_get_thread`: full thread metadata and ordered messages.
+    func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread
+    /// `chat_create_thread`: creates a persistent or RAM-only temporary thread.
+    func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
+        -> DaemonData.ChatThreadSummary
+    /// `chat_update_thread`: renames, switches model, pins/unpins, or toggles opt-in `collect_trace`.
+    func chatUpdateThread(
+        threadId: String,
+        title: String?,
+        modelId: String?,
+        pinned: Bool?,
+        collectTrace: Bool?
+    ) async throws -> DaemonData.ChatThreadSummary
+    /// `chat_send_message`: appends or regenerates a turn and starts streaming over `ChatRoute`.
+    func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck
+    /// `chat_cancel_stream`: cancels an active chat stream and finalizes partial text as `cancelled`.
+    func chatCancelStream(streamId: String) async throws -> DaemonData.ChatCancelResult
+    /// `chat_delete_thread`: cancels any active stream, deletes thread/receipts, and unstages pending trace.
+    func chatDeleteThread(threadId: String) async throws -> DaemonData.ChatDeleteResult
+    /// `chat_get_receipt`: reads the attestation receipt for an assistant message.
+    func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup
+
     // MARK: PROVISIONAL shapes the screens still read
 
     /// Z1.1, per-model summary. PROVISIONAL: the Inference screen's shape.
@@ -414,11 +450,87 @@ extension DaemonDataClient {
         try await networkMissionCatalogue(limit: nil, before: nil)
     }
 
+    // MARK: Gateway Chat defaults (clients predating chat_* fail closed with notAvailableYet)
+
+    public func chatListModels(cacheOnly: Bool) async throws -> DaemonData.ChatModelCatalog {
+        throw DaemonDataError.notAvailableYet(method: "chat_list_models")
+    }
+
+    public func chatListModels() async throws -> DaemonData.ChatModelCatalog {
+        try await chatListModels(cacheOnly: false)
+    }
+
+    public func chatListThreads(query: String?, limit: Int?, cursor: String?) async throws -> DaemonData.ChatThreadList {
+        throw DaemonDataError.notAvailableYet(method: "chat_list_threads")
+    }
+
+    public func chatListThreads(query: String? = nil, limit: Int? = nil) async throws -> DaemonData.ChatThreadList {
+        try await chatListThreads(query: query, limit: limit, cursor: nil)
+    }
+
+    public func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread {
+        throw DaemonDataError.notAvailableYet(method: "chat_get_thread")
+    }
+
+    public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
+        -> DaemonData.ChatThreadSummary
+    {
+        throw DaemonDataError.notAvailableYet(method: "chat_create_thread")
+    }
+
+    public func chatCreateThread(modelId: String? = nil, temporary: Bool = false) async throws
+        -> DaemonData.ChatThreadSummary
+    {
+        try await chatCreateThread(modelId: modelId, temporary: temporary, collectTrace: false)
+    }
+
+    public func chatUpdateThread(
+        threadId: String,
+        title: String?,
+        modelId: String?,
+        pinned: Bool?,
+        collectTrace: Bool?
+    ) async throws -> DaemonData.ChatThreadSummary {
+        throw DaemonDataError.notAvailableYet(method: "chat_update_thread")
+    }
+
+    public func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck {
+        throw DaemonDataError.notAvailableYet(method: "chat_send_message")
+    }
+
+    public func chatCancelStream(streamId: String) async throws -> DaemonData.ChatCancelResult {
+        throw DaemonDataError.notAvailableYet(method: "chat_cancel_stream")
+    }
+
+    public func chatDeleteThread(threadId: String) async throws -> DaemonData.ChatDeleteResult {
+        throw DaemonDataError.notAvailableYet(method: "chat_delete_thread")
+    }
+
+    public func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup {
+        throw DaemonDataError.notAvailableYet(method: "chat_get_receipt")
+    }
 }
 
 /// What the event stream carries: the contract's events, plus a
 /// provisional per-call event for the map pulse.
 public enum DaemonDataEvent: Equatable, Sendable {
+    /// Opt-in chat event names passed to `tc_subscribe_with_accepts`.
+    public static let chatOptInEvents: [String] = [
+        "chat_stream_delta",
+        "chat_stream_done",
+        "chat_stream_error",
+        "chat_receipt_updated",
+        "chat_threads_changed",
+    ]
+
     /// Sent first on subscribe: the whole queue and status.
     case snapshot(pending: [DaemonData.QueueEntry], status: DaemonData.Status?)
     case queueChanged
@@ -442,6 +554,16 @@ public enum DaemonDataEvent: Equatable, Sendable {
     /// Insights ledger feed is on. A pulse with no payload: re-read
     /// `insights_glance`.
     case usageChanged
+    /// `chat_stream_delta`: coalesced SSE assistant text delta.
+    case chatStreamDelta(DaemonData.ChatStreamDelta)
+    /// `chat_stream_done`: stream completed or cancelled with initial proof & usage.
+    case chatStreamDone(DaemonData.ChatStreamDone)
+    /// `chat_stream_error`: stream failed with a fixed `chat-*` error label.
+    case chatStreamError(DaemonData.ChatStreamError)
+    /// `chat_receipt_updated`: post-turn attestation receipt settled.
+    case chatReceiptUpdated(DaemonData.ChatReceiptUpdated)
+    /// `chat_threads_changed`: thread created, updated, or deleted.
+    case chatThreadsChanged(DaemonData.ChatThreadsChanged)
     case unknown(String)
 }
 
@@ -491,6 +613,31 @@ public enum DaemonDataEventParser {
             }
             return .inferenceCallAdded(call)
         case "usage_changed": return .usageChanged
+        case "chat_stream_delta":
+            guard let delta = try? decoder.decode(DaemonData.ChatStreamDelta.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatStreamDelta(delta)
+        case "chat_stream_done":
+            guard let done = try? decoder.decode(DaemonData.ChatStreamDone.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatStreamDone(done)
+        case "chat_stream_error":
+            guard let error = try? decoder.decode(DaemonData.ChatStreamError.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatStreamError(error)
+        case "chat_receipt_updated":
+            guard let updated = try? decoder.decode(DaemonData.ChatReceiptUpdated.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatReceiptUpdated(updated)
+        case "chat_threads_changed":
+            guard let changed = try? decoder.decode(DaemonData.ChatThreadsChanged.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatThreadsChanged(changed)
         default: return .unknown(name)
         }
     }

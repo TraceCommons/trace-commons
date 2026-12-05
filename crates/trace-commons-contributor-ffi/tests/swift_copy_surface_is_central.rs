@@ -366,6 +366,7 @@ fn placeholders() -> impl Iterator<Item = &'static &'static str> {
         .chain(trace_commons_contributor::shell_words_copy::SHELL_WORDS_PLACEHOLDERS)
         .chain(trace_commons_contributor::insights::analytics_copy::ANALYTICS_PLACEHOLDERS)
         .chain(trace_commons_contributor::insights::skills_copy::PLACEHOLDERS)
+        .chain(trace_commons_contributor::chat_copy::CHAT_PLACEHOLDERS)
 }
 
 /// The core sentences no Swift literal may hold, by where they come from.
@@ -707,6 +708,14 @@ fn pinned_sentences() -> Vec<(&'static str, String)> {
         .map(str::to_owned)
         .to_vec(),
     );
+    // Near AI Gateway Chat UI copy (chat_copy::chat_copy).
+    add(
+        "chat_copy::chat_copy",
+        table(json!(trace_commons_contributor::chat_copy::chat_copy()))
+            .into_iter()
+            .map(holed)
+            .collect(),
+    );
     pinned
 }
 
@@ -848,6 +857,20 @@ const SURFACES: &[(&str, &str, &str, &str, &str)] = &[
         "TCCoreCopy.shellWordsCopyJSON",
         "TCBridge/TCCoreCopy.swift",
         "tc_shell_words_copy_json",
+    ),
+    (
+        "Gateway Chat words",
+        "TraceCommonsApp/Views/Chat/ChatWords.swift",
+        "TCCoreCopy.chatCopyJSON",
+        "TCBridge/TCCoreCopy.swift",
+        "tc_chat_copy_json",
+    ),
+    (
+        "Gateway Chat composer tier disclosure",
+        "TraceCommonsApp/Views/Chat/ChatComposerView.swift",
+        "TCCoreCopy.chatTierDisclosureLine",
+        "TCBridge/TCCoreCopy.swift",
+        "tc_chat_tier_disclosure_line",
     ),
     (
         "monitor Traces badge words",

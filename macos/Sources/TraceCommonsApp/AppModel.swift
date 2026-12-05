@@ -1863,10 +1863,12 @@ final class AppModel: ObservableObject {
         // Captured, not read through `self`: the callback runs on a Rust
         // thread, and `deliver` is lock-guarded and never calls back in.
         let liveData = self.liveData
-        // Feature changes are always accepted. `reengage_due` is declared
-        // on this same subscription once the system's answer is known, only while a
-        // notification can be posted (`refreshReengageDeclaration`).
-        let subscription = daemon.subscribe(accepts: ["feature_flags_changed"]) { json in
+        // Feature changes and Gateway Chat streaming events are always accepted
+        // (chat events live on the isolated daemon `chat_events` bus). `reengage_due`
+        // is declared on this same subscription once the system's answer is known,
+        // only while a notification can be posted (`refreshReengageDeclaration`).
+        let baseAccepts = ["feature_flags_changed"] + DaemonDataEvent.chatOptInEvents
+        let subscription = daemon.subscribe(accepts: baseAccepts) { json in
             liveData?.deliver(eventJSON: json)
             // Rust background thread. Nothing observable may be touched
             // here; hop first, always.
@@ -1897,7 +1899,7 @@ final class AppModel: ObservableObject {
     /// prompt is answered, and when the app comes forward (the contributor
     /// may have changed it in System Settings).
     func refreshReengageDeclaration() async {
-        let accepts = await reengageAccepts() + ["feature_flags_changed"]
+        let accepts = await reengageAccepts() + ["feature_flags_changed"] + DaemonDataEvent.chatOptInEvents
         reengage?.update(accepts: accepts)
     }
 
@@ -3238,6 +3240,7 @@ final class AppModel: ObservableObject {
     var launchOpening: LaunchRouting.LaunchOpening {
         LaunchRouting.launchOpening(
             startup: startup, statusAnswered: status.answered, requiresOnboarding: requiresOnboarding,
+            chatPrimary: featureIsEnabled("chat_main_experience"),
             kind: LaunchRouting.launchKind(
                 arguments: CommandLine.arguments, launchedAsLoginItem: LaunchRouting.launchedAsLoginItem,
                 active: NSApplication.shared.isActive))

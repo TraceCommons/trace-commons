@@ -172,6 +172,13 @@ const TOOLS: &[ToolSpec] = &[
         endpoints: &[],
         name: "Antigravity",
     },
+    ToolSpec {
+        source: crate::source::SOURCE_GATEWAY_CHAT,
+        harness: None,
+        family: None,
+        endpoints: &[],
+        name: "Gateway Chat",
+    },
 ];
 
 /// Where a tool answers when nothing here routes it: its default provider,
@@ -835,6 +842,12 @@ pub(crate) fn attribute(
     row: &RoutedExchange,
     speakers: &[(&'static str, &'static str)],
 ) -> &'static str {
+    if row
+        .id
+        .is_some_and(|id| id > super::chat::CHAT_LEDGER_ID_OFFSET)
+    {
+        return crate::source::SOURCE_GATEWAY_CHAT;
+    }
     let facade = row.facade.as_str();
     if let Some(path) = row.path.as_deref().filter(|path| !path.is_empty()) {
         let Some(tool) = endpoint_tool(facade, path) else {
@@ -987,13 +1000,20 @@ pub(crate) fn publish_added_calls(shared: &DaemonShared, added: &[RoutedExchange
 
 /// The ledger's rows for the window, or `None` when no ledger has answered.
 fn ledger_rows(shared: &DaemonShared) -> Option<Vec<RoutedExchange>> {
-    let ledger = shared.routing_ledger()?;
-    ledger.last_refresh_at()?;
     let since: DateTime<Utc> = Utc::now() - chrono::Duration::hours(ACTIVITY_WINDOW_HOURS);
-    Some(crate::routing::RoutingLedger::exchanges_since(
-        ledger.as_ref(),
-        since,
-    ))
+    let shared_rows = shared
+        .routing_ledger()
+        .filter(|ledger| ledger.last_refresh_at().is_some())
+        .map(|ledger| crate::routing::RoutingLedger::exchanges_since(ledger.as_ref(), since));
+    let chat_rows = shared.chat.ledger().rows_since(since);
+    match shared_rows {
+        Some(mut rows) => {
+            rows.extend(chat_rows);
+            Some(rows)
+        }
+        None if !chat_rows.is_empty() => Some(chat_rows),
+        None => None,
+    }
 }
 
 /// `inference_calls`.

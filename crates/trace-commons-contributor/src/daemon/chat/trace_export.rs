@@ -1,0 +1,429 @@
+//! Opt-in Letta Trajectory v1 JSONL exporter for Near AI Gateway Chat.
+//!
+//! Privacy invariants:
+//! - `collect_trace` is strictly opt-in (`false` by default on every thread).
+//! - Temporary threads are hard-rejected with
+//!   [`ChatStoreError::TemporaryCannotCollect`] (`"chat-temporary-cannot-collect"`).
+//! - Staged files land in `<state_dir>/<TRAJECTORY_STAGING_SUBDIR>/gateway-chat-{thread_id}.jsonl`
+//!   via `config::write_atomic_0600` and are discovered by `TrajectorySource`,
+//!   which the watcher always holds at `ProjectMode::NotifyOnly` (never auto-armed).
+//! - Turning `collect_trace` off or deleting a thread unlinks the staged `.jsonl`
+//!   and marks any still-`Pending` queue entry `Superseded`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use chrono::Utc;
+use serde_json::json;
+use uuid::Uuid;
+
+use super::store::{
+    ChatMessageStatus, ChatMessageWithAttachments, ChatStoreError, ChatThreadSummary,
+    ChatTraceExportRecord, format_user_content_with_attachments,
+};
+use crate::config::{ConfigStore, write_atomic_0600};
+use crate::daemon::ipc::{DaemonShared, EVENT_QUEUE_CHANGED};
+use crate::daemon::queue::QueueState;
+use crate::source::{SOURCE_GATEWAY_CHAT, TRAJECTORY_STAGING_SUBDIR};
+
+const STAGE_FILE_PREFIX: &str = "gateway-chat-";
+const STAGE_FILE_SUFFIX: &str = ".jsonl";
+const REASON_CHAT_TRACE_UNSTAGED: &str = "chat-trace-unstaged";
+
+/// Canonical staged filename for a persistent thread: `gateway-chat-{thread_id}.jsonl`.
+#[must_use]
+pub fn staged_filename_for(thread_id: Uuid) -> String {
+    format!("{STAGE_FILE_PREFIX}{thread_id}{STAGE_FILE_SUFFIX}")
+}
+
+/// Full path of a thread's staged trajectory file inside the state directory.
+#[must_use]
+pub fn staged_path_for(store: &ConfigStore, thread_id: Uuid) -> PathBuf {
+    store
+        .dir()
+        .join(TRAJECTORY_STAGING_SUBDIR)
+        .join(staged_filename_for(thread_id))
+}
+
+fn ensure_staging_dir(dir: &Path) -> Result<(), ChatStoreError> {
+    match fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if !meta.is_dir() || meta.file_type().is_symlink() {
+                return Err(ChatStoreError::StorageUnavailable);
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir_all(dir).map_err(|_| ChatStoreError::StorageUnavailable)?;
+        }
+        Err(_) => return Err(ChatStoreError::StorageUnavailable),
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            .map_err(|_| ChatStoreError::StorageUnavailable)?;
+    }
+    Ok(())
+}
+
+/// Build Letta Trajectory v1 JSONL for completed turns in `thread`.
+///
+/// Returns `Ok(None)` when the thread has no completed `user`/`assistant`
+/// turns yet. Hard-rejects `temporary` threads.
+pub fn build_trajectory_jsonl(
+    thread: &ChatThreadSummary,
+    messages: &[ChatMessageWithAttachments],
+) -> Result<Option<(String, i64)>, ChatStoreError> {
+    if thread.temporary {
+        return Err(ChatStoreError::TemporaryCannotCollect);
+    }
+
+    let completed: Vec<&ChatMessageWithAttachments> = messages
+        .iter()
+        .filter(|m| {
+            m.message.status == ChatMessageStatus::Complete
+                && matches!(m.message.role.as_str(), "user" | "assistant")
+        })
+        .collect();
+
+    if completed.is_empty() {
+        return Ok(None);
+    }
+
+    let mut lines = Vec::with_capacity(completed.len() + 1);
+    let meta = json!({
+        "role": "meta",
+        "source": SOURCE_GATEWAY_CHAT,
+        "model": thread.model_id,
+        "timestamp": thread.created_at,
+    });
+    lines.push(serde_json::to_string(&meta).map_err(|_| ChatStoreError::StorageUnavailable)?);
+
+    let mut last_seq = 0_i64;
+    for entry in completed {
+        let content = if entry.message.role == "user" {
+            format_user_content_with_attachments(&entry.message.content, &entry.attachment_contents)
+        } else {
+            entry.message.content.clone()
+        };
+        let record = json!({
+            "role": entry.message.role,
+            "content": content,
+            "timestamp": entry.message.created_at,
+        });
+        lines.push(serde_json::to_string(&record).map_err(|_| ChatStoreError::StorageUnavailable)?);
+        if entry.message.seq > last_seq {
+            last_seq = entry.message.seq;
+        }
+    }
+
+    let mut body = lines.join("\n");
+    body.push('\n');
+    Ok(Some((body, last_seq)))
+}
+
+/// Atomically write the staged trajectory JSONL file (`0600`) for a
+/// non-temporary thread with completed turns.
+pub fn stage_thread_file(
+    store: &ConfigStore,
+    thread: &ChatThreadSummary,
+    messages: &[ChatMessageWithAttachments],
+) -> Result<Option<(PathBuf, ChatTraceExportRecord)>, ChatStoreError> {
+    if thread.temporary {
+        return Err(ChatStoreError::TemporaryCannotCollect);
+    }
+    let Some((jsonl, last_exported_seq)) = build_trajectory_jsonl(thread, messages)? else {
+        return Ok(None);
+    };
+
+    let staging_dir = store.dir().join(TRAJECTORY_STAGING_SUBDIR);
+    ensure_staging_dir(&staging_dir)?;
+
+    let staged_filename = staged_filename_for(thread.id);
+    let staged_path = staging_dir.join(&staged_filename);
+
+    // Never follow or overwrite a symlink in the staging directory.
+    if let Ok(meta) = fs::symlink_metadata(&staged_path) {
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            return Err(ChatStoreError::StorageUnavailable);
+        }
+    }
+
+    write_atomic_0600(&staging_dir, &staged_path, jsonl.as_bytes())
+        .map_err(|_| ChatStoreError::StorageUnavailable)?;
+
+    let record = ChatTraceExportRecord {
+        thread_id: thread.id,
+        last_exported_seq,
+        staged_filename,
+        exported_at: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+    };
+    Ok(Some((staged_path, record)))
+}
+
+/// Remove the staged trajectory JSONL file for `thread_id`, if present.
+///
+/// Validates that `staged_filename` (if provided) matches the canonical
+/// `gateway-chat-{thread_id}.jsonl` name and never follows symlinks.
+pub fn unstage_thread_file(
+    store: &ConfigStore,
+    thread_id: Uuid,
+    staged_filename: Option<&str>,
+) -> Result<PathBuf, ChatStoreError> {
+    let expected = staged_filename_for(thread_id);
+    if let Some(given) = staged_filename {
+        if given != expected {
+            return Err(ChatStoreError::StorageUnavailable);
+        }
+    }
+    let staging_dir = store.dir().join(TRAJECTORY_STAGING_SUBDIR);
+    let staged_path = staging_dir.join(&expected);
+
+    match fs::symlink_metadata(&staging_dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(staged_path),
+        Err(_) => return Err(ChatStoreError::StorageUnavailable),
+        Ok(m) if !m.is_dir() || m.file_type().is_symlink() => {
+            return Err(ChatStoreError::StorageUnavailable);
+        }
+        Ok(_) => {}
+    }
+
+    match fs::symlink_metadata(&staged_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(ChatStoreError::StorageUnavailable),
+        Ok(m) if m.file_type().is_symlink() || !m.is_file() => {
+            return Err(ChatStoreError::StorageUnavailable);
+        }
+        Ok(_) => {
+            fs::remove_file(&staged_path).map_err(|_| ChatStoreError::StorageUnavailable)?;
+        }
+    }
+
+    Ok(staged_path)
+}
+
+fn run_scoped_watcher_pass(shared: &DaemonShared, staged_path: &PathBuf) {
+    let fut = crate::daemon::watcher::tick_paths(
+        shared,
+        Utc::now(),
+        std::slice::from_ref(staged_path),
+        &|source, path| source.session_at(path).ok().flatten(),
+    );
+    // `watcher::tick_paths` executes synchronously inside `daemon::run_blocking`
+    // with no inner `.await`, and its `SessionAt<'_>` parameter (`&dyn Fn`) is
+    // not `Sync`, so polling it synchronously avoids holding a `!Send` value
+    // across an `.await` in `serve_connection` / `run_stream`.
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let mut fut = std::pin::pin!(fut);
+    let _ = std::future::Future::poll(fut.as_mut(), &mut cx);
+}
+
+/// Stage a non-temporary thread's completed turns and trigger a scoped
+/// watcher pass so Monitor -> `Traces` discovers it (`NotifyOnly` always).
+pub async fn stage_and_notify(
+    shared: &DaemonShared,
+    thread: &ChatThreadSummary,
+    messages: &[ChatMessageWithAttachments],
+) -> Result<Option<ChatTraceExportRecord>, ChatStoreError> {
+    let Some((staged_path, record)) = stage_thread_file(&shared.store, thread, messages)? else {
+        return Ok(None);
+    };
+    // Best-effort scoped watcher pass; staging has already succeeded on disk
+    // and the periodic watcher pass also discovers TRAJECTORY_STAGING_SUBDIR.
+    run_scoped_watcher_pass(shared, &staged_path);
+    Ok(Some(record))
+}
+
+/// Remove the staged trajectory JSONL file for `thread_id` and mark any
+/// still-`Pending` queue entry for that staged path `Superseded`.
+///
+/// Entries that the contributor already approved or uploaded are left alone
+/// (already-submitted history uses the existing `withdraw` flow).
+pub fn unstage_and_supersede(
+    shared: &DaemonShared,
+    thread_id: Uuid,
+    staged_filename: Option<&str>,
+) -> Result<(), ChatStoreError> {
+    let staged_path = unstage_thread_file(&shared.store, thread_id, staged_filename)?;
+
+    let decisions_before = shared.decisions_owed_value();
+    let changed = {
+        let mut queue = shared
+            .queue
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let pending_ids: Vec<Uuid> = queue
+            .all()
+            .iter()
+            .filter(|e| e.state == QueueState::Pending && e.path == staged_path)
+            .map(|e| e.entry_id)
+            .collect();
+        for entry_id in &pending_ids {
+            queue.set_state(
+                *entry_id,
+                QueueState::Superseded,
+                Some(REASON_CHAT_TRACE_UNSTAGED.to_string()),
+            );
+        }
+        if !pending_ids.is_empty() {
+            let _ = queue.save(&shared.store);
+            true
+        } else {
+            false
+        }
+    };
+
+    if changed {
+        shared.publish(EVENT_QUEUE_CHANGED, json!({}));
+        shared.publish_if_decisions_owed_changed(decisions_before);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::daemon::chat::store::ChatMessage;
+
+    fn sample_thread(temporary: bool) -> ChatThreadSummary {
+        ChatThreadSummary {
+            id: Uuid::new_v4(),
+            title: "Test thread".to_string(),
+            model_id: "Qwen/Qwen3.8-27B".to_string(),
+            tier: "near_ai".to_string(),
+            pinned: false,
+            collect_trace: !temporary,
+            temporary,
+            message_count: 2,
+            created_at: "2026-12-04T12:00:00Z".to_string(),
+            updated_at: "2026-12-04T12:01:00Z".to_string(),
+            last_proof: Some("verified".to_string()),
+        }
+    }
+
+    fn sample_messages() -> Vec<ChatMessageWithAttachments> {
+        vec![
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 1,
+                    role: "user".to_string(),
+                    content: "Explain this snippet".to_string(),
+                    model_id: None,
+                    tier: None,
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-04T12:00:01Z".to_string(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                },
+                attachment_contents: vec![(
+                    "lib.rs".to_string(),
+                    "pub fn add(a: i32, b: i32) -> i32 { a + b }".to_string(),
+                )],
+            },
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 2,
+                    role: "assistant".to_string(),
+                    content: "It sums two 32-bit integers.".to_string(),
+                    model_id: Some("Qwen/Qwen3.8-27B".to_string()),
+                    tier: Some("near_ai".to_string()),
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-04T12:00:05Z".to_string(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                },
+                attachment_contents: vec![],
+            },
+            // Incomplete streaming turn must not be exported.
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 3,
+                    role: "assistant".to_string(),
+                    content: "partial...".to_string(),
+                    model_id: Some("Qwen/Qwen3.8-27B".to_string()),
+                    tier: Some("near_ai".to_string()),
+                    status: ChatMessageStatus::Streaming,
+                    error_label: None,
+                    created_at: "2026-12-04T12:00:10Z".to_string(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                },
+                attachment_contents: vec![],
+            },
+        ]
+    }
+
+    #[test]
+    fn hard_rejects_temporary_threads_with_chat_temporary_cannot_collect() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path().to_path_buf()).unwrap();
+        let temp_thread = sample_thread(true);
+        let msgs = sample_messages();
+
+        let err = stage_thread_file(&store, &temp_thread, &msgs).unwrap_err();
+        assert_eq!(err, ChatStoreError::TemporaryCannotCollect);
+        assert_eq!(err.label(), "chat-temporary-cannot-collect");
+        assert!(!store.dir().join(TRAJECTORY_STAGING_SUBDIR).exists());
+    }
+
+    #[test]
+    fn stages_valid_letta_v1_jsonl_with_attachments_and_unstages_cleanly() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path().to_path_buf()).unwrap();
+        let thread = sample_thread(false);
+        let msgs = sample_messages();
+
+        let (staged_path, record) = stage_thread_file(&store, &thread, &msgs)
+            .unwrap()
+            .expect("staged");
+        assert_eq!(record.thread_id, thread.id);
+        assert_eq!(record.last_exported_seq, 2);
+        assert_eq!(record.staged_filename, staged_filename_for(thread.id));
+        assert!(staged_path.exists());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::symlink_metadata(&staged_path)
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+
+        // Round-trip through the real Letta Trajectory v1 parser.
+        let bytes = fs::read(&staged_path).unwrap();
+        let parsed = crate::source::trajectory::parse_trajectory(&bytes).unwrap();
+        assert_eq!(parsed.source, SOURCE_GATEWAY_CHAT);
+        assert_eq!(parsed.model.as_deref(), Some("Qwen/Qwen3.8-27B"));
+        assert_eq!(parsed.events.len(), 2);
+        let user_text = parsed.events[0].content.as_deref().unwrap();
+        assert!(user_text.contains("Explain this snippet"));
+        assert!(user_text.contains("[Attachment: lib.rs]"));
+        assert!(user_text.contains("pub fn add"));
+        assert_eq!(
+            parsed.events[1].content.as_deref(),
+            Some("It sums two 32-bit integers.")
+        );
+
+        // Unstaging deletes the file and is idempotent.
+        unstage_thread_file(&store, thread.id, Some(&record.staged_filename)).unwrap();
+        assert!(!staged_path.exists());
+        unstage_thread_file(&store, thread.id, None).unwrap();
+    }
+
+    #[test]
+    fn returns_none_when_thread_has_no_completed_turns() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ConfigStore::open(dir.path().to_path_buf()).unwrap();
+        let thread = sample_thread(false);
+        assert!(stage_thread_file(&store, &thread, &[]).unwrap().is_none());
+        assert!(!staged_path_for(&store, thread.id).exists());
+    }
+}

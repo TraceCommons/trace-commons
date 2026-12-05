@@ -1,13 +1,15 @@
 {
   "schema_version": 1,
-  "registry_version": 7,
+  "registry_version": 8,
   "environment": "production",
   "capabilities": [
+    "chat_main_experience_v1",
     "claude_desktop_private_ai_v1",
     "hermes_integration_v1",
     "skills_server_catalog_v1"
   ],
   "remote_enable": [
+    "chat_main_experience",
     "claude_desktop_private_ai",
     "hermes_integration",
     "skills_server_catalog"

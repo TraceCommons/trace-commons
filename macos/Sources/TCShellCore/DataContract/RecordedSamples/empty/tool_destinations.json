@@ -110,6 +110,23 @@
         "inference_calls": null
       },
       "installed": null
+    },
+    {
+      "tool": "gateway-chat",
+      "name": "Gateway Chat",
+      "sessions": {
+        "watch": "not_watched",
+        "to": []
+      },
+      "model_calls": {
+        "to": "unknown",
+        "basis": "tool_default"
+      },
+      "counts": {
+        "sessions": 0,
+        "inference_calls": null
+      },
+      "installed": null
     }
   ],
   "managed_sessions": [],

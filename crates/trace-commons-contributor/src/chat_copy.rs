@@ -1,0 +1,817 @@
+//! Centralized UI wording for Near AI Gateway Chat, shared across all desktop
+//! shells (macOS SwiftUI, Linux GTK, Windows WinUI) over the C ABI.
+//!
+//! Every new user-facing string here is marked `DRAFT, NEEDS APPROVAL` pending
+//! owner sign-off (see `docs/superpowers/plans/2026-12-04-gateway-chat-main-experience.md`
+//! §4.5 and `docs/ui-copy-guide.md`).
+//!
+//! Disclosures use platform-neutral `"this computer"` (never `"this Mac"`),
+//! reuse `brand::APP_NAME` for the window title, and fail closed when a model's
+//! tier is unknown.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::managed::models::ModelTier;
+
+/// Every `{name}` placeholder that [`chat_copy`] templates may carry.
+///
+/// Shells substitute only these holes and never author fallback prose.
+pub const CHAT_PLACEHOLDERS: &[&str] = &[
+    "model",
+    "count",
+    "tool",
+    "tier",
+    "title",
+    "language",
+    "file_name",
+    "proof",
+];
+
+/// Composer 1-line disclosure for [`ModelTier::NearAi`].
+/// DRAFT, NEEDS APPROVAL.
+pub const TIER_DISCLOSURE_NEAR_AI: &str =
+    "Verified in NEAR AI Confidential TEE \u{00b7} Chats stay on this computer";
+
+/// Composer 1-line disclosure for [`ModelTier::External`].
+/// DRAFT, NEEDS APPROVAL.
+pub const TIER_DISCLOSURE_EXTERNAL: &str =
+    "Verified in 3P Confidential TEE \u{00b7} Chats stay on this computer";
+
+/// Composer 1-line disclosure for [`ModelTier::Incognito`] and fail-closed
+/// fallback for [`ModelTier::Unknown`].
+/// DRAFT, NEEDS APPROVAL.
+pub const TIER_DISCLOSURE_INCOGNITO: &str =
+    "Routed via NEAR AI gateway \u{00b7} No provider TEE \u{00b7} Chats stay on this computer";
+
+/// Composer 1-line disclosure when temporary chat is active.
+/// DRAFT, NEEDS APPROVAL.
+pub const TIER_DISCLOSURE_TEMPORARY: &str = "Temporary chat \u{00b7} Not saved on this computer";
+
+/// One-line composer disclosure for `tier`.
+///
+/// Fails closed for [`ModelTier::Unknown`] to [`TIER_DISCLOSURE_INCOGNITO`],
+/// which claims the least. Uses `"this computer"`, never a platform-specific
+/// machine name.
+#[must_use]
+pub fn tier_disclosure(tier: ModelTier) -> &'static str {
+    match tier {
+        ModelTier::NearAi => TIER_DISCLOSURE_NEAR_AI,
+        ModelTier::External => TIER_DISCLOSURE_EXTERNAL,
+        ModelTier::Incognito | ModelTier::Unknown => TIER_DISCLOSURE_INCOGNITO,
+    }
+}
+
+/// Starter card shown on the Chat empty state.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ChatStarterCopy {
+    /// Stable starter identifier.
+    pub id: String,
+    /// Card title. DRAFT, NEEDS APPROVAL.
+    pub title: String,
+    /// Short card subtitle. DRAFT, NEEDS APPROVAL.
+    pub subtitle: String,
+    /// Prompt text inserted/sent for prompt starters; `None` for tool launchers.
+    /// DRAFT, NEEDS APPROVAL.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    /// Coding tool identifier (`"claude"`) when clicking launches Monitor -> Private AI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch_tool: Option<String>,
+}
+
+/// Complete Gateway Chat UI copy table exported across the C ABI.
+///
+/// Every new string carries `DRAFT, NEEDS APPROVAL` until owner review.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ChatCopy {
+    // -- Window & cross-window navigation -----------------------------------
+    /// Primary Chat window title (`brand::APP_NAME`).
+    pub window_title: String,
+    /// Monitor titlebar pill returning to Chat. DRAFT, NEEDS APPROVAL.
+    pub return_to_chat: String,
+    /// Accessible name for [`Self::return_to_chat`]. DRAFT, NEEDS APPROVAL.
+    pub return_to_chat_accessibility: String,
+    /// Top-bar button opening Gateway Monitor. DRAFT, NEEDS APPROVAL.
+    pub open_monitor: String,
+    /// Accessible name for [`Self::open_monitor`]. DRAFT, NEEDS APPROVAL.
+    pub open_monitor_accessibility: String,
+    /// Top-bar button tiling Chat and Monitor side by side. DRAFT, NEEDS APPROVAL.
+    pub split_view: String,
+    /// Accessible name for [`Self::split_view`]. DRAFT, NEEDS APPROVAL.
+    pub split_view_accessibility: String,
+
+    // -- Sidebar: actions, search, groups, Monitor launcher, account --------
+    /// Button starting a new chat thread. DRAFT, NEEDS APPROVAL.
+    pub new_chat: String,
+    /// Accessible name for [`Self::new_chat`]. DRAFT, NEEDS APPROVAL.
+    pub new_chat_accessibility: String,
+    /// Accessible name for the sidebar collapse control. DRAFT, NEEDS APPROVAL.
+    pub collapse_sidebar_accessibility: String,
+    /// Accessible name for the sidebar expand control. DRAFT, NEEDS APPROVAL.
+    pub expand_sidebar_accessibility: String,
+    /// Search input placeholder. DRAFT, NEEDS APPROVAL.
+    pub search_placeholder: String,
+    /// Search input accessible name. DRAFT, NEEDS APPROVAL.
+    pub search_accessibility: String,
+    /// Thread list group heading: pinned chats. DRAFT, NEEDS APPROVAL.
+    pub group_pinned: String,
+    /// Thread list group heading: today. DRAFT, NEEDS APPROVAL.
+    pub group_today: String,
+    /// Thread list group heading: yesterday. DRAFT, NEEDS APPROVAL.
+    pub group_yesterday: String,
+    /// Thread list group heading: previous 7 days. DRAFT, NEEDS APPROVAL.
+    pub group_previous_7_days: String,
+    /// Thread list group heading: older. DRAFT, NEEDS APPROVAL.
+    pub group_older: String,
+    /// Empty search result label. DRAFT, NEEDS APPROVAL.
+    pub no_matching_chats: String,
+    /// Empty thread list label when loaded with zero threads. DRAFT, NEEDS APPROVAL.
+    pub no_chats_yet: String,
+    /// Docked Monitor launcher card title. DRAFT, NEEDS APPROVAL.
+    pub monitor_launcher_title: String,
+    /// Waiting sessions badge singular. DRAFT, NEEDS APPROVAL.
+    pub monitor_waiting_one: String,
+    /// Waiting sessions badge plural (`{count}`). DRAFT, NEEDS APPROVAL.
+    pub monitor_waiting_many: String,
+    /// Monitor launcher status when watching is paused. DRAFT, NEEDS APPROVAL.
+    pub monitor_paused: String,
+    /// Account footer sign-in button. DRAFT, NEEDS APPROVAL.
+    pub account_sign_in: String,
+    /// Account footer settings gear accessible name. DRAFT, NEEDS APPROVAL.
+    pub account_settings_accessibility: String,
+    /// Placeholder dash when a count or balance is unknown. DRAFT, NEEDS APPROVAL.
+    pub unknown_value: String,
+
+    // -- Top bar, model picker & privacy tier pills -------------------------
+    /// Model picker button accessible name (`{model}`). DRAFT, NEEDS APPROVAL.
+    pub model_picker_accessibility: String,
+    /// Top-bar / turn pill for verified NEAR AI TEE. DRAFT, NEEDS APPROVAL.
+    pub tier_badge_near_ai: String,
+    /// Top-bar / turn pill for verified 3P TEE. DRAFT, NEEDS APPROVAL.
+    pub tier_badge_external: String,
+    /// Top-bar / turn pill for Incognito / gateway-only models. DRAFT, NEEDS APPROVAL.
+    pub tier_badge_incognito: String,
+    /// Top-bar / turn pill when tier is unknown. DRAFT, NEEDS APPROVAL.
+    pub tier_badge_unknown: String,
+    /// Temporary chat toggle button label. DRAFT, NEEDS APPROVAL.
+    pub temporary_toggle: String,
+    /// Accessible name for [`Self::temporary_toggle`]. DRAFT, NEEDS APPROVAL.
+    pub temporary_toggle_accessibility: String,
+    /// Inline scope hint shown beside Temporary toggle when active/focused.
+    /// DRAFT, NEEDS APPROVAL.
+    pub temporary_hint: String,
+
+    // -- Empty state & 4 starters -------------------------------------------
+    /// Centered heading on the empty chat screen. DRAFT, NEEDS APPROVAL.
+    pub empty_heading: String,
+    /// Active model and tier summary (`{model}`, `{tier}`). DRAFT, NEEDS APPROVAL.
+    pub empty_subtitle: String,
+    /// Active model and tier summary while Temporary is on (`{model}`, `{tier}`).
+    /// DRAFT, NEEDS APPROVAL.
+    pub empty_subtitle_temporary: String,
+    /// Four starter cards (3 prompts + 1 coding tool launcher). DRAFT, NEEDS APPROVAL.
+    pub starters: Vec<ChatStarterCopy>,
+
+    // -- Thread actions & Rule 5 accessible names ---------------------------
+    /// Visible Copy button label. DRAFT, NEEDS APPROVAL.
+    pub copy: String,
+    /// Brief in-place Copied confirmation label. DRAFT, NEEDS APPROVAL.
+    pub copied: String,
+    /// Accessible name for copying an assistant response. DRAFT, NEEDS APPROVAL.
+    pub copy_response_accessibility: String,
+    /// Accessible name for copying a labeled code block (`{language}`).
+    /// DRAFT, NEEDS APPROVAL.
+    pub copy_code_accessibility: String,
+    /// Accessible name for copying an unlabeled code block. DRAFT, NEEDS APPROVAL.
+    pub copy_code_plain_accessibility: String,
+    /// Visible Regenerate button label. DRAFT, NEEDS APPROVAL.
+    pub regenerate: String,
+    /// Accessible name for regenerating an assistant response. DRAFT, NEEDS APPROVAL.
+    pub regenerate_accessibility: String,
+    /// Visible Pin button label. DRAFT, NEEDS APPROVAL.
+    pub pin: String,
+    /// Visible Unpin button label. DRAFT, NEEDS APPROVAL.
+    pub unpin: String,
+    /// Accessible name for pinning a thread (`{title}`). DRAFT, NEEDS APPROVAL.
+    pub pin_chat_accessibility: String,
+    /// Accessible name for unpinning a thread (`{title}`). DRAFT, NEEDS APPROVAL.
+    pub unpin_chat_accessibility: String,
+    /// Visible Rename button label. DRAFT, NEEDS APPROVAL.
+    pub rename: String,
+    /// Accessible name for renaming a thread (`{title}`). DRAFT, NEEDS APPROVAL.
+    pub rename_chat_accessibility: String,
+    /// Visible Delete button label. DRAFT, NEEDS APPROVAL.
+    pub delete: String,
+    /// Accessible name for deleting a thread (`{title}`). DRAFT, NEEDS APPROVAL.
+    pub delete_chat_accessibility: String,
+    /// Accessible name for removing an attached file chip (`{file_name}`).
+    /// DRAFT, NEEDS APPROVAL.
+    pub remove_attachment_accessibility: String,
+    /// Accessible name for inspecting a turn's receipt pill (`{proof}`, `{model}`).
+    /// DRAFT, NEEDS APPROVAL.
+    pub inspect_receipt_accessibility: String,
+    /// Inline status while streaming. DRAFT, NEEDS APPROVAL.
+    pub status_streaming: String,
+    /// Inline status when stopped by user. DRAFT, NEEDS APPROVAL.
+    pub status_cancelled: String,
+    /// Inline status when turn failed. DRAFT, NEEDS APPROVAL.
+    pub status_failed: String,
+
+    // -- Attestation receipt drawer -----------------------------------------
+    /// Receipt drawer heading. DRAFT, NEEDS APPROVAL.
+    pub receipt_title: String,
+    /// Accessible name for closing the receipt drawer. DRAFT, NEEDS APPROVAL.
+    pub receipt_close_accessibility: String,
+    /// Badge shown when a model runs without a provider TEE. DRAFT, NEEDS APPROVAL.
+    pub receipt_no_provider_tee: String,
+    /// Summary sentence for a verified provider TEE receipt. DRAFT, NEEDS APPROVAL.
+    pub receipt_verified_summary: String,
+    /// Summary sentence for a gateway-only receipt. DRAFT, NEEDS APPROVAL.
+    pub receipt_gateway_only_summary: String,
+    /// Summary sentence while receipt verification is pending. DRAFT, NEEDS APPROVAL.
+    pub receipt_pending_summary: String,
+    /// Summary sentence when a receipt is unattested, unavailable, failed, or unrecorded.
+    /// DRAFT, NEEDS APPROVAL.
+    pub receipt_unverified_summary: String,
+    /// Receipt field label: proof status. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_status: String,
+    /// Receipt field label: model. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_model: String,
+    /// Receipt field label: privacy tier. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_tier: String,
+    /// Receipt field label: TDX quote hash. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_quote_hash: String,
+    /// Receipt field label: MRTD measurement. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_mrtd: String,
+    /// Receipt field label: prompt SHA-256. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_prompt_hash: String,
+    /// Receipt field label: response SHA-256. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_response_hash: String,
+    /// Receipt field label: token usage and priced cost. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_usage: String,
+    /// Accessible name for copying TDX quote hash. DRAFT, NEEDS APPROVAL.
+    pub receipt_copy_quote_accessibility: String,
+    /// Accessible name for copying enclave MRTD. DRAFT, NEEDS APPROVAL.
+    pub receipt_copy_mrtd_accessibility: String,
+    /// Accessible name for copying prompt hash. DRAFT, NEEDS APPROVAL.
+    pub receipt_copy_prompt_hash_accessibility: String,
+    /// Accessible name for copying response hash. DRAFT, NEEDS APPROVAL.
+    pub receipt_copy_response_hash_accessibility: String,
+    /// Receipt drawer CTA button (Rule 1: 2 words). DRAFT, NEEDS APPROVAL.
+    pub receipt_open_ledger: String,
+    /// Accessible name for [`Self::receipt_open_ledger`]. DRAFT, NEEDS APPROVAL.
+    pub receipt_open_ledger_accessibility: String,
+
+    // -- Composer & inline scope hints --------------------------------------
+    /// Composer text input placeholder. DRAFT, NEEDS APPROVAL.
+    pub composer_placeholder: String,
+    /// Composer text input accessible name. DRAFT, NEEDS APPROVAL.
+    pub composer_accessibility: String,
+    /// Visible Attach button label. DRAFT, NEEDS APPROVAL.
+    pub attach: String,
+    /// Accessible name for [`Self::attach`]. DRAFT, NEEDS APPROVAL.
+    pub attach_accessibility: String,
+    /// Visible Tools dropdown label. DRAFT, NEEDS APPROVAL.
+    pub tools: String,
+    /// Accessible name for [`Self::tools`]. DRAFT, NEEDS APPROVAL.
+    pub tools_accessibility: String,
+    /// Accessible name for a coding tool item (`{tool}`). DRAFT, NEEDS APPROVAL.
+    pub launch_tool_accessibility: String,
+    /// Visible Collect trace toggle label (off by default). DRAFT, NEEDS APPROVAL.
+    pub collect_trace: String,
+    /// Accessible name for [`Self::collect_trace`]. DRAFT, NEEDS APPROVAL.
+    pub collect_trace_accessibility: String,
+    /// Inline scope hint beside Collect trace when active/focused. DRAFT, NEEDS APPROVAL.
+    pub collect_trace_hint: String,
+    /// Inline hint explaining why Collect trace is disabled in temporary chats.
+    /// DRAFT, NEEDS APPROVAL.
+    pub collect_trace_disabled_temporary_hint: String,
+    /// Visible Send button label. DRAFT, NEEDS APPROVAL.
+    pub send: String,
+    /// Accessible name for [`Self::send`]. DRAFT, NEEDS APPROVAL.
+    pub send_accessibility: String,
+    /// Visible Stop button label while streaming. DRAFT, NEEDS APPROVAL.
+    pub stop: String,
+    /// Accessible name for [`Self::stop`]. DRAFT, NEEDS APPROVAL.
+    pub stop_accessibility: String,
+    /// Composer disclosure line for `near_ai`. DRAFT, NEEDS APPROVAL.
+    pub tier_disclosure_near_ai: String,
+    /// Composer disclosure line for `external`. DRAFT, NEEDS APPROVAL.
+    pub tier_disclosure_external: String,
+    /// Composer disclosure line for `incognito` / unknown. DRAFT, NEEDS APPROVAL.
+    pub tier_disclosure_incognito: String,
+    /// Composer disclosure line when Temporary chat is enabled. DRAFT, NEEDS APPROVAL.
+    pub tier_disclosure_temporary: String,
+
+    // -- Delete confirmation ------------------------------------------------
+    /// Delete chat confirmation title (Rule 4: distinct from button). DRAFT, NEEDS APPROVAL.
+    pub delete_confirm_title: String,
+    /// Delete chat confirmation body for saved chats. DRAFT, NEEDS APPROVAL.
+    pub delete_confirm_body: String,
+    /// Delete chat confirmation body for temporary chats. DRAFT, NEEDS APPROVAL.
+    pub delete_confirm_temporary_body: String,
+    /// Delete chat confirmation primary button. DRAFT, NEEDS APPROVAL.
+    pub delete_confirm_action: String,
+    /// Delete chat confirmation cancel button. DRAFT, NEEDS APPROVAL.
+    pub delete_confirm_cancel: String,
+
+    // -- Fixed `chat-*` error messages --------------------------------------
+    /// Map from fixed daemon `chat-*` error label to user-facing message.
+    /// DRAFT, NEEDS APPROVAL.
+    pub errors: BTreeMap<String, String>,
+    /// Fallback message for an unrecognised chat error label. DRAFT, NEEDS APPROVAL.
+    pub error_generic: String,
+}
+
+/// Fixed daemon `chat-*` error label -> user-facing inline message.
+///
+/// DRAFT, NEEDS APPROVAL.
+const CHAT_ERROR_ENTRIES: &[(&str, &str)] = &[
+    (
+        "chat-near-ai-sign-in-required",
+        "Sign in to NEAR AI to send a message.",
+    ),
+    (
+        "chat-near-ai-balance-too-low",
+        "Add funds to your NEAR AI balance to send a message.",
+    ),
+    (
+        "chat-model-unavailable",
+        "That model isn't available on NEAR AI. Choose another.",
+    ),
+    ("chat-thread-not-found", "This chat could not be found."),
+    (
+        "chat-stream-already-active",
+        "Wait for the current response to finish or choose Stop.",
+    ),
+    (
+        "chat-temporary-cannot-collect",
+        "Temporary chats can't be collected as traces.",
+    ),
+    (
+        "chat-attachment-too-large",
+        "That file is too large to attach to this chat.",
+    ),
+    (
+        "chat-attachment-invalid",
+        "That file can't be attached. Choose a plain UTF-8 text file.",
+    ),
+    (
+        "chat-storage-unavailable",
+        "Local chat storage isn't available on this computer.",
+    ),
+    (
+        "chat-upstream-failed",
+        "NEAR AI couldn't complete that request. Try again.",
+    ),
+    (
+        "chat-upstream-rate-limited",
+        "NEAR AI rate-limited this request. Wait a moment and try again.",
+    ),
+    (
+        "chat-upstream-timeout",
+        "The request to NEAR AI timed out. Try again.",
+    ),
+];
+
+/// Fallback message for an unrecognised `chat-*` error label.
+/// DRAFT, NEEDS APPROVAL.
+pub const ERROR_GENERIC: &str = "Something went wrong sending this message. Try again.";
+
+/// Look up the user-facing inline message for a fixed daemon `chat-*` error
+/// label, falling back to [`ERROR_GENERIC`].
+#[must_use]
+pub fn error_message(label: &str) -> &'static str {
+    CHAT_ERROR_ENTRIES
+        .iter()
+        .find(|(key, _)| *key == label)
+        .map_or(ERROR_GENERIC, |(_, message)| *message)
+}
+
+/// Build the complete Gateway Chat copy table.
+#[must_use]
+pub fn chat_copy() -> ChatCopy {
+    let errors = CHAT_ERROR_ENTRIES
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+
+    ChatCopy {
+        window_title: crate::brand::APP_NAME.to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        return_to_chat: "\u{2190} Chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        return_to_chat_accessibility: "Return to Chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        open_monitor: "Monitor".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        open_monitor_accessibility: "Open Gateway Monitor".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        split_view: "Split view".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        split_view_accessibility: "Tile Chat and Monitor side by side".to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        new_chat: "New chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        new_chat_accessibility: "Start new chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        collapse_sidebar_accessibility: "Hide sidebar".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        expand_sidebar_accessibility: "Show sidebar".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        search_placeholder: "Search chats".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        search_accessibility: "Search local chats".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        group_pinned: "Pinned".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        group_today: "Today".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        group_yesterday: "Yesterday".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        group_previous_7_days: "Previous 7 days".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        group_older: "Older".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        no_matching_chats: "No matching chats".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        no_chats_yet: "No chats yet".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        monitor_launcher_title: "Gateway Monitor".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        monitor_waiting_one: "1 waiting".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        monitor_waiting_many: "{count} waiting".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        monitor_paused: "Paused".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        account_sign_in: "Sign in".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        account_settings_accessibility: "Open Settings".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        unknown_value: "\u{2014}".to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        model_picker_accessibility: "Choose model, currently {model}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_badge_near_ai: "Verified TEE".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_badge_external: "3P TEE".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_badge_incognito: "Incognito".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_badge_unknown: "Unverified".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        temporary_toggle: "Temporary".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        temporary_toggle_accessibility: "Toggle temporary chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        temporary_hint: TIER_DISCLOSURE_TEMPORARY.to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        empty_heading: "Private chat on NEAR AI".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        empty_subtitle: "Using {model} \u{00b7} {tier}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        empty_subtitle_temporary: "Using {model} \u{00b7} {tier} \u{00b7} Temporary".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        starters: vec![
+            ChatStarterCopy {
+                id: "audit".to_owned(),
+                title: "Audit webhook handler".to_owned(),
+                subtitle: "Check Rust code for idempotency races".to_owned(),
+                prompt: Some(
+                    "Review webhook_handler.rs for idempotency race conditions and missing signature verification."
+                        .to_owned(),
+                ),
+                launch_tool: None,
+            },
+            ChatStarterCopy {
+                id: "tdx".to_owned(),
+                title: "Explain TDX attestation".to_owned(),
+                subtitle: "How MRTD and quote hashes verify enclaves".to_owned(),
+                prompt: Some(
+                    "How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?"
+                        .to_owned(),
+                ),
+                launch_tool: None,
+            },
+            ChatStarterCopy {
+                id: "sqlite".to_owned(),
+                title: "Write SQLite WAL test".to_owned(),
+                subtitle: "Generate an isolated Rust integration test".to_owned(),
+                prompt: Some(
+                    "Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers."
+                        .to_owned(),
+                ),
+                launch_tool: None,
+            },
+            ChatStarterCopy {
+                id: "claude-code".to_owned(),
+                title: "Launch Claude Code in Private AI".to_owned(),
+                subtitle: "Open coding session in Gateway Monitor".to_owned(),
+                prompt: None,
+                launch_tool: Some("claude".to_owned()),
+            },
+        ],
+
+        // DRAFT, NEEDS APPROVAL
+        copy: "Copy".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        copied: "Copied".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        copy_response_accessibility: "Copy response".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        copy_code_accessibility: "Copy {language} code block".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        copy_code_plain_accessibility: "Copy code block".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        regenerate: "Regenerate".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        regenerate_accessibility: "Regenerate response".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        pin: "Pin".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        unpin: "Unpin".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        pin_chat_accessibility: "Pin chat {title}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        unpin_chat_accessibility: "Unpin chat {title}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        rename: "Rename".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        rename_chat_accessibility: "Rename chat {title}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete: "Delete".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete_chat_accessibility: "Delete chat {title}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        remove_attachment_accessibility: "Remove {file_name}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        inspect_receipt_accessibility: "Inspect {proof} receipt for {model}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        status_streaming: "Responding\u{2026}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        status_cancelled: "Stopped".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        status_failed: "Failed".to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        receipt_title: "Attestation receipt".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_close_accessibility: "Close attestation receipt".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_no_provider_tee: "No provider TEE".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_verified_summary: "Intel TDX quote verified locally on this computer.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_gateway_only_summary:
+            "Signed by NEAR AI gateway. Vendor servers do not publish a provider TEE quote."
+                .to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_pending_summary: "Verification is in progress.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_unverified_summary:
+            "This response does not have a verified provider TEE quote.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_status: "Proof".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_model: "Model".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_tier: "Privacy tier".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_quote_hash: "TDX quote hash".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_mrtd: "MRTD measurement".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_prompt_hash: "Prompt SHA-256".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_response_hash: "Response SHA-256".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_usage: "Usage and cost".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_copy_quote_accessibility: "Copy quote hash".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_copy_mrtd_accessibility: "Copy enclave MRTD".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_copy_prompt_hash_accessibility: "Copy prompt hash".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_copy_response_hash_accessibility: "Copy response hash".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_open_ledger: "Open ledger".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_open_ledger_accessibility: "Open in Private AI ledger".to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        composer_placeholder: "Ask privately\u{2026}".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        composer_accessibility: "Message input".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        attach: "Attach".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        attach_accessibility: "Attach local file".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tools: "Tools".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tools_accessibility: "Launch coding tool in Private AI".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        launch_tool_accessibility: "Launch {tool} in Private AI".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        collect_trace: "Collect trace".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        collect_trace_accessibility: "Collect trace from this chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        collect_trace_hint:
+            "Saves a local copy for your review in Traces before anything is sent.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        collect_trace_disabled_temporary_hint: "Unavailable in temporary chats.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        send: "Send".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        send_accessibility: "Send message".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        stop: "Stop".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        stop_accessibility: "Stop response".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_disclosure_near_ai: TIER_DISCLOSURE_NEAR_AI.to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_disclosure_external: TIER_DISCLOSURE_EXTERNAL.to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_disclosure_incognito: TIER_DISCLOSURE_INCOGNITO.to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        tier_disclosure_temporary: TIER_DISCLOSURE_TEMPORARY.to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        delete_confirm_title: "Delete this chat?".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete_confirm_body:
+            "Removes this chat and its local receipts from this computer.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete_confirm_temporary_body: "Clears this temporary chat from memory.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete_confirm_action: "Delete".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        delete_confirm_cancel: "Cancel".to_owned(),
+
+        errors,
+        error_generic: ERROR_GENERIC.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn collect_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(s) => out.push(s.clone()),
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    collect_strings(item, out);
+                }
+            }
+            serde_json::Value::Object(map) => {
+                for v in map.values() {
+                    collect_strings(v, out);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn tier_disclosure_is_platform_neutral_and_fails_closed() {
+        assert_eq!(tier_disclosure(ModelTier::NearAi), TIER_DISCLOSURE_NEAR_AI);
+        assert_eq!(
+            tier_disclosure(ModelTier::External),
+            TIER_DISCLOSURE_EXTERNAL
+        );
+        assert_eq!(
+            tier_disclosure(ModelTier::Incognito),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        // Unknown must fail closed to the least-claiming Incognito line.
+        assert_eq!(
+            tier_disclosure(ModelTier::Unknown),
+            TIER_DISCLOSURE_INCOGNITO
+        );
+        for tier in [
+            ModelTier::NearAi,
+            ModelTier::External,
+            ModelTier::Incognito,
+            ModelTier::Unknown,
+        ] {
+            let line = tier_disclosure(tier);
+            assert!(line.contains("this computer"), "{tier:?}: {line}");
+            assert!(
+                !line.to_ascii_lowercase().contains("this mac"),
+                "{tier:?}: {line}"
+            );
+        }
+    }
+
+    #[test]
+    fn chat_copy_round_trips_and_covers_all_fixed_error_labels() {
+        let copy = chat_copy();
+        let encoded = serde_json::to_string(&copy).expect("ChatCopy serializes");
+        let decoded: ChatCopy = serde_json::from_str(&encoded).expect("ChatCopy deserializes");
+        assert_eq!(decoded, copy);
+
+        for label in [
+            "chat-near-ai-sign-in-required",
+            "chat-near-ai-balance-too-low",
+            "chat-model-unavailable",
+            "chat-thread-not-found",
+            "chat-stream-already-active",
+            "chat-temporary-cannot-collect",
+            "chat-attachment-too-large",
+            "chat-attachment-invalid",
+            "chat-storage-unavailable",
+            "chat-upstream-failed",
+            "chat-upstream-rate-limited",
+            "chat-upstream-timeout",
+        ] {
+            let msg = copy
+                .errors
+                .get(label)
+                .unwrap_or_else(|| panic!("missing error message for {label}"));
+            assert!(!msg.is_empty(), "{label}");
+            assert_eq!(error_message(label), msg);
+        }
+        assert_eq!(
+            error_message("chat-unrecognised-future-code"),
+            ERROR_GENERIC
+        );
+    }
+
+    #[test]
+    fn chat_copy_never_uses_banned_phrases_or_platform_specific_nouns() {
+        let value = serde_json::to_value(chat_copy()).expect("ChatCopy serializes");
+        let mut strings = Vec::new();
+        collect_strings(&value, &mut strings);
+        assert!(!strings.is_empty());
+
+        let internal_setting_name = concat!("private ", "inference");
+        let commons_name = concat!("trace ", "commons");
+        for text in &strings {
+            let lower = text.to_ascii_lowercase();
+            assert!(
+                !lower.contains(internal_setting_name),
+                "chat copy must not say internal setting name: {text}"
+            );
+            assert!(
+                !lower.contains("this mac"),
+                "chat copy must be platform-neutral ('this computer'): {text}"
+            );
+            assert!(
+                !lower.contains(commons_name),
+                "chat copy must not name the hosted commons: {text}"
+            );
+        }
+    }
+
+    #[test]
+    fn all_placeholders_in_chat_copy_are_declared() {
+        let value = serde_json::to_value(chat_copy()).expect("ChatCopy serializes");
+        let mut strings = Vec::new();
+        collect_strings(&value, &mut strings);
+
+        for text in strings {
+            let mut rest = text.as_str();
+            while let Some(open) = rest.find('{') {
+                let after = &rest[open + 1..];
+                let close = after
+                    .find('}')
+                    .unwrap_or_else(|| panic!("unclosed placeholder in {text:?}"));
+                let name = &after[..close];
+                assert!(
+                    CHAT_PLACEHOLDERS.contains(&name),
+                    "undeclared placeholder {{{name}}} in {text:?}"
+                );
+                rest = &after[close + 1..];
+            }
+        }
+    }
+
+    #[test]
+    fn chat_copy_includes_four_starters_with_three_prompts_and_one_tool_launcher() {
+        let copy = chat_copy();
+        assert_eq!(copy.starters.len(), 4);
+        let prompts = copy.starters.iter().filter(|s| s.prompt.is_some()).count();
+        let launchers = copy
+            .starters
+            .iter()
+            .filter(|s| s.launch_tool.is_some())
+            .count();
+        assert_eq!(prompts, 3);
+        assert_eq!(launchers, 1);
+        assert_eq!(
+            copy.starters.iter().find_map(|s| s.launch_tool.as_deref()),
+            Some("claude")
+        );
+    }
+}

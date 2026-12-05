@@ -129,7 +129,9 @@ final class HomeStore {
             switch event {
             case .snapshot, .queueChanged, .statusChanged, .resyncRequired:
                 await load()
-            case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged, .unknown:
+            case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged,
+                 .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
+                 .chatThreadsChanged, .unknown:
                 break
             }
         }

@@ -620,6 +620,13 @@ public enum GlassTokens {
         public static let edgeRailZoneHeight: CGFloat = 240
         public static let edgeRailHandleWidth: CGFloat = 3
         public static let edgeRailHandleHeight: CGFloat = 72
+        public static let chatSidebarWidth: CGFloat = 256
+        public static let chatColumnMaxWidth: CGFloat = 720
+        public static let chatReceiptDrawerWidth: CGFloat = 340
+        public static let chatWindowWidth: CGFloat = 1160
+        public static let chatWindowHeight: CGFloat = 760
+        public static let chatWindowMinWidth: CGFloat = 760
+        public static let chatWindowMinHeight: CGFloat = 560
 
         /// Every size token by its JSON name.
         public static let all: [String: CGFloat] = [
@@ -675,6 +682,13 @@ public enum GlassTokens {
             "edgeRailZoneHeight": edgeRailZoneHeight,
             "edgeRailHandleWidth": edgeRailHandleWidth,
             "edgeRailHandleHeight": edgeRailHandleHeight,
+            "chatSidebarWidth": chatSidebarWidth,
+            "chatColumnMaxWidth": chatColumnMaxWidth,
+            "chatReceiptDrawerWidth": chatReceiptDrawerWidth,
+            "chatWindowWidth": chatWindowWidth,
+            "chatWindowHeight": chatWindowHeight,
+            "chatWindowMinWidth": chatWindowMinWidth,
+            "chatWindowMinHeight": chatWindowMinHeight,
         ]
     }
 

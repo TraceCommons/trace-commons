@@ -106,7 +106,9 @@ final class InferenceStore {
                 async let destinations: Void = loadDestinations()
                 async let summary: Void = loadNetworkSummary()
                 _ = await (destinations, summary)
-            case .queueChanged, .digestDue, .reengageDue, .previewReady, .usageChanged, .unknown:
+            case .queueChanged, .digestDue, .reengageDue, .previewReady, .usageChanged,
+                 .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
+                 .chatThreadsChanged, .unknown:
                 break
             }
         }

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TCBridge
 import TCDesign
@@ -318,6 +319,9 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
+                onReturnToChat: model.featureIsEnabled("chat_main_experience")
+                    ? { OpenMonitor.request(.chat(threadId: nil)) }
+                    : nil,
                 onSettings: {
                     navigation.requestSettings()
                     openWindow(id: WindowID.settings)
@@ -562,6 +566,7 @@ struct MonitorWindowView: View {
             async let c: () = home.run()
             _ = await (a, b, c)
         }
+        .background(MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true))
     }
 
     /// Lands the waiting destination, if this window can show it now
@@ -808,7 +813,7 @@ struct MonitorWindowView: View {
             // The store narrows the list (`consumePending`).
             tab = .traces
             tracesPage = .tree
-        case .settings:
+        case .chat, .settings:
             break
         }
     }
@@ -884,6 +889,7 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
     @Binding var showsGraph: Bool
     /// Home's History or Missions trail; nil for no breadcrumb.
     let breadcrumb: [GlassCrumb]?
+    var onReturnToChat: (() -> Void)? = nil
     let onSettings: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
@@ -921,6 +927,11 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
                     HStack(spacing: Self.settingsGap) {
+                        if let onReturnToChat {
+                            Button(ChatWords.returnToChat, action: onReturnToChat)
+                                .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                                .accessibilityLabel(ChatWords.returnToChatAccessibility)
+                        }
                         // A staging build's label (spec S7, 4.8), in the
                         // core's word; production has none. Neutral, so it
                         // never reads as a decision waiting.
@@ -1276,5 +1287,54 @@ struct MonitorSettingsWindow: View {
                 openWindow(id: WindowID.settings)
                 dismiss()
             }
+    }
+}
+
+/// Observes `NSWindow.willCloseNotification` on the Monitor window: when
+/// Monitor closes while the app is active and not quitting, brings any
+/// currently visible Chat window forward on the next run-loop turn
+/// (`GlassWindowFrame.onNextTurn`). Never reopens Chat if closed and never
+/// mutates frames during layout passes.
+private struct MonitorCloseFocusProbe: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        private var observers: WindowNotificationObservers?
+        private var terminating = false
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            observers = nil
+            guard let window else { return }
+            let closeToken = NotificationCenter.default.addObserver(
+                forName: NSWindow.willCloseNotification, object: window, queue: nil
+            ) { [weak self] note in
+                let closing = note.object as? NSWindow
+                MainActor.assumeIsolated { self?.handleClose(closing: closing) }
+            }
+            let termToken = NotificationCenter.default.addObserver(
+                forName: NSApplication.willTerminateNotification, object: nil, queue: nil
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.terminating = true }
+            }
+            observers = WindowNotificationObservers(center: .default, tokens: [closeToken, termToken])
+        }
+
+        @MainActor
+        private func handleClose(closing: NSWindow?) {
+            guard !terminating, NSApp.isActive else { return }
+            GlassWindowFrame.onNextTurn {
+                guard NSApp.isActive else { return }
+                guard let chatWindow = NSApp.windows.first(where: { candidate in
+                    guard candidate !== closing, candidate.isVisible,
+                          let raw = candidate.identifier?.rawValue
+                    else { return false }
+                    return raw == WindowID.chat || raw.hasPrefix("\(WindowID.chat)-")
+                }) else { return }
+                chatWindow.makeKeyAndOrderFront(nil)
+            }
+        }
     }
 }

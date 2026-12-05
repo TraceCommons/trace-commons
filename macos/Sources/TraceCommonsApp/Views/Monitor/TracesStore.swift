@@ -676,7 +676,9 @@ final class TracesStore {
             switch event {
             case .snapshot, .queueChanged, .statusChanged, .resyncRequired:
                 reloads.request()
-            case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged, .unknown:
+            case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged,
+                 .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
+                 .chatThreadsChanged, .unknown:
                 break
             }
         }

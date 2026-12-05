@@ -217,7 +217,7 @@ jobs:
         env:
           TRACE_COMMONS_TERMS_DOCUMENT: none
         working-directory: macos
-        run: swift test -Xswiftc -warnings-as-errors --filter 'TCDesignTests|GlassSurfaceRulesTests|MonitorNavigationTests|LegacyShellRetiredTests|TracesParityTests|HistoryParityTests|InferenceParityTests'
+        run: swift test -Xswiftc -warnings-as-errors --filter 'TCDesignTests|GlassSurfaceRulesTests|MonitorNavigationTests|LaunchRoutingChatTests|LegacyShellRetiredTests|TracesParityTests|HistoryParityTests|InferenceParityTests'
 
   # The three Windows cargo jobs (named-pipe ACL probe, contributor crate
   # tests, update conformance) used to be separate jobs, and each compiled the
