@@ -108,7 +108,7 @@ final class ChatStore {
 
     // MARK: Derived state
 
-    var isStreaming: Bool { activeStreamId != nil }
+    var isStreaming: Bool { activeStreamId != nil || activeStreamMessageId != nil }
 
     var activeModel: DaemonData.ChatModel? {
         guard let models = catalog?.models else { return nil }
@@ -293,12 +293,24 @@ final class ChatStore {
         }
         let mine = generation
         do {
-            let list = try await client.chatListThreads(query: nil, limit: nil, cursor: nil)
-            guard mine == generation else { return }
+            var allThreads: [DaemonData.ChatThreadSummary] = []
+            var seenIds: Set<String> = []
+            var nextCursor: String?
+            for _ in 0..<100 {
+                let list = try await client.chatListThreads(query: nil, limit: nil, cursor: nextCursor)
+                guard mine == generation else { return }
+                for thread in list.threads where seenIds.insert(thread.id).inserted {
+                    allThreads.append(thread)
+                }
+                guard let cursor = list.nextCursor, !cursor.isEmpty, cursor != nextCursor else {
+                    break
+                }
+                nextCursor = cursor
+            }
             failures["chat_list_threads"] = nil
-            threads = list.threads
+            threads = allThreads
             if let currentId = activeThread?.id,
-               let updated = list.threads.first(where: { $0.id == currentId })
+               let updated = allThreads.first(where: { $0.id == currentId })
             {
                 activeThread = updated
                 if !updated.temporary {
@@ -752,6 +764,12 @@ final class ChatStore {
 
     func clearInlineError() {
         inlineErrorLabel = nil
+    }
+
+    func clearSignInRequiredError() {
+        if isSignInRequiredError {
+            inlineErrorLabel = nil
+        }
     }
 
     // MARK: Event application

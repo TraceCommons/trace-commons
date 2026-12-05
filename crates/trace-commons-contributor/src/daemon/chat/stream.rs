@@ -568,7 +568,7 @@ fn publish_ledger_notifications(
 /// optionally stage the opt-in trajectory, bind the post-turn attestation
 /// receipt, and notify both chat and Monitor/Menu Bar/Insights event buses.
 pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
-    let _guard = StreamGuard {
+    let guard = StreamGuard {
         shared: Arc::clone(&shared),
         stream_id: job.stream_id,
     };
@@ -842,6 +842,11 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         .and_then(|r| r.output_tokens)
         .or(usage.output_tokens);
     let initial_cost = matched_row.as_ref().and_then(priced_micros);
+
+    // Release the thread's active-stream reservation before announcing
+    // completion so an immediate follow-up turn is never rejected while
+    // post-turn receipt settlement runs asynchronously.
+    drop(guard);
 
     publish_chat_event(
         &shared,

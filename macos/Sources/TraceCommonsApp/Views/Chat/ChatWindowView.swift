@@ -99,7 +99,7 @@ struct ChatWindowView: View {
                     onOpenMonitor: { destination in
                         OpenMonitor.request(destination)
                     },
-                    onOpenSettings: openSettings)
+                    onOpenSettings: openSettingsWindow)
                     .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
 
@@ -310,7 +310,7 @@ struct ChatWindowView: View {
         OpenMonitor.request(.inference)
     }
 
-    private func openSettings() {
+    private func openSettingsWindow() {
         navigation.requestSettings(at: .privateAI)
         openWindow(id: WindowID.settings)
     }

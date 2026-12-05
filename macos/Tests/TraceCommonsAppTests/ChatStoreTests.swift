@@ -143,5 +143,91 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertFalse(store.isStreaming)
         XCTAssertEqual(store.latestAssistantMessage?.status, .cancelled)
     }
+
+    func test_pendingSendAcknowledgementBlocksConcurrentSend() async throws {
+        final class BlockingSendTransport: DaemonTransport, @unchecked Sendable {
+            private let lock = NSLock()
+            private var _sendCalls = 0
+            private let gate = DispatchSemaphore(value: 0)
+
+            var sendCalls: Int {
+                lock.withLock { _sendCalls }
+            }
+
+            func release() {
+                gate.signal()
+            }
+
+            func call(_ method: String, params _: String) -> String {
+                if method == "chat_send_message" {
+                    lock.withLock { _sendCalls += 1 }
+                    gate.wait()
+                    return #"{"ok":true,"result":{"thread_id":"t-1","user_message_id":"u-1","assistant_message_id":"a-1","stream_id":"s-1","model_id":"Qwen/Qwen3.8-27B","tier":"near_ai"}}"#
+                }
+                return #"{"ok":false,"error":{"code":"unknown_method","message":"unknown"}}"#
+            }
+        }
+
+        let transport = BlockingSendTransport()
+        let client = LiveDaemonClient(transport: transport)
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        store.attach(client)
+
+        let firstSend = Task { await store.send(promptOverride: "First prompt") }
+        let deadline = Date().addingTimeInterval(2)
+        while transport.sendCalls == 0, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(transport.sendCalls, 1)
+        XCTAssertTrue(store.isStreaming, "pending send ack must count as streaming")
+
+        await store.send(promptOverride: "Second concurrent prompt")
+        XCTAssertEqual(transport.sendCalls, 1, "concurrent send while awaiting ack must be rejected")
+        XCTAssertEqual(store.inlineErrorLabel, "chat-stream-already-active")
+
+        transport.release()
+        await firstSend.value
+        XCTAssertEqual(store.activeThread?.id, "t-1")
+    }
+
+    func test_loadThreadsFollowsPaginationCursor() async {
+        final class PagedThreadsTransport: DaemonTransport, @unchecked Sendable {
+            func call(_ method: String, params paramsJSON: String) -> String {
+                guard method == "chat_list_threads" else {
+                    return #"{"ok":false,"error":{"code":"unknown_method","message":"unknown"}}"#
+                }
+                if paramsJSON.contains("cursor-2") {
+                    return #"{"ok":true,"result":{"threads":[{"id":"t-page-2","title":"Page 2","model_id":"m","tier":"near_ai","pinned":false,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"2026-12-05T00:00:00Z","updated_at":"2026-12-05T00:00:00Z","last_proof":"verified"}],"next_cursor":null}}"#
+                }
+                return #"{"ok":true,"result":{"threads":[{"id":"t-page-1","title":"Page 1","model_id":"m","tier":"near_ai","pinned":false,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"2026-12-05T00:00:00Z","updated_at":"2026-12-05T00:00:00Z","last_proof":"verified"}],"next_cursor":"cursor-2"}}"#
+            }
+        }
+
+        let client = LiveDaemonClient(transport: PagedThreadsTransport())
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        store.attach(client)
+        await store.loadThreads()
+        XCTAssertEqual(store.threads.map(\.id), ["t-page-1", "t-page-2"])
+    }
+
+    func test_clearSignInRequiredErrorOnlyClearsAuthError() async {
+        final class AuthFailTransport: DaemonTransport, @unchecked Sendable {
+            func call(_ method: String, params _: String) -> String {
+                if method == "chat_send_message" {
+                    return #"{"ok":false,"error":{"code":"auth_required","message":"chat-near-ai-sign-in-required"}}"#
+                }
+                return #"{"ok":false,"error":{"code":"unknown_method","message":"unknown"}}"#
+            }
+        }
+
+        let client = LiveDaemonClient(transport: AuthFailTransport())
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        store.attach(client)
+        await store.send(promptOverride: "Hello")
+        XCTAssertTrue(store.isSignInRequiredError)
+        store.clearSignInRequiredError()
+        XCTAssertFalse(store.isSignInRequiredError)
+        XCTAssertNil(store.inlineErrorLabel)
+    }
     #endif
 }

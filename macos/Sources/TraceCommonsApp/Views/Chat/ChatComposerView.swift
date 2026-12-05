@@ -18,12 +18,15 @@ struct ChatComposerView: View {
 
     private static let toolSlugs = ["claude", "codex", "opencode"]
 
+    private var balanceOffersSignIn: Bool {
+        NearAiSignInOffer.balanceOffers(
+            state: model.balanceStatus.state,
+            renewalFailure: model.accountRenewalFailure,
+            failed: model.nearAiSignInFailed)
+    }
+
     private var needsNearAiSignIn: Bool {
-        store.isSignInRequiredError
-            || NearAiSignInOffer.balanceOffers(
-                state: model.balanceStatus.state,
-                renewalFailure: model.accountRenewalFailure,
-                failed: model.nearAiSignInFailed)
+        store.isSignInRequiredError || balanceOffersSignIn
     }
 
     private var isInputDisabled: Bool {
@@ -98,6 +101,11 @@ struct ChatComposerView: View {
         .padding(.top, GlassTokens.Space.s3)
         .padding(.bottom, GlassTokens.Space.s5)
         .frame(maxWidth: .infinity)
+        .onChange(of: balanceOffersSignIn) { _, offers in
+            if !offers, store.isSignInRequiredError {
+                store.clearSignInRequiredError()
+            }
+        }
     }
 
     @ViewBuilder
@@ -114,7 +122,12 @@ struct ChatComposerView: View {
                     accessibilityName: model.managedText("sign_in_near_ai_accessibility"),
                     style: GlassButtonStyle(.primary, small: true)
                 ) {
-                    Task { await model.signInToNearAI() }
+                    Task {
+                        await model.signInToNearAI()
+                        if !balanceOffersSignIn, store.isSignInRequiredError {
+                            store.clearSignInRequiredError()
+                        }
+                    }
                 }
                 .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
                 .fixedSize()
@@ -257,15 +270,8 @@ struct ChatComposerView: View {
     }
 
     private func pickAttachment() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [.plainText, .sourceCode, .json, .utf8PlainText]
-        if panel.runModal() == .OK {
-            for url in panel.urls {
-                store.addAttachment(from: url)
-            }
+        for url in FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText]) {
+            store.addAttachment(from: url)
         }
     }
 }
