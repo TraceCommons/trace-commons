@@ -126,8 +126,19 @@ final class ShellWordingTests: XCTestCase {
         "TCShellCore/ReadGate.swift",
         "TCShellCore/RoutingCopy.swift",
         "TCShellCore/RoutingSurface.swift",
+        "TCShellCore/ChatCopy.swift",
         "TraceCommonsApp/SkillLearningModels.swift",
         "TraceCommonsApp/Views/SkillLearningView.swift",
+        "TraceCommonsApp/Views/Chat/ChatWords.swift",
+        "TraceCommonsApp/Views/Chat/ChatStore.swift",
+        "TraceCommonsApp/Views/Chat/ChatWindowView.swift",
+        "TraceCommonsApp/Views/Chat/ChatSidebarView.swift",
+        "TraceCommonsApp/Views/Chat/ChatTopBarView.swift",
+        "TraceCommonsApp/Views/Chat/ChatModelPickerView.swift",
+        "TraceCommonsApp/Views/Chat/ChatEmptyStateView.swift",
+        "TraceCommonsApp/Views/Chat/ChatThreadView.swift",
+        "TraceCommonsApp/Views/Chat/AttestationReceiptDrawer.swift",
+        "TraceCommonsApp/Views/Chat/ChatComposerView.swift",
     ]
 
     /// Words a sentence has and an identifier, a wire key, a symbol name or

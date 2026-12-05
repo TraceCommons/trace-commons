@@ -30,6 +30,7 @@ enum TracesPage: String {
 
 /// Where an outside caller wants the Monitor to go. Nothing here sends.
 enum MonitorDestination: Equatable, Sendable {
+    case chat(threadId: String?)
     case home(HomePage)
     /// The Insights tab (2026-10-15: its own tab, no longer a Home page).
     case insights
@@ -40,7 +41,19 @@ enum MonitorDestination: Equatable, Sendable {
     case idleSessions
     case settings(SettingsSection)
 
-    /// The Settings section this destination opens, nil for a Monitor tab.
+    /// True when this destination targets Gateway Chat rather than Monitor.
+    var isChat: Bool {
+        if case .chat = self { return true }
+        return false
+    }
+
+    /// The thread id carried by a `.chat` destination, if any.
+    var chatThreadId: String? {
+        if case .chat(let threadId) = self { return threadId }
+        return nil
+    }
+
+    /// The Settings section this destination opens, nil for a Monitor or Chat destination.
     var settingsSection: SettingsSection? {
         if case .settings(let section) = self { return section }
         return nil
@@ -127,49 +140,57 @@ enum OpenMonitor {
 }
 
 /// Which window a request opens: first run while onboarding is required,
+/// Chat (when `chatPrimary` is enabled for generic / `.chat` destinations) or
 /// the Monitor otherwise -- except Inference, which opens the Monitor even
 /// while onboarding is required, so Private AI sign-in is reachable before
 /// Commons enrollment (R-38), and a daemon that refused to start, which
-/// opens the Monitor at the core's refusal: a refused daemon has no status,
-/// so the placeholder's "onboarding required" says nothing about the
-/// person, and first run cannot be finished without the daemon anyway.
-/// Pure.
+/// opens the active primary window (`chat` when `chatPrimary`, else `monitor`)
+/// at the core's refusal: a refused daemon has no status, so the placeholder's
+/// "onboarding required" says nothing about the person, and first run cannot
+/// be finished without the daemon anyway. Pure.
 enum LaunchRouting {
-    enum Window: Equatable { case firstRun, monitor }
+    enum Window: Equatable { case firstRun, chat, monitor }
 
-    /// Before the core has said whether onboarding is required, the
-    /// Monitor: it waits on the core and then applies its own gate, so a
-    /// cold-start request is never routed from the placeholder status. The
-    /// Launcher holds most such requests first (`holdsForCore`), so this
-    /// answer reaches the screen for Inference alone.
+    /// Before the core has said whether onboarding is required, the active
+    /// primary window (or Monitor for explicit Monitor tabs): it waits on the
+    /// core and then applies its own gate, so a cold-start request is never
+    /// routed from the placeholder status. The Launcher holds most such
+    /// requests first (`holdsForCore`), so this answer reaches the screen for
+    /// Inference alone.
     static func window(
-        for destination: MonitorDestination?, startup: AppModel.Startup, requiresOnboarding: Bool, onboardingKnown: Bool
+        for destination: MonitorDestination?, startup: AppModel.Startup, requiresOnboarding: Bool, onboardingKnown: Bool,
+        chatPrimary: Bool = false
     ) -> Window {
-        if case .refused = startup { return .monitor }
-        guard onboardingKnown, requiresOnboarding else { return .monitor }
-        return destination == .inference ? .monitor : .firstRun
+        if case .refused = startup { return chatPrimary ? .chat : .monitor }
+        if onboardingKnown && requiresOnboarding {
+            return destination == .inference ? .monitor : .firstRun
+        }
+        if destination == nil || destination?.isChat == true {
+            return chatPrimary ? .chat : .monitor
+        }
+        return .monitor
     }
 
     /// Where finishing first run goes: the destination an earlier opener
-    /// left waiting, else Home.
-    static func handOff(pending: MonitorDestination?) -> MonitorDestination {
-        pending ?? .home(.overview)
+    /// left waiting, else Chat when `chatPrimary` is enabled, or Home.
+    static func handOff(pending: MonitorDestination?, chatPrimary: Bool = false) -> MonitorDestination {
+        pending ?? (chatPrimary ? .chat(threadId: nil) : .home(.overview))
     }
 
     /// What the launch's own request opens (R-44). A quiet launch (at
     /// login, `open -g`, or one the person has already left) opens nothing
     /// for an onboarded install, and the menu-bar item and the Dock are the
     /// way in. A launch the person started and is still looking at (Finder,
-    /// the Dock, Spotlight, `open`) opens the Monitor in front
-    /// (`focusedMonitor`), so a cold launch never leaves them with only a
-    /// menu-bar item. First run opens, activated, while onboarding is
-    /// required; the Monitor opens, without taking focus, over a daemon
-    /// that refused to start, so a watcher that is not running is not
-    /// silent. Until a running daemon's status has answered, the launch
-    /// waits: a failed read is retried by the next status event, and is not
-    /// taken as "onboarding required" for an install that may have finished
-    /// it long ago.
-    enum LaunchOpening: Equatable { case wait, nothing, firstRun, monitor, focusedMonitor }
+    /// the Dock, Spotlight, `open`) opens the primary window in front
+    /// (`focusedChat` when `chatPrimary`, else `focusedMonitor`), so a cold
+    /// launch never leaves them with only a menu-bar item. First run opens,
+    /// activated, while onboarding is required; the primary window opens,
+    /// without taking focus, over a daemon that refused to start, so a watcher
+    /// that is not running is not silent. Until a running daemon's status has
+    /// answered, the launch waits: a failed read is retried by the next status
+    /// event, and is not taken as "onboarding required" for an install that
+    /// may have finished it long ago.
+    enum LaunchOpening: Equatable { case wait, nothing, firstRun, chat, focusedChat, monitor, focusedMonitor }
 
     /// Who started this launch, as far as macOS lets the app tell.
     enum LaunchKind: Equatable {
@@ -225,15 +246,30 @@ enum LaunchRouting {
     /// window, first run's included, would take the person out of the
     /// terminal they are working in.
     static func launchOpening(startup: AppModel.Startup, statusAnswered: Bool, requiresOnboarding: Bool,
-                              kind: LaunchKind = .quiet) -> LaunchOpening {
+                              kind: LaunchKind = .quiet, chatPrimary: Bool = false) -> LaunchOpening {
         if kind == .background { return .nothing }
         return switch startup {
         case .starting: .wait
-        case .refused: .monitor
+        case .refused: chatPrimary ? .chat : .monitor
         case .needsRoots: .firstRun
         case .running:
-            !statusAnswered ? .wait : requiresOnboarding ? .firstRun : kind == .foreground ? .focusedMonitor : .nothing
+            if !statusAnswered {
+                .wait
+            } else if requiresOnboarding {
+                .firstRun
+            } else if kind == .foreground {
+                chatPrimary ? .focusedChat : .focusedMonitor
+            } else {
+                .nothing
+            }
         }
+    }
+
+    /// Label-order convenience overload (`chatPrimary` before `kind`).
+    static func launchOpening(startup: AppModel.Startup, statusAnswered: Bool, requiresOnboarding: Bool,
+                              chatPrimary: Bool, kind: LaunchKind) -> LaunchOpening {
+        launchOpening(startup: startup, statusAnswered: statusAnswered, requiresOnboarding: requiresOnboarding,
+                      kind: kind, chatPrimary: chatPrimary)
     }
 
     /// What one request opens: its window, and the Settings section it
@@ -247,23 +283,24 @@ enum LaunchRouting {
     }
 
     static func opening(
-        _ destination: MonitorDestination?, startup: AppModel.Startup, requiresOnboarding: Bool, onboardingKnown: Bool
+        _ destination: MonitorDestination?, startup: AppModel.Startup, requiresOnboarding: Bool, onboardingKnown: Bool,
+        chatPrimary: Bool = false
     ) -> Opening {
         if let section = destination?.settingsSection { return Opening(window: nil, settings: section) }
         return Opening(
             window: window(for: destination, startup: startup, requiresOnboarding: requiresOnboarding,
-                           onboardingKnown: onboardingKnown),
+                           onboardingKnown: onboardingKnown, chatPrimary: chatPrimary),
             settings: nil)
     }
 
-    /// How long a held request waits for the core before the Monitor opens
-    /// in its waiting state, so a slow daemon never leaves a launch with no
-    /// window.
+    /// How long a held request waits for the core before the primary window
+    /// opens in its waiting state, so a slow daemon never leaves a launch with
+    /// no window.
     static let coreAnswerDeadline: Duration = .seconds(2)
 
     /// Whether a request waits for the core before opening a window, so a
-    /// person who still needs first run does not see the Monitor open and
-    /// close. Inference and Settings are open before onboarding and go at
+    /// person who still needs first run does not see the primary window open
+    /// and close. Inference and Settings are open before onboarding and go at
     /// once.
     static func holdsForCore(_ destination: MonitorDestination?, onboardingKnown: Bool) -> Bool {
         !onboardingKnown && destination != .inference && destination?.settingsSection == nil
@@ -271,13 +308,19 @@ enum LaunchRouting {
 
     /// The window a held request opens once the core has said. A failed
     /// status read counts as known for the gates, but its status is still
-    /// the placeholder, so it opens the Monitor rather than sending someone
-    /// who may have finished onboarding to first run.
-    static func windowAfterHold(startup: AppModel.Startup, statusAnswered: Bool, requiresOnboarding: Bool) -> Window {
-        switch startup {
+    /// the placeholder, so it opens the primary window rather than sending
+    /// someone who may have finished onboarding to first run.
+    static func windowAfterHold(
+        startup: AppModel.Startup, statusAnswered: Bool, requiresOnboarding: Bool,
+        destination: MonitorDestination? = nil, chatPrimary: Bool = false
+    ) -> Window {
+        let fallback: Window = (destination == nil || destination?.isChat == true)
+            ? (chatPrimary ? .chat : .monitor)
+            : .monitor
+        return switch startup {
         case .needsRoots: .firstRun
-        case .running: statusAnswered && requiresOnboarding ? .firstRun : .monitor
-        case .starting, .refused: .monitor
+        case .running: statusAnswered && requiresOnboarding ? .firstRun : fallback
+        case .starting, .refused: chatPrimary ? .chat : .monitor
         }
     }
 
@@ -285,9 +328,11 @@ enum LaunchRouting {
     /// show: before the core has said, or while onboarding is required, a
     /// Home or Traces destination stays pending for first run to hand off
     /// (`handOff`), rather than being consumed by a Monitor that draws
-    /// Inference alone. Inference is shown either way; a Settings
-    /// destination is the Settings modal's and never waits here.
+    /// Inference alone. Inference is shown either way; a Settings destination
+    /// is the Settings modal's and a Chat destination is Chat's, so Monitor
+    /// never consumes `.chat`.
     static func monitorConsumes(_ destination: MonitorDestination, requiresOnboarding: Bool, onboardingKnown: Bool) -> Bool {
+        if destination.isChat { return false }
         if destination.settingsSection != nil || destination == .inference { return true }
         return onboardingKnown && !requiresOnboarding
     }

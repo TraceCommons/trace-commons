@@ -26,24 +26,42 @@ pub(crate) async fn handle_summary(shared: &DaemonShared, req: &Request) -> Resp
     };
     let ledger = shared.routing_ledger();
     super::managed_history::refresh(shared).await;
+    shared.chat.ledger().refresh().await;
     let primary = match ledger.as_ref() {
         Some(ledger) => ledger.read_summary(since).await,
         None => None,
     };
     let primary_unreadable = ledger.is_some() && primary.is_none();
-    let mut summary = match super::managed_history::snapshot(shared) {
+    let managed_snapshot = super::managed_history::snapshot(shared);
+    let mut history_readable = true;
+    let mut summary = match &managed_snapshot {
         Ok(history) if !primary_unreadable => match history {
             Some(history) => match history.summary(since) {
                 Ok(managed) => match primary {
                     Some(primary) => super::managed_history::merge(primary, managed),
                     None => Some(managed),
                 },
-                Err(_) => None,
+                Err(_) => {
+                    history_readable = false;
+                    None
+                }
             },
             None => primary,
         },
+        Err(()) => {
+            history_readable = false;
+            None
+        }
         _ => None,
     };
+    if !primary_unreadable && history_readable {
+        if let Some(chat_summary) = shared.chat.ledger().summary(since) {
+            summary = match summary {
+                Some(existing) => super::managed_history::merge(existing, chat_summary),
+                None => Some(chat_summary),
+            };
+        }
+    }
     if let Some(summary) = summary.as_mut() {
         normalize_summary(summary);
     }
@@ -55,7 +73,12 @@ pub(crate) async fn handle_summary(shared: &DaemonShared, req: &Request) -> Resp
             // readable=false says it is stale, not a fresh empty window.
             "observed_at": match ledger {
                 Some(ledger) => ledger.last_summary_at(),
-                None => shared.managed_history_observed_at.read().ok().and_then(|at| *at),
+                None => shared
+                    .managed_history_observed_at
+                    .read()
+                    .ok()
+                    .and_then(|at| *at)
+                    .or_else(|| shared.chat.ledger().last_refresh_at()),
             },
             "summary": summary,
         }),
@@ -93,6 +116,21 @@ pub(crate) fn handle_proof(shared: &DaemonShared, req: &Request) -> Response {
     else {
         return Response::err(req.id, ERR_BAD_PARAMS, "call-id-invalid");
     };
+    if id > super::chat::CHAT_LEDGER_ID_OFFSET {
+        let chat_ledger = shared.chat.ledger();
+        let readable = chat_ledger.last_refresh_at().is_some();
+        let row = readable
+            .then(|| chat_ledger.proof_for_offset_id(id))
+            .flatten();
+        return Response::ok(
+            req.id,
+            serde_json::json!({
+                "call_id": id, "readable": readable, "found": row.is_some(),
+                "proof": row.as_ref().map_or("unrecorded", super::inference_map::proof_label),
+                "checked_at": null, "checks": null,
+            }),
+        );
+    }
     let ledger = shared.routing_ledger();
     let readable = ledger
         .as_ref()

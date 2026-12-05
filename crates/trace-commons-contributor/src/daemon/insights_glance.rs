@@ -136,12 +136,6 @@ pub fn handle_glance(shared: &DaemonShared, req: &Request) -> Response {
         );
     }
     let unreadable = serde_json::json!({"enabled": true, "feed": FEED_LEDGER, "readable": false});
-    let Some(ledger) = shared.routing_ledger() else {
-        return Response::ok(req.id, unreadable);
-    };
-    let Some(updated_at) = ledger.last_refresh_at() else {
-        return Response::ok(req.id, unreadable);
-    };
     let now = Utc::now();
     // Local midnight at this offset is at most a day ago, inside the
     // ledger's own 24-hour window.
@@ -150,7 +144,37 @@ pub fn handle_glance(shared: &DaemonShared, req: &Request) -> Response {
         .single()
         .map_or(now, |at| at.with_timezone(&Utc));
     let since = midnight.min(now - chrono::Duration::seconds(CONTEXT_TIP_WINDOW_SECS));
-    let rows = crate::routing::RoutingLedger::exchanges_since(ledger.as_ref(), since);
+
+    let shared_ledger = shared.routing_ledger();
+    let shared_updated = shared_ledger
+        .as_ref()
+        .and_then(|ledger| ledger.last_refresh_at());
+    let chat_ledger = shared.chat.ledger();
+    let chat_rows = chat_ledger.rows_since(since);
+    let chat_updated = (!chat_rows.is_empty())
+        .then(|| chat_ledger.last_refresh_at())
+        .flatten();
+    let updated_at = match (shared_updated, chat_updated) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    };
+    let Some(updated_at) = updated_at else {
+        return Response::ok(req.id, unreadable);
+    };
+
+    let mut rows = match (shared_ledger.as_ref(), shared_updated) {
+        (Some(ledger), Some(_)) => {
+            crate::routing::RoutingLedger::exchanges_since(ledger.as_ref(), since)
+        }
+        _ => Vec::new(),
+    };
+    rows.extend(chat_rows);
+    let unreadable_rows = match (shared_ledger.as_ref(), shared_updated) {
+        (Some(ledger), Some(_)) => ledger.unreadable_rows(),
+        _ => 0,
+    };
     let speakers = super::inference_map::speakers_from_rows(&super::harness::rows_now(shared));
     Response::ok(
         req.id,
@@ -161,7 +185,7 @@ pub fn handle_glance(shared: &DaemonShared, req: &Request) -> Response {
             tz,
             threshold,
             updated_at,
-            ledger.unreadable_rows(),
+            unreadable_rows,
         ),
     )
 }

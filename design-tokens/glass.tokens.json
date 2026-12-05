@@ -376,7 +376,14 @@
     "edgeRailZoneWidth": 4,
     "edgeRailZoneHeight": 240,
     "edgeRailHandleWidth": 3,
-    "edgeRailHandleHeight": 72
+    "edgeRailHandleHeight": 72,
+    "chatSidebarWidth": 256,
+    "chatColumnMaxWidth": 720,
+    "chatReceiptDrawerWidth": 340,
+    "chatWindowWidth": 1160,
+    "chatWindowHeight": 760,
+    "chatWindowMinWidth": 760,
+    "chatWindowMinHeight": 560
   },
   "opacity": {
     "disabled": 0.45,

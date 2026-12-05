@@ -621,6 +621,11 @@ fn parse_sequence_record(text: &str) -> Option<(u64, &str)> {
     Some((sequence.parse().ok()?, sha256))
 }
 
+struct PinDigestState {
+    digest: String,
+    expires_at: Option<u64>,
+}
+
 /// The attestor's pins. In a default build: the operator override when one
 /// is set, else what ingest publishes. In a staging build: the signed
 /// staging set and nothing else. Either is cached with a bounded TTL. See
@@ -630,6 +635,10 @@ pub struct PinProvider {
     cache: tokio::sync::Mutex<(Option<CachedPins>, Option<u64>)>,
     /// The last label reached, for `status`, which cannot await.
     status: Mutex<&'static str>,
+    /// The last usable pin set's digest and expiry, so synchronous callers
+    /// (such as [`NearAiQuoteAttestor::verified_evidence`]) invalidate cached
+    /// evidence immediately on pin change or expiry.
+    latest_digest: Mutex<Option<PinDigestState>>,
     /// The last attestation outcome under these pins, as a label: the
     /// replay and compose-manager refusals among them (staging only).
     #[cfg(feature = "near-ai-staging")]
@@ -655,10 +664,19 @@ impl PinProvider {
             #[allow(unreachable_patterns)]
             _ => PINS_NOT_FETCHED,
         };
+        let latest_digest = match &mode {
+            #[cfg(any(test, not(feature = "near-ai-staging")))]
+            Mode::Fixed(fixed) if !fixed.sets.is_empty() => Some(PinDigestState {
+                digest: format!("override:{}", digest_sets(&fixed.sets)),
+                expires_at: None,
+            }),
+            _ => None,
+        };
         Self {
             mode,
             cache: tokio::sync::Mutex::new((None, None)),
             status: Mutex::new(status),
+            latest_digest: Mutex::new(latest_digest),
             #[cfg(feature = "near-ai-staging")]
             attestation: Mutex::new(ATTESTATION_NOT_CHECKED),
         }
@@ -837,17 +855,46 @@ impl PinProvider {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = label;
     }
 
+    fn set_latest_digest(&self, state: Option<PinDigestState>) {
+        *self
+            .latest_digest
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = state;
+    }
+
+    fn current_digest_at(&self, now_unix: u64) -> Option<String> {
+        let guard = self
+            .latest_digest
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = guard.as_ref()?;
+        if state.expires_at.is_some_and(|until| now_unix >= until) {
+            return None;
+        }
+        Some(state.digest.clone())
+    }
+
     /// The pins in force at `now_unix`.
     pub async fn current(&self, now_unix: u64) -> CurrentPins {
         match &self.mode {
-            Mode::Unpinned => CurrentPins::default(),
+            Mode::Unpinned => {
+                self.set_latest_digest(None);
+                CurrentPins::default()
+            }
             #[cfg(any(test, not(feature = "near-ai-staging")))]
-            Mode::Fixed(fixed) => CurrentPins {
-                sets: fixed.sets.clone(),
-                digest: format!("override:{}", digest_sets(&fixed.sets)),
-                #[cfg(feature = "near-ai-staging")]
-                allowlist: fixed.allowlist.clone(),
-            },
+            Mode::Fixed(fixed) => {
+                let digest = format!("override:{}", digest_sets(&fixed.sets));
+                self.set_latest_digest((!fixed.sets.is_empty()).then(|| PinDigestState {
+                    digest: digest.clone(),
+                    expires_at: None,
+                }));
+                CurrentPins {
+                    sets: fixed.sets.clone(),
+                    digest,
+                    #[cfg(feature = "near-ai-staging")]
+                    allowlist: fixed.allowlist.clone(),
+                }
+            }
             #[allow(unreachable_patterns)]
             _ => self.refreshed(now_unix).await,
         }
@@ -876,10 +923,22 @@ impl PinProvider {
     async fn refreshed(&self, now_unix: u64) -> CurrentPins {
         let mut guard = self.cache.lock().await;
         let (cache, last_failure) = &mut *guard;
+        let digest_state_for = |pins: &CurrentPins, fetched_at: u64, valid_until: Option<u64>| {
+            if pins.sets.is_empty() {
+                return None;
+            }
+            let ttl_until = fetched_at.saturating_add(PIN_TTL.as_secs());
+            let expires_at = Some(valid_until.map_or(ttl_until, |u| u.min(ttl_until)));
+            Some(PinDigestState {
+                digest: pins.digest.clone(),
+                expires_at,
+            })
+        };
         if let Some(c) = cache.as_ref()
             && now_unix.saturating_sub(c.fetched_at) < PIN_REFRESH_AFTER.as_secs()
             && c.usable_at(now_unix)
         {
+            self.set_latest_digest(digest_state_for(&c.pins, c.fetched_at, c.valid_until));
             return c.pins.clone();
         }
         let backing_off =
@@ -893,6 +952,7 @@ impl PinProvider {
                         fetched_at: now_unix,
                         valid_until,
                     });
+                    self.set_latest_digest(digest_state_for(&pins, now_unix, valid_until));
                     self.set_status(if pins.sets.is_empty() {
                         PINS_NONE
                     } else {
@@ -911,6 +971,7 @@ impl PinProvider {
                         fetched_at: now_unix,
                         valid_until: None,
                     });
+                    self.set_latest_digest(None);
                     tracing::warn!(
                         control = CONTROL,
                         label,
@@ -929,6 +990,7 @@ impl PinProvider {
                 if now_unix.saturating_sub(c.fetched_at) < PIN_TTL.as_secs()
                     && c.usable_at(now_unix) =>
             {
+                self.set_latest_digest(digest_state_for(&c.pins, c.fetched_at, c.valid_until));
                 c.pins.clone()
             }
             Some(c) => {
@@ -938,10 +1000,12 @@ impl PinProvider {
                     PINS_EXPIRED
                 };
                 *cache = None;
+                self.set_latest_digest(None);
                 self.set_status(label);
                 CurrentPins::default()
             }
             None => {
+                self.set_latest_digest(None);
                 if !backing_off {
                     self.set_status(PINS_UNAVAILABLE);
                 }
@@ -1030,6 +1094,21 @@ type Clock = Box<dyn Fn() -> u64 + Send + Sync>;
 type Nonces = Box<dyn Fn() -> Option<String> + Send + Sync>;
 type QuoteVerifier = Box<dyn Fn(&[u8], &Collateral, u64) -> Option<VerifiedQuote> + Send + Sync>;
 
+/// Verified TDX quote evidence cached when [`NearAiQuoteAttestor`] earns
+/// per-model `provider_tee` keys under the active pin set.
+///
+/// Only populated after Intel DCAP verification, `UpToDate` TCB check,
+/// measurement pinning, and nonce/key binding all succeed.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct VerifiedModelEvidence {
+    /// Lowercase hex SHA-256 digest of the verified raw Intel TDX quote bytes.
+    pub quote_sha256: String,
+    /// Hex-encoded MRTD register read out of the verified TDX quote.
+    pub mrtd: String,
+    /// Unix timestamp (seconds) when the quote was verified.
+    pub verified_at_unix: u64,
+}
+
 /// The attestor. Cheap to clone; clones share one cache.
 #[derive(Clone)]
 pub struct NearAiQuoteAttestor {
@@ -1054,7 +1133,10 @@ struct Inner {
 /// the model, only that we could not ask.
 #[derive(Clone)]
 enum Verdict {
-    Keys(Vec<String>),
+    Keys {
+        keys: Vec<String>,
+        evidence: Option<VerifiedModelEvidence>,
+    },
     NotAttested,
 }
 
@@ -1109,6 +1191,28 @@ impl NearAiQuoteAttestor {
         }
     }
 
+    /// Cached verified TDX quote evidence for `model`, if the verdict was
+    /// earned under the currently active pin set and is still inside
+    /// [`FRESH_TTL`]. Returns `None` if pins are absent, expired, or changed,
+    /// if the entry has lapsed, or if the model is not attested.
+    #[must_use]
+    pub fn verified_evidence(&self, model: &str) -> Option<VerifiedModelEvidence> {
+        let now = (self.inner.now_unix)();
+        let pins_digest = self.inner.pins.current_digest_at(now)?;
+        let cache = self.inner.cache.lock().ok()?;
+        let remembered = cache.get(model)?;
+        if remembered.pins_digest != pins_digest {
+            return None;
+        }
+        if now.saturating_sub(remembered.at) >= FRESH_TTL.as_secs() {
+            return None;
+        }
+        match &remembered.verdict {
+            Verdict::Keys { evidence, .. } => evidence.clone(),
+            Verdict::NotAttested => None,
+        }
+    }
+
     /// A verdict reached under exactly these pins, still inside its TTL
     /// ([`FRESH_TTL`] for keys, [`NOT_ATTESTED_TTL`] for a refusal). One
     /// reached under pins that have since changed is not served.
@@ -1119,14 +1223,14 @@ impl NearAiQuoteAttestor {
             return None;
         }
         let ttl = match remembered.verdict {
-            Verdict::Keys(_) => FRESH_TTL,
+            Verdict::Keys { .. } => FRESH_TTL,
             Verdict::NotAttested => NOT_ATTESTED_TTL,
         };
         if now.saturating_sub(remembered.at) >= ttl.as_secs() {
             return None;
         }
         Some(match &remembered.verdict {
-            Verdict::Keys(keys) => Attestation::Keys(keys.clone()),
+            Verdict::Keys { keys, .. } => Attestation::Keys(keys.clone()),
             Verdict::NotAttested => Attestation::NotAttested,
         })
     }
@@ -1134,9 +1238,19 @@ impl NearAiQuoteAttestor {
     /// Remember a verdict for `model`, replacing whatever was there -- never
     /// merging, so a rotation drops the old key. `Unavailable` is not
     /// remembered, and leaves an older entry to lapse on its own TTL.
-    fn remember(&self, model: &str, now: u64, pins_digest: &str, answer: &Attestation) {
+    fn remember(
+        &self,
+        model: &str,
+        now: u64,
+        pins_digest: &str,
+        answer: &Attestation,
+        evidence: Option<VerifiedModelEvidence>,
+    ) {
         let verdict = match answer {
-            Attestation::Keys(keys) => Verdict::Keys(keys.clone()),
+            Attestation::Keys(keys) => Verdict::Keys {
+                keys: keys.clone(),
+                evidence,
+            },
             Attestation::NotAttested => Verdict::NotAttested,
             _ => return,
         };
@@ -1175,19 +1289,24 @@ impl NearAiQuoteAttestor {
     }
 
     /// Earn the key set for `model` from scratch, under `pins`.
-    async fn earn(&self, model: &str, now: u64, pins: &CurrentPins) -> Attestation {
+    async fn earn(
+        &self,
+        model: &str,
+        now: u64,
+        pins: &CurrentPins,
+    ) -> (Attestation, Option<VerifiedModelEvidence>) {
         let inner = &self.inner;
         // A staging set without its allowlist pins nothing (S16): the sets
         // no longer pin RTMR3, and the allowlist is what stands in for it.
         #[cfg(feature = "near-ai-staging")]
         let Some(allowlist) = pins.allowlist.clone() else {
-            return self.refused(PINS_NO_ALLOWLIST);
+            return (self.refused(PINS_NO_ALLOWLIST), None);
         };
         let Some(nonce) = (inner.nonce)() else {
-            return Attestation::Unavailable;
+            return (Attestation::Unavailable, None);
         };
         let Ok(report) = inner.source.report(model, &nonce).await else {
-            return Attestation::Unavailable;
+            return (Attestation::Unavailable, None);
         };
         // The JSON-level binding first: it is what enforces ed25519 and reads
         // only the model container, never the gateway's.
@@ -1195,39 +1314,40 @@ impl NearAiQuoteAttestor {
             match trace_commons_attestation::receipt::model_ed25519_keys(&report, &nonce, model) {
                 Ok(keys) => keys,
                 Err(AttestedKeyError::ModelNotAttested) => {
-                    return self.refused(REPORT_NOT_ATTESTED);
+                    return (self.refused(REPORT_NOT_ATTESTED), None);
                 }
-                Err(_) => return self.refused(REPORT_NOT_ATTESTED),
+                Err(_) => return (self.refused(REPORT_NOT_ATTESTED), None),
             };
         // Each entry's quote, and in a staging build its own log and
         // compose-manager record beside it, all from this one report.
         #[cfg(feature = "near-ai-staging")]
         let Ok(entries) = model_entry_evidence(&report, model) else {
-            return self.refused(REPORT_NOT_ATTESTED);
+            return (self.refused(REPORT_NOT_ATTESTED), None);
         };
         #[cfg(not(feature = "near-ai-staging"))]
         let Ok(entries) = model_entry_quotes(&report, model) else {
-            return self.refused(REPORT_NOT_ATTESTED);
+            return (self.refused(REPORT_NOT_ATTESTED), None);
         };
         let mut verified = Vec::with_capacity(entries.len());
+        let mut first_quote_sha256: Option<String> = None;
         for entry in &entries {
             #[cfg(feature = "near-ai-staging")]
             let quote = &entry.quote;
             #[cfg(not(feature = "near-ai-staging"))]
             let quote = entry;
             let Ok(collateral) = inner.source.collateral(quote).await else {
-                return Attestation::Unavailable;
+                return (Attestation::Unavailable, None);
             };
             let Some(checked) = (inner.verify)(quote, &collateral, now) else {
-                return self.refused(QUOTE_UNVERIFIED);
+                return (self.refused(QUOTE_UNVERIFIED), None);
             };
             // A genuine quote from a platform behind on Intel's fixes earns
             // nothing, exactly as the server's drill refuses it.
             if checked.tcb_status != REQUIRED_TCB_STATUS {
-                return self.refused(QUOTE_TCB_NOT_UP_TO_DATE);
+                return (self.refused(QUOTE_TCB_NOT_UP_TO_DATE), None);
             }
             if !image_is_pinned(&pins.sets, &checked) {
-                return self.refused(QUOTE_NOT_PINNED);
+                return (self.refused(QUOTE_NOT_PINNED), None);
             }
             #[cfg(feature = "near-ai-staging")]
             match self
@@ -1235,8 +1355,12 @@ impl NearAiQuoteAttestor {
                 .await
             {
                 Ok(()) => {}
-                Err(StagingRefusal::Unavailable) => return Attestation::Unavailable,
-                Err(StagingRefusal::Refused(label)) => return self.refused(label),
+                Err(StagingRefusal::Unavailable) => return (Attestation::Unavailable, None),
+                Err(StagingRefusal::Refused(label)) => return (self.refused(label), None),
+            }
+            if first_quote_sha256.is_none() {
+                use sha2::{Digest, Sha256};
+                first_quote_sha256 = Some(hex::encode(Sha256::digest(quote)));
             }
             verified.push(checked);
         }
@@ -1245,9 +1369,17 @@ impl NearAiQuoteAttestor {
             Ok(keys) => {
                 #[cfg(feature = "near-ai-staging")]
                 inner.pins.set_attestation(ATTESTED);
-                Attestation::Keys(keys)
+                let evidence =
+                    first_quote_sha256
+                        .zip(verified.first())
+                        .map(|(quote_sha256, checked)| VerifiedModelEvidence {
+                            quote_sha256,
+                            mrtd: checked.mrtd.clone(),
+                            verified_at_unix: now,
+                        });
+                (Attestation::Keys(keys), evidence)
             }
-            Err(_) => self.refused(QUOTE_KEYS_UNBOUND),
+            Err(_) => (self.refused(QUOTE_KEYS_UNBOUND), None),
         }
     }
 
@@ -1324,8 +1456,8 @@ impl SignerAttestor for NearAiQuoteAttestor {
         if let Some(answer) = self.cached(model, now, &pins.digest) {
             return answer;
         }
-        let answer = self.earn(model, now, &pins).await;
-        self.remember(model, now, &pins.digest, &answer);
+        let (answer, evidence) = self.earn(model, now, &pins).await;
+        self.remember(model, now, &pins.digest, &answer, evidence);
         answer
     }
 }
@@ -1756,6 +1888,74 @@ mod tests {
             attestor.model_keys(NEAR_AI_BACKEND, MODEL).await,
             Attestation::Keys(vec![key])
         );
+    }
+
+    #[tokio::test]
+    async fn verified_evidence_tracks_verified_quote_ttl_and_pin_invalidation() {
+        use sha2::{Digest, Sha256};
+
+        let (report, nonce, key) = synthetic_report();
+        let clock = clock_at(FIXTURE_CAPTURED_AT);
+        let (attestor, _) = attestor(
+            report.clone(),
+            nonce.clone(),
+            real_pins(),
+            Arc::clone(&clock),
+        );
+
+        // Before earning keys, no evidence is cached.
+        assert_eq!(attestor.verified_evidence(MODEL), None);
+
+        // Earning keys populates quote_sha256, mrtd, and verified_at_unix from the verified quote.
+        assert_eq!(
+            attestor.model_keys(NEAR_AI_BACKEND, MODEL).await,
+            Attestation::Keys(vec![key])
+        );
+        let quote_bytes = fixture_quote();
+        let expected_quote_sha256 = hex::encode(Sha256::digest(&quote_bytes));
+        let expected_mrtd = verify_staged(
+            &quote_bytes,
+            &parse_collateral(COLLATERAL).unwrap(),
+            FIXTURE_CAPTURED_AT,
+        )
+        .expect("fixture quote verifies")
+        .mrtd;
+        let expected = VerifiedModelEvidence {
+            quote_sha256: expected_quote_sha256,
+            mrtd: expected_mrtd,
+            verified_at_unix: FIXTURE_CAPTURED_AT,
+        };
+        assert_eq!(attestor.verified_evidence(MODEL), Some(expected.clone()));
+        assert_eq!(attestor.verified_evidence("Qwen/Qwen3.8-27B"), None);
+
+        // Still served right before FRESH_TTL lapses.
+        clock.store(
+            FIXTURE_CAPTURED_AT + FRESH_TTL.as_secs() - 1,
+            Ordering::SeqCst,
+        );
+        assert_eq!(attestor.verified_evidence(MODEL), Some(expected));
+
+        // Expires at FRESH_TTL.
+        clock.store(FIXTURE_CAPTURED_AT + FRESH_TTL.as_secs(), Ordering::SeqCst);
+        assert_eq!(attestor.verified_evidence(MODEL), None);
+
+        // Pin digest change invalidates immediately even inside FRESH_TTL.
+        clock.store(FIXTURE_CAPTURED_AT, Ordering::SeqCst);
+        assert!(attestor.verified_evidence(MODEL).is_some());
+        attestor.inner.pins.set_latest_digest(Some(PinDigestState {
+            digest: "override:rotated-pins".to_string(),
+            expires_at: None,
+        }));
+        assert_eq!(attestor.verified_evidence(MODEL), None);
+
+        // Refused (NotAttested) attestation never caches evidence.
+        let (refused_attestor, _) =
+            super::tests::attestor(report, nonce, other_pins(), clock_at(FIXTURE_CAPTURED_AT));
+        assert_eq!(
+            refused_attestor.model_keys(NEAR_AI_BACKEND, MODEL).await,
+            Attestation::NotAttested
+        );
+        assert_eq!(refused_attestor.verified_evidence(MODEL), None);
     }
 
     /// A gateway key that a genuine, pinned quote really does bind, under our

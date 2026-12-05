@@ -1511,6 +1511,25 @@ internal static partial class NativeMethods
     internal static extern IntPtr tc_quit_reason_prompt_json(int stopsCompute, int stopsPrivateAI);
 
     /// <summary>
+    /// Gateway Chat words (<c>chat_copy::chat_copy</c>) as an owned JSON
+    /// object. Free with <see cref="tc_string_free"/>, which
+    /// <see cref="TakeOwnedString"/> does. NULL only on a caught panic.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr tc_chat_copy_json();
+
+    /// <summary>
+    /// One-line composer tier disclosure for <c>"near_ai"</c>,
+    /// <c>"external"</c> or <c>"incognito"</c> (<c>chat_copy::tier_disclosure</c>).
+    /// Unknown or NULL fails closed to the <c>"incognito"</c> line, which
+    /// claims the least. Owned; free with <see cref="tc_string_free"/>, which
+    /// <see cref="TakeOwnedString"/> does. NULL only on a caught panic.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr tc_chat_tier_disclosure_line(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? tier);
+
+    /// <summary>
     /// The sentence for a <c>TC_WITNESS_STATE_*</c> value, as an owned char*.
     ///
     /// NULL, with the fixed label <c>witness-state-unknown</c> recorded, for a

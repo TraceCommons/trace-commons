@@ -559,6 +559,475 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         throw DaemonDataError.daemon(code: "unavailable", message: "activity-missions-unavailable")
     }
 
+    // MARK: Gateway Chat (§2.3 & §3.3)
+
+    private struct SampleChatState {
+        var seeded = false
+        var threads: [String: DaemonData.ChatThreadSummary] = [:]
+        var messages: [String: [DaemonData.ChatMessage]] = [:]
+        var receipts: [String: DaemonData.ChatReceipt] = [:]
+        var cancelledStreams: Set<String> = []
+        var activeStreamByThread: [String: String] = [:]
+        var nextLedgerRowId: Int64 = (Int64(1) << 48) + 100
+    }
+
+    private var chatState = SampleChatState()
+
+    private func ensureChatSeededLocked() {
+        guard !chatState.seeded else { return }
+        chatState.seeded = true
+        let decoder = DaemonDataDecoding.decoder()
+        if let listJSON = SampleDaemonData.chatThreads(set).data(using: .utf8),
+           let list = try? decoder.decode(DaemonData.ChatThreadList.self, from: listJSON)
+        {
+            for summary in list.threads {
+                chatState.threads[summary.id] = summary
+                if let detailJSON = SampleDaemonData.chatThreadDetail(summary.id, in: set)?.data(using: .utf8),
+                   let detail = try? decoder.decode(DaemonData.ChatThread.self, from: detailJSON)
+                {
+                    chatState.messages[summary.id] = detail.messages
+                    for msg in detail.messages where msg.role == "assistant" {
+                        if let receiptJSON = SampleDaemonData.chatReceipt(msg.id, in: set).data(using: .utf8),
+                           let lookup = try? decoder.decode(DaemonData.ChatReceiptLookup.self, from: receiptJSON),
+                           let receipt = lookup.receipt
+                        {
+                            chatState.receipts[msg.id] = receipt
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func sampleCatalog() throws -> DaemonData.ChatModelCatalog {
+        try serve("chat_list_models", as: DaemonData.ChatModelCatalog.self)
+    }
+
+    private func resolveSampleModel(_ requested: String?, catalog: DaemonData.ChatModelCatalog) throws
+        -> (id: String, tier: String)
+    {
+        if let requested {
+            guard let found = catalog.models.first(where: { $0.id == requested }) else {
+                throw DaemonDataError.daemon(code: "unavailable", message: "chat-model-unavailable")
+            }
+            return (found.id, found.tierLabel)
+        }
+        let fallbackId = catalog.defaultModelId ?? catalog.models.first?.id
+        guard let id = fallbackId, let found = catalog.models.first(where: { $0.id == id }) else {
+            throw DaemonDataError.daemon(code: "unavailable", message: "chat-model-unavailable")
+        }
+        return (found.id, found.tierLabel)
+    }
+
+    public func chatListModels(cacheOnly: Bool) async throws -> DaemonData.ChatModelCatalog {
+        try sampleCatalog()
+    }
+
+    public func chatListThreads(query: String?, limit: Int?, cursor: String?) async throws
+        -> DaemonData.ChatThreadList
+    {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let items: [DaemonData.ChatThreadSummary] = lock.withLock {
+            ensureChatSeededLocked()
+            return chatState.threads.values
+                .filter { !$0.temporary }
+                .sorted { lhs, rhs in
+                    if lhs.pinned != rhs.pinned { return lhs.pinned && !rhs.pinned }
+                    if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+                    return lhs.id < rhs.id
+                }
+        }
+        let needle = query?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let filtered = needle.isEmpty
+            ? items
+            : items.filter { $0.title.localizedCaseInsensitiveContains(needle) }
+        let capped = limit.map { Array(filtered.prefix(max(1, $0))) } ?? filtered
+        return DaemonData.ChatThreadList(threads: capped, nextCursor: nil)
+    }
+
+    public func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let found: DaemonData.ChatThread? = lock.withLock {
+            ensureChatSeededLocked()
+            guard let summary = chatState.threads[threadId] else { return nil }
+            return DaemonData.ChatThread(thread: summary, messages: chatState.messages[threadId] ?? [])
+        }
+        guard let found else {
+            throw DaemonDataError.daemon(code: "bad_params", message: "chat-thread-not-found")
+        }
+        return found
+    }
+
+    public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
+        -> DaemonData.ChatThreadSummary
+    {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        if temporary && collectTrace {
+            throw DaemonDataError.daemon(code: "bad_params", message: "chat-temporary-cannot-collect")
+        }
+        let catalog = try sampleCatalog()
+        let resolved = try resolveSampleModel(modelId, catalog: catalog)
+        let now = Date()
+        let summary = DaemonData.ChatThreadSummary(
+            id: UUID().uuidString.lowercased(),
+            title: "Chat",
+            modelId: resolved.id,
+            tier: resolved.tier,
+            pinned: false,
+            collectTrace: collectTrace,
+            temporary: temporary,
+            messageCount: 0,
+            createdAt: now,
+            updatedAt: now,
+            lastProof: nil)
+        lock.withLock {
+            ensureChatSeededLocked()
+            chatState.threads[summary.id] = summary
+            chatState.messages[summary.id] = []
+        }
+        emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(threadId: summary.id, reason: "created")))
+        return summary
+    }
+
+    public func chatUpdateThread(
+        threadId: String,
+        title: String?,
+        modelId: String?,
+        pinned: Bool?,
+        collectTrace: Bool?
+    ) async throws -> DaemonData.ChatThreadSummary {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let resolvedModel: (id: String, tier: String)?
+        if let modelId {
+            resolvedModel = try resolveSampleModel(modelId, catalog: try sampleCatalog())
+        } else {
+            resolvedModel = nil
+        }
+        let updated: Result<DaemonData.ChatThreadSummary, DaemonDataError> = lock.withLock {
+            ensureChatSeededLocked()
+            guard var existing = chatState.threads[threadId] else {
+                return .failure(.daemon(code: "bad_params", message: "chat-thread-not-found"))
+            }
+            if existing.temporary && collectTrace == true {
+                return .failure(.daemon(code: "bad_params", message: "chat-temporary-cannot-collect"))
+            }
+            if let title {
+                let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleaned.isEmpty { existing.title = cleaned }
+            }
+            if let resolvedModel {
+                existing.modelId = resolvedModel.id
+                existing.tier = resolvedModel.tier
+            }
+            if let pinned { existing.pinned = pinned }
+            if let collectTrace { existing.collectTrace = collectTrace }
+            existing.updatedAt = Date()
+            chatState.threads[threadId] = existing
+            return .success(existing)
+        }
+        let summary = try updated.get()
+        emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(threadId: summary.id, reason: "updated")))
+        return summary
+    }
+
+    public func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let catalog = try sampleCatalog()
+        let now = Date()
+        let streamId = UUID().uuidString.lowercased()
+        let userMessageId = UUID().uuidString.lowercased()
+        let assistantMessageId = UUID().uuidString.lowercased()
+
+        let existingModelId: String? = lock.withLock {
+            ensureChatSeededLocked()
+            return threadId.flatMap { chatState.threads[$0]?.modelId }
+        }
+        let resolved = try resolveSampleModel(modelId ?? existingModelId, catalog: catalog)
+
+        let outcome: Result<(threadId: String, created: Bool), DaemonDataError> = lock.withLock {
+            ensureChatSeededLocked()
+            var targetThread: DaemonData.ChatThreadSummary
+            var created = false
+            if let threadId {
+                guard let existing = chatState.threads[threadId] else {
+                    return .failure(.daemon(code: "bad_params", message: "chat-thread-not-found"))
+                }
+                if let temporary, temporary != existing.temporary {
+                    return .failure(.daemon(code: "bad_params", message: "chat-params-invalid"))
+                }
+                if existing.temporary && collectTrace == true {
+                    return .failure(.daemon(code: "bad_params", message: "chat-temporary-cannot-collect"))
+                }
+                targetThread = existing
+            } else {
+                let isTemp = temporary ?? false
+                let isCollect = collectTrace ?? false
+                if isTemp && isCollect {
+                    return .failure(.daemon(code: "bad_params", message: "chat-temporary-cannot-collect"))
+                }
+                let firstLine = content
+                    .split(whereSeparator: \.isNewline)
+                    .first
+                    .map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+                let derivedTitle = firstLine.isEmpty ? "Chat" : String(firstLine.prefix(120))
+                targetThread = DaemonData.ChatThreadSummary(
+                    id: UUID().uuidString.lowercased(),
+                    title: derivedTitle,
+                    modelId: resolved.id,
+                    tier: resolved.tier,
+                    pinned: false,
+                    collectTrace: isCollect,
+                    temporary: isTemp,
+                    messageCount: 0,
+                    createdAt: now,
+                    updatedAt: now,
+                    lastProof: nil)
+                created = true
+            }
+
+            if chatState.activeStreamByThread[targetThread.id] != nil {
+                return .failure(.daemon(code: "busy", message: "chat-stream-already-active"))
+            }
+
+            var threadMessages = chatState.messages[targetThread.id] ?? []
+            if let regenerateMessageId, let idx = threadMessages.firstIndex(where: { $0.id == regenerateMessageId }) {
+                threadMessages.removeSubrange(idx...)
+            } else {
+                let nextSeq = (threadMessages.last?.seq ?? 0) + 1
+                let mappedAttachments = attachments.map { item in
+                    DaemonData.ChatAttachment(
+                        id: UUID().uuidString.lowercased(),
+                        displayName: item.displayName,
+                        mediaType: item.mediaType,
+                        byteLen: Int64(item.contentText?.utf8.count ?? 0),
+                        contentSha256: nil)
+                }
+                threadMessages.append(DaemonData.ChatMessage(
+                    id: userMessageId,
+                    seq: nextSeq,
+                    role: "user",
+                    content: content,
+                    modelId: nil,
+                    tier: nil,
+                    status: .complete,
+                    errorLabel: nil,
+                    createdAt: now,
+                    attachments: mappedAttachments,
+                    receiptSummary: nil))
+            }
+
+            let assistantSeq = (threadMessages.last?.seq ?? 0) + 1
+            threadMessages.append(DaemonData.ChatMessage(
+                id: assistantMessageId,
+                seq: assistantSeq,
+                role: "assistant",
+                content: "",
+                modelId: resolved.id,
+                tier: resolved.tier,
+                status: .streaming,
+                errorLabel: nil,
+                createdAt: now,
+                attachments: [],
+                receiptSummary: nil))
+
+            if let collectTrace, !targetThread.temporary {
+                targetThread.collectTrace = collectTrace
+            }
+            targetThread.modelId = resolved.id
+            targetThread.tier = resolved.tier
+            targetThread.messageCount = threadMessages.count
+            targetThread.updatedAt = now
+
+            chatState.threads[targetThread.id] = targetThread
+            chatState.messages[targetThread.id] = threadMessages
+            chatState.activeStreamByThread[targetThread.id] = streamId
+            return .success((targetThread.id, created))
+        }
+
+        let (resolvedThreadId, created) = try outcome.get()
+        emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(
+            threadId: resolvedThreadId,
+            reason: created ? "created" : "updated")))
+
+        let ack = DaemonData.ChatSendAck(
+            threadId: resolvedThreadId,
+            userMessageId: userMessageId,
+            assistantMessageId: assistantMessageId,
+            streamId: streamId,
+            modelId: resolved.id,
+            tier: resolved.tier)
+        scheduleSampleStream(ack: ack)
+        return ack
+    }
+
+    private func scheduleSampleStream(ack: DaemonData.ChatSendAck) {
+        let chunks = [
+            "Verified ",
+            "TEE ",
+            "reply.\n\n```rust\n",
+            "fn ok() -> bool { true }\n",
+            "```",
+        ]
+        Task { [weak self] in
+            var accumulated = ""
+            var seq: UInt64 = 0
+            for chunk in chunks {
+                try? await Task.sleep(for: .milliseconds(25))
+                guard let self else { return }
+                let cancelled = self.lock.withLock { self.chatState.cancelledStreams.contains(ack.streamId) }
+                if cancelled {
+                    self.finalizeSampleStream(ack: ack, content: accumulated, cancelled: true)
+                    return
+                }
+                seq += 1
+                accumulated += chunk
+                self.emit(.chatStreamDelta(DaemonData.ChatStreamDelta(
+                    streamId: ack.streamId,
+                    threadId: ack.threadId,
+                    messageId: ack.assistantMessageId,
+                    seq: seq,
+                    delta: chunk)))
+            }
+            guard let self else { return }
+            self.finalizeSampleStream(ack: ack, content: accumulated, cancelled: false)
+        }
+    }
+
+    private func finalizeSampleStream(ack: DaemonData.ChatSendAck, content: String, cancelled: Bool) {
+        let isTee = ack.tier == "near_ai" || ack.tier == "external"
+        let settledProof = isTee ? "verified" : "gateway_only"
+        let quoteHash: String? = isTee
+            ? "a9f3c1e8b4d2076f5123456789abcdef0123456789abcdef0123456789abcdef"
+            : nil
+        let mrtd: String? = isTee
+            ? "4b8e2f0a19c7d361e804f2a5b6c7d8e9f0123456789abcdef0123456789abcd1"
+            : nil
+
+        let (ledgerRowId, receipt): (Int64, DaemonData.ChatReceipt?) = lock.withLock {
+            if chatState.activeStreamByThread[ack.threadId] == ack.streamId {
+                chatState.activeStreamByThread.removeValue(forKey: ack.threadId)
+            }
+            let rowId = chatState.nextLedgerRowId
+            chatState.nextLedgerRowId += 1
+            if var msgs = chatState.messages[ack.threadId],
+               let idx = msgs.firstIndex(where: { $0.id == ack.assistantMessageId })
+            {
+                msgs[idx].content = content
+                msgs[idx].status = cancelled ? .cancelled : .complete
+                if !cancelled {
+                    msgs[idx].receiptSummary = DaemonData.ChatReceiptSummary(
+                        proof: settledProof,
+                        modelId: ack.modelId,
+                        tier: ack.tier,
+                        pricedMicros: 1200,
+                        inputTokens: 128,
+                        outputTokens: 42)
+                }
+                chatState.messages[ack.threadId] = msgs
+            }
+            if !cancelled {
+                chatState.threads[ack.threadId]?.lastProof = settledProof
+                chatState.threads[ack.threadId]?.updatedAt = Date()
+                let built = DaemonData.ChatReceipt(
+                    messageId: ack.assistantMessageId,
+                    chatId: "chatcmpl-sample-\(ack.assistantMessageId.prefix(8))",
+                    ledgerRowId: rowId,
+                    modelId: ack.modelId,
+                    tier: ack.tier,
+                    proof: settledProof,
+                    signatureKind: isTee ? "provider_tee" : "gateway",
+                    signingAlgo: "ed25519",
+                    signingAddress: "0xSAMPLE0000000000000000000000000000000001",
+                    quoteSha256: quoteHash,
+                    mrtd: mrtd,
+                    requestSha256: "1111111111111111111111111111111111111111111111111111111111111111",
+                    responseSha256: "2222222222222222222222222222222222222222222222222222222222222222",
+                    inputTokens: 128,
+                    outputTokens: 42,
+                    pricedMicros: 1200,
+                    verifiedAt: isTee ? Date() : nil)
+                chatState.receipts[ack.assistantMessageId] = built
+                return (rowId, built)
+            }
+            return (rowId, nil)
+        }
+
+        emit(.chatStreamDone(DaemonData.ChatStreamDone(
+            streamId: ack.streamId,
+            threadId: ack.threadId,
+            messageId: ack.assistantMessageId,
+            status: cancelled ? .cancelled : .complete,
+            modelId: ack.modelId,
+            tier: ack.tier,
+            proof: cancelled ? "unrecorded" : "pending",
+            inputTokens: cancelled ? nil : 128,
+            outputTokens: cancelled ? nil : 42,
+            pricedMicros: cancelled ? nil : 1200)))
+
+        if let receipt {
+            emit(.chatReceiptUpdated(DaemonData.ChatReceiptUpdated(
+                threadId: ack.threadId,
+                messageId: ack.assistantMessageId,
+                proof: receipt.proof,
+                tier: receipt.tier,
+                modelId: receipt.modelId,
+                ledgerRowId: ledgerRowId,
+                quoteSha256: receipt.quoteSha256,
+                mrtd: receipt.mrtd)))
+            emit(.inferenceCallAdded(DaemonData.InferenceCallAdded(
+                id: ledgerRowId,
+                tool: "gateway-chat",
+                model: ack.modelId,
+                proof: receipt.proof)))
+        }
+    }
+
+    public func chatCancelStream(streamId: String) async throws -> DaemonData.ChatCancelResult {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let active = lock.withLock {
+            let found = chatState.activeStreamByThread.values.contains(streamId)
+            chatState.cancelledStreams.insert(streamId)
+            return found
+        }
+        return DaemonData.ChatCancelResult(cancelled: active)
+    }
+
+    public func chatDeleteThread(threadId: String) async throws -> DaemonData.ChatDeleteResult {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let deleted: Bool = lock.withLock {
+            ensureChatSeededLocked()
+            if let activeStream = chatState.activeStreamByThread.removeValue(forKey: threadId) {
+                chatState.cancelledStreams.insert(activeStream)
+            }
+            let existed = chatState.threads.removeValue(forKey: threadId) != nil
+            if let removed = chatState.messages.removeValue(forKey: threadId) {
+                for msg in removed { chatState.receipts.removeValue(forKey: msg.id) }
+            }
+            return existed
+        }
+        if deleted {
+            emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(threadId: threadId, reason: "deleted")))
+        }
+        return DaemonData.ChatDeleteResult(deleted: deleted)
+    }
+
+    public func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let receipt: DaemonData.ChatReceipt? = lock.withLock {
+            ensureChatSeededLocked()
+            return chatState.receipts[messageId]
+        }
+        return DaemonData.ChatReceiptLookup(found: receipt != nil, receipt: receipt)
+    }
+
     // MARK: PROVISIONAL shapes the screens still read
 
     /// The Inference screen's earlier shape, from `SampleDaemonData.provisional`;

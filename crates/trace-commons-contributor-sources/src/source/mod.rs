@@ -202,6 +202,9 @@ pub const SOURCE_CLINE: &str = "cline";
 pub const SOURCE_OPENCODE: &str = "opencode";
 pub const SOURCE_ANTIGRAVITY: &str = "antigravity";
 pub const SOURCE_HERMES: &str = "hermes";
+/// Built-in Near AI Gateway Chat (`gateway-chat`). Matches `[a-z0-9-]` as
+/// required by [`trajectory::validate_source_name`].
+pub const SOURCE_GATEWAY_CHAT: &str = "gateway-chat";
 
 /// Alias kept for imported Antigravity trajectory conversations (`meta.source`
 /// on staged trajectory files, K13). Now shares the same `"antigravity"` slug

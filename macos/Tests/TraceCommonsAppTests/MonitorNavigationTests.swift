@@ -420,23 +420,29 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(main.contains("""
                 switch opening {
                 case .firstRun:
+                    dismissWindow(id: WindowID.chat)
                     dismissWindow(id: WindowID.monitor)
                     OpenMonitor.request()
-                case .monitor:
+                case .chat:
                     OpenMonitor.request(activate: false)
-                case .focusedMonitor:
-        """), "first run must open alone, and a refused daemon's Monitor quietly")
-        XCTAssertTrue(main.contains("""
+                case .monitor:
+                    if !chatPrimary { dismissWindow(id: WindowID.chat) }
+                    OpenMonitor.request(activate: false)
+                case .focusedChat:
                     guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
                     OpenMonitor.request()
+                case .focusedMonitor:
+        """), "first run must open alone, and a refused daemon's primary window quietly")
+        XCTAssertTrue(main.contains("""
+                    OpenMonitor.request()
                 case .nothing, .wait:
-                    break
+                    if !chatPrimary { dismissWindow(id: WindowID.chat) }
                 }
-        """), "a launch the person started opens the Monitor in front unless a window is up; a quiet one opens nothing")
+        """), "a launch the person started opens the primary window in front unless a window is up; a quiet one opens nothing")
         XCTAssertFalse(main.contains("launchActivates"), "the launch no longer opens a quiet window for an onboarded install")
     }
 
-    /// From macOS 15 SwiftUI does not open the Monitor by itself at launch;
+    /// From macOS 15 SwiftUI does not open Chat or Monitor by itself at launch;
     /// the policy is a type chosen once at entry, because `SceneBuilder`
     /// cannot branch on availability with an `else`. The floor is macOS 14,
     /// which keeps SwiftUI's own launch window.
@@ -444,13 +450,15 @@ final class MonitorNavigationTests: XCTestCase {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
                 if #available(macOS 15, *) {
-                    TraceCommonsShell<MonitorLaunchSuppressed>.main()
+                    TraceCommonsShell<PrimaryLaunchSuppressed>.main()
                 } else {
-                    TraceCommonsShell<MonitorLaunchAutomatic>.main()
+                    TraceCommonsShell<PrimaryLaunchAutomatic>.main()
                 }
         """))
+        XCTAssertTrue(main.contains("chat.defaultLaunchBehavior(.suppressed)"))
         XCTAssertTrue(main.contains("monitor.defaultLaunchBehavior(.suppressed)"))
-        XCTAssertTrue(main.contains("MonitorLaunch.launch(MonitorScene("))
+        XCTAssertTrue(main.contains("PrimaryLaunch.launch(ChatScene("))
+        XCTAssertTrue(main.contains("PrimaryLaunch.launchMonitor(MonitorScene("))
         XCTAssertEqual(main.components(separatedBy: "Window(\"Monitor\", id: WindowID.monitor)").count - 1, 1,
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)
@@ -462,7 +470,8 @@ final class MonitorNavigationTests: XCTestCase {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
                 if LaunchRouting.holdsForCore(destination, onboardingKnown: model.onboardingKnown) {
-                    navigation.leave(destination)
+                    recordDestination(destination)
+                    heldDestination = destination
                     holdForCore()
                     return
                 }
@@ -475,8 +484,11 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(main.contains("""
                     try? await Task.sleep(for: LaunchRouting.coreAnswerDeadline)
                     guard heldForCore else { return }
+                    let destination = heldDestination
                     heldForCore = false
-                    openWindow(id: WindowID.monitor)
+                    heldDestination = nil
+                    let openChat = chatPrimary && (destination == nil || destination?.isChat == true)
+                    openWindow(id: openChat ? WindowID.chat : WindowID.monitor)
         """), "a slow core must still put a window on screen")
     }
 
@@ -568,12 +580,13 @@ final class MonitorNavigationTests: XCTestCase {
     func test_theLauncherOpensSettingsOutsideTheWindowSwitch() throws {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
-                navigation.leave(destination)
+                recordDestination(destination)
                 let opening = LaunchRouting.opening(
                     destination, startup: model.startup, requiresOnboarding: model.requiresOnboarding,
-                    onboardingKnown: model.onboardingKnown)
+                    onboardingKnown: model.onboardingKnown, chatPrimary: chatPrimary)
                 switch opening.window {
                 case .firstRun: openWindow(id: WindowID.firstRun)
+                case .chat: openWindow(id: WindowID.chat)
                 case .monitor: openWindow(id: WindowID.monitor)
                 case nil: break
                 }
@@ -826,16 +839,18 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(window.contains("Self.inspectorAvailable(shownTab, homePage: homePage, insightsDetail:"))
     }
 
-    /// Finishing first run closes it and opens the Monitor on Home.
+    /// Finishing first run closes it and hands off to the active primary
+    /// window (Chat when `chat_main_experience` is enabled, else Monitor Home).
     func test_finishingFirstRunOpensTheMonitor() throws {
         let firstRun = try Self.text("Views/Monitor/FirstRunViews.swift")
         XCTAssertTrue(firstRun.contains("dismissWindow(id: WindowID.firstRun)"))
-        XCTAssertTrue(firstRun.contains("OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))"))
         XCTAssertTrue(firstRun.contains("""
                 .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
                     guard !requires else { return }
                     dismissWindow(id: WindowID.firstRun)
-                    OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
+                    OpenMonitor.request(LaunchRouting.handOff(
+                        pending: navigation.pending,
+                        chatPrimary: model.featureIsEnabled("chat_main_experience")))
                 }
         """), "the hand-off must follow requiresOnboarding turning false, on the always-present container")
     }

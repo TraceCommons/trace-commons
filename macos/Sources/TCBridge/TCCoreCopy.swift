@@ -246,4 +246,18 @@ public enum TCCoreCopy {
     public static func quitReasonPromptJSON(stopsCompute: Bool, stopsPrivateAI: Bool) -> String? {
         take(tc_quit_reason_prompt_json(stopsCompute ? 1 : 0, stopsPrivateAI ? 1 : 0))
     }
+
+    /// `tc_chat_copy_json`: Gateway Chat UI copy (`chat_copy::chat_copy`).
+    /// Decoded by `TCShellCore.ChatCopy`.
+    public static func chatCopyJSON() -> String? {
+        take(tc_chat_copy_json())
+    }
+
+    /// `tc_chat_tier_disclosure_line`: one-line composer disclosure for
+    /// `"near_ai"`, `"external"`, or `"incognito"` (nil or unknown fails closed
+    /// to the `"incognito"` line, which claims the least).
+    public static func chatTierDisclosureLine(_ tier: String?) -> String? {
+        guard let tier else { return take(tc_chat_tier_disclosure_line(nil)) }
+        return take(tier.withCString { tc_chat_tier_disclosure_line($0) })
+    }
 }

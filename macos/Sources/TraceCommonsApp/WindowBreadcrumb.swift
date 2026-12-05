@@ -14,10 +14,11 @@ import SwiftUI
 enum WindowBreadcrumb {
     /// The app's windows, each by a fixed label.
     enum Scene: CaseIterable {
-        case monitor, menuBarPanel, settings, firstRun, edgeRail
+        case chat, monitor, menuBarPanel, settings, firstRun, edgeRail
 
         var label: String {
             switch self {
+            case .chat: "chat"
             case .monitor: "monitor"
             case .menuBarPanel: "menu-bar panel"
             case .settings: "settings"
