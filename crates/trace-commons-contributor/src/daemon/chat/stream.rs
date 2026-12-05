@@ -980,6 +980,7 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
 
 fn finish_cancelled(shared: &DaemonShared, job: &StreamJob, partial: &str) {
     finalize_message(shared, job, partial, ChatMessageStatus::Cancelled, None);
+    shared.chat.streams.unregister(job.stream_id);
     publish_chat_event(
         shared,
         EVENT_CHAT_STREAM_DONE,
@@ -1000,6 +1001,7 @@ fn finish_cancelled(shared: &DaemonShared, job: &StreamJob, partial: &str) {
 
 fn finish_with_error(shared: &DaemonShared, job: &StreamJob, partial: &str, label: &'static str) {
     finalize_message(shared, job, partial, ChatMessageStatus::Error, Some(label));
+    shared.chat.streams.unregister(job.stream_id);
     publish_chat_event(
         shared,
         EVENT_CHAT_STREAM_ERROR,

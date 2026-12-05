@@ -72,6 +72,7 @@ struct ChatComposerView: View {
                             guard canSend else { return }
                             Task { await store.send() }
                         })
+                        .id(store.composerID)
 
                     toolbarRow
 
@@ -239,7 +240,7 @@ struct ChatComposerView: View {
             GlassStatusDot(ChatTierTone.dotStatus(tier: store.activeTier), size: GlassTokens.Size.dot)
 
             if store.isStreaming {
-                Button(action: { store.stopStreaming() }) {
+                Button(action: { Task { await store.stopStreaming() } }) {
                     HStack(spacing: GlassTokens.Space.s2) {
                         Image(systemName: "stop.fill")
                             .glassGlyph(10, weight: .semibold)
@@ -249,6 +250,7 @@ struct ChatComposerView: View {
                     }
                 }
                 .buttonStyle(GlassButtonStyle(.destructive, size: .inline))
+                .disabled(store.isStopping)
                 .accessibilityLabel(ChatWords.stopAccessibility)
             } else {
                 Button {

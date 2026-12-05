@@ -12,7 +12,7 @@ struct ChatTopBarView: View {
     let selectedModelId: String?
     let activeModelName: String
     let activeTier: String
-    let latestProof: DaemonData.ProofLabel?
+    let latestReply: DaemonData.ChatMessage?
     let isTemporary: Bool
     let canToggleTemporary: Bool
     let isStreaming: Bool
@@ -21,18 +21,11 @@ struct ChatTopBarView: View {
     let isCoreLoading: Bool
     let onExpandSidebar: () -> Void
     let onSelectModel: (String) -> Void
+    let onOpenModelPicker: () -> Void
     let onInspectReceipt: () -> Void
     let onToggleTemporary: () -> Void
     let onOpenMonitor: () -> Void
     let onSplitView: () -> Void
-
-    private var pillLabel: String {
-        ChatTierTone.pillLabel(tier: activeTier, proof: latestProof)
-    }
-
-    private var pillTone: GlassTag.Tone {
-        ChatTierTone.tagTone(tier: activeTier, proof: latestProof)
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
@@ -55,16 +48,24 @@ struct ChatTopBarView: View {
                     activeDisplayName: activeModelName,
                     activeTier: activeTier,
                     isDisabled: isStreaming,
-                    onSelect: onSelectModel)
+                    onSelect: onSelectModel,
+                    onOpen: onOpenModelPicker)
 
                 Spacer(minLength: GlassTokens.Space.s4)
 
-                Button(action: onInspectReceipt) {
-                    GlassTag(pillLabel, tone: pillTone)
+                if let latestReply, latestReply.status == .complete {
+                    let receipt = latestReply.receiptSummary
+                    let proof = receipt?.proofLabel ?? .unrecorded
+                    let tier = receipt?.tier ?? latestReply.tier
+                    let label = ChatTierTone.pillLabel(tier: tier, proof: proof)
+                    Button(action: onInspectReceipt) {
+                        GlassTag(label, tone: ChatTierTone.tagTone(tier: tier, proof: proof))
+                    }
+                    .buttonStyle(GlassPressStyle())
+                    .accessibilityLabel(ChatWords.inspectReceiptLabel(
+                        proof: label, model: receipt?.modelId ?? latestReply.modelId ?? ""))
+                    .accessibilityAddTraits(isReceiptOpen ? .isSelected : [])
                 }
-                .buttonStyle(GlassPressStyle())
-                .accessibilityLabel(ChatWords.inspectReceiptLabel(proof: pillLabel, model: activeModelName))
-                .accessibilityAddTraits(isReceiptOpen ? .isSelected : [])
 
                 Button(action: onToggleTemporary) {
                     HStack(spacing: GlassTokens.Space.s2) {

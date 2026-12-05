@@ -72,10 +72,19 @@ final class ChatStore {
     var searchQuery = ""
     var draftText = ""
     private(set) var pendingAttachments: [PendingAttachment] = []
+    private(set) var composerID = UUID()
+    private struct ComposerDraft {
+        var text = ""
+        var attachments: [PendingAttachment] = []
+    }
+    // A nil key is the regular new-chat composer. Temporary drafts are never parked.
+    @ObservationIgnored private var savedDrafts: [String?: ComposerDraft] = [:]
+    @ObservationIgnored private var threadLoadID = UUID()
 
     /// Active streaming state.
     private(set) var activeStreamId: String?
     private(set) var activeStreamMessageId: String?
+    private(set) var isStopping = false
 
     /// Fixed daemon `chat-*` error label shown inline above the composer.
     private(set) var inlineErrorLabel: String?
@@ -92,7 +101,6 @@ final class ChatStore {
     private(set) var awaiting = false
     private var generation = 0
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var streamTask: Task<Void, Never>?
 
     /// Buffers streaming events that may race ahead of `chat_send_message`'s ack.
     @ObservationIgnored private var bufferedDeltas: [String: [DaemonData.ChatStreamDelta]] = [:]
@@ -202,8 +210,6 @@ final class ChatStore {
     /// Attach a new daemon client (or `nil`). Drops any in-flight work from an
     /// earlier client generation.
     func attach(_ client: (any DaemonDataClient)?, awaiting: Bool = false) {
-        streamTask?.cancel()
-        streamTask = nil
         markActiveStreamAborted()
         self.client = client
         self.awaiting = awaiting && client == nil
@@ -361,8 +367,17 @@ final class ChatStore {
     }
 
     func startNewChat(temporary: Bool? = nil) {
+        guard !isAwaitingStreamAcknowledgement else { return }
+        threadLoadID = UUID()
         if isStreaming {
-            stopStreaming()
+            abandonStream()
+        }
+        if activeThread != nil || isTemporaryActive {
+            switchDraft(to: nil, temporary: temporary ?? false)
+        } else {
+            draftText = ""
+            pendingAttachments = []
+            composerID = UUID()
         }
         activeThread = nil
         messages = []
@@ -379,7 +394,9 @@ final class ChatStore {
     }
 
     func setTemporaryChat(_ on: Bool) {
-        guard activeThread == nil, !isStreaming else { return }
+        guard activeThread == nil, !isStreaming, on != temporaryChat else { return }
+        threadLoadID = UUID()
+        switchDraft(to: nil, temporary: on)
         temporaryChat = on
         if on {
             collectTrace = false
@@ -387,6 +404,12 @@ final class ChatStore {
         if inlineErrorLabel == "chat-temporary-cannot-collect" {
             inlineErrorLabel = nil
         }
+    }
+
+    func discardTemporaryChatOnClose() {
+        guard isTemporaryActive else { return }
+        abandonStream()
+        startNewChat()
     }
 
     func setCollectTrace(_ on: Bool) async {
@@ -418,17 +441,23 @@ final class ChatStore {
     }
 
     func openThread(_ threadId: String) async {
+        guard !isAwaitingStreamAcknowledgement, !(activeThread?.id == threadId && isStreaming) else { return }
         guard let client else {
             phase = .failed(.unreachable)
             return
         }
-        if activeThread?.id != threadId, isStreaming {
-            stopStreaming()
-        }
+        let requestID = UUID()
+        threadLoadID = requestID
         let mine = generation
         do {
             let loaded = try await client.chatGetThread(threadId: threadId)
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID, !isAwaitingStreamAcknowledgement else { return }
+            if activeThread?.id != loaded.thread.id {
+                if isStreaming { abandonStream() }
+                switchDraft(to: loaded.thread.id, temporary: loaded.thread.temporary)
+            } else if isStreaming {
+                return
+            }
             failures["chat_get_thread"] = nil
             activeThread = loaded.thread
             messages = loaded.messages
@@ -441,11 +470,11 @@ final class ChatStore {
             receiptLoading = false
             inlineErrorLabel = nil
         } catch let error as DaemonDataError {
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID else { return }
             failures["chat_get_thread"] = error
             inlineErrorLabel = Self.extractChatErrorLabel(error)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID else { return }
             failures["chat_get_thread"] = .undecodable(method: "chat_get_thread")
         }
     }
@@ -529,7 +558,10 @@ final class ChatStore {
                 content: trimmed,
                 attachments: attachmentsToSend.map(\.wireInput),
                 regenerateMessageId: nil)
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else {
+                _ = try? await client.chatCancelStream(streamId: ack.streamId)
+                return
+            }
 
             reconcileAck(
                 ack,
@@ -539,10 +571,11 @@ final class ChatStore {
                 temporary: tempFlag ?? false,
                 collectTrace: collectFlag)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else { return }
             messages.removeAll { $0.id == provisionalUserId || $0.id == provisionalAssistantId }
             activeStreamId = nil
             activeStreamMessageId = nil
+            isStopping = false
             if promptOverride == nil {
                 draftText = savedDraft
             }
@@ -592,7 +625,10 @@ final class ChatStore {
                 content: "",
                 attachments: [],
                 regenerateMessageId: messageId)
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else {
+                _ = try? await client.chatCancelStream(streamId: ack.streamId)
+                return
+            }
 
             reconcileAck(
                 ack,
@@ -602,10 +638,11 @@ final class ChatStore {
                 temporary: thread.temporary,
                 collectTrace: thread.collectTrace)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else { return }
             messages = previousMessages
             activeStreamId = nil
             activeStreamMessageId = nil
+            isStopping = false
             if let daemonError = error as? DaemonDataError, case .unreachable = daemonError {
                 phase = .failed(.unreachable)
             } else {
@@ -614,20 +651,51 @@ final class ChatStore {
         }
     }
 
-    func stopStreaming() {
-        let streamId = activeStreamId
-        let messageId = activeStreamMessageId
-        streamTask?.cancel()
-        streamTask = nil
-        activeStreamId = nil
-        activeStreamMessageId = nil
-
-        if let messageId, let idx = messages.firstIndex(where: { $0.id == messageId }),
-           messages[idx].status == .streaming
-        {
-            messages[idx].status = .cancelled
+    func stopStreaming() async {
+        guard isStreaming, !isStopping else { return }
+        isStopping = true
+        if let streamId = activeStreamId, let client {
+            await requestStop(streamId, client: client)
         }
+    }
 
+    private func requestStop(_ streamId: String, client: any DaemonDataClient) async {
+        do {
+            let result = try await client.chatCancelStream(streamId: streamId)
+            if !result.cancelled {
+                await reconcileStoppedStream(streamId, client: client)
+            }
+        } catch {
+            guard activeStreamId == streamId else { return }
+            isStopping = false
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
+        }
+    }
+
+    private func reconcileStoppedStream(_ streamId: String, client: any DaemonDataClient) async {
+        guard activeStreamId == streamId, let threadID = activeThread?.id,
+              let messageID = activeStreamMessageId else { return }
+        let mine = generation
+        do {
+            let loaded = try await client.chatGetThread(threadId: threadID)
+            guard mine == generation, activeStreamId == streamId,
+                  let message = loaded.messages.first(where: { $0.id == messageID }),
+                  message.status != .streaming,
+                  let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
+            messages[index] = message
+            activeStreamId = nil
+            activeStreamMessageId = nil
+            isStopping = false
+        } catch {
+            guard mine == generation, activeStreamId == streamId else { return }
+            isStopping = false
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
+        }
+    }
+
+    private func abandonStream() {
+        let streamId = activeStreamId
+        markActiveStreamAborted()
         if let streamId, let client {
             Task {
                 _ = try? await client.chatCancelStream(streamId: streamId)
@@ -666,19 +734,16 @@ final class ChatStore {
 
     func deleteThread(_ threadId: String) async {
         guard let client else { return }
+        guard activeThread?.id != threadId || !isAwaitingStreamAcknowledgement else { return }
         let mine = generation
         if activeThread?.id == threadId {
-            stopStreaming()
-            activeThread = nil
-            messages = []
-            inspectedReceiptMessageId = nil
-            inspectedReceipt = nil
-            receiptLoading = false
+            startNewChat()
         }
         do {
             _ = try await client.chatDeleteThread(threadId: threadId)
             guard mine == generation else { return }
             threads.removeAll { $0.id == threadId }
+            savedDrafts.removeValue(forKey: threadId)
         } catch {
             guard mine == generation else { return }
             inlineErrorLabel = Self.extractChatErrorLabel(error)
@@ -785,15 +850,19 @@ final class ChatStore {
         case .chatReceiptUpdated(let updated):
             await applyReceiptUpdated(updated)
         case .chatThreadsChanged(let changed):
-            if changed.reason == "deleted", activeThread?.id == changed.threadId {
-                stopStreaming()
-                activeThread = nil
-                messages = []
-                closeReceiptDrawer()
+            if changed.reason == "deleted" {
+                if activeThread?.id == changed.threadId {
+                    abandonStream()
+                    startNewChat()
+                }
+                savedDrafts.removeValue(forKey: changed.threadId)
             }
             await loadThreads()
         case .snapshot, .resyncRequired:
             await load()
+            if isStopping, let streamId = activeStreamId, let client {
+                await reconcileStoppedStream(streamId, client: client)
+            }
         case .queueChanged, .statusChanged, .digestDue, .reengageDue, .previewReady,
              .inferenceCallAdded, .usageChanged, .unknown:
             break
@@ -801,6 +870,25 @@ final class ChatStore {
     }
 
     // MARK: Private helpers
+
+    private var isAwaitingStreamAcknowledgement: Bool {
+        activeStreamMessageId != nil && activeStreamId == nil
+    }
+
+    private func switchDraft(to threadID: String?, temporary: Bool) {
+        if !isTemporaryActive {
+            let key = activeThread?.id
+            if draftText.isEmpty && pendingAttachments.isEmpty {
+                savedDrafts.removeValue(forKey: key)
+            } else {
+                savedDrafts[key] = ComposerDraft(text: draftText, attachments: pendingAttachments)
+            }
+        }
+        let next = temporary ? ComposerDraft() : savedDrafts.removeValue(forKey: threadID) ?? ComposerDraft()
+        draftText = next.text
+        pendingAttachments = next.attachments
+        composerID = UUID()
+    }
 
     private func reconcileAck(
         _ ack: DaemonData.ChatSendAck,
@@ -882,6 +970,9 @@ final class ChatStore {
                 await self?.applyReceiptUpdated(receipt)
             }
         }
+        if isStopping, activeStreamId == ack.streamId, let client {
+            Task { await requestStop(ack.streamId, client: client) }
+        }
     }
 
     private func applyStreamDelta(_ delta: DaemonData.ChatStreamDelta) {
@@ -912,6 +1003,7 @@ final class ChatStore {
         if activeStreamId == done.streamId || activeStreamMessageId == done.messageId {
             activeStreamId = nil
             activeStreamMessageId = nil
+            isStopping = false
         }
         if activeThread?.id == done.threadId {
             activeThread?.lastProof = done.proof
@@ -936,6 +1028,7 @@ final class ChatStore {
         if activeStreamId == err.streamId || activeStreamMessageId == err.messageId {
             activeStreamId = nil
             activeStreamMessageId = nil
+            isStopping = false
         }
     }
 
@@ -986,6 +1079,7 @@ final class ChatStore {
         }
         activeStreamId = nil
         activeStreamMessageId = nil
+        isStopping = false
     }
 
     private static func extractChatErrorLabel(_ error: Error) -> String? {

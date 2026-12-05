@@ -15,6 +15,7 @@ struct ChatModelPickerView: View {
     let activeTier: String
     let isDisabled: Bool
     let onSelect: (String) -> Void
+    let onOpen: () -> Void
 
     @State private var isOpen = false
 
@@ -42,6 +43,7 @@ struct ChatModelPickerView: View {
     var body: some View {
         Button {
             isOpen.toggle()
+            if isOpen { onOpen() }
         } label: {
             HStack(spacing: GlassTokens.Space.s3) {
                 GlassStatusDot(ChatTierTone.dotStatus(tier: activeTier), size: GlassTokens.Size.dot)
@@ -115,6 +117,14 @@ struct ChatModelPickerView: View {
                             .foregroundStyle(GlassColor.textTertiary)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                    }
+                    if let verifiedAt = catalog?.deploymentVerifiedAtUnix[item.id],
+                       !ChatWords.deploymentVerifiedAt.isEmpty
+                    {
+                        let date = Date(timeIntervalSince1970: TimeInterval(verifiedAt))
+                        Text("\(ChatWords.deploymentVerifiedAt) · \(date.formatted(date: .abbreviated, time: .shortened))")
+                            .glassType(GlassTokens.TypeScale.caption)
+                            .foregroundStyle(GlassColor.textSecondary)
                     }
                 }
                 Spacer(minLength: GlassTokens.Space.s2)

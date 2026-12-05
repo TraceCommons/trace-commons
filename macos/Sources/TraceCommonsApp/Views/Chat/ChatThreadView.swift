@@ -14,40 +14,66 @@ struct ChatThreadView: View {
     let onInspectReceipt: (String) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var follow = ChatScrollFollow()
+    @Namespace private var transcript
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: GlassTokens.Space.s7) {
-                    ForEach(messages) { message in
-                        if message.role == "user" {
-                            ChatUserTurnRow(message: message)
-                                .id(message.id)
-                        } else {
-                            ChatAssistantTurnRow(
-                                message: message,
-                                isStreaming: isStreaming,
-                                isInspected: inspectedMessageId == message.id,
-                                onRegenerate: { onRegenerate(message.id) },
-                                onInspectReceipt: { onInspectReceipt(message.id) })
-                                .id(message.id)
+            GeometryReader { viewport in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: GlassTokens.Space.s7) {
+                        ForEach(messages) { message in
+                            if message.role == "user" {
+                                ChatUserTurnRow(message: message)
+                                    .id(message.id)
+                            } else {
+                                ChatAssistantTurnRow(
+                                    message: message,
+                                    isStreaming: isStreaming,
+                                    isInspected: inspectedMessageId == message.id,
+                                    onRegenerate: { onRegenerate(message.id) },
+                                    onInspectReceipt: { onInspectReceipt(message.id) })
+                                    .id(message.id)
+                            }
+                        }
+                        Color.clear
+                            .frame(height: GlassTokens.Space.s4)
+                            .id("chat-thread-bottom")
+                    }
+                    .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, GlassTokens.Space.s8)
+                    .padding(.vertical, GlassTokens.Space.s7)
+                    .background {
+                        GeometryReader { content in
+                            Color.clear.preference(
+                                key: ChatTranscriptFrame.self,
+                                value: content.frame(in: .named(transcript)))
                         }
                     }
-                    Color.clear
-                        .frame(height: GlassTokens.Space.s4)
-                        .id("chat-thread-bottom")
                 }
-                .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, GlassTokens.Space.s8)
-                .padding(.vertical, GlassTokens.Space.s7)
+                .coordinateSpace(name: transcript)
+                .defaultScrollAnchor(follow.isFollowing ? .bottom : nil)
+                .onPreferenceChange(ChatTranscriptFrame.self) { frame in
+                    guard let frame else { return }
+                    follow.update(frame: frame, viewportHeight: viewport.size.height)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !follow.isFollowing, !ChatWords.jumpToLatest.isEmpty {
+                        GlassRoundButton(ChatWords.jumpToLatest, systemImage: "arrow.down", small: true) {
+                            follow = ChatScrollFollow()
+                            scrollToBottom(proxy)
+                        }
+                        .padding(GlassTokens.Space.s4)
+                    }
+                }
             }
             .onChange(of: messages.count) { _, _ in
-                scrollToBottom(proxy)
+                if follow.isFollowing { scrollToBottom(proxy) }
             }
             .onChange(of: messages.last?.content.count ?? 0) { _, _ in
-                if isStreaming {
-                    scrollToBottom(proxy)
+                if follow.isFollowing {
+                    proxy.scrollTo("chat-thread-bottom", anchor: .bottom)
                 }
             }
         }
@@ -60,6 +86,36 @@ struct ChatThreadView: View {
             withAnimation(GlassMotion.fast(reduceMotion)) {
                 proxy.scrollTo("chat-thread-bottom", anchor: .bottom)
             }
+        }
+    }
+}
+
+private struct ChatTranscriptFrame: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        value = nextValue() ?? value
+    }
+}
+
+struct ChatScrollFollow {
+    private(set) var isFollowing = true
+    private var previousFrame: CGRect?
+    private var previousViewportHeight: CGFloat?
+
+    mutating func update(frame: CGRect, viewportHeight: CGFloat) {
+        defer {
+            previousFrame = frame
+            previousViewportHeight = viewportHeight
+        }
+        guard let previousFrame, previousFrame.size == frame.size,
+              previousViewportHeight == viewportHeight else { return }
+        let topChange = frame.minY - previousFrame.minY
+        let nearBottom = frame.maxY - viewportHeight <= 32
+        if topChange > 0, !nearBottom {
+            isFollowing = false
+        } else if topChange < 0, nearBottom {
+            isFollowing = true
         }
     }
 }
@@ -103,8 +159,8 @@ private struct ChatAssistantTurnRow: View {
 
     @State private var copiedResponse = false
 
-    private var proofLabel: DaemonData.ProofLabel? {
-        message.receiptSummary?.proofLabel
+    private var proofLabel: DaemonData.ProofLabel {
+        message.receiptSummary?.proofLabel ?? .unrecorded
     }
 
     private var effectiveTier: String {
