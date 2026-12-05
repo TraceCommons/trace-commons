@@ -172,6 +172,7 @@ struct ChatWindowView: View {
             }
         }
         .onAppear { model.refreshAll() }
+        .onDisappear { store.discardTemporaryChatOnClose() }
         .onChange(of: navigation.chatRequests, initial: true) { _, _ in
             consumePendingChatThread()
         }
@@ -200,7 +201,7 @@ struct ChatWindowView: View {
                     selectedModelId: store.activeModelId,
                     activeModelName: store.activeModelDisplayName,
                     activeTier: store.activeTier,
-                    latestProof: store.latestAssistantMessage?.receiptSummary?.proofLabel,
+                    latestReply: store.latestAssistantMessage,
                     isTemporary: store.isTemporaryActive,
                     canToggleTemporary: store.canToggleTemporary,
                     isStreaming: store.isStreaming,
@@ -209,6 +210,7 @@ struct ChatWindowView: View {
                     isCoreLoading: isCoreLoading,
                     onExpandSidebar: { toggleSidebar(true) },
                     onSelectModel: { store.selectModel($0) },
+                    onOpenModelPicker: { Task { await store.loadModels(cacheOnly: true) } },
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
                     onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
@@ -245,6 +247,7 @@ struct ChatWindowView: View {
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
                             })
+                        .id(store.activeThread?.id)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

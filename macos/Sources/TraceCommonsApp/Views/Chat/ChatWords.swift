@@ -42,6 +42,8 @@ enum ChatWords {
     static var temporaryToggle: String { table?.temporaryToggle ?? "" }
     static var temporaryToggleAccessibility: String { table?.temporaryToggleAccessibility ?? "" }
     static var temporaryHint: String { table?.temporaryHint ?? "" }
+    static var deploymentVerifiedAt: String { table?.deploymentVerifiedAt ?? "" }
+    static var jumpToLatest: String { table?.jumpToLatest ?? "" }
 
     // MARK: Empty state
 
@@ -220,22 +222,14 @@ enum ChatTierTone {
 
     /// Truthful visible pill text matching §4.1: never upgrades a pending,
     /// gateway-only, unattested, failed, or unknown proof to `Verified TEE`.
-    static func pillLabel(tier: String?, proof: DaemonData.ProofLabel?) -> String {
-        guard let proof else {
-            return ChatWords.tierBadge(for: tier)
-        }
+    static func pillLabel(tier: String?, proof: DaemonData.ProofLabel) -> String {
         switch proof {
         case .verified:
             if tier == "near_ai" || tier == "external" {
-                return ChatWords.tierBadge(for: tier)
+                return InferenceWords.proof(.verified)
             }
             return InferenceWords.proof(.gatewayOnly)
-        case .gatewayOnly:
-            if tier == "incognito" {
-                return ChatWords.tierBadge(for: "incognito")
-            }
-            return InferenceWords.proof(.gatewayOnly)
-        case .pending, .unattested, .unavailable, .failed, .outside, .unrecorded:
+        case .gatewayOnly, .pending, .unattested, .unavailable, .failed, .outside, .unrecorded:
             return InferenceWords.proof(proof)
         }
     }

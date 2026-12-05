@@ -362,12 +362,21 @@ async fn handle_list_models(shared: &DaemonShared, params: Value) -> Result<Valu
         .map(|m| m.id.as_str())
         .filter(|id| starred.iter().any(|s| s == id))
         .collect();
+    let deployment_verified_at_unix: std::collections::BTreeMap<_, _> = listed
+        .iter()
+        .filter(|m| matches!(m.tier, Some(ModelTier::NearAi | ModelTier::External)))
+        .filter_map(|m| {
+            let evidence = shared.chat.route().verified_evidence(&m.id)?;
+            Some((m.id.as_str(), evidence.verified_at_unix))
+        })
+        .collect();
 
     Ok(json!({
         "models": listed,
         "default": default,
         "tier_order": ModelTier::ORDER,
         "favorites": favorites,
+        "deployment_verified_at_unix": deployment_verified_at_unix,
     }))
 }
 

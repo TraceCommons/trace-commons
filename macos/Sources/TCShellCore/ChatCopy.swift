@@ -94,6 +94,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let temporaryToggle: String
     public let temporaryToggleAccessibility: String
     public let temporaryHint: String
+    public let deploymentVerifiedAt: String?
 
     // MARK: Empty state & starters
 
@@ -105,6 +106,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     // MARK: Thread actions & Rule 5 accessible names
 
     public let copy: String
+    public let jumpToLatest: String?
     public let copied: String
     public let copyResponseAccessibility: String
     public let copyCodeAccessibility: String
@@ -222,6 +224,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case temporaryToggle = "temporary_toggle"
         case temporaryToggleAccessibility = "temporary_toggle_accessibility"
         case temporaryHint = "temporary_hint"
+        case deploymentVerifiedAt = "deployment_verified_at"
 
         case emptyHeading = "empty_heading"
         case emptySubtitle = "empty_subtitle"
@@ -229,6 +232,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case starters
 
         case copy
+        case jumpToLatest = "jump_to_latest"
         case copied
         case copyResponseAccessibility = "copy_response_accessibility"
         case copyCodeAccessibility = "copy_code_accessibility"
@@ -350,11 +354,13 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "temporary_toggle",
         "temporary_toggle_accessibility",
         "temporary_hint",
+        "deployment_verified_at",
         "empty_heading",
         "empty_subtitle",
         "empty_subtitle_temporary",
         "starters",
         "copy",
+        "jump_to_latest",
         "copied",
         "copy_response_accessibility",
         "copy_code_accessibility",
