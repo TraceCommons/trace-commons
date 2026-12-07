@@ -96,6 +96,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ("analytics_subscriptions_title", "Subscription limits"),
     ("analytics_subscriptions_provider_codex", "Codex"),
     ("analytics_subscriptions_provider_claude", "Claude"),
+    ("analytics_subscriptions_provider_gemini", "Gemini"),
     // "Claude", not "Claude Code", in Insights and usage (owner, approved
     // 2026-10-28).
     // Approved by the owner 2026-11-04 (Settings copy pass 2, P118).
@@ -181,6 +182,27 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
         "Show Claude usage",
     ),
     (
+        "analytics_subscriptions_setting_gemini",
+        "Show Gemini usage",
+    ),
+    (
+        "analytics_subscriptions_gemini_detail",
+        "Reads your Gemini sign-in only when you press Refresh.",
+    ),
+    (
+        "analytics_subscriptions_gemini_expired",
+        "Gemini sign-in expired. Sign in to Gemini, then choose Refresh.",
+    ),
+    (
+        "analytics_subscriptions_gemini_scope",
+        "This Gemini sign-in cannot read usage. Check usage in Gemini.",
+    ),
+    (
+        "analytics_subscriptions_gemini_auth_changed",
+        "Gemini sign-in changed. Choose Refresh.",
+    ),
+    ("analytics_subscriptions_empty", "No usage to show."),
+    (
         "analytics_subscriptions_codex_detail",
         "Reads your Codex sign-in only when you press Refresh.",
     ),
@@ -239,6 +261,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // both); a window the provider does not report has no rows.
     ("analytics_usage_session_resets", "Session resets"),
     ("analytics_usage_weekly_resets", "Weekly resets"),
+    ("analytics_limits_resets_in", "Resets in {time}"),
     // NEAR AI tokens beside its spend, and under its spend on By project.
     ("analytics_usage_tokens", "{t} tokens"),
     ("analytics_usage_near_ai", "NEAR AI"),

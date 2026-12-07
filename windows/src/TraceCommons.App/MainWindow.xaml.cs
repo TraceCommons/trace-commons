@@ -1527,8 +1527,7 @@ public sealed partial class MainWindow : Window
                     return skills;
                 },
                 weekReader: InsightsViewModel.SampleWeekReader,
-                // The Mac's sample logins, never a live daemon's (InsightsSample.swift:221-222).
-                subscriptions: new SubscriptionUsageModel(InsightsViewModel.SampleSubscriptionsReader));
+                subscriptions: CreateSubscriptionUsageModel());
         }
 #endif
         // Feed T through the daemon's insights_week, as the Mac reads it (W20-D1).
@@ -1538,9 +1537,21 @@ public sealed partial class MainWindow : Window
                 InsightsCounterWeek.Parameters(iso, (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.UtcNow).TotalSeconds)),
             // The summary card's Hide: the daemon's insights_recap_card_enabled off (InsightsView.swift:88-91).
             () => new InsightsRecapSwitch((method, parameters) => _host.CallAsync(method, parameters)).SetAsync(false),
-            // Claude and Codex limits through the daemon's subscription_usage (InsightsView.swift:59-66).
-            subscriptions: new SubscriptionUsageModel(SubscriptionUsageClient.Reader((method, parameters) => _host.CallAsync(method, parameters)),
-                SubscriptionUsageClient.Writer((method, parameters) => _host.CallAsync(method, parameters))));
+            subscriptions: CreateSubscriptionUsageModel());
+    }
+
+    // Each surface owns its observation so closing the rail cannot stop Overview's polling.
+    private SubscriptionUsageModel CreateSubscriptionUsageModel()
+    {
+#if DEBUG
+        if (_host.IsSample)
+        {
+            return new SubscriptionUsageModel(InsightsViewModel.SampleSubscriptionsReader);
+        }
+#endif
+        return new SubscriptionUsageModel(
+            SubscriptionUsageClient.Reader((method, parameters) => _host.CallAsync(method, parameters)),
+            SubscriptionUsageClient.Writer((method, parameters) => _host.CallAsync(method, parameters)));
     }
 
     private async void OnShowSettings(object sender, RoutedEventArgs e)

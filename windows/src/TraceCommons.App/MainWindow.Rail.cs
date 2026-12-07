@@ -34,6 +34,7 @@ public sealed partial class MainWindow
             _rail = new EdgeRailWindow(
                 () => _homeModel?.AccountTiles ?? Array.Empty<HomeTile>(),
                 () => _homeModel?.TraceTiles ?? Array.Empty<HomeTile>(),
+                CreateSubscriptionUsageModel(),
                 tab =>
                 {
                     BringForward();

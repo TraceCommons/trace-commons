@@ -4,7 +4,7 @@ using TraceCommons.Interop;
 
 namespace TraceCommons.App.Controls.Settings;
 
-/// <summary>Local permission to read Codex and Claude subscription usage.</summary>
+/// <summary>Local permission to read Codex, Claude, and Gemini subscription usage.</summary>
 internal sealed class SubscriptionUsageSettingsSection : UserControl
 {
     private readonly SubscriptionUsageModel _model;
@@ -31,7 +31,8 @@ internal sealed class SubscriptionUsageSettingsSection : UserControl
     {
         bool? codex = _model.CodexEnabled;
         bool? claude = _model.ClaudeEnabled;
-        if (!_model.CanChange || (codex is null && claude is null)
+        bool? gemini = _model.GeminiEnabled;
+        if (!_model.CanChange || (codex is null && claude is null && gemini is null)
             || string.IsNullOrEmpty(InsightsSettingsWords.Text("analytics_subscriptions_setting_codex")))
         {
             Content = null;
@@ -47,6 +48,11 @@ internal sealed class SubscriptionUsageSettingsSection : UserControl
         if (claude is bool claudeEnabled)
         {
             AddPermission(body, "claude", claudeEnabled);
+        }
+
+        if (gemini is bool geminiEnabled)
+        {
+            AddPermission(body, "gemini", geminiEnabled);
         }
         if (_model.FailureKey is { } key)
         {
@@ -70,7 +76,13 @@ internal sealed class SubscriptionUsageSettingsSection : UserControl
         }, $"insights/{provider}");
         toggle.Toggled += async (_, _) =>
         {
-            bool? current = provider == "codex" ? _model.CodexEnabled : _model.ClaudeEnabled;
+            bool? current = provider switch
+            {
+                "codex" => _model.CodexEnabled,
+                "claude" => _model.ClaudeEnabled,
+                "gemini" => _model.GeminiEnabled,
+                _ => null,
+            };
             if (toggle.IsOn != current && _model.ChangingProviders.Count == 0)
             {
                 await _model.SetEnabledAsync(provider, toggle.IsOn);

@@ -169,10 +169,11 @@ final class DesignRulings20261022Tests: XCTestCase {
     /// Home's peek is gone; Private AI comes first, with its shield, then
     /// Traces with four nodes in a T. The app's tile is the blue N mark.
     func test_theRailHasPrivateAIAndTraces() throws {
-        XCTAssertEqual(EdgeRailPeek.allCases, [.privateAI, .traces])
+        XCTAssertEqual(EdgeRailPeek.allCases, [.privateAI, .traces, .insights])
         XCTAssertEqual(EdgeRailState().peek, .privateAI)
         XCTAssertEqual(EdgeRailPeek.privateAI.icon, .symbol("shield"))
         XCTAssertEqual(EdgeRailPeek.traces.icon, .traceNodes)
+        XCTAssertEqual(EdgeRailPeek.insights.icon, .symbol("chart.bar"))
         let rail = try Self.rail()
         XCTAssertTrue(rail.contains("GlassNearMark()\n                    .frame(width: Self.markSide, height: Self.markSide)"))
         XCTAssertFalse(rail.contains("NSApp.applicationIconImage"), "the app icon is back on the rail")

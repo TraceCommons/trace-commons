@@ -181,17 +181,18 @@ final class EdgeRailState {
 /// the app, each peek a compact summary of that tab. Home's is gone (owner,
 /// 2026-10-22). The app's own tile closes the rail.
 enum EdgeRailPeek: CaseIterable, Identifiable {
-    case privateAI, traces
+    case privateAI, traces, insights
 
     var id: Self { self }
 
     /// The icon: a shield for Private AI (owner, 2026-10-11, in place of
-    /// the key), and four connected nodes in a T for Traces (owner,
-    /// 2026-10-22, in place of the Trace mark).
+    /// the key), four connected nodes in a T for Traces (owner,
+    /// 2026-10-22, in place of the Trace mark), and chart bars for Insights.
     var icon: EdgeRailIcon {
         switch self {
         case .privateAI: .symbol("shield")
         case .traces: .traceNodes
+        case .insights: .symbol("chart.bar")
         }
     }
 
@@ -200,6 +201,7 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
         switch self {
         case .privateAI: nav?.privateAI ?? ""
         case .traces: shell?.tabTraces ?? ""
+        case .insights: HomeTabView.insightsHeading ?? ""
         }
     }
 }

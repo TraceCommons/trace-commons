@@ -1,5 +1,7 @@
 import AppKit
+import Observation
 import SwiftUI
+import TCBridge
 import TCDesign
 import TCShellCore
 
@@ -152,19 +154,24 @@ private struct EdgeRailTile: View {
 }
 
 /// The rail's own reads: the Traces tree and status, the Private AI calls
-/// and tools, and Home's rollup and credit for the Account tiles.
+/// and tools, Home's rollup and credit for the Account tiles, and
+/// subscription usage limits for the Insights peek.
+@Observable
 @MainActor
 final class EdgeRailData {
     let traces: TracesStore
     let inference: InferenceStore
     let home: HomeStore
+    private(set) var subscriptions: SubscriptionUsageModel?
 
     /// Stores already loaded may be handed in (the debug screenshots, which
     /// never run the rail's attaching task).
-    init(traces: TracesStore? = nil, inference: InferenceStore? = nil, home: HomeStore? = nil) {
+    init(traces: TracesStore? = nil, inference: InferenceStore? = nil, home: HomeStore? = nil,
+         subscriptions: SubscriptionUsageModel? = nil) {
         self.traces = traces ?? TracesStore(client: nil)
         self.inference = inference ?? InferenceStore(client: nil)
         self.home = home ?? HomeStore(client: nil)
+        self.subscriptions = subscriptions
     }
 
     /// Attaches the client and follows it until the calling task ends.
@@ -172,10 +179,29 @@ final class EdgeRailData {
         traces.attach(client, awaiting: awaiting)
         inference.attach(client, awaiting: awaiting)
         home.attach(client, awaiting: awaiting)
+        if let client, !awaiting {
+            subscriptions = SubscriptionUsageModel(
+                reader: { @Sendable refresh, interactive, provider, login in
+                    try await client.subscriptionUsage(
+                        refresh: refresh, interactive: interactive, provider: provider, login: login)
+                },
+                writer: { @Sendable provider, on in
+                    try await client.setSubscriptionUsage(provider: provider, on: on)
+                })
+        } else {
+            subscriptions = nil
+        }
         async let a: () = traces.run()
         async let b: () = inference.run()
         async let c: () = home.run()
-        _ = await (a, b, c)
+        async let d: () = observeSubscriptions()
+        _ = await (a, b, c, d)
+    }
+
+    private func observeSubscriptions() async {
+        if let subscriptions {
+            await subscriptions.observe(readOnOpen: true)
+        }
     }
 }
 
@@ -234,6 +260,7 @@ private struct EdgeRailPeekCard: View {
         switch peek {
         case .privateAI: privateAI
         case .traces: traces
+        case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
         }
     }
 
@@ -329,11 +356,15 @@ enum EdgeRailGraph {
 }
 
 /// Where a peek's Settings button opens Settings: Private AI's own section
-/// from its peek (owner, 2026-10-22), General from Traces', as the
-/// popover's opens.
+/// from its peek (owner, 2026-10-22), General from Traces', and Insights
+/// from Insights'.
 enum EdgeRailSettings {
     static func section(_ peek: EdgeRailPeek) -> SettingsSection {
-        peek == .privateAI ? .privateAI : .general
+        switch peek {
+        case .privateAI: .privateAI
+        case .traces: .general
+        case .insights: .insights
+        }
     }
 }
 
@@ -561,5 +592,161 @@ struct EdgeRailFolderList: View {
 
     private func submit(_ folder: TracesTree.FolderNode) {
         Task { await store.contributeFolder(folder, verdict: nil) }
+    }
+}
+
+/// The Edge Rail's subscription usage peek: remaining quota for Claude,
+/// Codex, and Gemini logins with reset times, pace, and per-login Refresh.
+struct EdgeRailUsagePeek: View {
+    let subscriptions: SubscriptionUsageModel?
+    private static let copy = TCInsights.copy() ?? [:]
+
+    private func text(_ key: String) -> String { Self.copy[key] ?? "" }
+
+    var body: some View {
+        GlassPeriodicTimeline(from: .now, by: 60) { date in
+            let logins = InsightsLimitsRows.rows(
+                subscriptions?.supportedProviders ?? [], now: date, copy: Self.copy)
+            if !logins.isEmpty {
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+                    if let failure = subscriptions?.failureKey {
+                        Text(text(failure)).insightsError()
+                    }
+                    ScrollView(.vertical) {
+                        VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+                            ForEach(logins) { row in
+                                EdgeRailSubscriptionCard(
+                                    row: row,
+                                    subscriptions: subscriptions,
+                                    copy: Self.copy
+                                )
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 540)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+                    Text(subscriptions?.failureKey.map(text) ?? text("analytics_subscriptions_empty"))
+                        .insightsCaption()
+                }
+                .padding(GlassTokens.Space.s5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .glassTier(.card)
+            }
+        }
+    }
+}
+
+private struct EdgeRailSubscriptionCard: View {
+    let row: InsightsLimitsRows.Row
+    let subscriptions: SubscriptionUsageModel?
+    let copy: [String: String]
+
+    private func text(_ key: String) -> String { copy[key] ?? "" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+            HStack(alignment: .firstTextBaseline, spacing: GlassTokens.Space.s2) {
+                Text(row.account)
+                    .glassType(GlassTokens.TypeScale.label.weight(.semibold))
+                    .foregroundStyle(GlassColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: GlassTokens.Space.s2)
+                refreshButton
+            }
+            if let headline = row.headline {
+                Text(headline)
+                    .glassType(GlassTokens.TypeScale.caption.weight(.semibold))
+                    .foregroundStyle(row.paceWarns ? GlassStatus.outside.textColor : GlassColor.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let session = row.session {
+                InsightsUsageRow(label: text("analytics_limits_session_left"), value: session)
+                if row.sessionPermille != nil {
+                    EdgeRailUsageBar(remainingPermille: row.sessionPermille, warns: row.paceWarns)
+                }
+            }
+            if let reset = row.sessionReset {
+                InsightsUsageRow(label: text("analytics_usage_session_resets"), value: reset)
+            }
+            if let weekly = row.weekly {
+                InsightsUsageRow(label: text("analytics_limits_weekly_left"), value: weekly)
+                if row.weeklyPermille != nil {
+                    EdgeRailUsageBar(remainingPermille: row.weeklyPermille, warns: row.paceWarns)
+                }
+            }
+            if let reset = row.weeklyReset {
+                InsightsUsageRow(label: text("analytics_usage_weekly_resets"), value: reset)
+            }
+            ForEach(row.modelWindows) { modelWindow in
+                InsightsUsageRow(label: modelWindow.label, value: modelWindow.remaining)
+                if modelWindow.remainingPermille != nil {
+                    EdgeRailUsageBar(
+                        remainingPermille: modelWindow.remainingPermille,
+                        warns: (modelWindow.remainingPermille ?? 1_000) <= 200
+                    )
+                }
+                if let reset = modelWindow.reset {
+                    Text(InsightsOverviewWords.fill(text("analytics_limits_resets_in"), ["time": reset]))
+                        .insightsCaption()
+                }
+            }
+            if let banked = row.banked {
+                InsightsUsageRow(label: text("analytics_subscriptions_banked"), value: banked)
+            }
+            if !row.measured {
+                Text(row.state ?? text("analytics_limits_refresh_to_see"))
+                    .insightsCaption()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let freshness = row.freshness {
+                Text(freshness)
+                    .insightsCaption()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(GlassTokens.Space.s5)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassTier(.card)
+    }
+
+    private var refreshButton: some View {
+        let name = text("analytics_subscriptions_provider_" + row.provider)
+        let accessibility = InsightsOverviewWords.fill(
+            text("analytics_subscriptions_refresh_login_accessibility"),
+            ["harness": name, "login": row.loginLabel])
+        return GlassRefreshButton(
+            accessibility,
+            title: SettingsLegacyWords.refresh,
+            small: true,
+            isRefreshing: subscriptions?.isRefreshing(provider: row.provider, login: row.loginId) ?? false
+        ) {
+            subscriptions?.refresh(provider: row.provider, login: row.loginId)
+        }
+        .disabled(!(subscriptions?.canRefresh(provider: row.provider, login: row.loginId) ?? false))
+    }
+}
+
+private struct EdgeRailUsageBar: View {
+    let remainingPermille: Int?
+    var warns: Bool = false
+
+    var body: some View {
+        let fraction = remainingPermille.map { CGFloat(max(0, min(1_000, $0))) / 1_000 } ?? 0
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(GlassColor.ink(0.1))
+                if remainingPermille != nil {
+                    Capsule()
+                        .fill(warns ? GlassStatus.outside.textColor : GlassTokens.Color.chartSeries1.color)
+                        .frame(width: max(fraction > 0 ? 3 : 0, proxy.size.width * fraction))
+                }
+            }
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
     }
 }
