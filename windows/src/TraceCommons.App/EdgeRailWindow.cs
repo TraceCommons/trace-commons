@@ -497,7 +497,7 @@ internal sealed class EdgeRailWindow : Window
             _peek.Children.Add(PeekCaption(Text("analytics_subscriptions_refresh_hint")));
         }
 
-        if (_subscriptions.FailureKey is { } failure)
+        if (_subscriptions.FailureKey is { } failure && logins.Count > 0)
         {
             TextBlock error = PeekCaption(Text(failure));
             error.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
@@ -506,6 +506,12 @@ internal sealed class EdgeRailWindow : Window
 
         if (logins.Count == 0)
         {
+            TextBlock caption = PeekCaption(_subscriptions.FailureKey is { } key ? Text(key) : Text("analytics_subscriptions_empty"));
+            if (_subscriptions.FailureKey is not null)
+            {
+                caption.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
+            }
+
             _peek.Children.Add(new Border
             {
                 Background = ThemeBrushes.Get("TcSurfaceInsetBrush"),
@@ -513,7 +519,7 @@ internal sealed class EdgeRailWindow : Window
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(10),
-                Child = PeekCaption(_subscriptions.FailureKey is { } key ? Text(key) : Text("analytics_subscriptions_empty")),
+                Child = caption,
             });
             return;
         }

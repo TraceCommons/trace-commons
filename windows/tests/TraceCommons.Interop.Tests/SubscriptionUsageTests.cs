@@ -1035,27 +1035,30 @@ public sealed class SubscriptionUsageTests
     public async Task GeminiVisibilityRefreshToggleAndFailureCopy()
     {
         var calls = new List<string>();
-        var geminiSnapshot = new SubscriptionUsage(new[]
+        bool geminiEnabled = true;
+        var geminiLogins = new[]
         {
-            new SubscriptionUsageProvider("codex", false),
-            new SubscriptionUsageProvider("claude", false),
-            new SubscriptionUsageProvider("gemini", true, Logins: new[]
+            new SubscriptionUsageLogin("gemini-default", "Gemini", "observed", DefaultLogin: true, Windows: new[]
             {
-                new SubscriptionUsageLogin("gemini-default", "Gemini", "observed", DefaultLogin: true, Windows: new[]
-                {
-                    new SubscriptionUsageWindow("model", "Pro", 200, "80%", Now.AddHours(1), 1_440),
-                }),
+                new SubscriptionUsageWindow("model", "Pro", 200, "80%", Now.AddHours(1), 1_440),
             }),
-        });
+        };
         var model = new SubscriptionUsageModel(
             reader: (refresh, interactive, provider, login) =>
             {
                 calls.Add($"read:{refresh}:{interactive}:{provider ?? "all"}:{login ?? "all"}");
-                return Task.FromResult(geminiSnapshot);
+                return Task.FromResult(new SubscriptionUsage(new[]
+                {
+                    new SubscriptionUsageProvider("codex", false),
+                    new SubscriptionUsageProvider("claude", false),
+                    new SubscriptionUsageProvider("gemini", geminiEnabled,
+                        Logins: geminiEnabled ? geminiLogins : Array.Empty<SubscriptionUsageLogin>()),
+                }));
             },
             writer: (provider, on) =>
             {
                 calls.Add($"set:{provider}:{on}");
+                if (provider == "gemini") geminiEnabled = on;
                 return Task.CompletedTask;
             });
 
