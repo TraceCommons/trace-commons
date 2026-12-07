@@ -77,6 +77,14 @@ public static class MonitorWords
     /// <summary>A notice's X (<c>close</c>, MonitorNotices.swift:168).</summary>
     public static string Close => MonitorShellCopy.Top("close");
 
+    /// <summary>
+    /// The Quit word (<c>quit</c>, preview_copy.rs), the Mac's
+    /// <c>MenuWords.quit</c> (MenuBarGlassPanel.swift:1072): Chat's sidebar
+    /// and the edge rail's peek header use it for their Quit buttons, as
+    /// their visible word and their accessible name.
+    /// </summary>
+    public static string Quit => MonitorShellCopy.Top("quit");
+
     /// <summary>A notice's Details disclosure (<c>MonitorWords.noticeDetails</c>).</summary>
     public static string NoticeDetails => MonitorShellCopy.Shell("notice_details");
 

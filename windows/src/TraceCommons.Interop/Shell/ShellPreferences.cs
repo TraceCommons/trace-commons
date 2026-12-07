@@ -15,7 +15,7 @@ namespace TraceCommons.Interop.Shell;
 /// tile's last-shown reading (BalanceArrivalFlourish.swift:115-116). None of
 /// them is a daemon setting: the core does nothing differently for them.
 /// </summary>
-public sealed class ShellPreferences
+public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreferences
 {
     private readonly string _path;
     private Values _values;
@@ -69,6 +69,23 @@ public sealed class ShellPreferences
     {
         get => _values.RedTeamSetupDismissed;
         set => Write(_values with { RedTeamSetupDismissed = value });
+    }
+
+    /// <summary>
+    /// Chat's default model for a new chat (<c>"chat.selectedModelId"</c>,
+    /// ChatStore.swift:57); null until one is chosen or reconciled.
+    /// </summary>
+    public string? SelectedModelId
+    {
+        get => _values.ChatSelectedModelId;
+        set => Write(_values with { ChatSelectedModelId = value }, notify: false);
+    }
+
+    /// <summary>Whether Chat's sidebar shows (<c>"chat.showsSidebar"</c>, ChatWindowView.swift:18): on unless turned off.</summary>
+    public bool SidebarShown
+    {
+        get => _values.ChatShowsSidebar ?? true;
+        set => Write(_values with { ChatShowsSidebar = value }, notify: false);
     }
 
     /// <summary>Settings' "Show promotions": on unless turned off.</summary>
@@ -201,5 +218,11 @@ public sealed class ShellPreferences
 
         [JsonPropertyName("credit_baseline_final")]
         public double? CreditBaselineFinal { get; init; }
+
+        [JsonPropertyName("chat_selected_model_id")]
+        public string? ChatSelectedModelId { get; init; }
+
+        [JsonPropertyName("chat_shows_sidebar")]
+        public bool? ChatShowsSidebar { get; init; }
     }
 }

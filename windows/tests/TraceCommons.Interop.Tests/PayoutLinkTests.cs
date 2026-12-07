@@ -136,7 +136,8 @@ public class PayoutLinkTests
         public Task<DaemonResponse> Call(string method, string parameters)
         {
             Sent.Add((method, parameters));
-            string body = Replies.TryGetValue(method, out string? r) ? r : """{"error":{"code":"unavailable","message":"unrecorded"}}""";
+            string body = ChatFakeRefusals.Refuses(method) ? ChatFakeRefusals.Frame
+                : Replies.TryGetValue(method, out string? r) ? r : """{"error":{"code":"unavailable","message":"unrecorded"}}""";
             return Task.FromResult(DaemonResponse.Parse(body));
         }
     }

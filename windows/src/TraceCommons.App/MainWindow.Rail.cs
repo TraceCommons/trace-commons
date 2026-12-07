@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TraceCommons.Interop.Chat;
 using TraceCommons.Interop.Shell;
 
 namespace TraceCommons.App;
@@ -37,13 +38,25 @@ public sealed partial class MainWindow
                 CreateSubscriptionUsageModel(),
                 tab =>
                 {
-                    BringForward();
+                    // The app's tile (tab null) is OpenMonitor.request(nil)
+                    // (EdgeRailView.swift:119-122): Chat while
+                    // chat_main_experience is on, the Monitor otherwise.
                     if (tab is MonitorTab t)
                     {
+                        BringForward();
                         OpenTab(t);
                     }
+                    else
+                    {
+                        OpenApp(null);
+                    }
                 },
-                ShowSettingsWindow);
+                ShowSettingsWindow,
+                () => ChatOn,
+                RailChatList,
+                () => _chatWords ??= ChatWords.Load(),
+                route => route.Perform(_chatNavigation, () => { }, OpenApp),
+                OnTrayQuitRequested);
         }
         else if (!_prefs.EdgeRail && _rail is not null)
         {
@@ -59,7 +72,8 @@ public sealed partial class MainWindow
             return;
         }
 
-        _flyout ??= new TrayFlyoutWindow(BringForward, ShowSettingsWindow);
+        // The flyout's open is the generic open: Chat while chat_main_experience is on.
+        _flyout ??= new TrayFlyoutWindow(() => OpenApp(null), ShowSettingsWindow);
         _flyout.ShowAt(anchor, _tray.HeaderLine, _tray.WeekLine, _tray.PrivateAILine, _tray.MarkTooltip);
     }
 

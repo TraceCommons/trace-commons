@@ -316,6 +316,11 @@ public sealed class AccountLoginChangeClientTests
         public Task<DaemonResponse> Call(string method, string paramsJson)
         {
             Calls.Add((method, JsonDocument.Parse(paramsJson).RootElement.Clone()));
+            if (ChatFakeRefusals.Refuses(method))
+            {
+                return Task.FromResult(DaemonResponse.Parse(ChatFakeRefusals.Frame));
+            }
+
             return Task.FromResult(DaemonResponse.Parse(Replies.Count > 0 ? Replies.Dequeue() : Default));
         }
 

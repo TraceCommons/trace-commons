@@ -22,18 +22,44 @@ public sealed class TcSubscription
     private GCHandle _ctxHandle;
     private GCHandle _callbackHandle;
 
-    internal TcSubscription(ulong token, GCHandle ctxHandle, GCHandle callbackHandle)
+    internal TcSubscription(ulong token, GCHandle ctxHandle, GCHandle callbackHandle, Action<string>? handler = null)
+    {
+        Token = token;
+        _ctxHandle = ctxHandle;
+        _callbackHandle = callbackHandle;
+        Handler = handler;
+    }
+
+    /// <summary>The handler events go to, kept so a redeclaration can register it again.</summary>
+    internal Action<string>? Handler { get; }
+
+    /// <summary>
+    /// The nonzero token tc_subscribe returned. Zero is never valid, so a
+    /// constructed instance always carries a real subscription.
+    /// </summary>
+    internal ulong Token { get; private set; }
+
+    /// <summary>
+    /// Takes over a newer registration of the same handler
+    /// (<see cref="TcDaemon.Redeclare"/>), so whoever holds this instance
+    /// unsubscribes the live token. The caller has already settled the old
+    /// token's roots.
+    /// </summary>
+    internal void Replace(ulong token, GCHandle ctxHandle, GCHandle callbackHandle)
     {
         Token = token;
         _ctxHandle = ctxHandle;
         _callbackHandle = callbackHandle;
     }
 
-    /// <summary>
-    /// The nonzero token tc_subscribe returned. Zero is never valid, so a
-    /// constructed instance always carries a real subscription.
-    /// </summary>
-    internal ulong Token { get; }
+    /// <summary>Hands the current roots over, leaving none held here (for a redeclaration).</summary>
+    internal (GCHandle Ctx, GCHandle Callback) DetachRoots()
+    {
+        (GCHandle, GCHandle) roots = (_ctxHandle, _callbackHandle);
+        _ctxHandle = default;
+        _callbackHandle = default;
+        return roots;
+    }
 
     /// <summary>
     /// Whether the roots are still held. False once a confirmed unsubscribe

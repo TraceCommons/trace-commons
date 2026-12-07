@@ -72,7 +72,12 @@ public sealed class HealthCopy : IEquatable<HealthCopy>
     /// reachable 0), which the Mac draws over a refused start
     /// (<c>StartupRefusedBanner</c>); empty when the library could not be read.
     /// </summary>
-    public static string CoreDownTitle()
+    public static string CoreDownTitle() => CoreDownField("title");
+
+    /// <summary>The core's detail line under <see cref="CoreDownTitle"/> (<c>TracesHealth.coreDownLine.detail</c>); empty when unread.</summary>
+    public static string CoreDownDetail() => CoreDownField("detail");
+
+    private static string CoreDownField(string field)
     {
         try
         {
@@ -83,9 +88,9 @@ public sealed class HealthCopy : IEquatable<HealthCopy>
             }
 
             using JsonDocument document = JsonDocument.Parse(json);
-            return document.RootElement.TryGetProperty("title", out JsonElement title)
-                && title.ValueKind == JsonValueKind.String
-                ? title.GetString() ?? string.Empty
+            return document.RootElement.TryGetProperty(field, out JsonElement value)
+                && value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? string.Empty
                 : string.Empty;
         }
         catch (Exception)

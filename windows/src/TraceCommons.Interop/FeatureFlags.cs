@@ -188,9 +188,21 @@ public sealed class FeatureFlagGate
     {
         _call = call;
         _profile = profile ?? BuildFeatureProfile.FromLibrary;
+        Settled = call is null;
     }
 
     public FeatureFlagSnapshot? Current { get; private set; }
+
+    /// <summary>
+    /// Whether a read has answered since the daemon (re)started: true once
+    /// one completes, a failed one included, false again on
+    /// <see cref="Reset"/> (<c>featureFlagsSettled</c>,
+    /// AppModel+FeatureFlags.swift:18-22). With no daemon to ask (a sample
+    /// window) there is nothing to wait for, so it is true from the start.
+    /// The launch waits on it before choosing Chat or the Monitor
+    /// (<see cref="Shell.ChatRouting.LaunchChatPrimary"/>).
+    /// </summary>
+    public bool Settled { get; private set; }
 
     /// <summary>Raised when <see cref="Current"/> changes, on the caller's thread.</summary>
     public event Action? Changed;
@@ -208,6 +220,7 @@ public sealed class FeatureFlagGate
     public void Reset()
     {
         _generation++;
+        Settled = _call is null;
         Set(null);
     }
 
@@ -215,6 +228,7 @@ public sealed class FeatureFlagGate
     {
         if (_call is null)
         {
+            Settled = true;
             Set(null);
             return;
         }
@@ -237,6 +251,8 @@ public sealed class FeatureFlagGate
         }
 
         if (generation != _generation) return;
+        // A failed read settles too: the launch then keeps the Monitor, the flag-off default.
+        Settled = true;
         if (snapshot is null)
         {
             Set(null);

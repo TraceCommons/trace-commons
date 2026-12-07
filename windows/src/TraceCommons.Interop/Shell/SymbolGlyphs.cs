@@ -13,11 +13,13 @@ namespace TraceCommons.Interop.Shell;
 /// <remarks>
 /// <para>
 /// The names are every literal <c>systemName:</c> and <c>systemImage:</c> in
-/// macos/Sources outside the Gallery at the base (35), and the symbols the Mac
-/// names through a constant: <c>arrow.clockwise</c>
-/// (GlassRefreshButton.systemImage), <c>chevron.down</c> and <c>chevron.up</c>,
+/// macos/Sources outside the Gallery at d7b011e83 (46), the symbols the Mac
+/// names through a constant: <c>chevron.up</c>,
 /// <c>exclamationmark.triangle.fill</c>, <c>magnifyingglass</c> and
-/// <c>line.3.horizontal.decrease</c>.
+/// <c>line.3.horizontal.decrease</c>, and the Chat slice's names chosen in a
+/// ternary or through <c>.symbol(...)</c>: <c>doc.on.doc</c>,
+/// <c>eye.slash</c>, <c>eye.slash.fill</c>, <c>pin</c>, <c>pin.slash</c> and
+/// <c>bubble.left.and.bubble.right</c>.
 /// </para>
 /// <para>
 /// A glyph marked <see cref="SymbolGlyph.Nearest"/> has no like-for-like
@@ -32,7 +34,16 @@ public static class SymbolGlyphs
     public static readonly IReadOnlyDictionary<string, SymbolGlyph> Table = new Dictionary<string, SymbolGlyph>
     {
         ["arrow.clockwise"] = new(0xE72C),
+        // Down, Up (Segoe Fluent Icons table, learn.microsoft.com, 2026-12-06).
+        ["arrow.down"] = new(0xE74B),
         ["arrow.right"] = new(0xE72A),
+        ["arrow.up"] = new(0xE74A),
+        // OpenInNewWindow: an arrow leaving a window.
+        ["arrow.up.forward.app"] = new(0xE8A7),
+        // No up-right arrow; OpenInNewWindow, the starter that leaves Chat.
+        ["arrow.up.right"] = new(0xE8A7, Nearest: true),
+        // ChatBubbles: two bubbles, the rail's Chat tile (plan 5.3.6).
+        ["bubble.left.and.bubble.right"] = new(0xE8F2, Nearest: true),
         ["bell"] = new(0xEA8F),
         ["binoculars"] = new(0xE721, Nearest: true),
         ["checklist"] = new(0xE9D5),
@@ -44,12 +55,16 @@ public static class SymbolGlyphs
         ["circle.fill"] = new(0xEA3B),
         ["clock"] = new(0xE823),
         ["creditcard"] = new(0xE8C7),
+        ["doc.on.doc"] = new(0xE8C8),
         ["doc.text"] = new(0xE8A5),
         ["dollarsign.circle"] = new(0xE8C7, Nearest: true),
         ["exclamationmark.circle.fill"] = new(0xE783),
         ["exclamationmark.triangle.fill"] = new(0xE7BA),
         // FolderFill, filled as the symbol; the outline Folder (E8B7) was
         // the launch art's largest pixel difference from the Mac (#2207).
+        // Hide: the struck eye; Segoe has no filled variant.
+        ["eye.slash"] = new(0xED1A),
+        ["eye.slash.fill"] = new(0xED1A, Nearest: true),
         ["folder.fill"] = new(0xE8D5),
         ["gearshape"] = new(0xE713),
         ["hand.thumbsup"] = new(0xE8E1),
@@ -64,13 +79,22 @@ public static class SymbolGlyphs
         ["minus"] = new(0xE738),
         ["nosign"] = new(0xE733),
         ["person.crop.circle.badge.checkmark"] = new(0xE77B, Nearest: true),
+        ["pin"] = new(0xE718),
+        ["pin.fill"] = new(0xE841),
+        ["pin.slash"] = new(0xE77A),
         ["plus"] = new(0xE710),
         ["power"] = new(0xE7E8),
+        // TwoPage: two panes side by side, Split view.
+        ["rectangle.split.2x1"] = new(0xE89A, Nearest: true),
         ["shield.lefthalf.filled"] = new(0xEA18),
+        // DockLeft: a window with its left pane marked.
+        ["sidebar.left"] = new(0xE90C, Nearest: true),
         ["sparkles"] = new(0xE734, Nearest: true),
         ["star.fill"] = new(0xE735),
+        ["stop.fill"] = new(0xEE95),
         ["terminal"] = new(0xE756),
         ["testtube.2"] = new(0xE9F9, Nearest: true),
+        ["trash"] = new(0xE74D),
         ["tray"] = new(0xE896, Nearest: true),
         ["tray.and.arrow.down"] = new(0xE896),
         ["xmark"] = new(0xE711),

@@ -30,26 +30,34 @@ public class GlassGlyphTests
     }
 
     /// <summary>
-    /// Every SF Symbol the Mac names, outside its gallery: the 35 literal
+    /// Every SF Symbol the Mac names, outside its gallery: the 46 literal
     /// names (<c>grep -rhoE '(systemName|systemImage): *"[a-z0-9.]+"'</c> over
-    /// macos/Sources less TCDesign/Gallery, at 841d81ba5) and the six it names
-    /// through a constant.
+    /// macos/Sources less Gallery, at d7b011e83), the four it names through a
+    /// constant, and the six the Chat slice chooses in a ternary or through
+    /// <c>.symbol(...)</c>: ChatThreadView.swift:228 and
+    /// AttestationReceiptDrawer.swift:237 (doc.on.doc), ChatTopBarView.swift:72
+    /// (eye.slash, eye.slash.fill), ChatSidebarView.swift:302 (pin, pin.slash),
+    /// EdgeRailController.swift:213 (bubble.left.and.bubble.right).
     /// </summary>
     [Fact]
     public void EveryMacSymbolHasAGlyph()
     {
         string[] literal =
         {
-            "arrow.right", "bell", "binoculars", "checklist", "checkmark", "chevron.left", "chevron.right",
+            "arrow.clockwise", "arrow.down", "arrow.right", "arrow.up", "arrow.up.forward.app", "arrow.up.right",
+            "bell", "binoculars", "checklist", "checkmark", "chevron.down", "chevron.left", "chevron.right",
             "circle.fill", "clock", "creditcard", "doc.text", "dollarsign.circle", "exclamationmark.circle.fill",
             "folder.fill", "gearshape", "hand.thumbsup", "hand.thumbsup.fill", "info.circle", "lightbulb", "lock",
-            "lock.fill", "lock.shield", "minus", "nosign", "person.crop.circle.badge.checkmark", "plus", "power",
-            "shield.lefthalf.filled", "sparkles", "star.fill", "terminal", "testtube.2", "tray",
-            "tray.and.arrow.down", "xmark",
+            "lock.fill", "lock.shield", "minus", "nosign", "person.crop.circle.badge.checkmark", "pin.fill", "plus",
+            "power", "rectangle.split.2x1", "shield.lefthalf.filled", "sidebar.left", "sparkles", "star.fill",
+            "stop.fill", "terminal", "testtube.2", "trash", "tray", "tray.and.arrow.down", "xmark",
         };
-        string[] named = { "arrow.clockwise", "chevron.down", "chevron.up", "exclamationmark.triangle.fill", "magnifyingglass", "line.3.horizontal.decrease" };
-        Assert.Equal(35, literal.Length);
-        Assert.Equal(literal.Concat(named).OrderBy(s => s, StringComparer.Ordinal), SymbolGlyphs.Table.Keys.OrderBy(s => s, StringComparer.Ordinal));
+        string[] named = { "chevron.up", "exclamationmark.triangle.fill", "magnifyingglass", "line.3.horizontal.decrease" };
+        string[] chosen = { "doc.on.doc", "eye.slash", "eye.slash.fill", "pin", "pin.slash", "bubble.left.and.bubble.right" };
+        Assert.Equal(46, literal.Length);
+        Assert.Equal(
+            literal.Concat(named).Concat(chosen).OrderBy(s => s, StringComparer.Ordinal),
+            SymbolGlyphs.Table.Keys.OrderBy(s => s, StringComparer.Ordinal));
         Assert.All(SymbolGlyphs.Table.Values, g => Assert.InRange(g.CodePoint, 0xE000, 0xF8FF));
     }
 

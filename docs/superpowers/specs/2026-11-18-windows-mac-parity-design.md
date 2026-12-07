@@ -420,6 +420,18 @@ failures on Windows.
 | Native popovers (info buttons, Settings menus) | TCDesign/Components/InfoButton.swift:49 and 3 others | system NSPopover open/close | n/a |
 | Other Mac surfaces deliberately static | GlassBarGraph dots, pad line, resting rocket, undo bar, status item states, rail peek switch, map zoom/focus, tab content swap | static or instant on Mac | n/a |
 | Promotion card treatments (gallery only) | Styling/GlassPromo.swift; GlassStatePill | aurora 30 fps; shimmer 1.4 s every 6 s; glowBorder 8 s turn; spotlight | n/a |
+| Chat sidebar show/hide | Views/Chat/ChatWindowView.swift:103, :278-286 | move from leading + opacity, GlassMotion.standard 0.22 s on (0.2, 0.8, 0.2, 1); opacity only under reduce motion | Chat |
+| Chat receipt drawer show/hide | Views/Chat/ChatWindowView.swift:115, :118, :301-308 | move from trailing + opacity, standard 0.22 s token curve; opacity only under reduce motion | Chat |
+| Chat jump to latest on a new message | Views/Chat/ChatThreadView.swift:86 | scroll to bottom, GlassMotion.fast 0.15 s token curve; instant under reduce motion | Chat |
+| Chat content-growth follow | Views/Chat/ChatThreadView.swift:76 | scroll to bottom, no animation | Chat |
+| Chat streaming spinner | Views/Chat/ChatThreadView.swift (GlassSpinner) | GlassSpinner 0.8 s a turn (existing row) | Chat |
+| Chat Copy -> Copied | Views/Chat/ChatThreadView.swift:223, :348; AttestationReceiptDrawer.swift:232 | 1.5 s timer, no animation; stops when hidden | Chat |
+| Chat hover and press washes | TCDesign GlassPress.swift:100-130; Containers.swift:50-53 cardHover | fast 0.15 s fade; cardHover on interactive cards (existing rows) | Chat |
+| Chat Collect trace switch | GlassToggleStyle | knob ease-out 0.22 s (existing Switch row) | Chat |
+| Chat delete and rename modals | Views/Chat/ChatWindowView.swift:126-173 (GlassModal) | fade 0.22 s (existing modal row; ContentDialog on Windows) | Chat |
+| Chat model picker popover | Views/Chat/ChatModelPickerView.swift | system popover (Flyout on Windows) | n/a |
+| Edge rail Chat peek | Views/EdgeRail/EdgeRailChat.swift:166-278; EdgeRailView.swift:54-82 | slides with the rail (existing row); rows' rowHover wash fast 0.15 s; no other motion | Chat |
+| Chat split view and focus return after the Monitor closes | Views/Chat/ChatWindowView.swift:327-344; MonitorWindowView.swift:1306-1358 | instant | Chat |
 
 ## Test machines
 
