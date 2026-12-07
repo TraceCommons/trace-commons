@@ -313,20 +313,20 @@ struct EventActions {
     touched: Vec<PathBuf>,
 }
 
-/// True for read-only access notifications (open, read, non-write close) that
+/// True for access notifications known to be read-only that
 /// should not churn the debounce table or trigger `tick_paths`.
 ///
-/// `AccessKind::Close(AccessMode::Write)` is intentionally *not* filtered out:
-/// on Linux inotify it corresponds to `IN_CLOSE_WRITE`, which signals a writer
-/// finished updating a file.
+/// Keep ambiguous access events and close-write notifications. A backend can
+/// report a writer closing a modified file without supplying its access mode.
 fn is_non_mutating_access(kind: &::notify::EventKind) -> bool {
+    use ::notify::event::{AccessKind, AccessMode};
     matches!(
         kind,
-        ::notify::EventKind::Access(access)
-            if !matches!(
-                access,
-                ::notify::event::AccessKind::Close(::notify::event::AccessMode::Write)
-            )
+        ::notify::EventKind::Access(
+            AccessKind::Read
+                | AccessKind::Open(AccessMode::Read | AccessMode::Execute)
+                | AccessKind::Close(AccessMode::Read | AccessMode::Execute)
+        )
     )
 }
 
@@ -839,7 +839,7 @@ mod tests {
     }
 
     #[test]
-    fn non_mutating_access_events_are_ignored_but_close_write_is_kept() {
+    fn only_provably_non_mutating_access_events_are_ignored() {
         use ::notify::event::{AccessKind, AccessMode, DataChange, ModifyKind};
         use ::notify::{Event, EventKind};
 
@@ -854,7 +854,6 @@ mod tests {
             EventKind::Access(AccessKind::Read),
             EventKind::Access(AccessKind::Close(AccessMode::Read)),
             EventKind::Access(AccessKind::Close(AccessMode::Execute)),
-            EventKind::Access(AccessKind::Any),
         ] {
             let actions = classify_event(Event::new(ignored).add_path(file.clone()), &watched);
             assert!(
@@ -863,11 +862,14 @@ mod tests {
             );
         }
 
-        // Linux inotify `IN_CLOSE_WRITE` maps to `Access(Close(Write))`.
-        let close_write = Event::new(EventKind::Access(AccessKind::Close(AccessMode::Write)))
-            .add_path(file.clone());
-        let actions = classify_event(close_write, &watched);
-        assert_eq!(actions.touched, vec![file.clone()]);
+        for retained in [
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+            EventKind::Access(AccessKind::Close(AccessMode::Any)),
+            EventKind::Access(AccessKind::Any),
+        ] {
+            let actions = classify_event(Event::new(retained).add_path(file.clone()), &watched);
+            assert_eq!(actions.touched, vec![file.clone()], "{retained:?}");
+        }
 
         let modify = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
             .add_path(file.clone());
