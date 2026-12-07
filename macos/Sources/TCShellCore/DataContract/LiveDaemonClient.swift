@@ -342,7 +342,7 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
     }
 
     public func subscriptionUsage(refresh: Bool, interactive: Bool, provider: String?, login: String?) async throws -> DaemonData.SubscriptionUsage {
-        guard provider == nil || provider == "codex" || provider == "claude" else {
+        guard provider == nil || provider == "codex" || provider == "claude" || provider == "gemini" else {
             throw DaemonDataError.daemon(code: "bad_params", message: "subscription-provider-invalid")
         }
         if let login {
@@ -365,6 +365,7 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
         switch provider {
         case "codex": key = "subscription_usage_codex_enabled"
         case "claude": key = "subscription_usage_claude_on"
+        case "gemini": key = "subscription_usage_gemini_on"
         default: throw DaemonDataError.daemon(code: "bad_params", message: "subscription-provider-invalid")
         }
         _ = try await call("set_settings", params: [key: on], as: DaemonData.NudgeAck.self)

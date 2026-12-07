@@ -30,7 +30,9 @@ final class SubscriptionUsageModel {
     private let activePollInterval: Duration
     private(set) var codexEnabled: Bool?
     private(set) var claudeEnabled: Bool?
+    private(set) var geminiEnabled: Bool?
     private var claudeAvailable = false
+    private var geminiAvailable = false
     private(set) var shown: DaemonData.SubscriptionUsage?
     private(set) var failureKey: String?
     private(set) var unsupported = false
@@ -38,11 +40,11 @@ final class SubscriptionUsageModel {
 
     var supportedProviders: [DaemonData.SubscriptionUsageProvider] {
         (shown?.providers ?? []).filter {
-            ($0.provider == "codex" || $0.provider == "claude") && $0.enabled
+            ($0.provider == "codex" || $0.provider == "claude" || $0.provider == "gemini") && $0.enabled
                 && ($0.provider == "codex" || !$0.logins.isEmpty)
         }
     }
-    var isVisible: Bool { reader != nil && !unsupported && (codexEnabled == true || claudeAvailable) }
+    var isVisible: Bool { reader != nil && !unsupported && (codexEnabled == true || claudeAvailable || geminiAvailable) }
     var isRefreshing: Bool {
         reading != nil || supportedProviders.contains { $0.refreshing || $0.logins.contains { $0.refreshing == true } }
     }
@@ -211,7 +213,7 @@ final class SubscriptionUsageModel {
               refreshingProvider == nil, !queuedRefresh,
               let row = supportedProviders.first(where: { $0.provider == provider }) else { return false }
         if provider == "claude" { return login.map { id in row.logins.contains { $0.id == id } } ?? false }
-        return provider == "codex" && (login == nil || row.logins.contains { $0.id == login })
+        return (provider == "codex" || provider == "gemini") && (login == nil || row.logins.contains { $0.id == login })
     }
 
     func isRefreshing(provider: String, login: String?) -> Bool {
@@ -228,12 +230,15 @@ final class SubscriptionUsageModel {
         let claude = value.providers.first(where: { $0.provider == "claude" })
         claudeEnabled = claude?.enabled
         claudeAvailable = claude.map { $0.enabled && !$0.logins.isEmpty } ?? false
+        let gemini = value.providers.first(where: { $0.provider == "gemini" })
+        geminiEnabled = gemini?.enabled
+        geminiAvailable = gemini.map { $0.enabled && !$0.logins.isEmpty } ?? false
     }
 
     /// Hide disabled data immediately, and invalidate any read from before the
     /// user's choice. The daemon remains authoritative when the write returns.
     func setEnabled(_ provider: String, on: Bool) async {
-        guard let writer, provider == "codex" || provider == "claude",
+        guard let writer, provider == "codex" || provider == "claude" || provider == "gemini",
               changingProviders.isEmpty else { return }
         let startedObservation = observation
         generation = UUID()
@@ -241,6 +246,7 @@ final class SubscriptionUsageModel {
         changingProviders.insert(provider)
         if !on, provider == "codex" { codexEnabled = false }
         if !on, provider == "claude" { claudeEnabled = false; claudeAvailable = false }
+        if !on, provider == "gemini" { geminiEnabled = false; geminiAvailable = false }
         if !on, let shown {
             self.shown = DaemonData.SubscriptionUsage(schemaVersion: shown.schemaVersion, providers: shown.providers.map { row in
                 row.provider == provider

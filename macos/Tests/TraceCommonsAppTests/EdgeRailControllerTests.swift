@@ -1,5 +1,7 @@
 import AppKit
 import SwiftUI
+import TCBridge
+import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
 
@@ -143,5 +145,102 @@ final class EdgeRailControllerTests: XCTestCase {
         rail.opening.set(true, animation: nil)
         rail.runTurns()
         XCTAssertEqual(rail.steps, [.place(open: true), .rail(open: true)])
+    }
+
+    // MARK: Insights / Subscription Usage peek
+
+    func test_insightsPeekRoutesToInsightsSettingsAndUsesInsightsHeading() {
+        XCTAssertEqual(EdgeRailSettings.section(.privateAI), .privateAI)
+        XCTAssertEqual(EdgeRailSettings.section(.traces), .general)
+        XCTAssertEqual(EdgeRailSettings.section(.insights), .insights)
+        XCTAssertEqual(
+            EdgeRailPeek.insights.name(nav: nil, shell: nil),
+            HomeTabView.insightsHeading ?? ""
+        )
+    }
+
+    func test_edgeRailDataObservesSubscriptionUsageSilentlyOnOpenAndCancelsCleanly() async {
+        let transport = EdgeRailUsageTransport()
+        let client = LiveDaemonClient(transport: transport)
+        let data = EdgeRailData()
+        let task = Task { await data.run(client, awaiting: false) }
+        let readSilently = await transport.waitForSilentRefresh()
+        XCTAssertTrue(readSilently)
+        XCTAssertNotNil(data.subscriptions)
+        task.cancel()
+        await task.value
+    }
+
+    func test_edgeRailUsagePeekRendersClaudeCodexAndGeminiProviders() async {
+        let now = Date()
+        let snapshot = DaemonData.SubscriptionUsage(providers: [
+            .init(provider: "claude", enabled: true, logins: [
+                .init(id: "claude-default", label: "Claude", defaultLogin: true, state: "observed", windows: [
+                    .init(lane: "session", usedPermille: 200, remainingText: "80%", resetsAt: now.addingTimeInterval(3_600), durationMins: 300),
+                    .init(lane: "weekly", usedPermille: 400, remainingText: "60%", resetsAt: now.addingTimeInterval(86_400), durationMins: 10_080),
+                ]),
+            ]),
+            .init(provider: "codex", enabled: true, logins: [
+                .init(id: "codex-default", label: "Codex", defaultLogin: true, state: "observed", windows: [
+                    .init(lane: "weekly", usedPermille: 300, remainingText: "70%", resetsAt: now.addingTimeInterval(86_400), durationMins: 10_080),
+                ], bankedResets: 2),
+            ]),
+            .init(provider: "gemini", enabled: true, logins: [
+                .init(id: "gemini-default", label: "Gemini", defaultLogin: true, state: "observed", windows: [
+                    .init(lane: "model", label: "Pro", usedPermille: 500, remainingText: "50%", resetsAt: now.addingTimeInterval(36_000), durationMins: 1_440),
+                    .init(lane: "model", label: "Flash", usedPermille: 100, remainingText: "90%", resetsAt: now.addingTimeInterval(36_000), durationMins: 1_440),
+                ]),
+            ]),
+        ])
+        let model = SubscriptionUsageModel(reader: { _, _, _, _ in snapshot }, writer: { _, _ in })
+        await model.load()
+        let state = EdgeRailState()
+        state.open = true
+        state.peek = .insights
+        let data = EdgeRailData(subscriptions: model)
+        let view = EdgeRailView(state: state, data: data, request: { _, _ in })
+            .environmentObject(AppModel())
+        let panelHosting = EdgeRailController.hostingView(view)
+        panelHosting.frame = NSRect(x: 0, y: 0, width: 484, height: 680)
+        panelHosting.layoutSubtreeIfNeeded()
+        let peekHosting = NSHostingView(rootView: EdgeRailUsagePeek(subscriptions: model).frame(width: 380))
+        peekHosting.layoutSubtreeIfNeeded()
+        XCTAssertGreaterThan(peekHosting.fittingSize.height, 0)
+    }
+}
+
+private final class EdgeRailUsageTransport: DaemonTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var calls: [(Bool, Bool, String?, String?)] = []
+
+    func call(_ method: String, params paramsJSON: String) -> String {
+        guard method == "subscription_usage" else {
+            return #"{"id":1,"error":{"code":"unknown_method","message":"unknown-method"}}"#
+        }
+        if let data = paramsJSON.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let refresh = obj["refresh"] as? Bool ?? false
+            let interactive = obj["interactive"] as? Bool ?? false
+            let provider = obj["provider"] as? String
+            let login = obj["login"] as? String
+            lock.lock()
+            calls.append((refresh, interactive, provider, login))
+            lock.unlock()
+        }
+        return #"{"id":1,"result":{"schema_version":"trace_commons.subscription_usage.v1","providers":[{"provider":"codex","enabled":true,"refreshing":false,"logins":[{"id":"codex-default","label":"Codex","default_login":true,"state":"unknown","reason":"not_checked","stale":false,"windows":[]}]}]}}"#
+    }
+
+    private func hasSilentRefresh() -> Bool {
+        lock.withLock {
+            calls.contains { $0.0 == true && $0.1 == false && $0.2 == "codex" }
+        }
+    }
+
+    func waitForSilentRefresh() async -> Bool {
+        for _ in 0..<200 {
+            if hasSilentRefresh() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
     }
 }

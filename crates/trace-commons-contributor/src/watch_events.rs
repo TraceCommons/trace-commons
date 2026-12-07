@@ -95,6 +95,11 @@ pub enum WatchEvent {
     /// Paths that changed and have since been quiet for the debounce window.
     /// Each path appears once per batch.
     Changed(Vec<PathBuf>),
+    /// The OS event stream overflowed and dropped events (for example FSEvents
+    /// `UserDropped` or Linux `IN_Q_OVERFLOW`), so paths may have changed
+    /// without a corresponding `Changed` event. The caller should run a full
+    /// scan.
+    Rescan,
     /// A root stopped being watched after the session started. The caller
     /// should raise `failure.health_label()` and fall back to fast polling.
     Failed(WatchFailure),
@@ -228,6 +233,142 @@ impl NotifyEventSource {
     }
 }
 
+/// Pairs each declared root with its canonical path (when it differs, e.g.
+/// macOS `/var` -> `/private/var`, a symlinked root, or on-disk casing on a
+/// case-insensitive filesystem). Incoming OS events are matched against both
+/// and mapped back onto the declared root prefix so callers see the same paths
+/// `TraceSource::discover` produces.
+#[derive(Debug, Clone)]
+struct WatchedRoot {
+    declared: PathBuf,
+    canonical: Option<PathBuf>,
+}
+
+impl WatchedRoot {
+    fn from_declared(declared: PathBuf) -> Self {
+        let canonical = canonical_alias(&declared);
+        Self {
+            declared,
+            canonical,
+        }
+    }
+
+    #[cfg(test)]
+    fn with_canonical(declared: PathBuf, canonical: Option<PathBuf>) -> Self {
+        let canonical = canonical.filter(|c| c != &declared);
+        Self {
+            declared,
+            canonical,
+        }
+    }
+
+    fn matches_root_exact(&self, path: &Path) -> bool {
+        path == self.declared || self.canonical.as_deref() == Some(path)
+    }
+
+    /// If `path` is within this root (either under `declared` or under
+    /// `canonical`), return the path normalized to the `declared` prefix.
+    fn normalize_within(&self, path: &Path) -> Option<PathBuf> {
+        if path.starts_with(&self.declared) {
+            return Some(path.to_path_buf());
+        }
+        if let Some(canonical) = &self.canonical
+            && let Ok(rel) = path.strip_prefix(canonical)
+        {
+            return Some(if rel.as_os_str().is_empty() {
+                self.declared.clone()
+            } else {
+                self.declared.join(rel)
+            });
+        }
+        None
+    }
+}
+
+/// Resolve the canonical path for `root` when it differs from `root`.
+///
+/// On Windows, `std::fs::canonicalize` returns a verbatim `\\?\` path while
+/// `ReadDirectoryChangesW` often emits non-verbatim paths, so the `\\?\`
+/// prefix is stripped for drive paths.
+fn canonical_alias(root: &Path) -> Option<PathBuf> {
+    let canonical = std::fs::canonicalize(root).ok()?;
+    #[cfg(windows)]
+    let canonical = {
+        let s = canonical.to_string_lossy();
+        if let Some(stripped) = s.strip_prefix(r"\\?\")
+            && !stripped.starts_with("UNC\\")
+        {
+            PathBuf::from(stripped)
+        } else {
+            canonical
+        }
+    };
+    (canonical != root).then_some(canonical)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct EventActions {
+    rescan: bool,
+    removed_roots: Vec<PathBuf>,
+    touched: Vec<PathBuf>,
+}
+
+/// True for access notifications known to be read-only that
+/// should not churn the debounce table or trigger `tick_paths`.
+///
+/// Keep ambiguous access events and close-write notifications. A backend can
+/// report a writer closing a modified file without supplying its access mode.
+fn is_non_mutating_access(kind: &::notify::EventKind) -> bool {
+    use ::notify::event::{AccessKind, AccessMode};
+    matches!(
+        kind,
+        ::notify::EventKind::Access(
+            AccessKind::Read
+                | AccessKind::Open(AccessMode::Read | AccessMode::Execute)
+                | AccessKind::Close(AccessMode::Read | AccessMode::Execute)
+        )
+    )
+}
+
+/// Reduce a raw `notify::Event` to the actions the pump task must take.
+///
+/// Pure and synchronous so overflow (`need_rescan`), access-event filtering,
+/// root removal, and symlink/canonical prefix normalization are all testable
+/// without waiting on the OS kernel.
+fn classify_event(event: ::notify::Event, watched: &[WatchedRoot]) -> EventActions {
+    let rescan = event.need_rescan();
+    if is_non_mutating_access(&event.kind) {
+        return EventActions {
+            rescan,
+            removed_roots: Vec::new(),
+            touched: Vec::new(),
+        };
+    }
+
+    let is_remove = matches!(event.kind, ::notify::EventKind::Remove(_));
+    let mut removed_roots = Vec::new();
+    let mut touched = Vec::new();
+
+    for path in event.paths {
+        if is_remove {
+            for root in watched {
+                if root.matches_root_exact(&path) && !removed_roots.contains(&root.declared) {
+                    removed_roots.push(root.declared.clone());
+                }
+            }
+        }
+        if let Some(normalized) = watched.iter().find_map(|root| root.normalize_within(&path)) {
+            touched.push(normalized);
+        }
+    }
+
+    EventActions {
+        rescan,
+        removed_roots,
+        touched,
+    }
+}
+
 /// Classify a `notify` registration error. Watch exhaustion and a missing
 /// root are different things to tell a contributor.
 fn classify(err: &::notify::Error, root: &Path) -> WatchFailure {
@@ -284,7 +425,11 @@ impl SessionEventSource for NotifyEventSource {
             }
         }
 
-        let declared: Vec<PathBuf> = watched.clone();
+        let declared: Vec<WatchedRoot> = watched
+            .iter()
+            .cloned()
+            .map(WatchedRoot::from_declared)
+            .collect();
         let window = self.debounce_window;
         let tick = self.tick;
         let task = tokio::spawn(async move {
@@ -297,23 +442,21 @@ impl SessionEventSource for NotifyEventSource {
                         let Some(incoming) = incoming else { break };
                         match incoming {
                             Ok(event) => {
-                                let now = Instant::now();
-                                let removed_root = matches!(
-                                    event.kind,
-                                    ::notify::EventKind::Remove(_)
-                                ) && event.paths.iter().any(|p| declared.iter().any(|r| r == p));
-                                if removed_root {
-                                    for root in event.paths.iter().filter(|p| declared.contains(p)) {
-                                        let failure = WatchFailure::RootUnavailable {
-                                            root: root.clone(),
-                                        };
-                                        if out_tx.send(WatchEvent::Failed(failure)).await.is_err() {
-                                            return;
-                                        }
+                                let actions = classify_event(event, &declared);
+                                if actions.rescan
+                                    && out_tx.send(WatchEvent::Rescan).await.is_err()
+                                {
+                                    return;
+                                }
+                                for root in actions.removed_roots {
+                                    let failure = WatchFailure::RootUnavailable { root };
+                                    if out_tx.send(WatchEvent::Failed(failure)).await.is_err() {
+                                        return;
                                     }
                                 }
-                                for path in event.paths {
-                                    if within_roots(&path, &declared) {
+                                if !actions.touched.is_empty() {
+                                    let now = Instant::now();
+                                    for path in actions.touched {
                                         debounce.touch(path, now);
                                     }
                                 }
@@ -322,7 +465,12 @@ impl SessionEventSource for NotifyEventSource {
                                 // A watch that errors after registration is a
                                 // root that has stopped being covered.
                                 for root in err.paths.iter() {
-                                    let failure = classify(&err, root);
+                                    let mapped = declared
+                                        .iter()
+                                        .find(|r| r.matches_root_exact(root))
+                                        .map(|r| r.declared.as_path())
+                                        .unwrap_or(root.as_path());
+                                    let failure = classify(&err, mapped);
                                     if out_tx.send(WatchEvent::Failed(failure)).await.is_err() {
                                         return;
                                     }
@@ -449,6 +597,15 @@ impl ScriptedDriver {
             panic!("ScriptedEventSource::start must be called before fail");
         };
         let _ = inner.out.try_send(WatchEvent::Failed(failure));
+    }
+
+    /// Report that the OS event stream overflowed and dropped events.
+    pub fn rescan(&self) {
+        let guard = self.inner.lock().unwrap();
+        let Some(inner) = guard.as_ref() else {
+            panic!("ScriptedEventSource::start must be called before rescan");
+        };
+        let _ = inner.out.try_send(WatchEvent::Rescan);
     }
 }
 
@@ -644,6 +801,112 @@ mod tests {
             &roots
         ));
         assert!(!within_roots(Path::new("/roots"), &roots));
+    }
+
+    #[test]
+    fn rescan_overflow_event_is_surfaced_even_on_access_or_empty_paths() {
+        use ::notify::event::{AccessKind, Flag};
+        use ::notify::{Event, EventKind};
+
+        let watched = vec![WatchedRoot::with_canonical(
+            PathBuf::from("/roots/claude"),
+            None,
+        )];
+
+        // Kernel overflow often arrives with no paths and `EventKind::Other`.
+        let overflow = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+        let actions = classify_event(overflow, &watched);
+        assert!(actions.rescan);
+        assert!(actions.removed_roots.is_empty());
+        assert!(actions.touched.is_empty());
+
+        // Even if paired with a non-mutating access kind, the rescan flag is not dropped.
+        let access_rescan = Event::new(EventKind::Access(AccessKind::Read))
+            .add_path(PathBuf::from("/roots/claude/a.jsonl"))
+            .set_flag(Flag::Rescan);
+        let actions = classify_event(access_rescan, &watched);
+        assert!(actions.rescan);
+        assert!(actions.touched.is_empty());
+    }
+
+    #[test]
+    fn scripted_source_delivers_rescan() {
+        let root = PathBuf::from("/roots/claude");
+        let (source, mut session) = start_scripted(std::slice::from_ref(&root));
+        source.driver().rescan();
+
+        assert_eq!(session.events.try_recv().ok(), Some(WatchEvent::Rescan));
+    }
+
+    #[test]
+    fn only_provably_non_mutating_access_events_are_ignored() {
+        use ::notify::event::{AccessKind, AccessMode, DataChange, ModifyKind};
+        use ::notify::{Event, EventKind};
+
+        let watched = vec![WatchedRoot::with_canonical(
+            PathBuf::from("/roots/claude"),
+            None,
+        )];
+        let file = PathBuf::from("/roots/claude/session.jsonl");
+
+        for ignored in [
+            EventKind::Access(AccessKind::Open(AccessMode::Read)),
+            EventKind::Access(AccessKind::Read),
+            EventKind::Access(AccessKind::Close(AccessMode::Read)),
+            EventKind::Access(AccessKind::Close(AccessMode::Execute)),
+        ] {
+            let actions = classify_event(Event::new(ignored).add_path(file.clone()), &watched);
+            assert!(
+                actions.touched.is_empty(),
+                "read-only access event {ignored:?} should not touch debounce"
+            );
+        }
+
+        for retained in [
+            EventKind::Access(AccessKind::Close(AccessMode::Write)),
+            EventKind::Access(AccessKind::Close(AccessMode::Any)),
+            EventKind::Access(AccessKind::Any),
+        ] {
+            let actions = classify_event(Event::new(retained).add_path(file.clone()), &watched);
+            assert_eq!(actions.touched, vec![file.clone()], "{retained:?}");
+        }
+
+        let modify = Event::new(EventKind::Modify(ModifyKind::Data(DataChange::Content)))
+            .add_path(file.clone());
+        let actions = classify_event(modify, &watched);
+        assert_eq!(actions.touched, vec![file]);
+    }
+
+    #[test]
+    fn canonical_alias_matches_events_and_rewrites_to_declared_prefix() {
+        use ::notify::event::{ModifyKind, RemoveKind};
+        use ::notify::{Event, EventKind};
+
+        // Mirrors macOS `/var/folders/...` -> `/private/var/folders/...` or a
+        // symlinked / differently-cased root.
+        let declared = PathBuf::from("/var/folders/claude");
+        let canonical = PathBuf::from("/private/var/folders/claude");
+        let watched = vec![WatchedRoot::with_canonical(
+            declared.clone(),
+            Some(canonical.clone()),
+        )];
+
+        let write = Event::new(EventKind::Modify(ModifyKind::Any))
+            .add_path(canonical.join("proj/session.jsonl"));
+        let actions = classify_event(write, &watched);
+        assert_eq!(actions.touched, vec![declared.join("proj/session.jsonl")]);
+
+        // Removing the canonical root reports the declared root as unavailable.
+        let remove = Event::new(EventKind::Remove(RemoveKind::Folder)).add_path(canonical.clone());
+        let actions = classify_event(remove, &watched);
+        assert_eq!(actions.removed_roots, vec![declared.clone()]);
+        assert_eq!(actions.touched, vec![declared]);
+
+        // Sibling prefix must still respect component boundaries.
+        let sibling = Event::new(EventKind::Modify(ModifyKind::Any))
+            .add_path(PathBuf::from("/private/var/folders/claude-other/s.jsonl"));
+        let actions = classify_event(sibling, &watched);
+        assert!(actions.touched.is_empty());
     }
 
     #[test]

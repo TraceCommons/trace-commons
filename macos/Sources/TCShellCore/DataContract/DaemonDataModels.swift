@@ -1031,6 +1031,7 @@ extension DaemonData {
         public let subscriptionUsageCodexEnabled: Bool?
         public let subscriptionUsageClaudeEnabled: Bool?
         public let subscriptionUsageClaudeOn: Bool?
+        public let subscriptionUsageGeminiOn: Bool?
         /// The weekly summary card's only switch (owner decisions D1 and D4,
         /// open; on by default). The Insights window passes it to the core's
         /// `comparisons`; `nil` from a daemon that predates it.
@@ -1084,6 +1085,7 @@ extension DaemonData {
             case subscriptionUsageCodexEnabled = "subscription_usage_codex_enabled"
             case subscriptionUsageClaudeEnabled = "subscription_usage_claude_enabled"
             case subscriptionUsageClaudeOn = "subscription_usage_claude_on"
+            case subscriptionUsageGeminiOn = "subscription_usage_gemini_on"
             case insightsRecapCardEnabled = "insights_recap_card_enabled"
             case settlementEstimateEnabled = "settlement_estimate_enabled"
             case missionsEnabled = "missions_enabled"

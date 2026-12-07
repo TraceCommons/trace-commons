@@ -41,6 +41,8 @@ enum InsightsSubscriptionWords {
             state = text("analytics_subscriptions_claude_expired")
         case "auth_missing" where provider == "claude":
             state = text("analytics_subscriptions_claude_auth_missing")
+        case "scope_missing" where provider == "gemini":
+            state = text("analytics_subscriptions_gemini_scope")
         case "scope_missing":
             state = text("analytics_subscriptions_claude_scope")
         case "keychain_needs_permission" where provider == "claude":
@@ -49,6 +51,10 @@ enum InsightsSubscriptionWords {
             state = text("analytics_subscriptions_claude_keychain_pending")
         case "auth_changed" where provider == "claude":
             state = text("analytics_subscriptions_claude_auth_changed")
+        case "credentials_expired" where provider == "gemini", "auth_expired" where provider == "gemini":
+            state = text("analytics_subscriptions_gemini_expired")
+        case "auth_changed" where provider == "gemini":
+            state = text("analytics_subscriptions_gemini_auth_changed")
         case "request_timeout", "rate_limited":
             state = text("analytics_subscriptions_" + (login.reason ?? "unavailable"))
         case "credentials_missing", "credentials_expired", "sign_in_required", "unsupported_login", "authentication_failed",

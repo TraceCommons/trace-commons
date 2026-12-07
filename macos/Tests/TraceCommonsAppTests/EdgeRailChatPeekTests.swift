@@ -4,7 +4,7 @@ import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
 
-/// The edge rail's Chat peek (owner, 2026-12-06): a third peek only with
+/// The edge rail's Chat peek (owner, 2026-12-06): an extra peek only with
 /// `chat_main_experience` on, listing up to five saved chats in the Chat
 /// sidebar's order, each opening its thread; New chat as Cmd-N; and a
 /// failed read shown as unknown, never as an empty list.
@@ -39,17 +39,17 @@ final class EdgeRailChatPeekTests: XCTestCase {
         for chat in [false, nil] as [Bool?] {
             let app = try model(chat: chat)
             XCTAssertFalse(app.chatMainExperienceEnabled)
-            XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces])
+            XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces, .insights])
             XCTAssertEqual(EdgeRailPeek.resolved(.chat, chat: app.chatMainExperienceEnabled), .privateAI)
             XCTAssertEqual(EdgeRailPeek.resolved(.traces, chat: app.chatMainExperienceEnabled), .traces)
         }
     }
 
-    /// On, Chat is the third peek, its tile named with its peek's title.
+    /// On, Chat is the last peek, its tile named with its peek's title.
     func test_flagOnTheRailShowsTheChatPeek() throws {
         let app = try model(chat: true)
         XCTAssertTrue(app.chatMainExperienceEnabled)
-        XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces, .chat])
+        XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces, .insights, .chat])
         XCTAssertEqual(EdgeRailPeek.resolved(.chat, chat: true), .chat)
         XCTAssertEqual(EdgeRailPeek.chat.name(nav: nil, shell: nil), ChatWords.railChat)
         XCTAssertFalse(ChatWords.railChat.isEmpty, "the tile's label is the core's")

@@ -177,9 +177,13 @@ public sealed class InsightsUsageCardsTests
     public void TheWindowWiresHomesTileAndTheLimits()
     {
         string window = Shell("TraceCommons.App/MainWindow.xaml.cs");
-        Assert.Contains("subscriptions: new SubscriptionUsageModel(InsightsViewModel.SampleSubscriptionsReader)", window);
-        Assert.Contains("subscriptions: new SubscriptionUsageModel(SubscriptionUsageClient.Reader((method, parameters) => _host.CallAsync(method, parameters)),\n"
-            + "                SubscriptionUsageClient.Writer((method, parameters) => _host.CallAsync(method, parameters)))", window);
+        Assert.Equal(2, CountOf(window, "subscriptions: CreateSubscriptionUsageModel()"));
+        Assert.Contains("return new SubscriptionUsageModel(InsightsViewModel.SampleSubscriptionsReader)", window);
+        Assert.Contains("SubscriptionUsageClient.Reader((method, parameters) => _host.CallAsync(method, parameters))", window);
+        Assert.Contains("SubscriptionUsageClient.Writer((method, parameters) => _host.CallAsync(method, parameters))", window);
+        string rail = Shell("TraceCommons.App/MainWindow.Rail.cs");
+        Assert.Contains("CreateSubscriptionUsageModel(),", rail);
+        Assert.DoesNotContain("InsightsModel.Subscriptions", rail);
         string home = Shell("TraceCommons.App/MainWindow.Home.cs");
         Assert.Contains("HomeFacts.InsightsCreditTile(_homeRollup, _homeCredit, HistoryCopy.CreditFigure, HomeFacts.CreditTileWords.FromMonitorTable())", home);
         Assert.True(CountOf(home, "ShowInsightsCreditTile();") >= 2, "both of Home's read paths hand Insights the tile");

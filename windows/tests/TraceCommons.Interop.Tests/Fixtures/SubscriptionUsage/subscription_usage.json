@@ -49,6 +49,12 @@
           "source": null
         }
       ]
+    },
+    {
+      "provider": "gemini",
+      "enabled": true,
+      "refreshing": false,
+      "logins": []
     }
   ],
   "truncated": false
