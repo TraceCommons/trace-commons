@@ -69,10 +69,12 @@ struct InsightsUsageCards: View {
     private func loginCard(_ row: InsightsLimitsRows.Row) -> some View {
         let tool = row.provider == "claude" ? "claude_code" : row.provider
         return InsightsUsageCard(title: row.account, copy: copy,
-                                 bars: InsightsUsageWords.tokenBars(usageByDay, tool: tool, copy: copy),
+                                 bars: row.provider == "gemini" ? [] : InsightsUsageWords.tokenBars(usageByDay, tool: tool, copy: copy),
                                  showProjects: showProjects, header: {
             if row.provider == "claude" {
                 InsightsInfo(row.account, [text("analytics_subscriptions_claude_detail")])
+            } else if row.provider == "gemini" {
+                InsightsInfo(row.account, [text("analytics_subscriptions_gemini_detail")])
             }
             Spacer(minLength: GlassTokens.Space.s2)
             refreshButton(row)
@@ -95,6 +97,13 @@ struct InsightsUsageCards: View {
             }
             if let reset = row.weeklyReset {
                 InsightsUsageRow(label: text("analytics_usage_weekly_resets"), value: reset)
+            }
+            ForEach(row.modelWindows) { modelWindow in
+                InsightsUsageRow(label: modelWindow.label, value: modelWindow.remaining)
+                if let reset = modelWindow.reset {
+                    Text(InsightsOverviewWords.fill(text("analytics_subscriptions_resets"), ["time": reset]))
+                        .insightsCaption()
+                }
             }
             if row.headline == nil {
                 InsightsUsageRow(label: text("analytics_limits_pace"), value: row.pace, warns: row.paceWarns)
@@ -278,9 +287,17 @@ enum InsightsUsageWords {
 /// One card per measured Codex or Claude login, kept pure so the pace and
 /// the figures are tested without a view.
 enum InsightsLimitsRows {
+    struct ModelWindow: Equatable, Identifiable {
+        let id: String
+        let label: String
+        let remaining: String
+        let remainingPermille: Int?
+        let reset: String?
+    }
+
     struct Row: Equatable, Identifiable {
         let id: String
-        /// `codex` or `claude`.
+        /// `codex`, `claude`, or `gemini`.
         let provider: String
         let loginId: String
         /// The login as the Refresh button names it.
@@ -298,6 +315,10 @@ enum InsightsLimitsRows {
         let weeklyReset: String?
         let pace: String
         let paceWarns: Bool
+        var sessionPermille: Int? = nil
+        var weeklyPermille: Int? = nil
+        var modelWindows: [ModelWindow] = []
+        var state: String? = nil
         /// Banked resets (Codex's rate-limit reset credits), only when known.
         var banked: String?
         /// Said when the reading is an earlier one kept after a refusal.
@@ -333,17 +354,36 @@ enum InsightsLimitsRows {
                 } : []
                 let session = live.first(where: isSession)
                 let weekly = live.first(where: isWeekly)
+                let modelWindows: [ModelWindow] = live.enumerated().compactMap { index, window in
+                    guard window.lane == "model" else { return nil }
+                    let label = window.label.flatMap { $0.isEmpty ? nil : $0 } ?? text("analytics_subscriptions_model")
+                    let permille = remainingPermille(window)
+                    let reset = window.resetsAt.map { duration(from: now, to: $0) }
+                    return ModelWindow(
+                        id: "\(index):\(label)",
+                        label: label,
+                        remaining: left(window),
+                        remainingPermille: permille,
+                        reset: reset
+                    )
+                }
+                let mostConstrainedModel = live
+                    .filter { $0.lane == "model" }
+                    .max { ($0.usedPermille ?? 0) < ($1.usedPermille ?? 0) }
                 // A window the provider reports, measured or not, has its
                 // rows; one it does not report has none. An unmeasured
-                // login shows both, as the dash.
+                // Codex/Claude login shows both, as the dash; Gemini only
+                // reports model-specific windows.
                 let reports = { (lane: (DaemonData.SubscriptionUsageWindow) -> Bool) in
-                    !measured || login.windows.contains(where: lane)
+                    if !measured { return provider.provider != "gemini" }
+                    return login.windows.contains(where: lane)
                 }
                 let resets = { (window: DaemonData.SubscriptionUsageWindow?) -> String? in
                     guard measured else { return nil }
                     return window?.resetsAt.map { duration(from: now, to: $0) } ?? unknown
                 }
-                let paced = (weekly ?? session).flatMap { pace($0, now: now) }
+                let pacedWindow = weekly ?? session ?? mostConstrainedModel
+                let paced = pacedWindow.flatMap { pace($0, now: now) }
                 let paceWords: String
                 switch paced {
                 case .onPace: paceWords = text("analytics_limits_on_pace")
@@ -354,7 +394,15 @@ enum InsightsLimitsRows {
                 }
                 let warns: Bool
                 if case .runsOut = paced { warns = true } else { warns = false }
-                let paceWindow = text(weekly != nil ? "analytics_subscriptions_weekly" : "analytics_subscriptions_session")
+                let paceWindow: String
+                if weekly != nil {
+                    paceWindow = text("analytics_subscriptions_weekly")
+                } else if session != nil {
+                    paceWindow = text("analytics_subscriptions_session")
+                } else {
+                    paceWindow = mostConstrainedModel?.label.flatMap { $0.isEmpty ? nil : $0 }
+                        ?? text("analytics_subscriptions_model")
+                }
                 let headline: String?
                 switch paced {
                 case .onPace: headline = text("analytics_limits_headline_on_pace")
@@ -371,6 +419,10 @@ enum InsightsLimitsRows {
                            weekly: hasWeekly ? (weekly.map(left) ?? unknown) : nil,
                            weeklyReset: hasWeekly ? resets(weekly) : nil,
                            pace: paceWords, paceWarns: warns,
+                           sessionPermille: session.flatMap(remainingPermille),
+                           weeklyPermille: weekly.flatMap(remainingPermille),
+                           modelWindows: modelWindows,
+                           state: words.state,
                            banked: login.bankedResets.map(String.init),
                            freshness: words.freshness, measured: measured, headline: headline)
             }
@@ -386,10 +438,14 @@ enum InsightsLimitsRows {
             && (window.lane == "session" || (window.durationMins.map { $0 < 10_080 } ?? false))
     }
 
+    static func remainingPermille(_ window: DaemonData.SubscriptionUsageWindow) -> Int? {
+        guard let used = window.usedPermille else { return nil }
+        return max(0, min(1_000, 1_000 - used))
+    }
+
     /// What is left, as a percentage of the window.
     static func left(_ window: DaemonData.SubscriptionUsageWindow) -> String {
-        guard let used = window.usedPermille else { return "" }
-        let remaining = max(0, min(1_000, 1_000 - used))
+        guard let remaining = remainingPermille(window) else { return "" }
         return "\(Int((Double(remaining) / 10).rounded()))%"
     }
 

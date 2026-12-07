@@ -96,6 +96,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ("analytics_subscriptions_title", "Subscription limits"),
     ("analytics_subscriptions_provider_codex", "Codex"),
     ("analytics_subscriptions_provider_claude", "Claude"),
+    ("analytics_subscriptions_provider_gemini", "Gemini"),
     // "Claude", not "Claude Code", in Insights and usage (owner, approved
     // 2026-10-28).
     // Approved by the owner 2026-11-04 (Settings copy pass 2, P118).
@@ -179,6 +180,34 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     (
         "analytics_subscriptions_setting_claude",
         "Show Claude usage",
+    ),
+    (
+        "analytics_subscriptions_setting_gemini",
+        "Show Gemini usage",
+    ),
+    (
+        "analytics_subscriptions_gemini_detail",
+        "Reads your Gemini sign-in only when you press Refresh.",
+    ),
+    (
+        "analytics_subscriptions_gemini_expired",
+        "The saved Gemini sign-in expired. Open Gemini, then choose Refresh.",
+    ),
+    (
+        "analytics_subscriptions_gemini_auth_missing",
+        "Gemini sign-in credentials aren't available. Sign in with Gemini, then choose Refresh.",
+    ),
+    (
+        "analytics_subscriptions_gemini_scope",
+        "This Gemini sign-in cannot read usage. Check usage in Gemini.",
+    ),
+    (
+        "analytics_subscriptions_gemini_auth_changed",
+        "Gemini credentials changed while usage was read. Choose Refresh again.",
+    ),
+    (
+        "analytics_subscriptions_empty",
+        "No subscription logins found.",
     ),
     (
         "analytics_subscriptions_codex_detail",

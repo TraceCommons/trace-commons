@@ -142,7 +142,7 @@ public sealed class SubscriptionUsageTests
         string path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "SubscriptionUsage", "subscription_usage.json");
         SubscriptionUsage usage = Parse(File.ReadAllText(path));
         Assert.Equal(SubscriptionUsage.Schema, usage.SchemaVersion);
-        Assert.Equal(new[] { "codex", "claude" }, usage.Providers.Select(p => p.Provider));
+        Assert.Equal(new[] { "codex", "claude", "gemini" }, usage.Providers.Select(p => p.Provider));
         SubscriptionUsageLogin codex = Assert.Single(usage.Providers[0].Logins);
         Assert.Equal("observed", codex.State);
         Assert.Equal(2, codex.BankedResets);
@@ -156,6 +156,8 @@ public sealed class SubscriptionUsageTests
         Assert.Equal("unknown", claude.State);
         Assert.Empty(claude.Windows);
         Assert.Null(claude.Source);
+        Assert.True(usage.Providers[2].Enabled);
+        Assert.Empty(usage.Providers[2].Logins);
     }
 
     // ---- The call (LiveDaemonClient.swift:344-371) ---------------------------
@@ -176,18 +178,22 @@ public sealed class SubscriptionUsageTests
         SubscriptionUsageModel.Writer write = SubscriptionUsageClient.Writer(Call);
         Assert.Empty((await read(false, true, null, null)).Providers);
         await read(true, true, "codex", null);
+        await read(true, true, "gemini", null);
         await write("codex", true);
         await write("claude", false);
-        Assert.Equal(new[] { "subscription_usage", "subscription_usage", "set_settings", "set_settings" }, calls.Select(c => c.Method));
+        await write("gemini", false);
+        Assert.Equal(new[] { "subscription_usage", "subscription_usage", "subscription_usage", "set_settings", "set_settings", "set_settings" }, calls.Select(c => c.Method));
         Assert.Equal("""{"refresh":false,"interactive":false}""", calls[0].Params);
         Assert.Equal("""{"refresh":true,"interactive":true,"provider":"codex"}""", calls[1].Params);
-        Assert.Equal("""{"subscription_usage_codex_enabled":true}""", calls[2].Params);
-        Assert.Equal("""{"subscription_usage_claude_on":false}""", calls[3].Params);
+        Assert.Equal("""{"refresh":true,"interactive":true,"provider":"gemini"}""", calls[2].Params);
+        Assert.Equal("""{"subscription_usage_codex_enabled":true}""", calls[3].Params);
+        Assert.Equal("""{"subscription_usage_claude_on":false}""", calls[4].Params);
+        Assert.Equal("""{"subscription_usage_gemini_on":false}""", calls[5].Params);
         var refused = await Assert.ThrowsAsync<SubscriptionUsageException>(() => write("unrecognized", true));
         Assert.Equal("subscription-provider-invalid", refused.Message);
         refused = await Assert.ThrowsAsync<SubscriptionUsageException>(() => read(true, true, "unrecognized", null));
         Assert.Equal("subscription-provider-invalid", refused.Message);
-        Assert.Equal(4, calls.Count);
+        Assert.Equal(6, calls.Count);
     }
 
     [Fact]
@@ -1023,5 +1029,109 @@ public sealed class SubscriptionUsageTests
         Assert.Equal(new[] { "2026-10-27", "2026-10-28" }, codex.Select(d => d.Id));
         Assert.Equal(new[] { "T", "W" }, codex.Select(d => d.Label));
         Assert.Empty(InsightsUsageWords.TokenBars(null, "codex", Rc));
+    }
+
+    [Fact]
+    public async Task GeminiVisibilityRefreshToggleAndFailureCopy()
+    {
+        var calls = new List<string>();
+        var geminiSnapshot = new SubscriptionUsage(new[]
+        {
+            new SubscriptionUsageProvider("codex", false),
+            new SubscriptionUsageProvider("claude", false),
+            new SubscriptionUsageProvider("gemini", true, Logins: new[]
+            {
+                new SubscriptionUsageLogin("gemini-default", "Gemini", "observed", DefaultLogin: true, Windows: new[]
+                {
+                    new SubscriptionUsageWindow("model", "Pro", 200, "80%", Now.AddHours(1), 1_440),
+                }),
+            }),
+        });
+        var model = new SubscriptionUsageModel(
+            reader: (refresh, interactive, provider, login) =>
+            {
+                calls.Add($"read:{refresh}:{interactive}:{provider ?? "all"}:{login ?? "all"}");
+                return Task.FromResult(geminiSnapshot);
+            },
+            writer: (provider, on) =>
+            {
+                calls.Add($"set:{provider}:{on}");
+                return Task.CompletedTask;
+            });
+
+        await model.LoadAsync();
+        Assert.True(model.IsVisible);
+        Assert.Equal(true, model.GeminiEnabled);
+        Assert.Equal(new[] { "gemini" }, model.SupportedProviders.Select(p => p.Provider));
+        Assert.True(model.CanRefresh("gemini", "gemini-default"));
+        Assert.False(model.CanRefresh("gemini", "other"));
+
+        await model.SetEnabledAsync("gemini", false);
+        Assert.Equal(false, model.GeminiEnabled);
+        Assert.False(model.IsVisible);
+        Assert.Contains("set:gemini:False", calls);
+
+        foreach ((string reason, string key) in new[]
+        {
+            ("auth_expired", "analytics_subscriptions_gemini_expired"),
+            ("auth_missing", "analytics_subscriptions_gemini_auth_missing"),
+            ("scope_missing", "analytics_subscriptions_gemini_scope"),
+            ("auth_changed", "analytics_subscriptions_gemini_auth_changed"),
+        })
+        {
+            var login = new SubscriptionUsageLogin("gemini-default", "Gemini", "unknown", DefaultLogin: true, Reason: reason);
+            InsightsSubscriptionWords.Login words = InsightsSubscriptionWords.Of(login, "gemini", Copy);
+            Assert.Equal(Copy(key), words.State);
+        }
+    }
+
+    [Fact]
+    public void GeminiModelWindowsAndUnmeasuredGeminiOmitsFakeSessionWeeklyDashes()
+    {
+        var geminiCopy = new Dictionary<string, string>(RowCopy)
+        {
+            ["analytics_subscriptions_provider_gemini"] = "Gemini",
+            ["analytics_subscriptions_model"] = "Model limit",
+        };
+        string? Gc(string key) => geminiCopy.TryGetValue(key, out string? word) ? word : null;
+        var gemini = new SubscriptionUsageProvider("gemini", true, Logins: new[]
+        {
+            new SubscriptionUsageLogin("gemini-default", "Gemini", "observed", DefaultLogin: true, Windows: new[]
+            {
+                new SubscriptionUsageWindow("model", "Pro", 500, ResetsAt: RowsNow.AddHours(12), DurationMins: 1_440),
+                new SubscriptionUsageWindow("model", "Flash", 100, ResetsAt: RowsNow.AddHours(12), DurationMins: 1_440),
+            }),
+            new SubscriptionUsageLogin("gemini-other", "Other", "unknown", Reason: "not_checked"),
+        });
+
+        IReadOnlyList<InsightsLimitsRows.Row> rows = InsightsLimitsRows.Rows(new[] { gemini }, RowsNow, Gc);
+        Assert.Equal(2, rows.Count);
+        InsightsLimitsRows.Row measured = rows[0];
+        Assert.Equal("Gemini · Default login", measured.Account);
+        Assert.Null(measured.Session);
+        Assert.Null(measured.Weekly);
+        Assert.Equal(new[] { "Pro", "Flash" }, measured.ModelWindows.Select(w => w.Label));
+        Assert.Equal(new[] { "50%", "90%" }, measured.ModelWindows.Select(w => w.Remaining));
+        Assert.Equal(new int?[] { 500, 900 }, measured.ModelWindows.Select(w => w.RemainingPermille));
+        Assert.NotNull(measured.ModelWindows[0].Reset);
+        Assert.False(measured.PaceWarns);
+        Assert.Equal("On pace", measured.Pace);
+
+        var fast = new SubscriptionUsageProvider("gemini", true, Logins: new[]
+        {
+            new SubscriptionUsageLogin("gemini-fast", "Gemini", "observed", DefaultLogin: true, Windows: new[]
+            {
+                new SubscriptionUsageWindow("model", "Pro", 750, ResetsAt: RowsNow.AddHours(12), DurationMins: 1_440),
+            }),
+        });
+        InsightsLimitsRows.Row fastRow = InsightsLimitsRows.Rows(new[] { fast }, RowsNow, Gc)[0];
+        Assert.True(fastRow.PaceWarns);
+        Assert.StartsWith("Runs out in ", fastRow.Pace, StringComparison.Ordinal);
+
+        InsightsLimitsRows.Row unmeasured = rows[1];
+        Assert.False(unmeasured.Measured);
+        Assert.Null(unmeasured.Session);
+        Assert.Null(unmeasured.Weekly);
+        Assert.Empty(unmeasured.ModelWindows);
     }
 }

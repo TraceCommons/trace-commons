@@ -77,6 +77,10 @@ pub(crate) fn schema() -> Value {
             "subscription_usage_claude_on",
             "Permit explicit Refresh to read Claude subscription limits with the saved Claude sign-in. On by default. No background credential reads, trace upload, or routing change.",
         ),
+        (
+            "subscription_usage_gemini_on",
+            "Permit explicit Refresh to read Gemini subscription limits with the saved Gemini CLI sign-in. On by default. No background credential reads, trace upload, or routing change.",
+        ),
         ("insights_ledger_feed", "Enable the Insights ledger feed."),
         (
             "insights_counter_pass",

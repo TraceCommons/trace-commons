@@ -649,6 +649,57 @@ final class SubscriptionUsageTests: XCTestCase {
         try png.write(to: directory.appendingPathComponent(name))
         XCTAssertGreaterThan(png.count, 1000)
     }
+
+    @MainActor
+    func testGeminiVisibilityRefreshScopingToggleAndFailureCopy() async throws {
+        let log = UsageRequestLog()
+        final class State: @unchecked Sendable {
+            var geminiEnabled = true
+        }
+        let state = State()
+        let model = SubscriptionUsageModel(reader: { refresh, interactive, provider, login in
+            await log.append("read:\(refresh):\(interactive):\(provider ?? "all"):\(login ?? "all")")
+            return DaemonData.SubscriptionUsage(providers: [
+                .init(provider: "codex", enabled: false),
+                .init(provider: "claude", enabled: false),
+                .init(provider: "gemini", enabled: state.geminiEnabled, logins: state.geminiEnabled ? [
+                    .init(id: "gemini-default", label: "Gemini", defaultLogin: true, state: "observed", windows: [
+                        .init(lane: "model", label: "Pro", usedPermille: 200, remainingText: "80%",
+                              resetsAt: Self.now.addingTimeInterval(3600), durationMins: 1440),
+                    ]),
+                ] : []),
+            ])
+        }, writer: { provider, on in
+            if provider == "gemini" { state.geminiEnabled = on }
+            await log.append("set:\(provider):\(on)")
+        })
+        await model.load()
+        XCTAssertTrue(model.isVisible)
+        XCTAssertEqual(model.geminiEnabled, true)
+        XCTAssertEqual(model.supportedProviders.map(\.provider), ["gemini"])
+        XCTAssertTrue(model.canRefresh(provider: "gemini", login: "gemini-default"))
+        XCTAssertFalse(model.canRefresh(provider: "gemini", login: "other"))
+
+        await model.setEnabled("gemini", on: false)
+        XCTAssertEqual(model.geminiEnabled, false)
+        XCTAssertFalse(model.isVisible)
+
+        let lines = await log.lines()
+        XCTAssertTrue(lines.contains("set:gemini:false"))
+
+        let copy = try uiCopy()
+        for (reason, key) in [
+            ("auth_expired", "analytics_subscriptions_gemini_expired"),
+            ("auth_missing", "analytics_subscriptions_gemini_auth_missing"),
+            ("scope_missing", "analytics_subscriptions_gemini_scope"),
+            ("auth_changed", "analytics_subscriptions_gemini_auth_changed"),
+        ] {
+            let login = DaemonData.SubscriptionUsageLogin(
+                id: "gemini-default", label: "Gemini", defaultLogin: true, state: "unknown", reason: reason)
+            let words = InsightsSubscriptionWords.login(login, provider: "gemini", now: Self.now, copy: copy)
+            XCTAssertEqual(words.state, copy[key])
+        }
+    }
 }
 
 /// How long a gate waits for an expected call before reporting it missing.

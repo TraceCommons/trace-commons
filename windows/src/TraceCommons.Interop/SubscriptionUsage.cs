@@ -26,7 +26,7 @@ public sealed record SubscriptionUsageLogin(string Id, string Label, string Stat
     public IReadOnlyList<SubscriptionUsageWindow> Windows { get; init; } = Windows ?? Array.Empty<SubscriptionUsageWindow>();
 }
 
-/// <summary>One provider, <c>codex</c> or <c>claude</c> (<c>SubscriptionUsageProvider</c>).</summary>
+/// <summary>One provider, <c>codex</c>, <c>claude</c>, or <c>gemini</c> (<c>SubscriptionUsageProvider</c>).</summary>
 public sealed record SubscriptionUsageProvider(string Provider, bool Enabled, bool Refreshing = false, IReadOnlyList<SubscriptionUsageLogin>? Logins = null)
 {
     public IReadOnlyList<SubscriptionUsageLogin> Logins { get; init; } = Logins ?? Array.Empty<SubscriptionUsageLogin>();
@@ -171,9 +171,9 @@ public sealed class SubscriptionUsageException : Exception
 
 /// <summary>
 /// The daemon calls (<c>LiveDaemonClient.subscriptionUsage</c> and
-/// <c>setSubscriptionUsage</c>, LiveDaemonClient.swift:344-371): only Codex
-/// and Claude, a bounded login, a Claude refresh only for one named login,
-/// and a prompt only with a refresh.
+/// <c>setSubscriptionUsage</c>, LiveDaemonClient.swift:344-371): Codex,
+/// Claude, and Gemini, a bounded login, a Claude refresh only for one named
+/// login, and a prompt only with a refresh.
 /// </summary>
 public static class SubscriptionUsageClient
 {
@@ -197,6 +197,7 @@ public static class SubscriptionUsageClient
             {
                 "codex" => "subscription_usage_codex_enabled",
                 "claude" => "subscription_usage_claude_on",
+                "gemini" => "subscription_usage_gemini_on",
                 _ => throw new SubscriptionUsageException("subscription-provider-invalid"),
             };
             DaemonResponse reply = await call("set_settings", JsonSerializer.Serialize(new Dictionary<string, bool> { [key] = on })).ConfigureAwait(false);
@@ -209,7 +210,7 @@ public static class SubscriptionUsageClient
     /// <summary>The request's parameters, or the refusal the Mac's client throws before sending anything.</summary>
     public static string Parameters(bool refresh, bool interactive, string? provider, string? login)
     {
-        if (provider is not (null or "codex" or "claude"))
+        if (provider is not (null or "codex" or "claude" or "gemini"))
         {
             throw new SubscriptionUsageException("subscription-provider-invalid");
         }
@@ -265,8 +266,10 @@ public sealed class SubscriptionUsageModel
     private CancellationTokenSource? _observationSleep;
     private readonly Dictionary<string, TimeSpan> _silentReads = new(StringComparer.Ordinal);
     private bool _claudeAvailable;
+    private bool _geminiAvailable;
     private bool? _codexEnabled;
     private bool? _claudeEnabled;
+    private bool? _geminiEnabled;
     private SubscriptionUsage? _shown;
     private string? _failureKey;
     private bool _unsupported;
@@ -296,6 +299,8 @@ public sealed class SubscriptionUsageModel
 
     public bool? ClaudeEnabled { get { lock (_gate) return _claudeEnabled; } }
 
+    public bool? GeminiEnabled { get { lock (_gate) return _geminiEnabled; } }
+
     public SubscriptionUsage? Shown { get { lock (_gate) return _shown; } }
 
     /// <summary>The core's copy key for a failed read or write, or null.</summary>
@@ -306,10 +311,10 @@ public sealed class SubscriptionUsageModel
 
     public IReadOnlyCollection<string> ChangingProviders { get { lock (_gate) return _changingProviders.ToArray(); } }
 
-    /// <summary>Codex while on, Claude while on with a login found.</summary>
+    /// <summary>Codex while on, Claude and Gemini while on with a login found.</summary>
     public IReadOnlyList<SubscriptionUsageProvider> SupportedProviders { get { lock (_gate) return Supported(); } }
 
-    public bool IsVisible { get { lock (_gate) return _reader is not null && !_unsupported && (_codexEnabled == true || _claudeAvailable); } }
+    public bool IsVisible { get { lock (_gate) return _reader is not null && !_unsupported && (_codexEnabled == true || _claudeAvailable || _geminiAvailable); } }
 
     public bool IsRefreshing { get { lock (_gate) return Refreshing(); } }
 
@@ -317,7 +322,7 @@ public sealed class SubscriptionUsageModel
 
     private IReadOnlyList<SubscriptionUsageProvider> Supported() =>
         (_shown?.Providers ?? Array.Empty<SubscriptionUsageProvider>())
-            .Where(p => (p.Provider == "codex" || p.Provider == "claude") && p.Enabled && (p.Provider == "codex" || p.Logins.Count > 0))
+            .Where(p => (p.Provider == "codex" || p.Provider == "claude" || p.Provider == "gemini") && p.Enabled && (p.Provider == "codex" || p.Logins.Count > 0))
             .ToList();
 
     private bool Refreshing() =>
@@ -607,7 +612,7 @@ public sealed class SubscriptionUsageModel
         }
 
         if (provider == "claude") return login is not null && row.Logins.Any(l => l.Id == login);
-        return provider == "codex" && (login is null || row.Logins.Any(l => l.Id == login));
+        return provider is "codex" or "gemini" && (login is null || row.Logins.Any(l => l.Id == login));
     }
 
     /// <summary>Whether this login's Refresh is spinning.</summary>
@@ -630,6 +635,9 @@ public sealed class SubscriptionUsageModel
         SubscriptionUsageProvider? claude = value.Providers.FirstOrDefault(p => p.Provider == "claude");
         _claudeEnabled = claude?.Enabled;
         _claudeAvailable = claude is { Enabled: true, Logins.Count: > 0 };
+        SubscriptionUsageProvider? gemini = value.Providers.FirstOrDefault(p => p.Provider == "gemini");
+        _geminiEnabled = gemini?.Enabled;
+        _geminiAvailable = gemini is { Enabled: true, Logins.Count: > 0 };
     }
 
     /// <summary>
@@ -643,7 +651,7 @@ public sealed class SubscriptionUsageModel
         object? startedObservation;
         lock (_gate)
         {
-            if (writer is null || provider is not ("codex" or "claude") || _changingProviders.Count > 0) return;
+            if (writer is null || provider is not ("codex" or "claude" or "gemini") || _changingProviders.Count > 0) return;
             startedObservation = _observation;
             _generation++;
             ClearQueuedRefresh();
@@ -653,6 +661,12 @@ public sealed class SubscriptionUsageModel
             {
                 _claudeEnabled = false;
                 _claudeAvailable = false;
+            }
+
+            if (!on && provider == "gemini")
+            {
+                _geminiEnabled = false;
+                _geminiAvailable = false;
             }
 
             if (!on && _shown is { } shown)
@@ -744,16 +758,21 @@ public static class InsightsSubscriptionWords
         string Fill(string key, string name) => InsightsAnalyticsWords.Fill(Text(key), ("harness", name));
         string name = Text("analytics_subscriptions_provider_" + provider);
         bool claude = provider == "claude";
+        bool gemini = provider == "gemini";
         string? reason = login.Reason;
         string? state = reason switch
         {
             "captured_on_refresh" when claude => null,
             "credentials_expired" or "auth_expired" when claude => Text("analytics_subscriptions_claude_expired"),
             "auth_missing" when claude => Text("analytics_subscriptions_claude_auth_missing"),
+            "scope_missing" when gemini => Text("analytics_subscriptions_gemini_scope"),
             "scope_missing" => Text("analytics_subscriptions_claude_scope"),
             "keychain_needs_permission" when claude => Text("analytics_subscriptions_claude_keychain_denied"),
             "credential_read_timeout" => Text("analytics_subscriptions_credential_pending"),
             "auth_changed" when claude => Text("analytics_subscriptions_claude_auth_changed"),
+            "credentials_expired" or "auth_expired" when gemini => Text("analytics_subscriptions_gemini_expired"),
+            "auth_missing" when gemini => Text("analytics_subscriptions_gemini_auth_missing"),
+            "auth_changed" when gemini => Text("analytics_subscriptions_gemini_auth_changed"),
             "request_timeout" or "rate_limited" => Text("analytics_subscriptions_" + reason),
             "credentials_missing" or "credentials_expired" or "sign_in_required" or "unsupported_login" or "authentication_failed"
                 or "auth_missing" or "auth_expired" or "auth_changed" => Fill("analytics_subscriptions_sign_in", name),
@@ -782,13 +801,20 @@ public static class InsightsSubscriptionWords
 /// </summary>
 public static class InsightsLimitsRows
 {
+    /// <summary>One model-specific quota window reported on the <c>model</c> lane.</summary>
+    public sealed record ModelWindow(string Id, string Label, string Remaining, int? RemainingPermille, string? Reset);
+
     /// <summary>
     /// A card's rows. A window the provider does not report has no rows
     /// (null); a login with no measured window shows both as the dash.
     /// </summary>
     public sealed record Row(string Id, string Provider, string LoginId, string LoginLabel, string Account, string? Session,
         string? SessionReset, string? Weekly, string? WeeklyReset, string Pace, bool PaceWarns, string? Banked, string? Freshness,
-        bool Measured, string? Headline);
+        bool Measured, string? Headline, int? SessionPermille = null, int? WeeklyPermille = null,
+        IReadOnlyList<ModelWindow>? ModelWindows = null, string? State = null)
+    {
+        public IReadOnlyList<ModelWindow> ModelWindows { get; init; } = ModelWindows ?? Array.Empty<ModelWindow>();
+    }
 
     /// <summary>Lasts until the reset, or runs out at <see cref="RunsOut"/>.</summary>
     public sealed record PaceReading(DateTimeOffset? RunsOut)
@@ -814,17 +840,39 @@ public static class InsightsLimitsRows
                     : new List<SubscriptionUsageWindow>();
                 SubscriptionUsageWindow? session = live.FirstOrDefault(IsSession);
                 SubscriptionUsageWindow? weekly = live.FirstOrDefault(IsWeekly);
-                bool Reports(Func<SubscriptionUsageWindow, bool> lane) => !measured || login.Windows.Any(lane);
+                var modelWindows = new List<ModelWindow>();
+                for (int index = 0; index < live.Count; index++)
+                {
+                    SubscriptionUsageWindow window = live[index];
+                    if (window.Lane != "model") continue;
+                    string label = !string.IsNullOrEmpty(window.Label) ? window.Label! : Text("analytics_subscriptions_model");
+                    string? reset = window.ResetsAt is { } at ? Duration(now, at) : null;
+                    modelWindows.Add(new ModelWindow($"{index}:{label}", label, Left(window), RemainingPermille(window), reset));
+                }
+
+                SubscriptionUsageWindow? mostConstrainedModel = live
+                    .Where(w => w.Lane == "model")
+                    .OrderByDescending(w => w.UsedPermille ?? 0)
+                    .FirstOrDefault();
+                bool Reports(Func<SubscriptionUsageWindow, bool> lane) =>
+                    !measured ? provider.Provider != "gemini" : login.Windows.Any(lane);
                 string? Resets(SubscriptionUsageWindow? window) =>
                     !measured ? null : window?.ResetsAt is { } at ? Duration(now, at) : unknown;
-                PaceReading? paced = (weekly ?? session) is { } paceWindow ? Pace(paceWindow, now) : null;
+                SubscriptionUsageWindow? pacedWindow = weekly ?? session ?? mostConstrainedModel;
+                PaceReading? paced = pacedWindow is { } paceWindow ? Pace(paceWindow, now) : null;
                 string paceWords = paced switch
                 {
                     null => unknown,
                     { RunsOut: { } at } => InsightsAnalyticsWords.Fill(Text("analytics_limits_runs_out"), ("time", Duration(now, at))),
                     _ => Text("analytics_limits_on_pace"),
                 };
-                string windowWord = Text(weekly is not null ? "analytics_subscriptions_weekly" : "analytics_subscriptions_session");
+                string windowWord = weekly is not null
+                    ? Text("analytics_subscriptions_weekly")
+                    : session is not null
+                        ? Text("analytics_subscriptions_session")
+                        : (!string.IsNullOrEmpty(mostConstrainedModel?.Label)
+                            ? mostConstrainedModel!.Label!
+                            : Text("analytics_subscriptions_model"));
                 string? headline = paced switch
                 {
                     null => null,
@@ -840,7 +888,10 @@ public static class InsightsLimitsRows
                     hasWeekly ? (weekly is not null ? Left(weekly) : unknown) : null,
                     hasWeekly ? Resets(weekly) : null,
                     paceWords, paced is { RunsOut: not null },
-                    login.BankedResets?.ToString(CultureInfo.InvariantCulture), words.Freshness, measured, headline));
+                    login.BankedResets?.ToString(CultureInfo.InvariantCulture), words.Freshness, measured, headline,
+                    session is not null ? RemainingPermille(session) : null,
+                    weekly is not null ? RemainingPermille(weekly) : null,
+                    modelWindows, words.State));
             }
         }
 
@@ -854,11 +905,13 @@ public static class InsightsLimitsRows
         window.Lane != "model" && !IsWeekly(window)
         && (window.Lane == "session" || window.DurationMins is < 10_080);
 
+    public static int? RemainingPermille(SubscriptionUsageWindow window) =>
+        window.UsedPermille is { } used ? Math.Max(0, Math.Min(1_000, 1_000 - used)) : null;
+
     /// <summary>What is left, as a whole percentage of the window.</summary>
     public static string Left(SubscriptionUsageWindow window)
     {
-        if (window.UsedPermille is not { } used) return string.Empty;
-        int remaining = Math.Max(0, Math.Min(1_000, 1_000 - used));
+        if (RemainingPermille(window) is not { } remaining) return string.Empty;
         return ((int)Math.Round(remaining / 10.0, MidpointRounding.AwayFromZero)).ToString(CultureInfo.InvariantCulture) + "%";
     }
 

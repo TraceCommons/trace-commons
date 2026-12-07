@@ -131,4 +131,44 @@ final class InsightsLimitsTableTests: XCTestCase {
         XCTAssertEqual(codexRow.banked, "2")
         XCTAssertNil(codexRow.session)
     }
+
+    func testGeminiModelWindowsAndUnmeasuredGeminiOmitsFakeSessionWeeklyDashes() {
+        var geminiCopy = copy
+        geminiCopy["analytics_subscriptions_provider_gemini"] = "Gemini"
+        geminiCopy["analytics_subscriptions_model"] = "Model limit"
+        let gemini = DaemonData.SubscriptionUsageProvider(provider: "gemini", enabled: true, logins: [
+            .init(id: "gemini-default", label: "Gemini", defaultLogin: true, state: "observed", windows: [
+                Window(lane: "model", label: "Pro", usedPermille: 500, resetsAt: now.addingTimeInterval(12 * 3_600), durationMins: 1_440),
+                Window(lane: "model", label: "Flash", usedPermille: 100, resetsAt: now.addingTimeInterval(12 * 3_600), durationMins: 1_440),
+            ]),
+            .init(id: "gemini-other", label: "Other", state: "unknown", reason: "not_checked"),
+        ])
+        let rows = InsightsLimitsRows.rows([gemini], now: now, copy: geminiCopy)
+        XCTAssertEqual(rows.count, 2)
+        let measured = rows[0]
+        XCTAssertEqual(measured.account, "Gemini · Default login")
+        XCTAssertNil(measured.session)
+        XCTAssertNil(measured.weekly)
+        XCTAssertEqual(measured.modelWindows.map(\.label), ["Pro", "Flash"])
+        XCTAssertEqual(measured.modelWindows.map(\.remaining), ["50%", "90%"])
+        XCTAssertEqual(measured.modelWindows.map(\.remainingPermille), [500, 900])
+        XCTAssertNotNil(measured.modelWindows[0].reset)
+        XCTAssertFalse(measured.paceWarns)
+        XCTAssertEqual(measured.pace, "On pace")
+
+        let fast = DaemonData.SubscriptionUsageProvider(provider: "gemini", enabled: true, logins: [
+            .init(id: "gemini-fast", label: "Gemini", defaultLogin: true, state: "observed", windows: [
+                Window(lane: "model", label: "Pro", usedPermille: 750, resetsAt: now.addingTimeInterval(12 * 3_600), durationMins: 1_440),
+            ]),
+        ])
+        let fastRow = InsightsLimitsRows.rows([fast], now: now, copy: geminiCopy)[0]
+        XCTAssertTrue(fastRow.paceWarns)
+        XCTAssertTrue(fastRow.pace.hasPrefix("Runs out in "))
+
+        let unmeasured = rows[1]
+        XCTAssertFalse(unmeasured.measured)
+        XCTAssertNil(unmeasured.session)
+        XCTAssertNil(unmeasured.weekly)
+        XCTAssertTrue(unmeasured.modelWindows.isEmpty)
+    }
 }

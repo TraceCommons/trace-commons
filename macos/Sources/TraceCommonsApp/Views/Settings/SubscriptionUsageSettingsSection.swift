@@ -29,7 +29,7 @@ struct SubscriptionUsageSettingsCard: View {
     private func text(_ key: String) -> String { copy[key] ?? "" }
 
     var body: some View {
-        if model.canChange, model.codexEnabled != nil || model.claudeEnabled != nil,
+        if model.canChange, model.codexEnabled != nil || model.claudeEnabled != nil || model.geminiEnabled != nil,
            !text("analytics_subscriptions_setting_codex").isEmpty {
             GlassEyebrowCard(text("analytics_subscriptions_title")) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
@@ -42,12 +42,30 @@ struct SubscriptionUsageSettingsCard: View {
                         .toggleStyle(GlassToggleStyle(.settings))
                         .disabled(!model.changingProviders.isEmpty)
                     }
+                    if let enabled = model.geminiEnabled {
+                        detail("analytics_subscriptions_gemini_detail")
+                        Toggle(text("analytics_subscriptions_setting_gemini"), isOn: Binding(
+                            get: { enabled },
+                            set: { on in Task { await model.setEnabled("gemini", on: on) } }
+                        ))
+                        .toggleStyle(GlassToggleStyle(.settings))
+                        .disabled(!model.changingProviders.isEmpty)
+                    }
                     // Claude has its own switch, on by default (2026-10-27).
                     if let enabled = model.claudeEnabled {
                         detail("analytics_subscriptions_claude_detail")
                         Toggle(text("analytics_subscriptions_setting_claude"), isOn: Binding(
                             get: { enabled },
                             set: { on in Task { await model.setEnabled("claude", on: on) } }
+                        ))
+                        .toggleStyle(GlassToggleStyle(.settings))
+                        .disabled(!model.changingProviders.isEmpty)
+                    }
+                    if let enabled = model.geminiEnabled {
+                        detail("analytics_subscriptions_gemini_detail")
+                        Toggle(text("analytics_subscriptions_setting_gemini"), isOn: Binding(
+                            get: { enabled },
+                            set: { on in Task { await model.setEnabled("gemini", on: on) } }
                         ))
                         .toggleStyle(GlassToggleStyle(.settings))
                         .disabled(!model.changingProviders.isEmpty)

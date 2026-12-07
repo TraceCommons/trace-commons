@@ -697,6 +697,10 @@ pub struct DaemonSettings {
     /// Settings switch turns it off (owner, 2026-10-27).
     #[serde(default = "default_subscription_usage_on")]
     pub subscription_usage_claude_on: bool,
+    /// Whether Refresh may read Gemini CLI subscription usage. On by default;
+    /// the Settings switch turns it off.
+    #[serde(default = "default_subscription_usage_on")]
+    pub subscription_usage_gemini_on: bool,
     /// Legacy cleanup flag; Claude usage no longer requires an opt-in.
     #[serde(default)]
     pub subscription_usage_claude_enabled: bool,
@@ -1445,6 +1449,7 @@ impl Default for DaemonSettings {
             insights_recap_card_enabled: default_insights_recap_card_enabled(),
             subscription_usage_codex_enabled: default_subscription_usage_on(),
             subscription_usage_claude_on: default_subscription_usage_on(),
+            subscription_usage_gemini_on: default_subscription_usage_on(),
             subscription_usage_claude_enabled: false,
             scrub_check: ScrubCheck::Automatic,
             scrub_check_defaulted_on_upgrade: false,
@@ -2306,6 +2311,10 @@ pub fn apply_settings_object(
             }
             "subscription_usage_claude_on" => {
                 settings.subscription_usage_claude_on =
+                    value.as_bool().ok_or(ERR_SETTINGS_INVALID_VALUE)?;
+            }
+            "subscription_usage_gemini_on" => {
+                settings.subscription_usage_gemini_on =
                     value.as_bool().ok_or(ERR_SETTINGS_INVALID_VALUE)?;
             }
             "subscription_usage_claude_enabled" => {
@@ -4063,6 +4072,34 @@ mod tests {
             apply_settings_object(
                 &mut s,
                 &serde_json::json!({"subscription_usage_claude_on": "on"})
+            ),
+            Err(ERR_SETTINGS_INVALID_VALUE)
+        );
+    }
+
+    /// Gemini has its own switch, on by default, and an older file loads it on.
+    #[test]
+    fn gemini_subscription_usage_has_a_switch_that_starts_on() {
+        assert!(DaemonSettings::default().subscription_usage_gemini_on);
+        let mut v = serde_json::to_value(DaemonSettings::default()).unwrap();
+        v.as_object_mut()
+            .unwrap()
+            .remove("subscription_usage_gemini_on");
+        let settings: DaemonSettings = serde_json::from_value(v).expect("settings load");
+        assert!(settings.subscription_usage_gemini_on);
+        let mut s = DaemonSettings::default();
+        assert_eq!(
+            apply_settings_object(
+                &mut s,
+                &serde_json::json!({"subscription_usage_gemini_on": false})
+            ),
+            Ok(true)
+        );
+        assert!(!s.subscription_usage_gemini_on);
+        assert_eq!(
+            apply_settings_object(
+                &mut s,
+                &serde_json::json!({"subscription_usage_gemini_on": "on"})
             ),
             Err(ERR_SETTINGS_INVALID_VALUE)
         );
