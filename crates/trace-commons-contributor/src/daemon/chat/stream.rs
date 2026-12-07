@@ -26,7 +26,6 @@ use super::store::{
     ERR_CHAT_SIGN_IN_REQUIRED, ERR_CHAT_UPSTREAM_FAILED, ERR_CHAT_UPSTREAM_RATE_LIMITED,
     ERR_CHAT_UPSTREAM_TIMEOUT, format_user_content_with_attachments,
 };
-use super::trace_export;
 use super::{
     EVENT_CHAT_RECEIPT_UPDATED, EVENT_CHAT_STREAM_DELTA, EVENT_CHAT_STREAM_DONE,
     EVENT_CHAT_STREAM_ERROR,
@@ -51,6 +50,12 @@ const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STREAM_CHUNK_TIMEOUT: Duration = Duration::from_secs(90);
 const RECEIPT_SETTLE_TIMEOUT: Duration = Duration::from_secs(6);
 const RECEIPT_SETTLE_POLL_INTERVAL: Duration = Duration::from_millis(250);
+/// After [`RECEIPT_SETTLE_TIMEOUT`], a receipt still `pending` (or with no
+/// ledger row yet) keeps settling in the same detached task for at most this
+/// long, re-saving and re-announcing it whenever the ledger's proof moves.
+const RECEIPT_BACKGROUND_SETTLE: Duration = Duration::from_secs(180);
+const RECEIPT_BACKGROUND_FIRST_POLL: Duration = Duration::from_secs(1);
+const RECEIPT_BACKGROUND_MAX_POLL: Duration = Duration::from_secs(30);
 const MAX_SSE_LINE_BYTES: usize = 512 * 1024;
 
 #[derive(Default)]
@@ -144,6 +149,18 @@ impl ActiveStreams {
         }
     }
 
+    /// Whether `thread_id` has a stream in flight.
+    #[must_use]
+    pub fn is_thread_active(&self, thread_id: Uuid) -> bool {
+        self.lock().by_thread.contains_key(&thread_id)
+    }
+
+    /// Whether no stream is in flight on any thread.
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        self.lock().by_stream.is_empty()
+    }
+
     /// Remove a finished stream from the active registry.
     pub fn unregister(&self, stream_id: Uuid) {
         let mut guard = self.lock();
@@ -161,7 +178,6 @@ pub(crate) struct StreamJob {
     pub thread_id: Uuid,
     pub assistant_message_id: Uuid,
     pub temporary: bool,
-    pub collect_trace: bool,
     pub model_id: String,
     pub tier: String,
     pub route: ActiveChatRoute,
@@ -211,6 +227,9 @@ struct SseUsage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SseEvent {
     Done,
+    /// An in-band `data: {"error": ...}` frame. Its body is never read:
+    /// upstream error text may echo prompt content.
+    Error,
     Chunk {
         chat_id: Option<String>,
         delta: Option<String>,
@@ -273,6 +292,9 @@ fn parse_sse_line(line: &str) -> Option<SseEvent> {
         return Some(SseEvent::Done);
     }
     let val: Value = serde_json::from_str(payload).ok()?;
+    if val.get("error").is_some_and(|e| !e.is_null()) {
+        return Some(SseEvent::Error);
+    }
     let chat_id = val
         .get("id")
         .and_then(Value::as_str)
@@ -527,11 +549,17 @@ fn finalize_message(
     }
 }
 
-fn save_receipt_for_job(shared: &DaemonShared, job: &StreamJob, receipt: &ChatReceipt) {
+/// Persist a receipt; `false` when its message no longer exists (the foreign
+/// key refuses it after delete or regenerate; an evicted temporary thread is
+/// simply gone) or storage is unavailable.
+fn save_receipt_for_job(shared: &DaemonShared, job: &StreamJob, receipt: &ChatReceipt) -> bool {
     if job.temporary {
-        shared.chat.ephemeral.save_receipt(job.thread_id, receipt);
-    } else if let Ok(store) = shared.chat.persistent_store() {
-        let _ = store.save_receipt(receipt);
+        shared.chat.ephemeral.save_receipt(job.thread_id, receipt)
+    } else {
+        shared
+            .chat
+            .opened_store()
+            .is_some_and(|store| store.save_receipt(receipt).is_ok())
     }
 }
 
@@ -661,15 +689,12 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
 
     let mut response = response;
     let mut decoder = SseDecoder::default();
-    let mut accumulated = String::new();
+    let mut acc = StreamAccum::default();
     let mut pending_delta = String::new();
     let mut flush_deadline: Option<tokio::time::Instant> = None;
     let mut delta_seq: u64 = 0;
-    let mut chat_id: Option<String> = None;
-    let mut usage = SseUsage::default();
     let mut cancelled = false;
     let mut stream_error: Option<&'static str> = None;
-    let mut done_seen = false;
 
     loop {
         if *job.cancel_rx.borrow() {
@@ -700,73 +725,34 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
                 match chunk_res {
                     Ok(Ok(Some(bytes))) => {
                         for event in decoder.push(&bytes) {
-                            match event {
-                                SseEvent::Done => {
-                                    done_seen = true;
-                                }
-                                SseEvent::Chunk {
-                                    chat_id: cid,
-                                    delta,
-                                    usage: ev_usage,
-                                } => {
-                                    if chat_id.is_none() && cid.is_some() {
-                                        chat_id = cid;
-                                    }
-                                    if let Some(u) = ev_usage {
-                                        if u.input_tokens.is_some() {
-                                            usage.input_tokens = u.input_tokens;
-                                        }
-                                        if u.output_tokens.is_some() {
-                                            usage.output_tokens = u.output_tokens;
-                                        }
-                                    }
-                                    if let Some(text) = delta {
-                                        accumulated.push_str(&text);
-                                        pending_delta.push_str(&text);
-                                        if pending_delta.len() >= DELTA_COALESCE_BYTES {
-                                            emit_pending_delta(
-                                                &shared,
-                                                &job,
-                                                &mut pending_delta,
-                                                &mut delta_seq,
-                                            );
-                                            flush_deadline = None;
-                                        } else if flush_deadline.is_none() {
-                                            flush_deadline = Some(
-                                                tokio::time::Instant::now() + DELTA_COALESCE_INTERVAL,
-                                            );
-                                        }
-                                    }
+                            if let Some(text) = acc.apply(event) {
+                                pending_delta.push_str(&text);
+                                if pending_delta.len() >= DELTA_COALESCE_BYTES {
+                                    emit_pending_delta(
+                                        &shared,
+                                        &job,
+                                        &mut pending_delta,
+                                        &mut delta_seq,
+                                    );
+                                    flush_deadline = None;
+                                } else if flush_deadline.is_none() {
+                                    flush_deadline = Some(
+                                        tokio::time::Instant::now() + DELTA_COALESCE_INTERVAL,
+                                    );
                                 }
                             }
+                            if acc.ended() {
+                                break;
+                            }
                         }
-                        if done_seen {
+                        if acc.ended() {
                             break;
                         }
                     }
                     Ok(Ok(None)) => {
                         for event in decoder.finish() {
-                            if let SseEvent::Chunk {
-                                chat_id: cid,
-                                delta,
-                                usage: ev_usage,
-                            } = event
-                            {
-                                if chat_id.is_none() && cid.is_some() {
-                                    chat_id = cid;
-                                }
-                                if let Some(u) = ev_usage {
-                                    if u.input_tokens.is_some() {
-                                        usage.input_tokens = u.input_tokens;
-                                    }
-                                    if u.output_tokens.is_some() {
-                                        usage.output_tokens = u.output_tokens;
-                                    }
-                                }
-                                if let Some(text) = delta {
-                                    accumulated.push_str(&text);
-                                    pending_delta.push_str(&text);
-                                }
+                            if let Some(text) = acc.apply(event) {
+                                pending_delta.push_str(&text);
                             }
                         }
                         break;
@@ -788,7 +774,18 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         }
     }
 
+    // Release the proxy connection now: receipt settlement below can run for
+    // minutes, and a proxy shutdown (sign-out, key change) drains every
+    // accepted connection.
+    drop(response);
     emit_pending_delta(&shared, &job, &mut pending_delta, &mut delta_seq);
+    let StreamAccum {
+        accumulated,
+        chat_id,
+        usage,
+        done_seen,
+        upstream_error,
+    } = acc;
 
     if cancelled {
         tracing::debug!(
@@ -801,12 +798,20 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         return;
     }
 
+    // An in-band error frame, or a body that ended without `[DONE]` (the
+    // proxy restarted, the connection was cut), is not a finished answer:
+    // keep the partial text but never record it as `Complete` history, never
+    // stage it, and never bind a receipt to it.
+    let stream_error =
+        stream_error.or_else(|| (upstream_error || !done_seen).then_some(ERR_CHAT_UPSTREAM_FAILED));
     if let Some(label) = stream_error {
         tracing::warn!(
             thread = %thread_hash,
             message = %msg_hash,
             latency_ms = started.elapsed().as_millis() as u64,
             reason = label,
+            upstream_error_frame = upstream_error,
+            done_seen,
             "chat stream interrupted"
         );
         finish_with_error(&shared, &job, &accumulated, label);
@@ -857,7 +862,7 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
             "message_id": job.assistant_message_id,
             "status": "complete",
             "model_id": job.model_id,
-            "tier": job.tier,
+            "tier": served_tier(&shared, &job, matched_row.as_ref()),
             "proof": initial_proof,
             "input_tokens": initial_input,
             "output_tokens": initial_output,
@@ -868,37 +873,18 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
     let mut published_call_id = None;
     publish_ledger_notifications(&shared, matched_row.as_ref(), &mut published_call_id);
 
-    // Stage opt-in trajectory when enabled on a non-temporary thread.
-    if job.collect_trace && !job.temporary {
-        let fetched = {
-            let tier_fn = |m: &str| shared.chat.tier_label_for_model(&shared, m);
-            shared.chat.persistent_store().ok().and_then(|store| {
-                store
-                    .get_thread_with_attachment_contents(job.thread_id, &tier_fn)
-                    .ok()
-                    .flatten()
-            })
-        };
-        if let Some((thread, msgs)) = fetched {
-            if thread.collect_trace && !thread.temporary {
-                if let Ok(Some(export_rec)) =
-                    trace_export::stage_and_notify(&shared, &thread, &msgs).await
-                {
-                    if let Ok(store) = shared.chat.persistent_store() {
-                        let _ = store.upsert_trace_export(&export_rec);
-                    }
-                }
-            }
-        }
+    // Stage the opt-in trajectory. `stage_thread_if_collecting` re-checks,
+    // under the lock delete and collect-off take, that the thread still
+    // exists and still collects.
+    if !job.temporary {
+        super::stage_thread_if_collecting(&shared, job.thread_id).await;
     }
 
     // Wait briefly for IronWire's background proof worker to settle off
-    // `pending` (or record the exchange row) before writing the final receipt.
+    // `pending` (or record the exchange row) before writing the receipt.
     if let Some(cid) = chat_id.as_deref() {
         let settle_deadline = tokio::time::Instant::now() + RECEIPT_SETTLE_TIMEOUT;
-        while matched_row.is_none()
-            || matched_row.as_ref().and_then(|r| r.proof) == Some(ProofStatus::Pending)
-        {
+        while receipt_unsettled(matched_row.as_ref()) {
             if tokio::time::Instant::now() >= settle_deadline {
                 break;
             }
@@ -908,44 +894,185 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         }
     }
 
-    let details = chat_id.as_deref().and_then(|cid| {
-        let home = job.route.home.clone();
-        let cid_owned = cid.to_owned();
-        // Small bounded read on local sqlite file.
-        read_ledger_receipt_details(&home, &cid_owned)
-    });
+    let fallback_usage = (usage.input_tokens, usage.output_tokens);
+    let Some(receipt) = bind_and_publish_receipt(
+        &shared,
+        &job,
+        chat_id.as_deref(),
+        matched_row.as_ref(),
+        fallback_usage,
+        &mut published_call_id,
+    ) else {
+        // The thread was deleted (or the temporary thread evicted) meanwhile.
+        return;
+    };
 
-    let effective_model = matched_row
-        .as_ref()
-        .and_then(|r| r.served_model.as_deref())
-        .unwrap_or(&job.model_id);
-    let evidence = if matched_row.as_ref().and_then(|r| r.proof) == Some(ProofStatus::Verified) {
-        job.route
-            .attestor
-            .as_ref()
-            .and_then(|a| a.verified_evidence(effective_model))
-            .or_else(|| {
-                job.route
-                    .attestor
-                    .as_ref()
-                    .and_then(|a| a.verified_evidence(&job.model_id))
-            })
+    tracing::debug!(
+        thread = %thread_hash,
+        message = %msg_hash,
+        tier = %receipt.tier,
+        proof = %receipt.proof,
+        latency_ms = started.elapsed().as_millis() as u64,
+        input_tokens = ?receipt.input_tokens,
+        output_tokens = ?receipt.output_tokens,
+        "chat turn complete"
+    );
+
+    // Still pending (or no ledger row yet): keep settling in this detached
+    // task, bounded, and re-announce whenever the ledger's proof moves.
+    let Some(cid) = chat_id.as_deref() else {
+        return;
+    };
+    let mut last = row_key(matched_row.as_ref());
+    let deadline = tokio::time::Instant::now() + RECEIPT_BACKGROUND_SETTLE;
+    let mut poll = RECEIPT_BACKGROUND_FIRST_POLL;
+    while receipt_unsettled(matched_row.as_ref()) {
+        let now = tokio::time::Instant::now();
+        if now >= deadline {
+            break;
+        }
+        tokio::time::sleep(poll.min(deadline - now)).await;
+        poll = (poll * 2).min(RECEIPT_BACKGROUND_MAX_POLL);
+        ledger.refresh().await;
+        matched_row = ledger.lookup_by_upstream_id(cid);
+        let key = row_key(matched_row.as_ref());
+        if key == last {
+            continue;
+        }
+        last = key;
+        if bind_and_publish_receipt(
+            &shared,
+            &job,
+            chat_id.as_deref(),
+            matched_row.as_ref(),
+            fallback_usage,
+            &mut published_call_id,
+        )
+        .is_none()
+        {
+            return;
+        }
+    }
+}
+
+/// Accumulated state of one SSE body.
+#[derive(Default)]
+struct StreamAccum {
+    accumulated: String,
+    chat_id: Option<String>,
+    usage: SseUsage,
+    done_seen: bool,
+    upstream_error: bool,
+}
+
+impl StreamAccum {
+    /// Fold one event in; returns the delta text to forward, if any.
+    fn apply(&mut self, event: SseEvent) -> Option<String> {
+        match event {
+            SseEvent::Done => {
+                self.done_seen = true;
+                None
+            }
+            SseEvent::Error => {
+                self.upstream_error = true;
+                None
+            }
+            SseEvent::Chunk {
+                chat_id,
+                delta,
+                usage,
+            } => {
+                if self.chat_id.is_none() && chat_id.is_some() {
+                    self.chat_id = chat_id;
+                }
+                if let Some(u) = usage {
+                    if u.input_tokens.is_some() {
+                        self.usage.input_tokens = u.input_tokens;
+                    }
+                    if u.output_tokens.is_some() {
+                        self.usage.output_tokens = u.output_tokens;
+                    }
+                }
+                let text = delta?;
+                self.accumulated.push_str(&text);
+                Some(text)
+            }
+        }
+    }
+
+    /// `[DONE]` or an error frame: nothing after it is read.
+    fn ended(&self) -> bool {
+        self.done_seen || self.upstream_error
+    }
+}
+
+/// No ledger row yet, or the row's proof is still `pending`.
+fn receipt_unsettled(row: Option<&RoutedExchange>) -> bool {
+    row.is_none_or(|r| r.proof == Some(ProofStatus::Pending))
+}
+
+/// What a re-announcement compares: the row it bound and that row's proof.
+fn row_key(row: Option<&RoutedExchange>) -> (Option<i64>, Option<ProofStatus>) {
+    (row.and_then(|r| r.id), row.and_then(|r| r.proof))
+}
+
+/// Privacy tier of the model that actually served the turn: the ledger row's
+/// `served_model` when present (looked up in the catalogue, `"unknown"` if it
+/// is absent there), else the tier resolved for the request.
+fn served_tier(shared: &DaemonShared, job: &StreamJob, row: Option<&RoutedExchange>) -> String {
+    match row.and_then(|r| r.served_model.as_deref()) {
+        Some(served) if served != job.model_id => shared.chat.tier_label_for_model(shared, served),
+        _ => job.tier.clone(),
+    }
+}
+
+/// Build the receipt from the current ledger row, save it, and announce it.
+/// Returns `None` when the save failed: the message is gone (thread deleted,
+/// regenerated, or temporary thread evicted), so nothing is announced.
+fn bind_and_publish_receipt(
+    shared: &DaemonShared,
+    job: &StreamJob,
+    chat_id: Option<&str>,
+    row: Option<&RoutedExchange>,
+    fallback_usage: (Option<i64>, Option<i64>),
+    published_call_id: &mut Option<i64>,
+) -> Option<ChatReceipt> {
+    let details = chat_id.and_then(|cid| read_ledger_receipt_details(&job.route.home, cid));
+    let tier = served_tier(shared, job, row);
+    // Quote and MRTD only from the evidence entry whose quote bound the key
+    // that signed THIS exchange, for the model that served it. No fallback to
+    // the requested model, and none when the ledger does not record the
+    // signer: the proof label stays as the ledger says, the evidence absent.
+    let evidence = if row.and_then(|r| r.proof) == Some(ProofStatus::Verified) {
+        match (
+            row.and_then(|r| r.served_model.as_deref()),
+            details.as_ref().and_then(|d| d.signing_address.as_deref()),
+        ) {
+            (Some(served), Some(signer)) => job
+                .route
+                .attestor
+                .as_ref()
+                .and_then(|a| a.verified_evidence_for_signer(served, signer)),
+            _ => None,
+        }
     } else {
         None
     };
 
     let receipt = build_receipt(ReceiptBuildInput {
         message_id: job.assistant_message_id,
-        chat_id,
+        chat_id: chat_id.map(str::to_owned),
         model_id: &job.model_id,
-        tier: &job.tier,
-        row: matched_row.as_ref(),
+        tier: &tier,
+        row,
         details: details.as_ref(),
         evidence: evidence.as_ref(),
-        fallback_usage: Some((usage.input_tokens, usage.output_tokens)),
+        fallback_usage: Some(fallback_usage),
     });
 
-    save_receipt_for_job(&shared, &job, &receipt);
+    if !save_receipt_for_job(shared, job, &receipt) {
+        return None;
+    }
 
     let mut receipt_event = json!({
         "thread_id": job.thread_id,
@@ -961,21 +1088,11 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
     if let Some(ref m) = receipt.mrtd {
         receipt_event["mrtd"] = json!(m);
     }
-    publish_chat_event(&shared, EVENT_CHAT_RECEIPT_UPDATED, receipt_event);
+    publish_chat_event(shared, EVENT_CHAT_RECEIPT_UPDATED, receipt_event);
 
-    // Notify Monitor / Menu Bar / Insights again with settled receipt.
-    publish_ledger_notifications(&shared, matched_row.as_ref(), &mut published_call_id);
-
-    tracing::debug!(
-        thread = %thread_hash,
-        message = %msg_hash,
-        tier = %job.tier,
-        proof = %receipt.proof,
-        latency_ms = started.elapsed().as_millis() as u64,
-        input_tokens = ?receipt.input_tokens,
-        output_tokens = ?receipt.output_tokens,
-        "chat turn complete"
-    );
+    // Notify Monitor / Menu Bar / Insights again with the settled receipt.
+    publish_ledger_notifications(shared, row, published_call_id);
+    Some(receipt)
 }
 
 fn finish_cancelled(shared: &DaemonShared, job: &StreamJob, partial: &str) {
@@ -1055,6 +1172,36 @@ mod tests {
             }
         );
         assert_eq!(events[2], SseEvent::Done);
+    }
+
+    /// A body is only a finished answer when it carries `[DONE]` and no
+    /// in-band error frame; a trailing `[DONE]` without a newline counts.
+    #[test]
+    fn stream_end_requires_done_and_no_error_frame() {
+        let delta = "data: {\"id\":\"c1\",\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n";
+        let cases: Vec<(String, bool, bool)> = vec![
+            // (body, done_seen, upstream_error)
+            (format!("{delta}data: [DONE]\n"), true, false),
+            (format!("{delta}data: [DONE]"), true, false),
+            (delta.to_string(), false, false),
+            (
+                format!("{delta}data: {{\"error\":{{\"message\":\"echoed prompt\"}}}}\n"),
+                false,
+                true,
+            ),
+        ];
+        for (body, done, errored) in &cases {
+            let mut decoder = SseDecoder::default();
+            let mut acc = StreamAccum::default();
+            let mut events = decoder.push(body.as_bytes());
+            events.extend(decoder.finish());
+            for event in events {
+                let _ = acc.apply(event);
+            }
+            assert_eq!(acc.done_seen, *done, "{body:?}");
+            assert_eq!(acc.upstream_error, *errored, "{body:?}");
+            assert_eq!(acc.accumulated, "hi", "partial text kept: {body:?}");
+        }
     }
 
     #[test]

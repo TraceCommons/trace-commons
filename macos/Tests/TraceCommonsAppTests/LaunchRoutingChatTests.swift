@@ -29,11 +29,81 @@ final class LaunchRoutingChatTests: XCTestCase {
                 startup: .running, statusAnswered: true, requiresOnboarding: true,
                 kind: .foreground, chatPrimary: true),
             .firstRun)
+        // A refused daemon has no flags, so it can never be Chat-primary: its
+        // refusal shows in the Monitor, quietly.
         XCTAssertEqual(
             LaunchRouting.launchOpening(
                 startup: .refused("locked"), statusAnswered: false, requiresOnboarding: true,
                 kind: .foreground, chatPrimary: true),
-            .chat)
+            .monitor)
+        XCTAssertEqual(
+            LaunchRouting.windowAfterHold(
+                startup: .refused("locked"), statusAnswered: false, requiresOnboarding: true,
+                destination: nil, chatPrimary: true),
+            .monitor)
+    }
+
+    /// With `chat_main_experience` off, every launch is the launch from
+    /// before Chat: never `focusedChat`.
+    func test_flagOffLaunchIsTheMonitorLaunch() {
+        let cases: [(AppModel.Startup, Bool, Bool, LaunchRouting.LaunchKind, LaunchRouting.LaunchOpening)] = [
+            (.running, true, false, .foreground, .focusedMonitor),
+            (.running, true, false, .quiet, .nothing),
+            (.running, true, false, .background, .nothing),
+            (.running, true, true, .foreground, .firstRun),
+            (.running, false, false, .foreground, .wait),
+            (.refused("locked"), false, true, .foreground, .monitor),
+            (.needsRoots, false, true, .foreground, .firstRun),
+            (.starting, false, false, .foreground, .wait),
+        ]
+        for (startup, answered, onboarding, kind, expected) in cases {
+            XCTAssertEqual(
+                LaunchRouting.launchOpening(
+                    startup: startup, statusAnswered: answered, requiresOnboarding: onboarding,
+                    kind: kind, chatPrimary: false),
+                expected, "\(startup) answered=\(answered) onboarding=\(onboarding) \(kind)")
+        }
+    }
+
+    /// Status can answer before the flag read: the launch waits rather than
+    /// latching the Monitor for a Chat-primary install. Only a background
+    /// launch, whose answer the flags cannot change, goes at once.
+    func test_flagsNotYetLoadedWaitInsteadOfLatchingTheMonitor() {
+        for kind: LaunchRouting.LaunchKind in [.foreground, .quiet] {
+            XCTAssertEqual(
+                LaunchRouting.launchOpening(
+                    startup: .running, statusAnswered: true, requiresOnboarding: false,
+                    kind: kind, chatPrimary: nil),
+                .wait, "\(kind)")
+        }
+        XCTAssertEqual(
+            LaunchRouting.launchOpening(
+                startup: .running, statusAnswered: true, requiresOnboarding: false,
+                kind: .background, chatPrimary: nil),
+            .nothing)
+        XCTAssertEqual(
+            LaunchRouting.launchOpening(
+                startup: .running, statusAnswered: true, requiresOnboarding: true,
+                kind: .foreground, chatPrimary: nil),
+            .firstRun, "first run does not depend on the flags")
+
+        // A request that opens Chat or the Monitor by the flags waits for them;
+        // a Monitor tab does not.
+        XCTAssertTrue(LaunchRouting.holdsForCore(nil, onboardingKnown: true, chatPrimaryKnown: false))
+        XCTAssertTrue(LaunchRouting.holdsForCore(.chat(threadId: nil), onboardingKnown: true, chatPrimaryKnown: false))
+        XCTAssertFalse(LaunchRouting.holdsForCore(.traces(entryId: nil), onboardingKnown: true, chatPrimaryKnown: false))
+        XCTAssertFalse(LaunchRouting.holdsForCore(nil, onboardingKnown: true, chatPrimaryKnown: true))
+
+        // The model's answer: nil only while a running daemon's flags are unsettled.
+        let model = AppModel()
+        model.setStartupForTesting(.running)
+        model.featureFlagsSettled = false
+        XCTAssertNil(model.launchChatPrimary)
+        model.featureFlagsSettled = true
+        XCTAssertEqual(model.launchChatPrimary, false, "no flags read: the flag-off default")
+        model.setStartupForTesting(.refused("locked"))
+        model.featureFlagsSettled = false
+        XCTAssertEqual(model.launchChatPrimary, false)
     }
 
     func test_genericAndChatDestinationsOpenChatWhileSectionDeepLinksOpenMonitor() {

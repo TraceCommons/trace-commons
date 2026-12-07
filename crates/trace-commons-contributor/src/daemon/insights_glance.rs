@@ -149,6 +149,13 @@ pub fn handle_glance(shared: &DaemonShared, req: &Request) -> Response {
     let shared_updated = shared_ledger
         .as_ref()
         .and_then(|ledger| ledger.last_refresh_at());
+    // A declared shared ledger that has not answered keeps the glance
+    // unreadable even with Gateway Chat rows, as `network_data` does with
+    // `primary_unreadable`: chat rows alone would undercount silently.
+    if shared_ledger.is_some() && shared_updated.is_none() {
+        return Response::ok(req.id, unreadable);
+    }
+    shared.chat.arm_ledger_if_enabled(shared);
     let chat_ledger = shared.chat.ledger();
     let chat_rows = chat_ledger.rows_since(since);
     let chat_updated = (!chat_rows.is_empty())

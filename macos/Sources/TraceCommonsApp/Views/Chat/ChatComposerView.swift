@@ -365,6 +365,10 @@ private struct ChatTextViewRepresentable: NSViewRepresentable {
         textView.setAccessibilityLabel(accessibilityLabel)
         if textView.string != text {
             textView.string = text
+            // A programmatic replacement (send clearing the draft, a switch of
+            // conversation) starts a fresh history: undo must not bring back
+            // a prompt that was already sent, or another chat's draft.
+            context.coordinator.undoManager.removeAllActions()
             context.coordinator.recalculateHeight(textView)
         }
     }
@@ -372,6 +376,9 @@ private struct ChatTextViewRepresentable: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: ChatTextViewRepresentable
+        /// The composer's own undo history (`undoManager(for:)`), so it can be
+        /// cleared without touching the window's shared manager.
+        let undoManager = UndoManager()
 
         init(_ parent: ChatTextViewRepresentable) {
             self.parent = parent
@@ -387,6 +394,10 @@ private struct ChatTextViewRepresentable: NSViewRepresentable {
 
         func submit() {
             parent.onSubmit()
+        }
+
+        func undoManager(for view: NSTextView) -> UndoManager? {
+            undoManager
         }
 
         func recalculateHeight(_ textView: NSTextView) {

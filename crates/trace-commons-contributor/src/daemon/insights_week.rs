@@ -4817,7 +4817,10 @@ pub(crate) fn fold_ledger_after_refresh(
 pub(crate) fn any_ledger(shared: &DaemonShared) -> bool {
     shared.routing_ledger().is_some()
         || matches!(super::managed_history::snapshot(shared), Ok(Some(_)))
-        || shared.chat.ledger().has_rows()
+        || {
+            shared.chat.arm_ledger_if_enabled(shared);
+            shared.chat.ledger().has_rows()
+        }
 }
 
 /// Both switches the fold needs, `insights_ledger_feed` and

@@ -1962,6 +1962,9 @@ impl DaemonShared {
         // A managed session on the NEAR AI sign-in loses its proxy with the
         // sign-in, whatever Private AI's switch says.
         super::managed::close_routes_without_sign_in(self).await;
+        // Gateway Chat's loopback proxy holds the same key: it stops with
+        // the sign-in too.
+        super::chat::close_route_without_sign_in(self).await;
         let mut held = self.private_inference.lock().await;
         // Read after acquiring lifecycle ownership: a queued reconciliation
         // must not replay a setting superseded while it waited for that lock.
@@ -10413,7 +10416,9 @@ where
                     }
                 };
                 let is_subscribe = req.method == "subscribe";
-                let resp = handle_request_async(&shared, &req).await;
+                let resp = super::chat::SOCKET_FRAMED
+                    .scope(true, handle_request_async(&shared, &req))
+                    .await;
                 write_json(&mut write_half, &resp).await?;
                 if is_subscribe && resp.error.is_none() {
                     let accepted = match subscribe_accepts(&req.params) {

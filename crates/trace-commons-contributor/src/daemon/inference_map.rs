@@ -999,15 +999,20 @@ pub(crate) fn publish_added_calls(shared: &DaemonShared, added: &[RoutedExchange
 }
 
 /// The ledger's rows for the window, or `None` when no ledger has answered.
+///
+/// A declared shared ledger that has not answered keeps the whole surface
+/// unreadable even when Gateway Chat rows exist: showing chat rows alone
+/// would read as "these are all the calls" (as `network_data`'s
+/// `primary_unreadable` does for the summary). With no shared ledger
+/// declared, Gateway Chat's ledger answers alone.
 fn ledger_rows(shared: &DaemonShared) -> Option<Vec<RoutedExchange>> {
     let since: DateTime<Utc> = Utc::now() - chrono::Duration::hours(ACTIVITY_WINDOW_HOURS);
-    let shared_rows = shared
-        .routing_ledger()
-        .filter(|ledger| ledger.last_refresh_at().is_some())
-        .map(|ledger| crate::routing::RoutingLedger::exchanges_since(ledger.as_ref(), since));
+    shared.chat.arm_ledger_if_enabled(shared);
     let chat_rows = shared.chat.ledger().rows_since(since);
-    match shared_rows {
-        Some(mut rows) => {
+    match shared.routing_ledger() {
+        Some(ledger) => {
+            ledger.last_refresh_at()?;
+            let mut rows = crate::routing::RoutingLedger::exchanges_since(ledger.as_ref(), since);
             rows.extend(chat_rows);
             Some(rows)
         }
@@ -1928,6 +1933,84 @@ mod tests {
     fn shared() -> (tempfile::TempDir, DaemonShared) {
         let (dir, store) = crate::config::tests_support::temp_store();
         (dir, DaemonShared::load(store).unwrap())
+    }
+
+    /// Gateway Chat rows never make the call list readable while a declared
+    /// shared ledger has not answered (it would read as "all the calls"),
+    /// and do answer alone when no shared ledger is declared.
+    #[tokio::test]
+    async fn chat_rows_do_not_mask_an_unanswered_shared_ledger() {
+        let (_dir, s) = shared();
+        let home = s.store.dir().join(crate::config::DAEMON_CHAT_ROUTE_DIR);
+        std::fs::create_dir_all(&home).unwrap();
+        let conn = rusqlite::Connection::open(home.join("ledger.sqlite")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE exchanges (id INTEGER PRIMARY KEY, started_at TEXT, client_session_id TEXT,
+             total_ms INTEGER, facade TEXT, path TEXT, backend TEXT, requested_model TEXT,
+             served_model TEXT, upstream_id TEXT, request_sha256 TEXT, response_sha256 TEXT,
+             body_ref TEXT, rung TEXT, attempts INTEGER, input_tokens INTEGER,
+             cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER,
+             cost_usd REAL, status INTEGER, proof TEXT, failure TEXT);",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO exchanges (id, started_at, facade, backend, rung, attempts, status, proof)
+             VALUES (1, ?1, 'openai', 'nearai', 'native', 1, 200, 'verified')",
+            [Utc::now().to_rfc3339()],
+        )
+        .unwrap();
+        drop(conn);
+        s.chat.ledger().activate();
+        s.chat.ledger().refresh().await;
+
+        // No shared ledger declared: chat rows answer alone.
+        assert_eq!(ledger_rows(&s).map(|rows| rows.len()), Some(1));
+
+        // Declared but never answered: unreadable, chat rows notwithstanding.
+        s.install_routing_ledger_for_test(crate::routing::ironwire::IronWireLedger::new(
+            1,
+            "t".to_string(),
+        ));
+        assert!(ledger_rows(&s).is_none());
+    }
+
+    /// With `chat_main_experience` on and no `chat_*` call made in this
+    /// daemon run (a quiet login-item launch, a restart), background readers
+    /// still see Gateway Chat history already on disk.
+    #[tokio::test]
+    async fn chat_history_on_disk_reads_without_a_chat_call() {
+        // The flag is latched at daemon start: persist the choice, then load.
+        let (_dir, store) = crate::config::tests_support::temp_store();
+        crate::feature_flags::Runtime::for_store(&store)
+            .unwrap()
+            .set_local_override(
+                crate::daemon::chat::CHAT_MAIN_EXPERIENCE_FLAG,
+                Some(true),
+                Utc::now(),
+            )
+            .unwrap();
+        let s = DaemonShared::load(store).unwrap();
+        let home = s.store.dir().join(crate::config::DAEMON_CHAT_ROUTE_DIR);
+        std::fs::create_dir_all(&home).unwrap();
+        let conn = rusqlite::Connection::open(home.join("ledger.sqlite")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE exchanges (id INTEGER PRIMARY KEY, started_at TEXT, client_session_id TEXT,
+             total_ms INTEGER, facade TEXT, path TEXT, backend TEXT, requested_model TEXT,
+             served_model TEXT, upstream_id TEXT, request_sha256 TEXT, response_sha256 TEXT,
+             body_ref TEXT, rung TEXT, attempts INTEGER, input_tokens INTEGER,
+             cache_read_tokens INTEGER, cache_write_tokens INTEGER, output_tokens INTEGER,
+             cost_usd REAL, status INTEGER, proof TEXT, failure TEXT);",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO exchanges (id, started_at, facade, backend, rung, attempts, status, proof)
+             VALUES (1, ?1, 'openai', 'nearai', 'native', 1, 200, 'verified')",
+            [Utc::now().to_rfc3339()],
+        )
+        .unwrap();
+        drop(conn);
+
+        assert_eq!(ledger_rows(&s).map(|rows| rows.len()), Some(1));
     }
 
     /// The map's managed routes read the same list as the Sessions tab: a

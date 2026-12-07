@@ -264,6 +264,122 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertEqual(store.latestAssistantMessage?.status, .complete)
     }
 
+    /// Leaving a temporary chat deletes it from the daemon, whose RAM-only
+    /// store would otherwise keep its prompt and reply until the daemon exits.
+    func test_leavingATemporaryChatDeletesItFromTheDaemon() async throws {
+        let client = SampleDaemonClient(.normalDay) { _ in }
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        store.setTemporaryChat(true)
+        await store.send(promptOverride: "Temporary prompt")
+        let temporaryID = try XCTUnwrap(store.activeThread?.id)
+        _ = try await client.chatGetThread(threadId: temporaryID)
+
+        store.startNewChat()
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        var deleted = false
+        while !deleted, clock.now < deadline {
+            do {
+                _ = try await client.chatGetThread(threadId: temporaryID)
+                try await Task.sleep(for: .milliseconds(10))
+            } catch {
+                deleted = true
+            }
+        }
+        XCTAssertTrue(deleted, "the temporary thread must be deleted from the daemon")
+    }
+
+    /// Opening a thread shows its model for that thread only: a new chat
+    /// goes back to the default, never to the Incognito model just viewed.
+    func test_openingAnIncognitoThreadLeavesTheNewChatDefault() async throws {
+        let client = SampleDaemonClient(.normalDay)
+        let defaults = isolatedDefaults()
+        let store = ChatStore(client: client, defaults: defaults)
+        await store.load()
+        XCTAssertEqual(store.activeModelId, "Qwen/Qwen3.8-27B")
+
+        await store.openThread(SampleDaemonData.sampleChatThreadIncognitoId)
+        XCTAssertEqual(store.activeModelId, "openai/gpt-6-sol")
+
+        store.startNewChat()
+        XCTAssertEqual(store.activeModelId, "Qwen/Qwen3.8-27B")
+        XCTAssertEqual(defaults.string(forKey: ChatStore.selectedModelKey), "Qwen/Qwen3.8-27B")
+    }
+
+    /// A resync takes the reply the daemon finished while events were lost,
+    /// and a delta from a stream the store no longer owns is not appended.
+    func test_resyncRefetchesTheTurnAndStaleDeltasAreDropped() async throws {
+        let client = SampleDaemonClient(.normalDay) { _ in }
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        // No `run()`: every stream event is lost.
+        await store.send(promptOverride: "Finish while events are dropped")
+        let threadID = try XCTUnwrap(store.activeThread?.id)
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        var finished: DaemonData.ChatMessage?
+        while finished == nil, clock.now < deadline {
+            let thread = try await client.chatGetThread(threadId: threadID)
+            if let last = thread.messages.last, last.status == .complete { finished = last }
+            else { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        let reply = try XCTUnwrap(finished)
+        XCTAssertTrue(store.isStreaming)
+
+        await store.handleEvent(.resyncRequired)
+        XCTAssertFalse(store.isStreaming)
+        XCTAssertEqual(store.latestAssistantMessage?.id, reply.id)
+        XCTAssertEqual(store.latestAssistantMessage?.content, reply.content)
+        XCTAssertEqual(store.latestAssistantMessage?.status, .complete)
+
+        await store.handleEvent(.chatStreamDelta(DaemonData.ChatStreamDelta(
+            streamId: "abandoned-stream", threadId: threadID, messageId: reply.id, seq: 99, delta: " again")))
+        XCTAssertEqual(store.latestAssistantMessage?.content, reply.content)
+    }
+
+    /// A cancel the daemon accepted whose `done` never arrives does not
+    /// leave the turn stopping forever.
+    func test_stopSettlesWhenTheDoneEventNeverArrives() async throws {
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let client = SampleDaemonClient(.normalDay) { previousChunks in
+            if previousChunks == 1 {
+                for await _ in gate.stream {}
+            }
+        }
+        let store = ChatStore(client: client, defaults: isolatedDefaults(), stopTimeout: .milliseconds(100))
+        await store.load()
+        // No `run()`: the `done` event never reaches the store.
+        await store.send(promptOverride: "Never reports done")
+        XCTAssertTrue(store.isStreaming)
+        await store.stopStreaming()
+        XCTAssertTrue(store.isStopping)
+
+        try await waitForChat { !store.isStopping }
+        XCTAssertFalse(store.isStreaming)
+        XCTAssertNotEqual(store.latestAssistantMessage?.status, .streaming)
+    }
+
+    /// Every failed action shows a label: the daemon's own, or the generic
+    /// one for a failure without one.
+    func test_everyFailedActionShowsAnErrorLabel() {
+        XCTAssertEqual(
+            ChatStore.extractChatErrorLabel(DaemonDataError.daemon(code: "busy", message: "chat-stream-already-active")),
+            "chat-stream-already-active")
+        let unlabelled: [Error] = [
+            DaemonDataError.unreachable,
+            DaemonDataError.daemon(code: "internal", message: ""),
+            DaemonDataError.undecodable(method: "chat_send_message"),
+            CancellationError(),
+        ]
+        for error in unlabelled {
+            XCTAssertEqual(ChatStore.extractChatErrorLabel(error), ChatStore.genericErrorLabel, "\(error)")
+        }
+        XCTAssertNil(ChatStore.extractChatErrorLabel(DaemonDataError.notAvailableYet(method: "chat_list_models")))
+    }
+
     private func hostChatWindow(_ store: ChatStore) -> NSWindow {
         _ = NSApplication.shared
         let model = AppModel()
