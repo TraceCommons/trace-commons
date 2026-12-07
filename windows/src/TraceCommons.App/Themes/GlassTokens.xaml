@@ -63,6 +63,7 @@
             <SolidColorBrush x:Key="TcGlassStatusOutsideBrush" Color="#FFFF6B6B" />
             <SolidColorBrush x:Key="TcGlassModalScrimBrush" Color="#66000000" />
             <SolidColorBrush x:Key="TcGlassTintAccentBrush" Color="#380091FD" />
+            <SolidColorBrush x:Key="TcGlassCardHoverBrush" Color="#FF2A2D3E" />
             <SolidColorBrush x:Key="TcGlassSkeletonBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="TcGlassSpinnerTrackBrush" Color="#2EFFFFFF" />
             <SolidColorBrush x:Key="TcGlassSpinnerArcBrush" Color="#FFD8D9E0" />
@@ -133,6 +134,7 @@
             <SolidColorBrush x:Key="TcGlassStatusOutsideBrush" Color="#FFD0342C" />
             <SolidColorBrush x:Key="TcGlassModalScrimBrush" Color="#40000000" />
             <SolidColorBrush x:Key="TcGlassTintAccentBrush" Color="#24056BDC" />
+            <SolidColorBrush x:Key="TcGlassCardHoverBrush" Color="#FFFDFDFE" />
             <SolidColorBrush x:Key="TcGlassSkeletonBrush" Color="#14000000" />
             <SolidColorBrush x:Key="TcGlassSpinnerTrackBrush" Color="#2E000000" />
             <SolidColorBrush x:Key="TcGlassSpinnerArcBrush" Color="#FF3C3C43" />
@@ -203,6 +205,7 @@
             <StaticResource x:Key="TcGlassStatusOutsideBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="TcGlassModalScrimBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
             <StaticResource x:Key="TcGlassTintAccentBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcGlassCardHoverBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
             <StaticResource x:Key="TcGlassSkeletonBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="TcGlassSpinnerTrackBrush" ResourceKey="DividerStrokeColorDefaultBrush" />
             <StaticResource x:Key="TcGlassSpinnerArcBrush" ResourceKey="TextFillColorPrimaryBrush" />

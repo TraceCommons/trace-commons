@@ -269,7 +269,8 @@ public class NotificationKindsStoreTests
         public System.Threading.Tasks.Task<DaemonResponse> Call(string method, string json)
         {
             Calls.Add((method, json));
-            string frame = method == DaemonProtocol.Methods.GetSettings
+            string frame = ChatFakeRefusals.Refuses(method) ? ChatFakeRefusals.Frame
+                : method == DaemonProtocol.Methods.GetSettings
                 ? (FailReads ? """{"error":{"code":"unavailable","message":"x"}}""" : $$"""{"result":{{SettingsJson}}}""")
                 : (RefuseWrites ? """{"error":{"code":"bad_params","message":"x"}}""" : """{"result":{"ok":true}}""");
             return System.Threading.Tasks.Task.FromResult(DaemonResponse.Parse(frame));

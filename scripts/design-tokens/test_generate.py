@@ -351,6 +351,21 @@ class GlassTokensTests(unittest.TestCase):
         self.assertTrue(mark["data"].startswith("M292.106,82.1357C283.445,82.1357"))
         self.assertTrue(mark["data"].endswith("Z"))
 
+    def test_wordmark_comes_from_the_swift_path_data(self):
+        # GlassNearWordmark.swift:18 viewBox 730 by 138, :21 brandBlue
+        # 0x0091FD, :23-28 "near" four paths, :30-33 "AI" two. The chat
+        # sidebar's header draws it (ChatSidebarView.swift:71).
+        mark = generate.parse_wordmark(generate.WORDMARK.read_text())
+        self.assertEqual(mark["view_box"], (0, 0, 730, 138))
+        self.assertEqual(mark["brand_blue"], 0x0091FD)
+        self.assertEqual(len(mark["near"]), 4)
+        self.assertEqual(len(mark["ai"]), 2)
+        self.assertTrue(mark["near"][0].startswith("M74.3943,0.533711C59.8836,0.533711"))
+        self.assertTrue(mark["ai"][1].startswith("M708.016,3.16809H726.368"))
+        cs = generate.render_windows_wordmark_cs(mark)
+        self.assertIn("public const uint BrandBlue = 0xFF0091FDU;", cs)
+        self.assertIn('"M708.016,3.16809H726.368', cs)
+
     def test_map_colours_follow_the_flat_theme(self):
         rendered = "\n".join(generate.render_map_rust(self.tokens))
         # Flat light overrides the shared orb and purpleSoft with its blue.
@@ -382,6 +397,38 @@ class WindowsGlassTokensTests(unittest.TestCase):
         xaml = generate.render_windows(self.tokens)
         self.assertNotIn("8A3DFF", xaml)
         self.assertNotIn("6D14F3", xaml)
+
+    def test_chat_brushes_keep_the_flat_alpha(self):
+        # Gateway Chat (Views/Chat/*): the code block's ground and rule
+        # (ChatThreadView.swift:367, :378), the composer's prompt
+        # (ChatComposerView.swift:302) and the external tier's dot
+        # (GlassStyle.swift:37 .kept). GlassTokens.swift:40 placeholder flat
+        # 0xFFFFFF 0.8 / 0x000000 0.64; :113 chartGrid 0xFFFFFF 0.1 /
+        # 0x000000 0.08; :111 chartSurface 0x0D1124 / 0xF7F8FA; :80 dataKept
+        # 0x3A7BD5 / 0x2F6BC4. A translucent token keeps its alpha.
+        xaml = generate.render_windows(self.tokens)
+        dark, light, contrast = xaml.split("<ResourceDictionary x:Key=")[1:4]
+        for scheme, expected in (
+            (dark, {"TcPlaceholderBrush": "#CCFFFFFF", "TcChartGridBrush": "#1AFFFFFF", "TcChartSurfaceBrush": "#0D1124", "TcDataKeptBrush": "#3A7BD5"}),
+            (light, {"TcPlaceholderBrush": "#A3000000", "TcChartGridBrush": "#14000000", "TcChartSurfaceBrush": "#F7F8FA", "TcDataKeptBrush": "#2F6BC4"}),
+        ):
+            for key, colour in expected.items():
+                self.assertIn(f'<SolidColorBrush x:Key="{key}" Color="{colour}" />', scheme)
+        # Under high contrast the code block's ground is the page's, so the
+        # code drawn on it in the primary ink stays readable.
+        self.assertIn('<StaticResource x:Key="TcChartSurfaceBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />', contrast)
+        self.assertIn('<StaticResource x:Key="TcChartGridBrush" ResourceKey="TextFillColorPrimaryBrush" />', contrast)
+        # GlassTag's fills behind its text-safe inks (Indicators.swift:124-130,
+        # GlassTokens.swift tintNeutral 0xFFFFFF 0.1 / 0x000000 0.06, tintOn
+        # 0x3DDC84 0.18 / 0x1A8F4C 0.14) and GlassBadge's (badgeFill 0xFF6B6B /
+        # 0xE04A42; badgeFillSubtle flat light 0x8A93A5 0.28).
+        self.assertIn('<SolidColorBrush x:Key="TcTintNeutralBrush" Color="#1AFFFFFF" />', dark)
+        self.assertIn('<SolidColorBrush x:Key="TcTintOnBrush" Color="#2E3DDC84" />', dark)
+        self.assertIn('<SolidColorBrush x:Key="TcTintOnBrush" Color="#241A8F4C" />', light)
+        self.assertIn('<SolidColorBrush x:Key="TcBadgeFillBrush" Color="#FF6B6B" />', dark)
+        self.assertIn('<SolidColorBrush x:Key="TcBadgeFillSubtleBrush" Color="#478A93A5" />', light)
+        self.assertIn('<StaticResource x:Key="TcTintOnBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />', contrast)
+        self.assertIn('<StaticResource x:Key="TcBadgeFillBrush" ResourceKey="TextFillColorPrimaryBrush" />', contrast)
 
     def test_gtk_keeps_its_own_roles(self):
         # The Windows change leaves the shared SHELL_ROLES, and so GTK, alone.

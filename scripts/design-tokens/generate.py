@@ -507,6 +507,7 @@ def render_insights_css(tokens: dict, scheme: str) -> str:
 GLYPHS = REPO / "macos" / "Sources" / "TCDesign" / "Components" / "Glyphs.swift"
 LOGOS = REPO / "macos" / "Sources" / "TCDesign" / "Logos" / "GlassLogoPaths.swift"
 BRAND_MARK = REPO / "macos" / "Sources" / "TCDesign" / "Logos" / "GlassBrandMark.swift"
+WORDMARK = REPO / "macos" / "Sources" / "TCDesign" / "Logos" / "GlassNearWordmark.swift"
 # `GlassMotion.spatial` and `.expressive`: springs the Mac hard-codes, read
 # from the Swift so the GTK shell's copy cannot drift from it.
 GLASS_MOTION = REPO / "macos" / "Sources" / "TCDesign" / "Styling" / "GlassMotion.swift"
@@ -1220,6 +1221,23 @@ def parse_brand_mark(source: str) -> dict:
     return {"view_box": parse_view_box(box.group(1), "brand mark"), "data": data.group(1)}
 
 
+def parse_wordmark(source: str) -> dict:
+    """The NEAR AI wordmark from GlassNearWordmark.swift: its viewBox, the
+    brand blue "AI" is filled with, and the "near" and "AI" path data."""
+    box = re.search(r"static let viewBox = (CGRect\([^)]*\))", source)
+    blue = re.search(r"static let brandBlue = GlassRGBA\(0x([0-9A-Fa-f]{6})\)", source)
+    near = re.search(r"static let near = \[(.*?)\]", source, re.S)
+    ai = re.search(r"static let ai = \[(.*?)\]", source, re.S)
+    if box is None or blue is None or near is None or ai is None:
+        raise TokenError("GlassNearWordmark.swift: no wordmark")
+    near_paths = re.findall(r'"([^"\n]*)"', near.group(1))
+    ai_paths = re.findall(r'"([^"\n]*)"', ai.group(1))
+    if not near_paths or not ai_paths:
+        raise TokenError("GlassNearWordmark.swift: no paths")
+    return {"view_box": parse_view_box(box.group(1), "wordmark"), "brand_blue": int(blue.group(1), 16),
+            "near": near_paths, "ai": ai_paths}
+
+
 def rust_float(value) -> str:
     text = repr(float(value))
     return text
@@ -1581,6 +1599,23 @@ WINDOWS_TOKEN_KEYS = [
     ("TcTileFolderBrush", "tileFolder"),
     # The Skills tab's usage bars (chartSeries1, as the Mac's Insights charts).
     ("TcChartSeries1Brush", "chartSeries1"),
+    # Gateway Chat: a code block's ground and its rule under the header
+    # (ChatThreadView.swift:367, :378), the composer's prompt
+    # (ChatComposerView.swift:302) and the external tier's dot
+    # (GlassStyle.swift:37, .kept is dataKept).
+    ("TcChartSurfaceBrush", "chartSurface"),
+    ("TcChartGridBrush", "chartGrid"),
+    ("TcPlaceholderBrush", "placeholder"),
+    ("TcDataKeptBrush", "dataKept"),
+    # GlassTag's tone fills (Indicators.swift:124-130; the accent tint is
+    # TcGlassTintAccentBrush) and GlassBadge's fills (:185-200): the chat's
+    # proof and tier pills and the Monitor badges.
+    ("TcTintNeutralBrush", "tintNeutral"),
+    ("TcTintOnBrush", "tintOn"),
+    ("TcTintAskBrush", "tintAsk"),
+    ("TcTintOutsideBrush", "tintOutside"),
+    ("TcBadgeFillBrush", "badgeFill"),
+    ("TcBadgeFillSubtleBrush", "badgeFillSubtle"),
 ]
 # Under a high contrast theme every brand colour gives way to the system's:
 # a fill or ink aliases the primary text brush and a label on a fill the
@@ -1589,7 +1624,10 @@ WINDOWS_HC_GROUND_ROLES = {"onAccent", "onStatus"}
 # A token key that is a ground under ink: the folder tile, whose glyph is
 # drawn in the primary text brush, so aliasing the tile to that brush too
 # would hide the glyph (review of #2207).
-WINDOWS_HC_GROUND_TOKEN_KEYS = {"TcTileFolderBrush"}
+WINDOWS_HC_GROUND_TOKEN_KEYS = {
+    "TcTileFolderBrush", "TcChartSurfaceBrush", "TcTintNeutralBrush", "TcTintOnBrush", "TcTintAskBrush",
+    "TcTintOutsideBrush", "TcBadgeFillSubtleBrush",
+}
 
 
 def render_windows(tokens: dict) -> str:
@@ -1628,7 +1666,11 @@ def render_windows(tokens: dict) -> str:
             color = f"#{alphas[scheme]}{hex_[1:]}" if alphas else hex_
             out.append(f'            <SolidColorBrush x:Key="{name}" Color="{color}" />')
         for name, token in WINDOWS_TOKEN_KEYS:
-            out.append(f'            <SolidColorBrush x:Key="{name}" Color="{flat_color(tokens, token, scheme)["hex"].upper()}" />')
+            entry = flat_color(tokens, token, scheme)
+            # A translucent token keeps its alpha (#AARRGGBB); an opaque one
+            # stays #RRGGBB, as every row before the chat rows was written.
+            colour = argb(entry, f"{name} {scheme}") if float(entry.get("alpha", 1)) != 1 else entry["hex"].upper()
+            out.append(f'            <SolidColorBrush x:Key="{name}" Color="{colour}" />')
         out.append("        </ResourceDictionary>")
     out.append("")
     out.append("        <!-- High contrast: the system's colours, as in DesignSystem.xaml. -->")
@@ -1713,6 +1755,9 @@ WINDOWS_GLASS_CONTROL_KEYS = [
     ("TcGlassStatusOutsideBrush", "statusOutside", "color", True),
     ("TcGlassModalScrimBrush", "modalScrim", "color", False),
     ("TcGlassTintAccentBrush", "tintAccent", "color", False),
+    # An interactive card's hover fill, which replaces the card's
+    # (Containers.swift:50-53): Gateway Chat's starter cards.
+    ("TcGlassCardHoverBrush", "cardHover", "color", True),
 ]
 # The translucent overlays a control lays over whatever it sits on, as the
 # Mac draws them: (key, (hex, alpha) per scheme or a token, source line).
@@ -1764,6 +1809,7 @@ WINDOWS_HC_GLASS = {
     "TcGlassCtaInkBrush": "ground", "TcGlassToggleOnBrush": "ink", "TcGlassToggleOffBrush": "rule",
     "TcGlassToggleKnobOnBrush": "ground", "TcGlassToggleKnobOffBrush": "ink", "TcGlassCheckboxOnBrush": "ink",
     "TcGlassStatusOutsideBrush": "ink", "TcGlassModalScrimBrush": "ground", "TcGlassTintAccentBrush": "ground",
+    "TcGlassCardHoverBrush": "ground",
     "TcGlassSkeletonBrush": "rule", "TcGlassSpinnerTrackBrush": "rule", "TcGlassSpinnerArcBrush": "ink",
     "TcGlassPressWashBrush": "ground", "TcGlassPaneOverMaterialBrush": "ground",
     "TcGlassPaneOverMaterialInactiveBrush": "ground", "TcWindowBackgroundBrush": "ground",
@@ -2161,6 +2207,45 @@ def render_windows_glyphs_cs(glyphs: list[dict]) -> str:
     return "\n".join(out)
 
 
+WINDOWS_WORDMARK_CS_OUTPUT = REPO / "windows" / "src" / "TraceCommons.Interop" / "Shell" / "NearWordmark.g.cs"
+
+
+def render_windows_wordmark_cs(mark: dict) -> str:
+    """The NEAR AI wordmark (GlassNearWordmark): "near" in the menu item's
+    mark ink, "AI" in the brand blue, in the artwork's own coordinates."""
+    x, y, width, height = mark["view_box"]
+    out = [
+        "// GENERATED by scripts/design-tokens/generate.py from",
+        "// macos/Sources/TCDesign/Logos/GlassNearWordmark.swift. Do not edit; edit",
+        "// the Swift and regenerate. The generator's check mode fails in CI if this",
+        "// file and the Swift disagree.",
+        "",
+        "using System.Collections.Generic;",
+        "",
+        "namespace TraceCommons.Interop.Shell;",
+        "",
+        "/// <summary>",
+        "/// The NEAR AI wordmark, \"near\" and \"AI\", and the brand blue the kit fills",
+        "/// \"AI\" and the N mark with (GlassNearWordmark.swift). \"near\" takes the",
+        "/// menu item's mark ink. Never recoloured or redrawn (the kit's rules).",
+        "/// </summary>",
+        "public static class NearWordmark",
+        "{",
+        f"    public static readonly LayoutRect ViewBox = new({cs_double(x, 'wordmark')}, {cs_double(y, 'wordmark')}, "
+        f"{cs_double(width, 'wordmark')}, {cs_double(height, 'wordmark')});",
+        "",
+        f"    public const uint BrandBlue = 0xFF{mark['brand_blue']:06X}U;",
+        "",
+        "    public static readonly IReadOnlyList<string> Near = new[]",
+        "    {",
+    ]
+    out += [f'        "{path}",' for path in mark["near"]]
+    out += ["    };", "", "    public static readonly IReadOnlyList<string> Ai = new[]", "    {"]
+    out += [f'        "{path}",' for path in mark["ai"]]
+    out += ["    };", "}", ""]
+    return "\n".join(out)
+
+
 # ---- Windows Home and tray inks (W11, W12) -------------------------------
 #
 # A block of its own, beside the WinUI brushes above rather than inside them:
@@ -2435,6 +2520,7 @@ def outputs(tokens: dict) -> list[tuple[Path, str]]:
         (WINDOWS_GLASS_OUTPUT, render_windows_glass(tokens)),
         (WINDOWS_GLASS_CS_OUTPUT, render_windows_glass_cs(tokens)),
         (WINDOWS_GLYPHS_CS_OUTPUT, render_windows_glyphs_cs(parse_glyphs(GLYPHS.read_text()))),
+        (WINDOWS_WORDMARK_CS_OUTPUT, render_windows_wordmark_cs(parse_wordmark(WORDMARK.read_text()))),
         (WINDOWS_HOME_TRAY_OUTPUT, render_windows_home_tray(tokens)),
         (WINDOWS_MAP_OUTPUT, render_windows_map(tokens, parse_logos(LOGOS.read_text()))),
         (WINDOWS_FIRST_RUN_OUTPUT, render_windows_first_run(tokens)),

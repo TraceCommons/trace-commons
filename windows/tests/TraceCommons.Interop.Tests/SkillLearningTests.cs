@@ -1119,6 +1119,16 @@ internal sealed class SkillLearningFakeDaemon
 
                     result = new JsonObject { ["removed"] = owned, ["retained_directory"] = false };
                     break;
+                case "chat_list_models":
+                case "chat_list_threads":
+                case "chat_get_thread":
+                case "chat_create_thread":
+                case "chat_update_thread":
+                case "chat_send_message":
+                case "chat_cancel_stream":
+                case "chat_delete_thread":
+                case "chat_get_receipt":
+                    return ChatFakeRefusals.Frame;
                 default:
                     return ErrorFrame("unexpected-test-method");
             }

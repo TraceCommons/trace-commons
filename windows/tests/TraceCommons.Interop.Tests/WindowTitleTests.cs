@@ -36,6 +36,19 @@ public class WindowTitleTests
     }
 
     /// <summary>
+    /// Gateway Chat is titled with the core's <c>window_title</c>, read
+    /// through the real FFI table, as the Mac titles its Chat scene
+    /// (TraceCommonsAppMain.swift:194): "Chat — " and the app's name
+    /// (chat_copy.rs:413, <c>concat!("Chat — ", crate::app_name!())</c>).
+    /// </summary>
+    [Fact]
+    public void ChatIsTitledWithTheCoresChatWindowTitle()
+    {
+        Assert.Equal("Chat \u2014 Near AI Gateway", ChatCopy.Word("window_title"));
+        Assert.Equal("Chat \u2014 Near AI Gateway", WindowTitles.Chat);
+    }
+
+    /// <summary>
     /// A secondary window: its own word, then the name, so the switcher
     /// shows whose window it is and never two identical entries.
     /// </summary>
@@ -91,6 +104,7 @@ public class WindowTitleTests
         ["SettingsWindow"] = nameof(WindowTitles.Settings),
         ["PreviewWindow"] = nameof(WindowTitles.Preview),
         ["EdgeRailWindow"] = nameof(WindowTitles.EdgeRail),
+        ["ChatWindow"] = nameof(WindowTitles.Chat),
     };
 
     [Fact]
@@ -136,6 +150,7 @@ public class WindowTitleTests
         (nameof(WindowTitles.Settings), WindowTitles.Settings),
         (nameof(WindowTitles.Preview), WindowTitles.Preview),
         (nameof(WindowTitles.EdgeRail), WindowTitles.EdgeRail),
+        (nameof(WindowTitles.Chat), WindowTitles.Chat),
     };
 
     private static readonly Regex WindowClass =

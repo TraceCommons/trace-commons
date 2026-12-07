@@ -301,6 +301,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Release'">
     <Compile Include="../../src/TraceCommons.Interop/SampleDaemon.cs" Link="SampleDaemon.cs" />
+    <Compile Include="../../src/TraceCommons.Interop/Chat/SampleChat.cs" Link="SampleChat.cs" />
     <None Include="$(MSBuildThisFileDirectory)../../../macos/Sources/TCShellCore/DataContract/RecordedSamples/**/*.json"
           Link="RecordedSamples/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />

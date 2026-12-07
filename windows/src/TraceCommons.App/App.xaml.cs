@@ -70,9 +70,16 @@ public partial class App : Application
             window.DispatcherQueue.TryEnqueue(() => window.ReceiveActivation(invite));
         });
         bool login = AutostartCommand.IsLoginLaunch(Environment.GetCommandLineArgs(), activation.Kind == ExtendedActivationKind.StartupTask);
-        if (AutostartCommand.OpensWindow(login, window.TrayPresent, PendingInvite is not null))
+        if (PendingInvite is not null)
         {
+            // An invite opens Connect, which is the Monitor's: no hold.
             _window.Activate();
+        }
+        else if (AutostartCommand.OpensWindow(login, window.TrayPresent, hasInvite: false))
+        {
+            // A launch the person started: no window until the core and the
+            // flags have said, then Chat or the Monitor (owner, 2026-12-06).
+            _ = Observed.Run(window.OpenAtLaunchAsync(), "launch-open");
         }
         else
         {

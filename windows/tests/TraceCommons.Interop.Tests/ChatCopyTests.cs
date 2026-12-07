@@ -24,7 +24,7 @@ public sealed class ChatCopyTests
     {
         const string json = """
         {
-          "window_title": "Near AI Gateway",
+          "window_title": "Chat — Near AI Gateway",
           "empty_heading": "Private chat on NEAR AI",
           "non_string_ignored": 42,
           "receipt": {
@@ -38,7 +38,7 @@ public sealed class ChatCopyTests
 
         ChatCopyTable? table = ChatCopyTable.Parse(json);
         Assert.NotNull(table);
-        Assert.Equal("Near AI Gateway", table!.Word("window_title"));
+        Assert.Equal("Chat — Near AI Gateway", table!.Word("window_title"));
         Assert.Equal("Private chat on NEAR AI", table.Word("empty_heading"));
         Assert.Equal(string.Empty, table.Word("missing_key"));
         Assert.Equal(string.Empty, table.Word("non_string_ignored"));

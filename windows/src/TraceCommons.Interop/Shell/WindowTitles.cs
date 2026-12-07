@@ -56,6 +56,17 @@ public static class WindowTitles
     /// </summary>
     public static string Preview => Secondary(WindowsWords.PreviewWindowTitle);
 
+    /// <summary>
+    /// The Gateway Chat window (behind <c>chat_main_experience</c>): the
+    /// core's <c>window_title</c>, "Chat — " and the app's name
+    /// (<c>chat_copy.rs</c>), as the Mac titles its Chat scene
+    /// (TraceCommonsAppMain.swift:194), so the switcher tells it from the
+    /// Monitor. The app's name when the chat table did not decode, so the
+    /// title is never empty.
+    /// </summary>
+    public static string Chat =>
+        ChatCopy.Word("window_title") is { Length: > 0 } word ? word : MonitorWords.AppName;
+
     /// <summary>The edge rail's accessible name (<c>edge_rail.rail_label</c>); never in a switcher.</summary>
     public static string EdgeRail => MonitorShellCopy.Section("edge_rail", "rail_label");
 

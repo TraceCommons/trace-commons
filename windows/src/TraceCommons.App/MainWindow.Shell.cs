@@ -253,6 +253,30 @@ public sealed partial class MainWindow
         privateAI.Invoked += OnTogglePrivateInferenceAccelerator;
         WindowRoot.KeyboardAccelerators.Add(privateAI);
 
+        // Ctrl+N (new chat) and Ctrl+0 (Chat), only while
+        // chat_main_experience is on (TraceCommonsAppMain.swift:398-410); off,
+        // the keys are left unhandled, as before Chat.
+        var newChat = new KeyboardAccelerator { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control };
+        newChat.Invoked += (_, args) =>
+        {
+            if (ChatOn)
+            {
+                args.Handled = true;
+                RequestNewChat();
+            }
+        };
+        WindowRoot.KeyboardAccelerators.Add(newChat);
+        var focusChat = new KeyboardAccelerator { Key = VirtualKey.Number0, Modifiers = VirtualKeyModifiers.Control };
+        focusChat.Invoked += (_, args) =>
+        {
+            if (ChatOn)
+            {
+                args.Handled = true;
+                OpenApp(new AppDestination.Chat(null));
+            }
+        };
+        WindowRoot.KeyboardAccelerators.Add(focusChat);
+
         // Escape goes back as the breadcrumb does, on the pages where the Mac
         // binds it (MonitorNavigation.EscapeBack). Anywhere else it is left
         // unhandled, so an open list or dialog still closes on it.

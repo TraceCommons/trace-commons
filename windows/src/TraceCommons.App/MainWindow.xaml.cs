@@ -218,6 +218,9 @@ public sealed partial class MainWindow : Window
         // keyboard map and clocks (MainWindow.Shell.cs).
         InitializeShell();
 
+        // Gateway Chat's routing, behind chat_main_experience (MainWindow.Chat.cs).
+        InitializeChat();
+
         // Last, once every handler on the host's events is in place.
         StartDaemonAtLaunch();
     }
@@ -271,12 +274,16 @@ public sealed partial class MainWindow : Window
 #endif
     }
 
-    /// <summary>Hide to a reachable tray; otherwise confirm before stopping the daemon.</summary>
+    /// <summary>
+    /// Hide to a reachable tray; otherwise, with <c>chat_main_experience</c>
+    /// off, confirm before stopping the daemon, as before Chat; with it on,
+    /// keep running hidden (owner, 2026-12-07, <see cref="CloseBehavior"/>).
+    /// </summary>
     private async void OnAppWindowClosing(
         Microsoft.UI.Windowing.AppWindow sender,
         Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
-        var outcome = CloseBehavior.OnWindowClose(_quitConfirmed, _tray.IsPresent, _quitDialogOpen);
+        var outcome = CloseBehavior.OnWindowClose(_quitConfirmed, _tray.IsPresent, _quitDialogOpen, ChatVisible, ChatOn);
         if (outcome == CloseRequestOutcome.Quit)
         {
             return;
@@ -290,17 +297,28 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        // Cancel synchronously before awaiting any confirmation.
+        // Cancel synchronously before awaiting any confirmation. The Monitor
+        // owns the daemon and the tray: otherwise it is hidden, never closed.
         args.Cancel = true;
-        if (outcome == CloseRequestOutcome.HideToTray)
+        switch (outcome)
         {
-            // AppWindow.Hide raises no visibility change: the clocks are told.
-            SetHiddenToTray(true);
-            AppWindow.Hide();
-        }
-        else if (outcome == CloseRequestOutcome.AskToQuit)
-        {
-            await ConfirmQuitAsync();
+            case CloseRequestOutcome.AskToQuit:
+                await ConfirmQuitAsync();
+                break;
+            case CloseRequestOutcome.HideToTray:
+            case CloseRequestOutcome.KeepRunningHidden:
+            case CloseRequestOutcome.CloseThisWindowOnly:
+                // AppWindow.Hide raises no visibility change: the clocks are told.
+                SetHiddenToTray(true);
+                AppWindow.Hide();
+                if (outcome == CloseRequestOutcome.CloseThisWindowOnly)
+                {
+                    // Chat visible (chat_main_experience only): Chat takes the
+                    // keyboard (MonitorWindowView.swift:1306-1358).
+                    ReturnFocusToChat();
+                }
+
+                break;
         }
     }
 
@@ -829,7 +847,7 @@ public sealed partial class MainWindow : Window
             _balloonClick = null;
             if (click is null)
             {
-                BringForward();
+                OpenApp(null);
                 return;
             }
 
@@ -876,10 +894,8 @@ public sealed partial class MainWindow : Window
     {
         // Marshalled onto the UI thread: the tray's window procedure runs on
         // whichever thread pumped its message, which is not this one.
-        _host.Dispatcher.TryEnqueue(() =>
-        {
-            BringForward();
-        });
+        // The generic open: Chat while chat_main_experience is on.
+        _host.Dispatcher.TryEnqueue(() => OpenApp(null));
     }
 
     private void OnTrayReviewRequested()
@@ -939,7 +955,7 @@ public sealed partial class MainWindow : Window
 
         if (AutostartCommand.OpensAfterQuietStart(started, setupComplete))
         {
-            BringForward();
+            OpenApp(null);
             return;
         }
 
@@ -958,7 +974,17 @@ public sealed partial class MainWindow : Window
     internal void ReceiveActivation(string? invite)
     {
         if (_closed) return;
-        BringForward();
+        if (invite is null)
+        {
+            // A second launch is the generic open, as the Mac's Dock reopen is
+            // (AppDelegate.swift:124): Chat while chat_main_experience is on.
+            OpenApp(null);
+        }
+        else
+        {
+            BringForward();
+        }
+
         _redirectedInvite.Receive(invite);
         OfferNextRedirectedInvite();
     }
@@ -1027,7 +1053,7 @@ public sealed partial class MainWindow : Window
         return onboarding;
     }
 
-    private void OnTrayQuitRequested()
+    internal void OnTrayQuitRequested()
     {
         // ConfirmQuitAsync brings the window forward only when it asks.
         _host.Dispatcher.TryEnqueue(async () =>
@@ -2041,6 +2067,7 @@ public sealed partial class MainWindow : Window
         _settingsWindow?.Close();
         StopCredit();
         CloseToolWindows();
+        CloseChatWindow();
         _aboutWindow?.Close();
         // First run and the roots window are this window's: leaving them open
         // would leave them running against a daemon host that is disposed below.

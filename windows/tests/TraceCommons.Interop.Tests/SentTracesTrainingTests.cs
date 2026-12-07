@@ -207,6 +207,11 @@ public class SentTracesTrainingTests
         public Task<DaemonResponse> Call(string method, string paramsJson)
         {
             Calls.Add((method, JsonDocument.Parse(paramsJson).RootElement.Clone()));
+            if (ChatFakeRefusals.Refuses(method))
+            {
+                return Task.FromResult(DaemonResponse.Parse(ChatFakeRefusals.Frame));
+            }
+
             return Task.FromResult(DaemonResponse.Parse(_replies.Count == 0 ? "{\"id\":1,\"result\":{}}" : _replies.Dequeue()));
         }
 

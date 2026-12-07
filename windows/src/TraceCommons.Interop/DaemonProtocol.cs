@@ -340,6 +340,18 @@ public static class DaemonProtocol
         /// <c>dropped: false</c> is a no-op, not an error.
         /// </summary>
         public const string PreviewCancel = "preview_cancel";
+
+        // Gateway Chat (crates/trace-commons-contributor/src/daemon/chat/mod.rs:61-71,
+        // CHAT_METHODS). Chat.ChatMethods holds the same names as one list.
+        public const string ChatListModels = Chat.ChatMethods.ListModels;
+        public const string ChatListThreads = Chat.ChatMethods.ListThreads;
+        public const string ChatGetThread = Chat.ChatMethods.GetThread;
+        public const string ChatCreateThread = Chat.ChatMethods.CreateThread;
+        public const string ChatUpdateThread = Chat.ChatMethods.UpdateThread;
+        public const string ChatSendMessage = Chat.ChatMethods.SendMessage;
+        public const string ChatCancelStream = Chat.ChatMethods.CancelStream;
+        public const string ChatDeleteThread = Chat.ChatMethods.DeleteThread;
+        public const string ChatGetReceipt = Chat.ChatMethods.GetReceipt;
     }
 
     public static class Events
@@ -378,6 +390,14 @@ public static class DaemonProtocol
         /// not an incremental update.
         /// </summary>
         public const string Lagged = "lagged";
+
+        // Gateway Chat's opt-in events, declared through tc_subscribe_with_accepts
+        // only while chat_main_experience is on (DaemonDataClient.swift:524-531).
+        public const string ChatStreamDelta = Chat.ChatMethods.StreamDelta;
+        public const string ChatStreamDone = Chat.ChatMethods.StreamDone;
+        public const string ChatStreamError = Chat.ChatMethods.StreamError;
+        public const string ChatReceiptUpdated = Chat.ChatMethods.ReceiptUpdated;
+        public const string ChatThreadsChanged = Chat.ChatMethods.ThreadsChanged;
     }
 
     internal static readonly JsonSerializerOptions SerializerOptions = new()

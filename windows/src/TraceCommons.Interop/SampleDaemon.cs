@@ -130,6 +130,17 @@ public sealed class SampleDaemon
     public const string SkillsHomeExtra = "skillsHome";
 
     /// <summary>
+    /// The Gateway Chat window: a flag snapshot with
+    /// <c>chat_main_experience</c> on for this build's profile. The chat
+    /// replies themselves are the Mac's hand-written sample
+    /// (<see cref="Chat.SampleChat"/>), served in every set.
+    /// </summary>
+    public const string ChatExtra = "chat";
+
+    /// <summary>The instant the Chat sample's relative timestamps are taken from.</summary>
+    public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.UtcNow;
+
+    /// <summary>
     /// This build's flag profile, which an extra's flag snapshot marked
     /// <c>_sample_build_profile</c> takes its environment and digest from,
     /// so the window accepts it as this build's.
@@ -239,7 +250,7 @@ public sealed class SampleDaemon
     /// null for unset or anything else.
     /// </summary>
     public static string? Extra(string? value, string root) =>
-        value is SpendOrganizationsExtra or SkillLearningExtra or SkillInstalledExtra or SkillsHomeExtra
+        value is SpendOrganizationsExtra or SkillLearningExtra or SkillInstalledExtra or SkillsHomeExtra or ChatExtra
             ? Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(root)) ?? root, ExtrasDir, value)
             : null;
 
@@ -366,11 +377,19 @@ public sealed class SampleDaemon
     public string Call(string method, string paramsJson = "{}")
     {
         ArgumentNullException.ThrowIfNull(method);
-        _ = paramsJson;
 
         if (Set == CoreDown)
         {
             return ErrorFrame(NotRunningLabel);
+        }
+
+        // Gateway Chat: the Mac's hand-written replies, not recordings.
+        if (Chat.SampleChat.Handles(method))
+        {
+            (string? chatResult, string? chatError, string chatCode) = Chat.SampleChat.Answer(Set, method, paramsJson ?? "{}", Clock());
+            return chatResult is not null
+                ? new JsonObject { ["result"] = JsonNode.Parse(chatResult) }.ToJsonString()
+                : ErrorFrame(chatError ?? UnrecordedLabel, chatCode);
         }
 
         // A method name is a file name here: anything but the daemon's
@@ -420,10 +439,10 @@ public sealed class SampleDaemon
         return ErrorFrame(UnrecordedLabel);
     }
 
-    private static string ErrorFrame(string label) =>
+    private static string ErrorFrame(string label, string code = "unavailable") =>
         new JsonObject
         {
-            ["error"] = new JsonObject { ["code"] = "unavailable", ["message"] = label },
+            ["error"] = new JsonObject { ["code"] = string.IsNullOrEmpty(code) ? "unavailable" : code, ["message"] = label },
         }.ToJsonString();
 }
 /// <summary>

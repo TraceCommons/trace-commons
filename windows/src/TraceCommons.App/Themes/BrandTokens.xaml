@@ -49,6 +49,16 @@
             <SolidColorBrush x:Key="TcToolRedTeamBrush" Color="#EB1924" />
             <SolidColorBrush x:Key="TcTileFolderBrush" Color="#2A2A2C" />
             <SolidColorBrush x:Key="TcChartSeries1Brush" Color="#0091FD" />
+            <SolidColorBrush x:Key="TcChartSurfaceBrush" Color="#0D1124" />
+            <SolidColorBrush x:Key="TcChartGridBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#CCFFFFFF" />
+            <SolidColorBrush x:Key="TcDataKeptBrush" Color="#3A7BD5" />
+            <SolidColorBrush x:Key="TcTintNeutralBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="TcTintOnBrush" Color="#2E3DDC84" />
+            <SolidColorBrush x:Key="TcTintAskBrush" Color="#2EF5C142" />
+            <SolidColorBrush x:Key="TcTintOutsideBrush" Color="#2EFF6B6B" />
+            <SolidColorBrush x:Key="TcBadgeFillBrush" Color="#FF6B6B" />
+            <SolidColorBrush x:Key="TcBadgeFillSubtleBrush" Color="#29FFFFFF" />
         </ResourceDictionary>
 
         <!-- Light. -->
@@ -83,6 +93,16 @@
             <SolidColorBrush x:Key="TcToolRedTeamBrush" Color="#C8141E" />
             <SolidColorBrush x:Key="TcTileFolderBrush" Color="#E6E6EA" />
             <SolidColorBrush x:Key="TcChartSeries1Brush" Color="#2A78D6" />
+            <SolidColorBrush x:Key="TcChartSurfaceBrush" Color="#F7F8FA" />
+            <SolidColorBrush x:Key="TcChartGridBrush" Color="#14000000" />
+            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#A3000000" />
+            <SolidColorBrush x:Key="TcDataKeptBrush" Color="#2F6BC4" />
+            <SolidColorBrush x:Key="TcTintNeutralBrush" Color="#0F000000" />
+            <SolidColorBrush x:Key="TcTintOnBrush" Color="#241A8F4C" />
+            <SolidColorBrush x:Key="TcTintAskBrush" Color="#24A8690F" />
+            <SolidColorBrush x:Key="TcTintOutsideBrush" Color="#1FD0342C" />
+            <SolidColorBrush x:Key="TcBadgeFillBrush" Color="#E04A42" />
+            <SolidColorBrush x:Key="TcBadgeFillSubtleBrush" Color="#478A93A5" />
         </ResourceDictionary>
 
         <!-- High contrast: the system's colours, as in DesignSystem.xaml. -->
@@ -117,6 +137,16 @@
             <StaticResource x:Key="TcToolRedTeamBrush" ResourceKey="TextFillColorPrimaryBrush" />
             <StaticResource x:Key="TcTileFolderBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
             <StaticResource x:Key="TcChartSeries1Brush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="TcChartSurfaceBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcChartGridBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="TcPlaceholderBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="TcDataKeptBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="TcTintNeutralBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcTintOnBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcTintAskBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcTintOutsideBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
+            <StaticResource x:Key="TcBadgeFillBrush" ResourceKey="TextFillColorPrimaryBrush" />
+            <StaticResource x:Key="TcBadgeFillSubtleBrush" ResourceKey="ApplicationPageBackgroundThemeBrush" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

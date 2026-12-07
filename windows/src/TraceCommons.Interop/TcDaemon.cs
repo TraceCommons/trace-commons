@@ -358,7 +358,83 @@ public sealed class TcDaemon : IDisposable
             return null;
         }
 
-        return new TcSubscription(token, ctxHandle, callbackHandle);
+        var subscription = new TcSubscription(token, ctxHandle, callbackHandle, handler);
+        lock (_gate)
+        {
+            _latest = subscription;
+        }
+
+        return subscription;
+    }
+
+    /// <summary>The subscription <see cref="Redeclare"/> acts on: the last one made.</summary>
+    private TcSubscription? _latest;
+
+    /// <summary>
+    /// Old registrations whose unsubscribe did not hold at redeclaration:
+    /// their roots stay held, and shutdown tries them again before it frees
+    /// the handle, leaking it instead if any still might call back.
+    /// </summary>
+    private readonly List<(ulong Token, GCHandle Ctx, GCHandle Callback)> _stranded = new();
+
+    /// <summary>
+    /// Declares <paramref name="accepts"/> on the live subscription in place
+    /// of its earlier list (<c>TCDaemon.redeclare</c>, TCDaemon.swift:448),
+    /// the whole list, never an addition. The same handler is registered
+    /// again with the new list first, then the old registration is
+    /// unsubscribed, so no event falls between them (one may arrive twice).
+    /// The subscription object the caller holds now carries the new token.
+    /// If the old unsubscribe does not hold, its roots are kept for good
+    /// rather than freed under a callback that can still fire. Empty or null
+    /// <paramref name="accepts"/> is a plain <c>tc_subscribe</c>. False when
+    /// there is no live subscription or the new registration was refused, in
+    /// which case the old one stays as it was.
+    /// </summary>
+    public bool Redeclare(IReadOnlyList<string>? accepts)
+    {
+        TcSubscription? current;
+        lock (_gate)
+        {
+            current = _latest;
+        }
+
+        if (current is null || current.Handler is null || !current.RootsHeld)
+        {
+            return false;
+        }
+
+        IReadOnlyList<string>? declared = accepts is { Count: > 0 } ? accepts : null;
+        TcSubscription? next = Subscribe(current.Handler, declared);
+        lock (_gate)
+        {
+            _latest = current;
+        }
+
+        if (next is null)
+        {
+            return false;
+        }
+
+        ulong oldToken = current.Token;
+        (GCHandle oldCtx, GCHandle oldCallback) = current.DetachRoots();
+        (GCHandle newCtx, GCHandle newCallback) = next.DetachRoots();
+        current.Replace(next.Token, newCtx, newCallback);
+
+        bool confirmed = WithHandle(h => AttemptUnsubscribe(h, oldToken), false);
+        if (confirmed)
+        {
+            if (oldCtx.IsAllocated) oldCtx.Free();
+            if (oldCallback.IsAllocated) oldCallback.Free();
+        }
+        else
+        {
+            lock (_gate)
+            {
+                _stranded.Add((oldToken, oldCtx, oldCallback));
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -552,6 +628,21 @@ public sealed class TcDaemon : IDisposable
             }
 
             subscription.ReleaseRoots();
+        }
+
+        // Registrations a redeclaration could not unsubscribe: the same
+        // barrier, or the handle is leaked rather than freed under them.
+        foreach ((ulong token, GCHandle ctx, GCHandle callback) in _stranded.ToArray())
+        {
+            bool confirmed = AttemptUnsubscribe(handle, token) || RetryUnsubscribeOnPlainThread(handle, token, unsubscribe);
+            if (!confirmed)
+            {
+                return ShutdownOutcome.Leaked;
+            }
+
+            if (ctx.IsAllocated) ctx.Free();
+            if (callback.IsAllocated) callback.Free();
+            _stranded.Remove((token, ctx, callback));
         }
 
         // Sequential, on this one thread: tc_daemon_stop must not run
