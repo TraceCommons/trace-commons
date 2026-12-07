@@ -6,12 +6,14 @@ final class SubscriptionUsageWireTests: XCTestCase {
     func testSettingsPreserveLegacyValuesAndOlderDaemonAbsence() throws {
         let decoder = DaemonDataDecoding.decoder()
         let current = try decoder.decode(DaemonData.Settings.self, from: Data(
-            #"{"subscription_usage_codex_enabled":true,"subscription_usage_claude_enabled":false}"#.utf8))
+            #"{"subscription_usage_codex_enabled":true,"subscription_usage_claude_enabled":false,"subscription_usage_gemini_on":true}"#.utf8))
         XCTAssertEqual(current.subscriptionUsageCodexEnabled, true)
         XCTAssertEqual(current.subscriptionUsageClaudeEnabled, false)
+        XCTAssertEqual(current.subscriptionUsageGeminiOn, true)
         let older = try decoder.decode(DaemonData.Settings.self, from: Data("{}".utf8))
         XCTAssertNil(older.subscriptionUsageCodexEnabled)
         XCTAssertNil(older.subscriptionUsageClaudeEnabled)
+        XCTAssertNil(older.subscriptionUsageGeminiOn)
     }
 
     func testPartialUsageKeepsUnknownsAndProviderWindowsSeparate() throws {
@@ -33,23 +35,31 @@ final class SubscriptionUsageWireTests: XCTestCase {
         let answer = try await client.subscriptionUsage(refresh: false, interactive: true)
         XCTAssertTrue(answer.providers.isEmpty)
         _ = try await client.subscriptionUsage(refresh: true, interactive: true, provider: "codex")
+        _ = try await client.subscriptionUsage(refresh: true, interactive: true, provider: "gemini")
         try await client.setSubscriptionUsage(provider: "codex", on: true)
         try await client.setSubscriptionUsage(provider: "claude", on: false)
+        try await client.setSubscriptionUsage(provider: "gemini", on: false)
         let calls = transport.recorded()
-        XCTAssertEqual(calls.map(\.0), ["subscription_usage", "subscription_usage", "set_settings", "set_settings"])
+        XCTAssertEqual(calls.map(\.0), ["subscription_usage", "subscription_usage", "subscription_usage", "set_settings", "set_settings", "set_settings"])
         let read = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[0].1.utf8)) as? [String: Bool])
         XCTAssertEqual(read, ["refresh": false, "interactive": false])
         let scoped = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[1].1.utf8)) as? [String: Any])
         XCTAssertEqual(scoped["refresh"] as? Bool, true)
         XCTAssertEqual(scoped["interactive"] as? Bool, true)
         XCTAssertEqual(scoped["provider"] as? String, "codex")
-        let set = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[2].1.utf8)) as? [String: Bool])
+        let geminiScoped = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[2].1.utf8)) as? [String: Any])
+        XCTAssertEqual(geminiScoped["refresh"] as? Bool, true)
+        XCTAssertEqual(geminiScoped["interactive"] as? Bool, true)
+        XCTAssertEqual(geminiScoped["provider"] as? String, "gemini")
+        let set = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[3].1.utf8)) as? [String: Bool])
         XCTAssertEqual(set, ["subscription_usage_codex_enabled": true])
-        let claude = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[3].1.utf8)) as? [String: Bool])
+        let claude = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[4].1.utf8)) as? [String: Bool])
         XCTAssertEqual(claude, ["subscription_usage_claude_on": false])
+        let gemini = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(calls[5].1.utf8)) as? [String: Bool])
+        XCTAssertEqual(gemini, ["subscription_usage_gemini_on": false])
         do {
             try await client.setSubscriptionUsage(provider: "unrecognized", on: true)
-            XCTFail("only Codex and Claude have a setting")
+            XCTFail("only Codex, Claude, and Gemini have a setting")
         } catch let error as DaemonDataError {
             XCTAssertEqual(error, .daemon(code: "bad_params", message: "subscription-provider-invalid"))
         }
@@ -59,7 +69,7 @@ final class SubscriptionUsageWireTests: XCTestCase {
         } catch let error as DaemonDataError {
             XCTAssertEqual(error, .daemon(code: "bad_params", message: "subscription-provider-invalid"))
         }
-        XCTAssertEqual(transport.recorded().count, 4)
+        XCTAssertEqual(transport.recorded().count, 6)
     }
 
     func testClaudeRefreshSendsExactLoginAndRejectsMissingOrUnboundedSelectors() async throws {

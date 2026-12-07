@@ -184,10 +184,10 @@ final class EdgeRailState {
 
 /// The rail's icons, top to bottom (owner, 2026-10-11): one per tab of
 /// the app, each peek a compact summary of that tab. Home's is gone (owner,
-/// 2026-10-22). The app's own tile closes the rail. Chat is a third peek
+/// 2026-10-22). The app's own tile closes the rail. Chat appears
 /// only while `chat_main_experience` is on (owner, 2026-12-06).
 enum EdgeRailPeek: CaseIterable, Identifiable {
-    case privateAI, traces, chat
+    case privateAI, traces, insights, chat
 
     var id: Self { self }
 
@@ -204,12 +204,13 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
     }
 
     /// The icon: a shield for Private AI (owner, 2026-10-11, in place of
-    /// the key), and four connected nodes in a T for Traces (owner,
-    /// 2026-10-22, in place of the Trace mark).
+    /// the key), four connected nodes in a T for Traces (owner,
+    /// 2026-10-22, in place of the Trace mark), and chart bars for Insights.
     var icon: EdgeRailIcon {
         switch self {
         case .privateAI: .symbol("shield")
         case .traces: .traceNodes
+        case .insights: .symbol("chart.bar")
         case .chat: .symbol("bubble.left.and.bubble.right")
         }
     }
@@ -219,6 +220,7 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
         switch self {
         case .privateAI: nav?.privateAI ?? ""
         case .traces: shell?.tabTraces ?? ""
+        case .insights: HomeTabView.insightsHeading ?? ""
         case .chat: ChatWords.railChat
         }
     }

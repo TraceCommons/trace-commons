@@ -84,8 +84,9 @@ public sealed partial class InsightsView
 
     private UIElement LoginCard(InsightsLimitsRows.Row row, InsightsCounterWeek? week, Func<string, string?> copy)
     {
-        IReadOnlyList<InsightsUsageWords.Day> bars =
-            InsightsUsageWords.TokenBars(week?.UsageByDay, row.Provider == "claude" ? "claude_code" : row.Provider, copy);
+        IReadOnlyList<InsightsUsageWords.Day> bars = row.Provider == "gemini"
+            ? Array.Empty<InsightsUsageWords.Day>()
+            : InsightsUsageWords.TokenBars(week?.UsageByDay, row.Provider == "claude" ? "claude_code" : row.Provider, copy);
         var rows = new List<UIElement>();
         // One headline leads the card (product owner, 2026-10-29): whether the limit lasts until it resets.
         if (row.Headline is { } headline)
@@ -100,14 +101,27 @@ public sealed partial class InsightsView
         if (row.SessionReset is { } sessionReset) rows.Add(UsageRow(Text(copy, "analytics_usage_session_resets"), sessionReset));
         if (row.Weekly is { } weekly) rows.Add(UsageRow(Text(copy, "analytics_limits_weekly_left"), weekly));
         if (row.WeeklyReset is { } weeklyReset) rows.Add(UsageRow(Text(copy, "analytics_usage_weekly_resets"), weeklyReset));
+        foreach (InsightsLimitsRows.ModelWindow modelWindow in row.ModelWindows)
+        {
+            rows.Add(UsageRow(modelWindow.Label, modelWindow.Remaining));
+            if (modelWindow.Reset is { } modelReset)
+            {
+                rows.Add(Caption(InsightsAnalyticsWords.Fill(Text(copy, "analytics_limits_resets_in"), ("time", modelReset))));
+            }
+        }
         if (row.Headline is null) rows.Add(UsageRow(Text(copy, "analytics_limits_pace"), row.Pace, row.PaceWarns));
         if (row.Banked is { } banked) rows.Add(UsageRow(Text(copy, "analytics_subscriptions_banked"), banked));
         var panel = new StackPanel { Spacing = 8 };
         foreach (UIElement line in rows) panel.Children.Add(line);
         if (!row.Measured) panel.Children.Add(Caption(Text(copy, "analytics_limits_refresh_to_see")));
         if (row.Freshness is { } freshness) panel.Children.Add(Caption(freshness));
-        // This shell has no "i": Claude's note is a caption under the title.
-        string? note = row.Provider == "claude" ? Text(copy, "analytics_subscriptions_claude_detail") : null;
+        // This shell has no "i": a provider's note is a caption under the title.
+        string? note = row.Provider switch
+        {
+            "claude" => Text(copy, "analytics_subscriptions_claude_detail"),
+            "gemini" => Text(copy, "analytics_subscriptions_gemini_detail"),
+            _ => null,
+        };
         return UsageCard(title: row.Account, note, RefreshButton(row, copy), panel, bars, copy);
     }
 

@@ -5,6 +5,7 @@ mod claude;
 mod claude_cli;
 mod claude_token_cache;
 mod codex_oauth;
+mod gemini;
 pub(super) mod providers;
 
 use chrono::{DateTime, Duration, Utc};
@@ -31,6 +32,7 @@ const MAX_PROBES: usize = 1;
 pub(super) enum Provider {
     Codex,
     Claude,
+    Gemini,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -155,7 +157,7 @@ struct Entry {
 
 #[derive(Default)]
 struct State {
-    enabled: [bool; 2],
+    enabled: [bool; 3],
     entries: BTreeMap<String, Entry>,
     next_generation: u64,
     truncated: bool,
@@ -211,12 +213,13 @@ impl Provider {
         match self {
             Self::Codex => 0,
             Self::Claude => 1,
+            Self::Gemini => 2,
         }
     }
 }
 
 impl State {
-    fn synchronize(&mut self, enabled: [bool; 2], logins: Vec<LoginSpec>) {
+    fn synchronize(&mut self, enabled: [bool; 3], logins: Vec<LoginSpec>) {
         self.enabled = enabled;
         self.truncated = logins
             .iter()
@@ -237,7 +240,7 @@ impl State {
                     || entry.login.config_dir != login.config_dir
                     || entry.login.secure_storage_dir != login.secure_storage_dir
                     || entry.login.metadata_revision != login.metadata_revision
-                    || (login.provider == Provider::Claude
+                    || (matches!(login.provider, Provider::Claude | Provider::Gemini)
                         && entry.login.native_revision != login.native_revision)
             });
             if replace {
@@ -493,7 +496,9 @@ impl State {
     }
 
     fn value(&self, now: DateTime<Utc>) -> Value {
-        let providers: Vec<_> = [Provider::Codex, Provider::Claude].into_iter().map(|provider| {
+        let providers: Vec<_> = [Provider::Codex, Provider::Claude, Provider::Gemini]
+            .into_iter()
+            .map(|provider| {
             let entries = self.display_entries(provider, now);
             let logins: Vec<_> = entries.into_iter().map(|entry| {
                 let fresh_enough = entry.measured_at.is_some_and(|at| now < at + Duration::seconds(CACHE_SECONDS));
@@ -534,10 +539,11 @@ fn native_login(
     let (folder, id, label) = match provider {
         Provider::Codex => (".codex", "codex-default", "Codex"),
         Provider::Claude => (".claude", "claude-default", "Claude"),
+        Provider::Gemini => (".gemini", "gemini-default", "Gemini"),
     };
     let root = match &config_dir {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
-        Some(_) if provider == Provider::Claude => home?.join(folder),
+        Some(_) if matches!(provider, Provider::Claude | Provider::Gemini) => home?.join(folder),
         Some(_) => return None,
         None => home?.join(folder),
     };
@@ -644,10 +650,11 @@ fn login_revision(login: &LoginSpec) -> String {
     match login.provider {
         Provider::Codex => native_metadata_revision(&login.root),
         Provider::Claude => claude::published_revision(login),
+        Provider::Gemini => gemini::metadata_revision(&login.root),
     }
 }
 
-fn inputs(shared: &DaemonShared) -> ([bool; 2], Vec<LoginSpec>) {
+fn inputs(shared: &DaemonShared) -> ([bool; 3], Vec<LoginSpec>) {
     let enabled = shared
         .settings
         .lock()
@@ -655,9 +662,10 @@ fn inputs(shared: &DaemonShared) -> ([bool; 2], Vec<LoginSpec>) {
             [
                 s.subscription_usage_codex_enabled,
                 s.subscription_usage_claude_on,
+                s.subscription_usage_gemini_on,
             ]
         })
-        .unwrap_or([false, false]);
+        .unwrap_or([false, false, false]);
     let mut logins = Vec::new();
     // Executable discovery is deferred to explicit refresh. Background work
     // only stats native files; it never reads auth/config contents or Keychain.
@@ -679,6 +687,14 @@ fn inputs(shared: &DaemonShared) -> ([bool; 2], Vec<LoginSpec>) {
         if login.root.is_dir() || claude::account_path(&login).is_file() {
             logins.push(login);
         }
+    }
+    if let Some(login) = native_login(
+        Provider::Gemini,
+        dirs::home_dir(),
+        std::env::var("GEMINI_CLI_HOME").ok(),
+    ) && gemini::is_detected(&login.root)
+    {
+        logins.push(login);
     }
     let accounts = shared
         .managed
@@ -728,7 +744,7 @@ fn inputs(shared: &DaemonShared) -> ([bool; 2], Vec<LoginSpec>) {
 
 fn synchronize(shared: &DaemonShared) {
     let (enabled, logins) = if shared.dev_dry_run {
-        ([false, false], Vec::new())
+        ([false, false, false], Vec::new())
     } else {
         inputs(shared)
     };
@@ -805,7 +821,7 @@ fn schedule(
                         biased;
                         () = canceled => return,
                         answer = tokio::time::timeout(
-                            if claim.login.provider == Provider::Codex { service.timeout.min(std::time::Duration::from_secs(45)) } else { service.timeout },
+                            if matches!(claim.login.provider, Provider::Codex | Provider::Gemini) { service.timeout.min(std::time::Duration::from_secs(45)) } else { service.timeout },
                             (service.collector)(claim.login.clone(), interactive, Arc::clone(&lease)),
                         ) => answer.unwrap_or(Err(ProbeFailure { reason: "timeout", identity: None })),
                     };
@@ -906,6 +922,7 @@ pub(super) fn handle(shared: &DaemonShared, req: &Request) -> Response {
         None => None,
         Some(Value::String(value)) if value == "codex" => Some(Provider::Codex),
         Some(Value::String(value)) if value == "claude" => Some(Provider::Claude),
+        Some(Value::String(value)) if value == "gemini" => Some(Provider::Gemini),
         Some(_) => {
             return Response::err(
                 req.id,
@@ -1016,7 +1033,7 @@ mod tests {
     fn observed_claude_logins(specs: &[(&str, &str, Option<&str>, i64)]) -> State {
         let mut state = State::default();
         state.synchronize(
-            [false, true],
+            [false, true, false],
             specs
                 .iter()
                 .map(|(id, _, _, _)| {
@@ -1144,7 +1161,7 @@ mod tests {
                     .find(|login| login.id == "personal")
                     .unwrap()
                     .native_revision = Some("changed".into());
-                state.synchronize([false, true], specs);
+                state.synchronize([false, true, false], specs);
             }
             assert_eq!(
                 state.value(now())["providers"][1]["logins"]
@@ -1202,7 +1219,7 @@ mod tests {
         let mut claude = login("claude-default");
         claude.provider = Provider::Claude;
         claude.label = "Claude".into();
-        state.synchronize([true, true], vec![login("default"), claude]);
+        state.synchronize([true, true, true], vec![login("default"), claude]);
         let claim = state
             .claims(now(), true, Some(Provider::Codex), None)
             .remove(0);
@@ -1249,7 +1266,7 @@ mod tests {
     }
     fn prepared() -> (State, Claim) {
         let mut state = State::default();
-        state.synchronize([true, false], vec![login("default")]);
+        state.synchronize([true, false, false], vec![login("default")]);
         let claim = state.claims(now(), true, None, None).pop().unwrap();
         (state, claim)
     }
@@ -1265,7 +1282,7 @@ mod tests {
     fn off_is_empty_and_does_not_claim_or_retain_a_reading() {
         let (mut state, claim) = prepared();
         state.complete(&claim, Ok(reading("a", now() + Duration::days(1))), now());
-        state.synchronize([false, false], vec![login("default")]);
+        state.synchronize([false, false, false], vec![login("default")]);
         assert!(state.claims(now(), true, None, None).is_empty());
         assert!(state.entries.is_empty());
         assert_eq!(state.value(now())["providers"][0]["enabled"], false);
@@ -1273,12 +1290,12 @@ mod tests {
     #[test]
     fn disabling_or_removing_a_login_invalidates_its_inflight_completion() {
         let (mut state, claim) = prepared();
-        state.synchronize([false, false], vec![]);
-        state.synchronize([true, false], vec![login("default")]);
+        state.synchronize([false, false, false], vec![]);
+        state.synchronize([true, false, false], vec![login("default")]);
         state.complete(&claim, Ok(reading("old", now() + Duration::days(1))), now());
         assert!(state.entries["default"].reading.is_none());
         let next = state.claims(now(), true, None, None).pop().unwrap();
-        state.synchronize([true, false], vec![]);
+        state.synchronize([true, false, false], vec![]);
         state.complete(&next, Ok(reading("old", now() + Duration::days(1))), now());
         assert!(state.entries.is_empty());
     }
@@ -1288,10 +1305,10 @@ mod tests {
         state.complete(&claim, Ok(reading("a", now() + Duration::days(1))), now());
         let mut same = login("default");
         same.label = "renamed".into();
-        state.synchronize([true, false], vec![same.clone()]);
+        state.synchronize([true, false, false], vec![same.clone()]);
         assert!(state.entries["default"].reading.is_some());
         same.metadata_revision = Some("ready-new-verification".into());
-        state.synchronize([true, false], vec![same]);
+        state.synchronize([true, false, false], vec![same]);
         assert!(state.entries["default"].reading.is_none());
         state.complete(&claim, Ok(reading("old", now() + Duration::days(1))), now());
         assert!(state.entries["default"].reading.is_none());
@@ -1371,11 +1388,11 @@ mod tests {
         let mut original = login("default");
         original.native_revision = Some("before".into());
         let mut state = State::default();
-        state.synchronize([true, false], vec![original.clone()]);
+        state.synchronize([true, false, false], vec![original.clone()]);
         let claim = state.claims(now(), true, None, None).pop().unwrap();
         let mut rotated = original.clone();
         rotated.native_revision = Some("after".into());
-        state.synchronize([true, false], vec![rotated.clone()]);
+        state.synchronize([true, false, false], vec![rotated.clone()]);
         assert!(state.current(&claim));
         assert!(state.entries["default"].reading.is_none());
         let mut answer = reading("same-account", now() + Duration::days(1));
@@ -1386,7 +1403,7 @@ mod tests {
         // Later file changes immediately remove the old display; the earlier
         // witness cannot authorize republishing it for another native revision.
         rotated.native_revision = Some("new-account".into());
-        state.synchronize([true, false], vec![rotated.clone()]);
+        state.synchronize([true, false, false], vec![rotated.clone()]);
         assert!(state.entries["default"].reading.is_none());
         state.complete(&claim, Ok(answer.clone()), now());
         assert!(state.entries["default"].reading.is_none());
@@ -1394,16 +1411,16 @@ mod tests {
         // Neither disabling/re-enabling nor reconnecting may revive an old claim.
         for changed_binding in [false, true] {
             let mut state = State::default();
-            state.synchronize([true, false], vec![original.clone()]);
+            state.synchronize([true, false, false], vec![original.clone()]);
             let claim = state.claims(now(), true, None, None).pop().unwrap();
             let mut current = original.clone();
             current.native_revision = Some("after".into());
             if changed_binding {
                 current.metadata_revision = Some("reconnected".into());
             } else {
-                state.synchronize([false, false], vec![]);
+                state.synchronize([false, false, false], vec![]);
             }
-            state.synchronize([true, false], vec![current]);
+            state.synchronize([true, false, false], vec![current]);
             state.complete(&claim, Ok(answer.clone()), now());
             assert!(state.entries["default"].reading.is_none());
         }
@@ -1414,7 +1431,7 @@ mod tests {
         let (mut state, claim) = prepared();
         let mut changed = login("default");
         changed.native_revision = Some("changed".into());
-        state.synchronize([true, false], vec![changed]);
+        state.synchronize([true, false, false], vec![changed]);
         state.complete(&claim, Ok(reading("old", now() + Duration::days(1))), now());
         assert!(state.entries["default"].reading.is_none());
     }
@@ -1511,7 +1528,7 @@ mod tests {
         let mut state = State::default();
         let mut claude = login("claude-default");
         claude.provider = Provider::Claude;
-        state.synchronize([true, true], vec![login("default"), claude]);
+        state.synchronize([true, true, false], vec![login("default"), claude]);
         assert_eq!(state.entries.len(), 2);
         assert_eq!(state.value(now())["providers"][1]["enabled"], true);
     }
@@ -1523,7 +1540,7 @@ mod tests {
         first.provider = Provider::Claude;
         let mut second = first.clone();
         second.id = "saved-claude".into();
-        state.synchronize([true, true], vec![login("default"), first, second]);
+        state.synchronize([true, true, false], vec![login("default"), first, second]);
         assert_eq!(state.claims(now(), true, None, None).len(), 1);
         assert!(
             state
@@ -1559,7 +1576,7 @@ mod tests {
         let mut state = State::default();
         let mut claude = login("claude-default");
         claude.provider = Provider::Claude;
-        state.synchronize([false, true], vec![claude]);
+        state.synchronize([false, true, false], vec![claude]);
         let expired = || {
             Err(ProbeFailure {
                 reason: "auth_expired",
@@ -1596,13 +1613,13 @@ mod tests {
         original.provider = Provider::Claude;
         original.native_revision = Some("before".into());
         let mut state = State::default();
-        state.synchronize([false, true], vec![original.clone()]);
+        state.synchronize([false, true, false], vec![original.clone()]);
         let claim = state
             .claims(now(), true, Some(Provider::Claude), Some("claude-default"))
             .pop()
             .unwrap();
         original.native_revision = Some("new-account".into());
-        state.synchronize([false, true], vec![original]);
+        state.synchronize([false, true, false], vec![original]);
         assert!(!state.current(&claim));
         state.complete(&claim, Ok(reading("old", now() + Duration::days(1))), now());
         assert!(state.entries["claude-default"].reading.is_none());
@@ -1662,7 +1679,7 @@ mod tests {
     fn separate_logins_do_not_share_readings_and_cache_size_is_bounded() {
         let mut state = State::default();
         state.synchronize(
-            [true, false],
+            [true, false, false],
             (0..MAX_LOGINS + 8).map(|i| login(&i.to_string())).collect(),
         );
         assert_eq!(state.entries.len(), MAX_LOGINS);
@@ -1762,7 +1779,7 @@ mod integration_tests {
         )
         .result
         .unwrap();
-        assert_eq!(status["providers"].as_array().unwrap().len(), 2);
+        assert_eq!(status["providers"].as_array().unwrap().len(), 3);
         assert_eq!(status["providers"][0]["enabled"], true);
         assert_eq!(status["providers"][0]["refreshing"], false);
         let response = handle(
@@ -1873,11 +1890,12 @@ mod integration_tests {
                 })
             })
         }));
-        // Both readers start on (#1688), so the test turns them off itself.
+        // All readers start on (#1688), so the test turns them off itself.
         {
             let mut settings = shared.settings.lock().unwrap();
             settings.subscription_usage_codex_enabled = false;
             settings.subscription_usage_claude_on = false;
+            settings.subscription_usage_gemini_on = false;
         }
         settings_changed(&shared);
         tick(&shared, Utc::now());
@@ -2234,7 +2252,7 @@ mod integration_tests {
             params: json!({"refresh":true,"interactive":true,"provider":"codex"}),
         };
         let value = handle(&shared, &req).result.unwrap();
-        assert_eq!(value["providers"].as_array().unwrap().len(), 2);
+        assert_eq!(value["providers"].as_array().unwrap().len(), 3);
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             while observed.lock().unwrap().is_empty() {
                 tokio::task::yield_now().await;
@@ -2580,5 +2598,117 @@ mod integration_tests {
             .unwrap();
         assert!(managed.metadata_revision.is_some());
         assert!(!shared.store.dir().join("managed-profiles").exists());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn gemini_login_detection_ipc_refresh_and_disable_gate() {
+        let (_dir, shared) = shared(Arc::new(|_, _, _| {
+            Box::pin(async {
+                Err(ProbeFailure {
+                    reason: "unavailable",
+                    identity: None,
+                })
+            })
+        }));
+        let gemini_dir = tempfile::tempdir().unwrap();
+        let login_detected = native_login(
+            Provider::Gemini,
+            Some(gemini_dir.path().to_path_buf()),
+            Some(gemini_dir.path().to_string_lossy().into_owned()),
+        )
+        .unwrap();
+        assert!(!gemini::is_detected(&login_detected.root));
+        std::fs::write(gemini_dir.path().join("oauth_creds.json"), b"{}").unwrap();
+        assert!(gemini::is_detected(&login_detected.root));
+
+        let mut login = native_login(
+            Provider::Gemini,
+            Some(gemini_dir.path().to_path_buf()),
+            Some(gemini_dir.path().to_string_lossy().into_owned()),
+        )
+        .unwrap();
+        login.native_revision = Some(login_revision(&login));
+
+        let mut state = State::default();
+        let current_time = Utc::now();
+        state.synchronize([false, false, true], vec![login.clone()]);
+        assert_eq!(
+            state
+                .claims(current_time, true, Some(Provider::Gemini), None)
+                .len(),
+            1
+        );
+        // Reset floor to test login-scoped claim as well.
+        state.entries.get_mut("gemini-default").unwrap().refreshing = false;
+        state
+            .entries
+            .get_mut("gemini-default")
+            .unwrap()
+            .last_started = None;
+        let claims = state.claims(
+            current_time,
+            true,
+            Some(Provider::Gemini),
+            Some("gemini-default"),
+        );
+        assert_eq!(claims.len(), 1);
+        state.complete(
+            &claims[0],
+            Ok(Reading {
+                windows: vec![Window {
+                    lane: "model".into(),
+                    label: Some("Pro".into()),
+                    duration_mins: Some(1440),
+                    used_permille: Some(250),
+                    resets_at: None,
+                }],
+                banked_resets: None,
+                identity: Identity::from("gemini-fp"),
+                native_revision: login.native_revision,
+                source: ReadingSource::Api,
+            }),
+            current_time,
+        );
+        let state_val = state.value(current_time);
+        let gemini_state = &state_val["providers"][2];
+        assert_eq!(gemini_state["provider"], "gemini");
+        assert_eq!(gemini_state["enabled"], true);
+        assert_eq!(gemini_state["logins"][0]["source"], "api");
+        assert_eq!(gemini_state["logins"][0]["windows"][0]["label"], "Pro");
+        assert_eq!(
+            gemini_state["logins"][0]["windows"][0]["used_permille"],
+            250
+        );
+        assert_eq!(
+            gemini_state["logins"][0]["windows"][0]["remaining_text"],
+            "75%"
+        );
+
+        let req = Request {
+            id: 1,
+            method: "subscription_usage".into(),
+            params: json!({"provider": "gemini"}),
+        };
+        let value = handle(&shared, &req).result.unwrap();
+        let gemini_row = value["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["provider"] == "gemini")
+            .unwrap();
+        assert_eq!(gemini_row["enabled"], true);
+
+        // Disabling Gemini drops its login and prevents refresh.
+        shared.settings.lock().unwrap().subscription_usage_gemini_on = false;
+        settings_changed(&shared);
+        let after = handle(&shared, &req).result.unwrap();
+        let gemini_after = after["providers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["provider"] == "gemini")
+            .unwrap();
+        assert_eq!(gemini_after["enabled"], false);
+        assert_eq!(gemini_after["logins"], json!([]));
     }
 }

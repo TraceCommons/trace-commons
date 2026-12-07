@@ -1637,7 +1637,8 @@ mod tests {
         let mac = include_str!(
             "../../../../macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailView.swift"
         );
-        assert!(mac.contains("peek == .privateAI ? .privateAI : .general"));
+        assert!(mac.contains("case .privateAI: .privateAI"));
+        assert!(mac.contains("case .traces: .general"));
         let settings = include_str!("settings.rs");
         assert!(
             settings.contains("sections.body(Section::General).append(&edge_rail.card)"),

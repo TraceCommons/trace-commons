@@ -363,13 +363,14 @@ public enum EdgeRailPeek
 {
     PrivateAI,
     Traces,
+    Insights,
     Chat,
 }
 
 /// <summary>The rail's peek rules (EdgeRailController.swift:196-224, EdgeRailView.swift:362-366).</summary>
 public static class EdgeRailPeeks
 {
-    private static readonly EdgeRailPeek[] All = { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Chat };
+    private static readonly EdgeRailPeek[] All = { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Insights, EdgeRailPeek.Chat };
 
     /// <summary><c>shown(chat:)</c>: Chat's only with the flag on, so with it off the rail is the rail it was.</summary>
     public static IReadOnlyList<EdgeRailPeek> Shown(bool chat) =>
@@ -379,15 +380,20 @@ public static class EdgeRailPeeks
     public static EdgeRailPeek Resolved(EdgeRailPeek selected, bool chat) =>
         Shown(chat).Contains(selected) ? selected : EdgeRailPeek.PrivateAI;
 
-    /// <summary><c>EdgeRailSettings.section</c> (EdgeRailView.swift:362-366): Private AI's own section from its peek, General from the others.</summary>
-    public static SettingsSection SettingsSectionFor(EdgeRailPeek peek) =>
-        peek == EdgeRailPeek.PrivateAI ? SettingsSection.PrivateAI : SettingsSection.General;
+    /// <summary>The Settings section each peek opens on macOS.</summary>
+    public static SettingsSection SettingsSectionFor(EdgeRailPeek peek) => peek switch
+    {
+        EdgeRailPeek.PrivateAI => SettingsSection.PrivateAI,
+        EdgeRailPeek.Insights => SettingsSection.Insights,
+        _ => SettingsSection.General,
+    };
 
     /// <summary>The Monitor tab a peek summarises; Chat has none.</summary>
     public static MonitorTab? Tab(EdgeRailPeek peek) => peek switch
     {
         EdgeRailPeek.PrivateAI => MonitorTab.Inference,
         EdgeRailPeek.Traces => MonitorTab.Traces,
+        EdgeRailPeek.Insights => MonitorTab.Insights,
         _ => null,
     };
 }

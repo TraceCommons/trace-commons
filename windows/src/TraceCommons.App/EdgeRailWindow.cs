@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -48,8 +51,11 @@ internal sealed class EdgeRailWindow : Window
     private readonly StackPanel _peek = new() { Spacing = HomeTrayInks.Measures.CardGap };
     private readonly Func<IReadOnlyList<HomeTile>> _privateAITiles;
     private readonly Func<IReadOnlyList<HomeTile>> _tracesTiles;
+    private readonly SubscriptionUsageModel _subscriptions;
     private readonly Action<MonitorTab?> _openApp;
     private readonly Action _openSettings;
+    private readonly DispatcherQueueTimer _usageClock;
+    private CancellationTokenSource? _usageObserve;
 
     /// <summary>The tray's Quit path; the peek header's Quit, shown with chat_main_experience on.</summary>
     private readonly Action? _quit;
@@ -83,6 +89,7 @@ internal sealed class EdgeRailWindow : Window
     public EdgeRailWindow(
         Func<IReadOnlyList<HomeTile>> privateAITiles,
         Func<IReadOnlyList<HomeTile>> tracesTiles,
+        SubscriptionUsageModel subscriptions,
         Action<MonitorTab?> openApp,
         Action openSettings,
         Func<bool>? chatOn = null,
@@ -99,6 +106,7 @@ internal sealed class EdgeRailWindow : Window
         _chatGo = chatGo ?? (_ => { });
         _privateAITiles = privateAITiles;
         _tracesTiles = tracesTiles;
+        _subscriptions = subscriptions;
         _openApp = openApp;
         Title = WindowTitles.EdgeRail;
         _hwnd = ToolWindows.Prepare(this, OnWindowMessage, transparent: true);
@@ -114,6 +122,16 @@ internal sealed class EdgeRailWindow : Window
         _closeTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         _closeTimer.Interval = TimeSpan.FromMilliseconds(50);
         _closeTimer.Tick += (_, _) => Step(_hover.Tick(DateTimeOffset.UtcNow));
+        _usageClock = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _usageClock.Interval = TimeSpan.FromSeconds(60);
+        _usageClock.Tick += (_, _) =>
+        {
+            if (!_windowClosed && _hover.Open && _peekSelected == EdgeRailPeek.Insights)
+            {
+                ShowPeek(EdgeRailPeek.Insights);
+            }
+        };
+        _subscriptions.Changed += OnSubscriptionsChanged;
         _rootLatch = new WindowRootLatch<XamlRoot>(() => Content?.XamlRoot);
 
         // A slide, the hover timer and queued placement can outlast the
@@ -123,6 +141,9 @@ internal sealed class EdgeRailWindow : Window
             _windowClosed = true;
             _rootLatch.MarkClosed();
             _closeTimer.Stop();
+            _usageClock.Stop();
+            _subscriptions.Changed -= OnSubscriptionsChanged;
+            SyncUsageObservation();
             ListenToChat(false);
             if (_sliding)
             {
@@ -234,6 +255,7 @@ internal sealed class EdgeRailWindow : Window
                 _closed.Visibility = Visibility.Collapsed;
                 _open.Visibility = Visibility.Visible;
                 StartSlide(opening: true);
+                SyncUsageObservation();
                 break;
             case EdgeRailStep.CloseThenShrink:
                 _closeTimer.Stop();
@@ -248,6 +270,7 @@ internal sealed class EdgeRailWindow : Window
                 _handBack = _focus.HandBack();
                 ToolWindows.ReturnFocus(_handBack);
                 StartSlide(opening: false);
+                SyncUsageObservation();
                 break;
         }
 
@@ -387,6 +410,7 @@ internal sealed class EdgeRailWindow : Window
             {
                 EdgeRailPeek.PrivateAI => Tile(peek, new FontIcon { Glyph = "\uE83D", FontSize = 17 }),
                 EdgeRailPeek.Traces => Tile(peek, TraceNodes()),
+                EdgeRailPeek.Insights => Tile(peek, new FontIcon { Glyph = "\uE9D2", FontSize = 17 }),
                 // bubble.left.and.bubble.right at 17 (EdgeRailController.swift:213, EdgeRailView.swift:152).
                 _ => Tile(peek, new FontIcon
                 {
@@ -468,6 +492,7 @@ internal sealed class EdgeRailWindow : Window
     {
         _peekSelected = selected;
         EdgeRailPeek peek = EdgeRailPeeks.Resolved(selected, _chatOn());
+        SyncUsageObservation();
         _peek.Children.Clear();
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -510,6 +535,12 @@ internal sealed class EdgeRailWindow : Window
         }
 
         ListenToChat(false);
+        if (peek == EdgeRailPeek.Insights)
+        {
+            BuildUsagePeek();
+            return;
+        }
+
         foreach (HomeTile tile in peek == EdgeRailPeek.PrivateAI ? _privateAITiles() : _tracesTiles())
         {
             var stack = new StackPanel { Spacing = HomeTrayInks.Measures.S2 };
@@ -517,6 +548,273 @@ internal sealed class EdgeRailWindow : Window
             stack.Children.Add(new TextBlock { Text = tile.Value, Style = (Style)Application.Current.Resources["TcMetricValueTextStyle"] });
             _peek.Children.Add(stack);
         }
+    }
+
+    private void OnSubscriptionsChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!_windowClosed && _hover.Open && _peekSelected == EdgeRailPeek.Insights)
+        {
+            ShowPeek(EdgeRailPeek.Insights);
+        }
+    });
+
+    private void SyncUsageObservation()
+    {
+        bool active = !_windowClosed && _hover.Open && _peekSelected == EdgeRailPeek.Insights;
+        if (active)
+        {
+            _usageClock.Start();
+            if (_usageObserve is null)
+            {
+                var cts = new CancellationTokenSource();
+                _usageObserve = cts;
+                _ = ObserveUsageAsync(cts.Token);
+            }
+        }
+        else
+        {
+            _usageClock.Stop();
+            if (_usageObserve is not null)
+            {
+                _usageObserve.Cancel();
+                _usageObserve.Dispose();
+                _usageObserve = null;
+            }
+        }
+    }
+
+    private async Task ObserveUsageAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await _subscriptions.ObserveAsync(readOnOpen: true, cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void BuildUsagePeek()
+    {
+        static string Text(string key) => InsightsSettingsWords.Text(key);
+        IReadOnlyList<InsightsLimitsRows.Row> logins = InsightsLimitsRows.Rows(_subscriptions.SupportedProviders, DateTimeOffset.Now, Text);
+
+        if (_subscriptions.FailureKey is { } failure && logins.Count > 0)
+        {
+            TextBlock error = PeekCaption(Text(failure));
+            error.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
+            _peek.Children.Add(error);
+        }
+
+        if (logins.Count == 0)
+        {
+            TextBlock caption = PeekCaption(_subscriptions.FailureKey is { } key ? Text(key) : Text("analytics_subscriptions_empty"));
+            if (_subscriptions.FailureKey is not null)
+            {
+                caption.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
+            }
+
+            _peek.Children.Add(new Border
+            {
+                Background = ThemeBrushes.Get("TcSurfaceInsetBrush"),
+                BorderBrush = ThemeBrushes.Get("TcHairlineBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10),
+                Child = caption,
+            });
+            return;
+        }
+
+        var cards = new StackPanel { Spacing = HomeTrayInks.Measures.CardGap };
+        foreach (InsightsLimitsRows.Row row in logins)
+        {
+            cards.Children.Add(UsageLoginCard(row, Text));
+        }
+
+        _peek.Children.Add(new ScrollViewer
+        {
+            MaxHeight = 540,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = cards,
+        });
+    }
+
+    private UIElement UsageLoginCard(InsightsLimitsRows.Row row, Func<string, string?> copy)
+    {
+        static string Text(Func<string, string?> words, string key) => words(key) ?? string.Empty;
+
+        var panel = new StackPanel { Spacing = HomeTrayInks.Measures.S2 };
+        var header = new Grid { ColumnSpacing = 8 };
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var title = new TextBlock
+        {
+            Text = row.Account,
+            Style = (Style)Application.Current.Resources["TcBodyTextStyle"],
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
+        header.Children.Add(title);
+
+        string providerName = Text(copy, "analytics_subscriptions_provider_" + row.Provider);
+        var refresh = new GlassRefreshButton
+        {
+            Content = MonitorShellCopy.Shell("settings_refresh"),
+            IsRefreshing = _subscriptions.IsRefreshingLogin(row.Provider, row.LoginId),
+            IsEnabled = _subscriptions.CanRefresh(row.Provider, row.LoginId),
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        AutomationProperties.SetName(refresh, InsightsAnalyticsWords.Fill(
+            Text(copy, "analytics_subscriptions_refresh_login_accessibility"),
+            ("harness", providerName), ("login", row.LoginLabel)));
+        refresh.Click += (_, _) => _ = _subscriptions.Refresh(row.Provider, row.LoginId);
+        Grid.SetColumn(refresh, 1);
+        header.Children.Add(refresh);
+        panel.Children.Add(header);
+
+        if (row.Headline is { } headline)
+        {
+            var lead = new TextBlock
+            {
+                Text = headline,
+                Style = (Style)Application.Current.Resources["TcCaptionTextStyle"],
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+            };
+            if (row.PaceWarns) lead.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
+            panel.Children.Add(lead);
+        }
+
+        if (row.Session is { } session)
+        {
+            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_limits_session_left"), session));
+            if (row.SessionPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(row.SessionPermille, row.PaceWarns));
+            }
+        }
+
+        if (row.SessionReset is { } sessionReset)
+        {
+            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_usage_session_resets"), sessionReset));
+        }
+
+        if (row.Weekly is { } weekly)
+        {
+            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_limits_weekly_left"), weekly));
+            if (row.WeeklyPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(row.WeeklyPermille, row.PaceWarns));
+            }
+        }
+
+        if (row.WeeklyReset is { } weeklyReset)
+        {
+            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_usage_weekly_resets"), weeklyReset));
+        }
+
+        foreach (InsightsLimitsRows.ModelWindow modelWindow in row.ModelWindows)
+        {
+            panel.Children.Add(PeekUsageRow(modelWindow.Label, modelWindow.Remaining));
+            if (modelWindow.RemainingPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(modelWindow.RemainingPermille, (modelWindow.RemainingPermille ?? 1_000) <= 200));
+            }
+
+            if (modelWindow.Reset is { } modelReset)
+            {
+                panel.Children.Add(PeekCaption(InsightsAnalyticsWords.Fill(
+                    Text(copy, "analytics_limits_resets_in"), ("time", modelReset))));
+            }
+        }
+
+        if (row.Banked is { } banked)
+        {
+            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_subscriptions_banked"), banked));
+        }
+
+        if (!row.Measured)
+        {
+            panel.Children.Add(PeekCaption(row.State ?? Text(copy, "analytics_limits_refresh_to_see")));
+        }
+
+        if (row.Freshness is { } freshness)
+        {
+            panel.Children.Add(PeekCaption(freshness));
+        }
+
+        return new Border
+        {
+            Background = ThemeBrushes.Get("TcSurfaceInsetBrush"),
+            BorderBrush = ThemeBrushes.Get("TcHairlineBrush"),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10),
+            Child = panel,
+        };
+    }
+
+    private static UIElement PeekUsageRow(string label, string value, bool warns = false)
+    {
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(PeekCaption(label));
+        var figure = new TextBlock
+        {
+            Text = value,
+            Style = (Style)Application.Current.Resources["TcCaptionTextStyle"],
+            FontWeight = FontWeights.SemiBold,
+        };
+        if (warns) figure.Foreground = ThemeBrushes.Get("TcStatusOutsideTextBrush");
+        Grid.SetColumn(figure, 1);
+        grid.Children.Add(figure);
+        AutomationProperties.SetName(grid, label + ", " + value);
+        return grid;
+    }
+
+    private static TextBlock PeekCaption(string text) => new()
+    {
+        Text = text,
+        Style = (Style)Application.Current.Resources["TcCaptionTextStyle"],
+        Foreground = ThemeBrushes.Get("TcInkSecondaryBrush"),
+        TextWrapping = TextWrapping.Wrap,
+    };
+
+    private static UIElement UsageProgressBar(int? remainingPermille, bool warns)
+    {
+        var track = new Border
+        {
+            Height = 3,
+            CornerRadius = new CornerRadius(1.5),
+            Background = ThemeBrushes.Get("TcHairlineBrush"),
+        };
+        AutomationProperties.SetAccessibilityView(track, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        if (remainingPermille is int permille)
+        {
+            int clamped = Math.Clamp(permille, 0, 1_000);
+            if (clamped > 0)
+            {
+                var fillGrid = new Grid();
+                fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(clamped, GridUnitType.Star) });
+                if (clamped < 1_000)
+                {
+                    fillGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1_000 - clamped, GridUnitType.Star) });
+                }
+
+                fillGrid.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(1.5),
+                    Background = ThemeBrushes.Get(warns ? "TcStatusOutsideTextBrush" : "TcChartSeries1Brush"),
+                });
+                track.Child = fillGrid;
+            }
+        }
+
+        return track;
     }
 
     // ---- The Chat peek (EdgeRailChat.swift:166-278) --------------------------

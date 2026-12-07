@@ -131,7 +131,7 @@ public sealed class ChatRoutingTests
     [Fact]
     public void FlagOffTheRailHasOnlyItsExistingPeeks()
     {
-        Assert.Equal(new[] { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces }, EdgeRailPeeks.Shown(chat: false));
+        Assert.Equal(new[] { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Insights }, EdgeRailPeeks.Shown(chat: false));
         Assert.Equal(EdgeRailPeek.PrivateAI, EdgeRailPeeks.Resolved(EdgeRailPeek.Chat, chat: false));
         Assert.Equal(EdgeRailPeek.Traces, EdgeRailPeeks.Resolved(EdgeRailPeek.Traces, chat: false));
     }
@@ -140,10 +140,11 @@ public sealed class ChatRoutingTests
     [Fact]
     public void FlagOnTheRailShowsTheChatPeek()
     {
-        Assert.Equal(new[] { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Chat }, EdgeRailPeeks.Shown(chat: true));
+        Assert.Equal(new[] { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Insights, EdgeRailPeek.Chat }, EdgeRailPeeks.Shown(chat: true));
         Assert.Equal(EdgeRailPeek.Chat, EdgeRailPeeks.Resolved(EdgeRailPeek.Chat, chat: true));
         // EdgeRailView.swift:362-366: Private AI's own section from its peek, General from the others.
         Assert.Equal(SettingsSection.PrivateAI, EdgeRailPeeks.SettingsSectionFor(EdgeRailPeek.PrivateAI));
+        Assert.Equal(SettingsSection.Insights, EdgeRailPeeks.SettingsSectionFor(EdgeRailPeek.Insights));
         Assert.Equal(SettingsSection.General, EdgeRailPeeks.SettingsSectionFor(EdgeRailPeek.Chat));
     }
 
