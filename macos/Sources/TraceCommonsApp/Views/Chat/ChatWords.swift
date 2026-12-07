@@ -37,6 +37,11 @@ enum ChatWords {
     static var accountSettingsAccessibility: String { table?.accountSettingsAccessibility ?? "" }
     static var unknownValue: String { table?.unknownValue ?? "" }
 
+    // MARK: Edge rail Chat peek
+
+    static var railChat: String { table?.railChat ?? "" }
+    static var railOpenChat: String { table?.railOpenChat ?? "" }
+
     // MARK: Top bar & temporary mode
 
     static var temporaryToggle: String { table?.temporaryToggle ?? "" }

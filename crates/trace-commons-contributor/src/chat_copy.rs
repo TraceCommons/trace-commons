@@ -144,6 +144,12 @@ pub struct ChatCopy {
     /// Placeholder dash when a count or balance is unknown. DRAFT, NEEDS APPROVAL.
     pub unknown_value: String,
 
+    // -- macOS edge rail: Chat peek -----------------------------------------
+    /// Edge rail tile label and the Chat peek's heading. DRAFT, NEEDS APPROVAL.
+    pub rail_chat: String,
+    /// Edge rail Chat peek row that opens the Chat window. DRAFT, NEEDS APPROVAL.
+    pub rail_open_chat: String,
+
     // -- Top bar, model picker & privacy tier pills -------------------------
     /// Model picker button accessible name (`{model}`). DRAFT, NEEDS APPROVAL.
     pub model_picker_accessibility: String,
@@ -457,6 +463,11 @@ pub fn chat_copy() -> ChatCopy {
         account_settings_accessibility: "Open Settings".to_owned(),
         // DRAFT, NEEDS APPROVAL
         unknown_value: "\u{2014}".to_owned(),
+
+        // DRAFT, NEEDS APPROVAL
+        rail_chat: "Chat".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        rail_open_chat: "Open Chat".to_owned(),
 
         // DRAFT, NEEDS APPROVAL
         model_picker_accessibility: "Choose model, currently {model}".to_owned(),

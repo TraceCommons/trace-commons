@@ -179,12 +179,12 @@ enum DebugScreenshot {
             // The stores loaded above stand in for the rail's own, whose
             // attaching task never runs here.
             let railData = EdgeRailData(traces: traces, inference: inference, home: home)
-            for peek in EdgeRailPeek.allCases {
+            for peek in EdgeRailPeek.shown(chat: model.chatMainExperienceEnabled) {
                 let state = EdgeRailState()
                 state.open = true
                 state.peek = peek
                 render(
-                    EdgeRailView(state: state, data: railData, request: { _, _ in })
+                    EdgeRailView(state: state, data: railData, navigation: MainWindowNavigation(), request: { _, _ in })
                         .environmentObject(model),
                     to: directory + "/macos-shell-edge-rail-\(peek).png",
                     size: CGSize(width: EdgeRailGeometry.openWidth, height: GlassTokens.Size.edgeRailOpenHeight)

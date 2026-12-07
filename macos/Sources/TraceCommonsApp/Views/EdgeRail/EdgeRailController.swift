@@ -24,11 +24,15 @@ final class EdgeRailController {
     private let state = EdgeRailState()
     private lazy var opening = EdgeRailOpening(state: state) { [weak self] open in self?.place(open: open) }
     private weak var model: AppModel?
+    /// The app's navigation, for the Chat peek's New chat (`requestNewChat`).
+    private weak var navigation: MainWindowNavigation?
     private var screenObserver: NSObjectProtocol?
 
-    /// Hands the rail the app's model, and shows it if the switch is on.
-    func attach(model: AppModel) {
+    /// Hands the rail the app's model and navigation, and shows it if the
+    /// switch is on.
+    func attach(model: AppModel, navigation: MainWindowNavigation) {
         self.model = model
+        self.navigation = navigation
         apply(EdgeRailPreference.isEnabled())
     }
 
@@ -46,7 +50,8 @@ final class EdgeRailController {
     private func show() {
         guard panel == nil, let model else { return }
         let panel = EdgeRailPanel()
-        let root = EdgeRailView(state: state, request: { [weak self] in self?.opening.set($0, animation: $1) })
+        let root = EdgeRailView(state: state, navigation: navigation,
+                                request: { [weak self] in self?.opening.set($0, animation: $1) })
             .environmentObject(model)
             .tint(GlassTokens.Color.purpleSoft.color)
             // No focus ring drawn round controls (owner, 2026-10-11).
@@ -179,11 +184,24 @@ final class EdgeRailState {
 
 /// The rail's icons, top to bottom (owner, 2026-10-11): one per tab of
 /// the app, each peek a compact summary of that tab. Home's is gone (owner,
-/// 2026-10-22). The app's own tile closes the rail.
+/// 2026-10-22). The app's own tile closes the rail. Chat is a third peek
+/// only while `chat_main_experience` is on (owner, 2026-12-06).
 enum EdgeRailPeek: CaseIterable, Identifiable {
-    case privateAI, traces
+    case privateAI, traces, chat
 
     var id: Self { self }
+
+    /// The peeks the rail draws: Chat's only with the flag on, so with it
+    /// off the rail is the rail it was.
+    static func shown(chat: Bool) -> [EdgeRailPeek] {
+        chat ? allCases : allCases.filter { $0 != .chat }
+    }
+
+    /// The peek to draw for `selected`: Private AI's when the selected one
+    /// is no longer shown (Chat's, after the flag turned off).
+    static func resolved(_ selected: EdgeRailPeek, chat: Bool) -> EdgeRailPeek {
+        shown(chat: chat).contains(selected) ? selected : .privateAI
+    }
 
     /// The icon: a shield for Private AI (owner, 2026-10-11, in place of
     /// the key), and four connected nodes in a T for Traces (owner,
@@ -192,6 +210,7 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
         switch self {
         case .privateAI: .symbol("shield")
         case .traces: .traceNodes
+        case .chat: .symbol("bubble.left.and.bubble.right")
         }
     }
 
@@ -200,6 +219,7 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
         switch self {
         case .privateAI: nav?.privateAI ?? ""
         case .traces: shell?.tabTraces ?? ""
+        case .chat: ChatWords.railChat
         }
     }
 }

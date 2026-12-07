@@ -640,7 +640,7 @@ private struct Launcher: View {
         appDelegate.compute = compute
         appDelegate.model = model
         // The edge rail, if the contributor turned it on in Settings.
-        EdgeRailController.shared.attach(model: model)
+        EdgeRailController.shared.attach(model: model, navigation: navigation)
         navigation.registerServiceStart { startServices() }
         activateServices()
         // The only thing a digest action may do is open the Monitor at
