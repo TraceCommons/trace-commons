@@ -318,11 +318,11 @@ final class RoutingBindingTests: XCTestCase {
         let maker = try XCTUnwrap(
             RoutingCard.declaration(
                 """
-                private static func makePanel(
-                    canChooseDirectories: Bool = true,
-                    canChooseFiles: Bool,
-                    allowsMultipleSelection: Bool
-                ) -> NSOpenPanel {
+                    private static func makePanel(
+                        canChooseDirectories: Bool = true,
+                        canChooseFiles: Bool,
+                        allowsMultipleSelection: Bool
+                    ) -> NSOpenPanel {
                 """, in: RoutingCard.panelPath)
         )
         XCTAssertTrue(maker.contains("panel.canChooseDirectories = canChooseDirectories"), maker)
