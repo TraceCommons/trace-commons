@@ -91,7 +91,8 @@ const CATALOGUE_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Daemon-owned coordinator for Gateway Chat state, routing, and streaming.
 pub struct ChatService {
-    persistent: Result<ChatStore, ChatStoreError>,
+    state_dir: std::path::PathBuf,
+    persistent: std::sync::OnceLock<Result<ChatStore, ChatStoreError>>,
     pub(crate) ephemeral: EphemeralStore,
     route: ChatRoute,
     ledger: Arc<ChatLedger>,
@@ -105,19 +106,15 @@ impl std::fmt::Debug for ChatService {
 }
 
 impl ChatService {
-    /// Open `chat.sqlite` (fail-soft so a corrupt chat DB never blocks daemon
-    /// startup; chat persistence methods refuse with `chat-storage-unavailable`)
-    /// and prepare the idle `ChatRoute` + `ChatLedger`.
+    /// Prepare the idle route and ledger. Open the database only when a
+    /// chat operation needs it, so an unused chat store holds no file handle.
     #[must_use]
     pub fn open(store: &ConfigStore) -> Self {
-        let persistent = ChatStore::open(store);
-        if let Ok(ref db) = persistent {
-            let _ = db.mark_orphaned_streaming_cancelled();
-        }
         let ledger = Arc::new(ChatLedger::new(store));
         let route = ChatRoute::new(store, Arc::clone(&ledger));
         Self {
-            persistent,
+            state_dir: store.dir().to_path_buf(),
+            persistent: std::sync::OnceLock::new(),
             ephemeral: EphemeralStore::new(),
             route,
             ledger,
@@ -136,7 +133,16 @@ impl ChatService {
     }
 
     pub(crate) fn persistent_store(&self) -> Result<&ChatStore, ChatStoreError> {
-        self.persistent.as_ref().map_err(|err| *err)
+        self.persistent
+            .get_or_init(|| {
+                let opened = ChatStore::open_in_dir(&self.state_dir);
+                if let Ok(ref db) = opened {
+                    let _ = db.mark_orphaned_streaming_cancelled();
+                }
+                opened
+            })
+            .as_ref()
+            .map_err(|err| *err)
     }
 
     /// Synchronous, non-blocking teardown hook for `EmbeddedDaemon::close`.
