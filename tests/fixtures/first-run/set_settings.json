@@ -39,6 +39,7 @@
     "insights_recap_card_enabled": true,
     "subscription_usage_codex_enabled": true,
     "subscription_usage_claude_on": true,
+    "subscription_usage_gemini_on": true,
     "subscription_usage_claude_enabled": false,
     "suggestions_enabled": true,
     "settlement_estimate_enabled": true,
