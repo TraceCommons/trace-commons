@@ -97,12 +97,26 @@ final class NativeOnboardingRenderTests: XCTestCase {
         var closed = false
         try render(ZStack {
             FirstRunBackdrop()
-            AgentConfigurationScreen(copy: guidance) { closed = true }
+            AgentConfigurationScreen(
+                copy: guidance, onClose: { closed = true }, start: copy.welcome.start, onStart: {})
         },
             size: CGSize(width: 860, height: 640),
             to: directory.appendingPathComponent("agent-configuration-inline.png"))
         XCTAssertFalse(closed)
         XCTAssertEqual(runner.state, before)
+    }
+
+    /// Get started on the agent guidance hides it and takes Welcome's own
+    /// step to Tools, without a daemon call.
+    @MainActor
+    func testAgentGuidanceGetStartedTakesWelcomesStep() {
+        let daemon = RecordingFirstRunDaemon()
+        let runner = FirstRunRunner(state: FirstRunState(step: .welcome), daemon: daemon)
+        var hidden = false
+        WelcomeScreen.startFromAgentGuidance(runner: runner) { hidden = true }
+        XCTAssertTrue(hidden)
+        XCTAssertEqual(runner.state.step, .tools)
+        XCTAssertTrue(daemon.log.isEmpty)
     }
 
     @MainActor

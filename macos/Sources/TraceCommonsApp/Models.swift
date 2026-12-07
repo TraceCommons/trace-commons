@@ -222,6 +222,7 @@ struct QueueEntry: Decodable, Identifiable, Hashable {
         case "gemini-cli", "gemini_cli": return "Gemini CLI"
         case "cline": return "Cline"
         case "opencode": return "OpenCode"
+        case "hermes": return "Hermes"
         case "antigravity": return "Antigravity"
         case "trajectory", "letta_trajectory": return "Letta trajectory"
         default:
@@ -1182,5 +1183,52 @@ struct TokenStorageView: Decodable, Equatable {
         case cleanupTooltip = "cleanup_tooltip"
         case discardLabel = "discard_label", discardTitle = "discard_title", discardConfirmation = "discard_confirmation"
         case cancelLabel = "cancel_label", confirmLabel = "confirm_label", failureLine = "failure_line"
+    }
+}
+
+struct HermesPackStatus: Decodable, Equatable, Sendable {
+    let pluginInstalled: Bool
+    let skillInstalled: Bool
+    let soulPresent: Bool
+    enum CodingKeys: String, CodingKey {
+        case pluginInstalled = "plugin_installed"
+        case skillInstalled = "skill_installed"
+        case soulPresent = "soul_present"
+    }
+}
+
+struct HermesDaemonStatus: Decodable, Equatable, Sendable {
+    let binaryFound: Bool
+    let hermesHome: String?
+    let hermesHomeExists: Bool
+    let configPath: String?
+    let configExists: Bool
+    let wired: Bool
+    let profiles: [String]
+    let pack: HermesPackStatus
+    enum CodingKeys: String, CodingKey {
+        case binaryFound = "binary_found"
+        case hermesHome = "hermes_home"
+        case hermesHomeExists = "hermes_home_exists"
+        case configPath = "config_path"
+        case configExists = "config_exists"
+        case wired, profiles, pack
+    }
+}
+
+struct HermesPluginInstallReport: Decodable, Equatable, Sendable {
+    let targetDir: String
+    let pluginPath: String
+    let skillPath: String
+    let soulPath: String?
+    let soulWritten: Bool
+    let soulSkippedExisting: Bool
+    enum CodingKeys: String, CodingKey {
+        case targetDir = "target_dir"
+        case pluginPath = "plugin_path"
+        case skillPath = "skill_path"
+        case soulPath = "soul_path"
+        case soulWritten = "soul_written"
+        case soulSkippedExisting = "soul_skipped_existing"
     }
 }

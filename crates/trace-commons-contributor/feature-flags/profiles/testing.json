@@ -1,15 +1,17 @@
 {
   "schema_version": 1,
-  "registry_version": 6,
+  "registry_version": 7,
   "environment": "testing",
   "capabilities": [
     "claude_desktop_private_ai_v1",
+    "hermes_integration_v1",
     "insights_skills_v1",
     "skills_catalog_suggestions_v1",
     "skills_server_catalog_v1"
   ],
   "remote_enable": [
     "claude_desktop_private_ai",
+    "hermes_integration",
     "insights_skills",
     "skills_catalog_suggestions",
     "skills_server_catalog"

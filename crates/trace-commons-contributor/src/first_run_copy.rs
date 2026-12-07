@@ -526,6 +526,52 @@ pub struct AgentConfigurationCopy {
     pub close: &'static str,
 }
 
+/// The sample prompt the agent guidance copies: the part of
+/// `docs/examples/agent-configuration-prompt.md` after its `---` rule. The
+/// lines above the rule speak to the person reading the doc, not to the
+/// agent, so they never reach the clipboard. The doc names the production
+/// app; a staging build names its own channel instead, so its prompt never
+/// points the agent at production's app and state (`channel`: a staging
+/// build never shows production's command).
+fn agent_configuration_prompt() -> &'static str {
+    static PROMPT: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        for_channel(
+            after_rule(include_str!(
+                "../../../docs/examples/agent-configuration-prompt.md"
+            )),
+            crate::channel::CHANNEL,
+        )
+    });
+    PROMPT.as_str()
+}
+
+/// The doc's line naming the app the agent configures, for production.
+const PRODUCTION_APP_LINE: &str = "App: the production Near AI Gateway app on this computer.";
+
+/// `prompt` with its app line naming `channel` rather than production.
+fn for_channel(prompt: &str, channel: &str) -> String {
+    prompt.replacen(
+        PRODUCTION_APP_LINE,
+        &PRODUCTION_APP_LINE.replacen("production", channel, 1),
+        1,
+    )
+}
+
+/// What follows the first line that is only `---`, trimmed, or all of `doc`
+/// when there is no such line. A line may end in `\r\n`: a Windows checkout
+/// with `core.autocrlf` gives the included doc CRLF endings, so a search for
+/// `"\n---\n"` would miss the rule there and copy the doc's heading too.
+fn after_rule(doc: &str) -> &str {
+    let mut end = 0;
+    for line in doc.split_inclusive('\n') {
+        end += line.len();
+        if line.trim_end() == "---" {
+            return doc[end..].trim();
+        }
+    }
+    doc.trim()
+}
+
 /// Every first-run string, grouped by screen.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct FirstRunCopy {
@@ -548,9 +594,9 @@ pub fn first_run_copy() -> FirstRunCopy {
         agent_configuration: AgentConfigurationCopy {
             action: "Set up with an agent",
             title: "Set up with your AI agent",
-            body: "Copy this prompt into a terminal-capable AI agent, then replace the bracketed details with your preferences.",
-            prerequisite: "Keep the app open. If the agent reports that the app is not ready, continue setup in the app, then try again.",
-            prompt: include_str!("../../../docs/examples/agent-configuration-prompt.md"),
+            body: "Copy this prompt into an AI agent that can use your terminal.",
+            prerequisite: "Press Get started and sign in first. Keep the app open while we process the request.",
+            prompt: agent_configuration_prompt(),
             copy: "Copy prompt",
             copied: "Copied",
             close: "Close",
@@ -1362,6 +1408,65 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    /// The copied prompt is the agent's part of the doc alone, and works as
+    /// it is: no doc heading or note to the reader, and no bracketed blank
+    /// left for a person to fill in before pasting it.
+    #[test]
+    fn agent_prompt_is_ready_to_paste() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert!(prompt.starts_with("Configure my "), "{prompt}");
+        assert!(!prompt.contains("# Sample prompt"), "{prompt}");
+        assert!(!prompt.contains("---"), "{prompt}");
+        assert!(!prompt.contains('['), "a blank to fill in: {prompt}");
+        assert!(prompt.contains("Do not approve or submit individual traces"));
+    }
+
+    /// The copied prompt names this build's own channel, so a staging
+    /// build's agent never configures the production app. The doc must keep
+    /// the exact line `for_channel` rewrites, or a staging build would copy
+    /// production's.
+    #[test]
+    fn agent_prompt_names_this_builds_channel() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert_eq!(
+            prompt.matches(PRODUCTION_APP_LINE).count(),
+            usize::from(crate::channel::CHANNEL == "production")
+        );
+        assert!(prompt.contains(&format!(
+            "App: the {} Near AI Gateway app on this computer.",
+            crate::channel::CHANNEL
+        )));
+        let staging = super::for_channel(prompt, "staging");
+        assert!(staging.contains("App: the staging Near AI Gateway app on this computer."));
+        assert!(!staging.contains("production"), "{staging}");
+    }
+
+    /// The defaults keep what the person already chose and leave finishing
+    /// setup to the app, so pasting the prompt unchanged neither replaces
+    /// chosen data uses nor completes setup under an open first run.
+    #[test]
+    fn agent_prompt_defaults_keep_existing_choices() {
+        let prompt = first_run_copy().agent_configuration.prompt;
+        assert!(prompt.contains("Setup: leave setup for me to finish in the app."));
+        assert!(prompt.contains("Data uses: keep my current data uses."));
+        assert!(!prompt.contains("only the required use. Choose no optional uses."));
+    }
+
+    /// The rule is found with either line ending, so a Windows checkout's
+    /// CRLF copy of the doc still splits there.
+    #[test]
+    fn the_prompt_follows_the_rule_with_either_line_ending() {
+        let lf = "# Heading\n\nNote.\n\n---\n\nConfigure my app.\nSecond line.\n";
+        let crlf = lf.replace('\n', "\r\n");
+        assert_eq!(super::after_rule(lf), "Configure my app.\nSecond line.");
+        assert_eq!(
+            super::after_rule(&crlf),
+            "Configure my app.\r\nSecond line."
+        );
+        // A `---` inside a line is not the rule; no rule keeps everything.
+        assert_eq!(super::after_rule("a --- b\nc"), "a --- b\nc");
     }
 
     #[test]

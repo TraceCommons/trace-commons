@@ -18,7 +18,7 @@ public enum StripCondition
 public enum StripMark
 {
     None,
-    /// <summary>Something new to look at: a hollow ring in the badge's empty slot.</summary>
+    /// <summary>Something new to look at: here a hollow ring in the badge's empty slot. macOS and GTK now draw a small solid dot (<c>GlassMenuBarStrip.newsDot</c>); this tray is not yet ported to it.</summary>
     News,
     /// <summary>Some decisions owed are idle sessions: a halo round the badge.</summary>
     Ready,
@@ -37,7 +37,7 @@ public readonly record struct StripMarkWords(string Accessibility, string Toolti
 /// <summary>
 /// The tray icon: the Mac's menu-bar item (<c>GlassMenuBarStrip</c>,
 /// macos/Sources/TCDesign/Components/MenuBarPanel.swift:297-724, and
-/// <c>MenuPanelStatus</c>, Views/Monitor/MenuBarGlassPanel.swift:827-882)
+/// <c>MenuPanelStatus</c>, Views/Monitor/MenuBarGlassPanel.swift)
 /// drawn for the notification area. The NEAR AI N in the logo kit's single
 /// ink, the decisions-owed badge cut out of that ink (99+ past 99, never
 /// red), the news ring in the badge's empty slot on a live strip, the halo
@@ -74,7 +74,7 @@ public static class TrayStrip
     public const double HaloLine = 2;
     public const double HaloReach = HaloInset + HaloLine / 2;
 
-    /// <summary>MenuBarPanel.swift:717-719: the news ring, 9 points stroked 1.5.</summary>
+    /// <summary>The news ring, 9 points stroked 1.5: the Mac's old news mark. The Mac (GlassMenuBarStrip.slot) and GTK now draw a small solid dot (GlassMenuBarStrip.newsDot) level with the mark's top; this tray still draws the ring until it is ported to the dot.</summary>
     public const double RingSize = 9;
     public const double RingLine = 1.5;
 
@@ -152,7 +152,7 @@ public static class TrayStrip
         return badge is > 0 ? badge : null;
     }
 
-    /// <summary>MenuBarPanel.swift:394-401: the ring only with no badge on a live strip, the halo only round a drawn badge.</summary>
+    /// <summary><c>GlassMenuBarStrip.shownMark</c> (MenuBarPanel.swift): the news mark only with no badge on a live strip, the halo only round a drawn badge.</summary>
     public static StripMark ShownMark(StripMark mark, int? badge, StripCondition condition)
     {
         bool badgeShown = ShownBadge(badge, condition) is not null;

@@ -59,7 +59,6 @@ final class MenuPanelStore {
     /// Authoritative enrollment-scoped age from `status`. No app defaults or
     /// capped history page can establish the first trace for this account.
     private(set) var firstTraceAt: Date?
-    private var traceAgeRead = false
     /// Fences replies still in flight when a different daemon is attached.
     private var clientGeneration = 0
     /// Menu opening and event refreshes can overlap on one connection. Only
@@ -123,7 +122,6 @@ final class MenuPanelStore {
         calls = []
         activity = nil
         firstTraceAt = nil
-        traceAgeRead = false
         unreadable = []
         confirming = nil
         overrideRefusal = nil
@@ -337,7 +335,6 @@ final class MenuPanelStore {
         if let value = newStatus {
             status = value
             firstTraceAt = value.firstTraceAt
-            traceAgeRead = true
         } else {
             failed.insert(.status)
         }
@@ -454,12 +451,19 @@ final class MenuPanelStore {
         return span ?? MenuPanelData.Span(end: stripNow)
     }
 
-    /// Keep the established wide loading layout until the daemon answers,
-    /// avoiding a narrow flash for an existing account. Once read, only the
-    /// enrollment's authoritative age controls the graph; failed refreshes
-    /// retain its last known width while the strip draws as unavailable.
+    /// Whether traces have recurred over several days, so the menu-bar item
+    /// may draw its graph (`MenuPanelData.showsGraph`). The strip still
+    /// leaves the graph out while it has no bar to draw
+    /// (`GlassMenuBarStrip`), so a quiet day, a load or an unreadable daemon
+    /// never shows an empty line. Counted from the same traces the strip
+    /// draws; before the first read there are none, so the item starts as
+    /// the mark alone.
     var stripShowsGraph: Bool {
-        !traceAgeRead || MenuPanelData.showsGraph(firstTraceAt: firstTraceAt, now: stripNow)
+        MenuPanelData.showsGraph(
+            traceTimes: history.compactMap(\.submittedAt) + TracesGraphModel.keptTimes(pending, tool: nil),
+            capped: history.count >= HomeStore.historyLimit,
+            oldestListed: history.compactMap(\.submittedAt).min(),
+            firstTraceAt: firstTraceAt, now: stripNow)
     }
 }
 
@@ -607,14 +611,46 @@ enum MenuPanelData {
         }
     }
 
-    /// How old the oldest trace must be before the menu-bar item draws its
-    /// graph (owner, 2026-11-12: no graph without a few days of data).
+    /// How many of the last `recentDays` calendar days, today included,
+    /// must have a trace before the menu-bar item draws its graph (owner,
+    /// 2026-12-01: only with activity recurring over several days, and
+    /// never an empty line; 2026-11-12 had gated on age alone).
+    static let activeDaysForGraph = 3
+    static let recentDays = 7
+
+    /// How old the enrollment's first trace must be to stand in for the
+    /// day count when the history page is full.
     static let graphAfter: TimeInterval = 3 * 24 * 3600
 
-    /// Whether the menu-bar item draws its graph: the oldest trace seen is
-    /// at least `graphAfter` old. No trace seen yet draws none.
-    static func showsGraph(firstTraceAt: Date?, now: Date) -> Bool {
+    /// Whether traces have recurred over several days: at least
+    /// `activeDaysForGraph` of the last `recentDays` days have a trace
+    /// shared or found during this enrollment.
+    ///
+    /// History and the queue survive unenrollment and carry no enrollment,
+    /// so only times at or after `firstTraceAt` count: the daemon keeps that
+    /// date to this enrollment (`first_trace.rs`), and a previous account's
+    /// traces never open a new account's graph. With no first trace there
+    /// is nothing of this enrollment's to count.
+    ///
+    /// `capped` says the history page was full. Its rows are the newest, so
+    /// when `oldestListed`, its oldest shared time, is before the window the
+    /// page already lists every trace in it and the day count stands. Only
+    /// when the page ends inside the window are the earlier days unknown,
+    /// not quiet: a busy enrollment whose first trace is `graphAfter` old
+    /// then counts.
+    static func showsGraph(
+        traceTimes: [Date], capped: Bool, oldestListed: Date?, firstTraceAt: Date?, now: Date,
+        calendar: Calendar = .current
+    ) -> Bool {
         guard let firstTraceAt else { return false }
+        let today = calendar.startOfDay(for: now)
+        guard let since = calendar.date(byAdding: .day, value: -(recentDays - 1), to: today) else { return false }
+        let days = Set(traceTimes
+            .filter { $0 >= since && $0 >= firstTraceAt && $0 <= now }
+            .map { calendar.startOfDay(for: $0) })
+        if days.count >= activeDaysForGraph { return true }
+        guard capped else { return false }
+        if let oldestListed, oldestListed < since { return false }
         return now.timeIntervalSince(firstTraceAt) >= graphAfter
     }
 

@@ -304,9 +304,10 @@ public struct GlassDayGraph: View {
 /// decisions owed, 99+ past 99, sits against the bars' bottom-right
 /// corner, clear of the newest step; hidden at zero or unknown.
 ///
-/// The bars are left out until the caller has a few days of trace data
-/// to draw (owner, 2026-11-12): until then the item is the mark and the
-/// badge's slot alone. The badge is the mark's own ink with its figure cut
+/// The bars are left out until the caller has traces on at least 3 of the
+/// last 7 days (the app's `MenuPanelData.showsGraph`), and while no step
+/// has a bar to draw (`drawsGraph`): until then the item is the mark and
+/// the badge's slot alone. The badge is the mark's own ink with its figure cut
 /// out of it, never red (owner, 2026-11-12).
 ///
 /// The mark and the bars take the menu bar's appearance from
@@ -335,12 +336,12 @@ public struct GlassMenuBarStrip: View {
     }
 
     /// The re-engagement mark the core lit. It never replaces or hides a
-    /// higher state: the news ring sits in the badge's slot only while that
+    /// higher state: the news dot sits in the badge's slot only while that
     /// slot is empty on a live strip, and the halo only rings a badge that
     /// is drawn.
     public enum Mark: Equatable, Sendable {
         case none
-        /// Something new to look at: a small hollow ring.
+        /// Something new to look at: a small solid dot.
         case news
         /// Some decisions owed are idle sessions: a halo around the badge.
         case ready
@@ -371,7 +372,8 @@ public struct GlassMenuBarStrip: View {
     /// empty ones. A zero draws no segment either, as a trace zero does, so
     /// known steps with no calls and unknown ones draw the same; the
     /// popover has the counts. `graph` false draws no bars and no centre
-    /// line: the mark, then the badge's slot.
+    /// line: the mark, then the badge's slot. `graph` true draws them only
+    /// while some step has a bar (`drawsGraph`).
     /// `creditBurst`, when non-nil, is elapsed seconds into a credit-arrival
     /// gold gleam and mini coin burst drawn within the strip's own bounds so
     /// the menu-bar item's width never jitters.
@@ -388,7 +390,7 @@ public struct GlassMenuBarStrip: View {
         self.creditBurst = creditBurst
     }
 
-    /// The mark drawn: the ring only with no badge on a live strip (no
+    /// The mark drawn: the news dot only with no badge on a live strip (no
     /// attention mark, not paused, not unavailable), the halo only around
     /// a badge that is drawn.
     nonisolated public static func shownMark(_ mark: Mark, badge: Int?, condition: Condition) -> Mark {
@@ -426,6 +428,14 @@ public struct GlassMenuBarStrip: View {
     static func offset(_ count: Int, max: Int) -> CGFloat {
         guard count > 0, max > 0 else { return 0 }
         return Swift.max(least, (reach * CGFloat(count) / CGFloat(max)).rounded())
+    }
+
+    /// Whether the graph is drawn: asked for, and with at least one bar to
+    /// draw. A graph with no bars is only its centre line, which says
+    /// nothing (owner, 2026-12-01), so a quiet span, a load and unreadable
+    /// data draw the mark alone.
+    static func drawsGraph(_ graph: Bool, steps: [Step]) -> Bool {
+        graph && steps.contains { $0 != Step() }
     }
 
     /// The Private AI steps drawn: none while unknown or unavailable.
@@ -475,6 +485,10 @@ public struct GlassMenuBarStrip: View {
     public static let haloReach: CGFloat = haloInset + haloLine / 2
     static let haloInset: CGFloat = 2.5
     static let haloLine: CGFloat = 2
+
+    /// The news dot's side, and its gap from what it follows.
+    static let newsDot: CGFloat = 6
+    static let newsDotGap: CGFloat = 1
 
     /// The item's height, the mark's side and the gap after it.
     static let height: CGFloat = 22
@@ -558,12 +572,36 @@ public struct GlassMenuBarStrip: View {
     }
 
     /// Where a strip coin sits `t` seconds into the burst, relative to the
-    /// brand mark's centre.
+    /// brand mark's centre. The GTK tray ports this line for line
+    /// (`tray_icon::credit::offset`, whose test reads it here).
     static func stripCoinOffset(_ coin: GlassCoinBurst.Coin, at t: Double) -> CGVector {
         let flown = max(0, t - coin.delay)
         let reach = coin.speed * (1 - exp(-stripDrag * flown)) / stripDrag
         let fall = 0.5 * stripGravity * flown * flown
         return CGVector(dx: cos(coin.angle) * reach, dy: sin(coin.angle) * reach * 0.45 + fall)
+    }
+
+    /// The same, with its reach to the right, the side the canvas's edge
+    /// cuts off, shortened by `sideways`, and only that.
+    static func stripCoinOffset(_ coin: GlassCoinBurst.Coin, at t: Double, sideways: Double) -> CGVector {
+        let free = stripCoinOffset(coin, at: t)
+        return CGVector(dx: free.dx > 0 ? free.dx * sideways : free.dx, dy: free.dy)
+    }
+
+    /// The farthest a strip coin flies side to side, and the widest one.
+    static let stripFarthest = (stripCoins.map(\.speed).max() ?? 0) / stripDrag
+    static let stripWidest = stripCoins.map(\.diameter).max() ?? 0
+
+    /// How much of its reach a strip coin flies to the right in a canvas
+    /// `width` wide: all of it when the graph leaves room, a small part when
+    /// only the mark is drawn, so that no coin passes the edge. The burst
+    /// shrinks to the canvas, as the Balance tile's does
+    /// (`GlassCoinBurst.sideways(room:)`), rather than losing the coins that
+    /// pass it: with the 14pt mark-only canvas, culling hid most of them.
+    static func stripSideways(width: CGFloat) -> Double {
+        // The canvas draws a coin only 1pt inside its edge.
+        let room = width - 1 - markSize / 2
+        return max(0, min(1, Double(room - stripWidest) / stripFarthest))
     }
 
     /// A token in the bar's scheme, never left for the system to resolve.
@@ -573,6 +611,7 @@ public struct GlassMenuBarStrip: View {
 
     public var body: some View {
         let steps = Self.steps(traces: traces, privateAI: privateAI, condition: condition)
+        let graph = Self.drawsGraph(self.graph, steps: steps)
         let grey = Self.grey(condition)
         let markInk = ink(GlassTokens.Color.menuItemMark)
         let paused = markInk.opacity(0.45)
@@ -647,16 +686,20 @@ public struct GlassMenuBarStrip: View {
                 if let t = burstTime {
                     var burstContext = context
                     burstContext.opacity = GlassCoinBurst.opacity(at: t)
+                    let sideways = Self.stripSideways(width: size.width)
                     for coin in Self.stripCoins {
                         let flown = t - coin.delay
                         guard flown > 0 else { continue }
-                        let delta = Self.stripCoinOffset(coin, at: t)
+                        let delta = Self.stripCoinOffset(coin, at: t, sideways: sideways)
                         let point = CGPoint(x: markCentre.x + delta.dx, y: markCentre.y + delta.dy)
+                        // Side to side the reach already fits the canvas;
+                        // this drops only a coin that has fallen or risen
+                        // past the bar's height.
                         guard point.x >= 1, point.x <= size.width - 1,
                               point.y >= 1, point.y <= size.height - 1
                         else { continue }
                         if flown < 0.45 {
-                            let back = Self.stripCoinOffset(coin, at: max(0, t - 0.04))
+                            let back = Self.stripCoinOffset(coin, at: max(0, t - 0.04), sideways: sideways)
                             let dot = coin.diameter * 0.38
                             burstContext.fill(
                                 Path(ellipseIn: CGRect(
@@ -677,7 +720,7 @@ public struct GlassMenuBarStrip: View {
     }
 
     /// What sits in the badge's slot past the bars: the count, the attention
-    /// mark, the news ring, or nothing.
+    /// mark, the news dot, or nothing.
     @ViewBuilder
     private var slot: some View {
         let shownMark = Self.shownMark(mark, badge: badge, condition: condition)
@@ -711,12 +754,16 @@ public struct GlassMenuBarStrip: View {
                 .background(Capsule().fill(GlassTokens.Color.menuModeNever.color))
                 .padding(.bottom, Self.badgeLift)
         } else if shownMark == .news {
-            // The news ring, hollow, in the badge's slot.
+            // The news dot: small, solid and level with the mark's top, as
+            // an unread dot is. The hollow ring it replaced sat where the
+            // count sits, at the count's size, and read as a badge that had
+            // lost its figure (owner, 2026-12-01).
             Circle()
-                .stroke(ink(GlassTokens.Color.purpleText).color, lineWidth: 1.5)
-                .frame(width: 9, height: 9)
-                .frame(width: 16, height: 16)
-                .padding(.bottom, Self.badgeLift)
+                .fill(ink(GlassTokens.Color.purpleText).color)
+                .frame(width: Self.newsDot, height: Self.newsDot)
+                .padding(.leading, Self.newsDotGap)
+                .padding(.top, (Self.height - Self.markSize) / 2)
+                .frame(height: Self.height, alignment: .top)
         }
     }
 }

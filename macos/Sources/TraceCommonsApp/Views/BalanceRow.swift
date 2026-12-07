@@ -79,9 +79,9 @@ struct BalanceRow: View {
             }
             // When the question was put -- not when the service updated
             // anything, which is a claim nothing here supports.
-            TimelineView(.periodic(from: .now, by: 30)) { context in
+            GlassPeriodicTimeline(from: .now, by: 30) { date in
                 if let observed = BalanceSurface.observedLine(
-                    status, now: context.date, calls: model.balanceCalls)
+                    status, now: date, calls: model.balanceCalls)
                 {
                     Text(observed).glassType(GlassTokens.TypeScale.caption).foregroundStyle(GlassColor.textSecondary)
                 }

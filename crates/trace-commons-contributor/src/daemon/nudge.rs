@@ -34,8 +34,9 @@
 //! these" beside "arm this folder" is two asks at once.
 //!
 //! **The menu-bar mark** ([`mark`]) is decided here too, from the same
-//! snapshots: `news` (a hollow ring below paused, only while nothing is
-//! owed) for verdict news that is unacknowledged and younger than
+//! snapshots: `news` (a small solid dot past the mark on macOS and GTK, a
+//! hollow ring in the badge's slot on Windows until its tray is ported;
+//! below paused, only while nothing is owed) for verdict news that is unacknowledged and younger than
 //! [`NEWS_MARK_TTL`], and `ready` (a halo around the badge, only while
 //! something is owed) for idle-session candidates. It clears by fact, never
 //! because a panel or window was opened.

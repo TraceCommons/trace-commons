@@ -118,7 +118,8 @@ public enum NudgeSurface {
     /// The menu-bar mark the daemon lit.
     public enum Mark: Equatable, Sendable {
         case none
-        /// Something new to look at: a small ring in the badge's slot.
+        /// Something new to look at: a small solid dot past the mark, level
+        /// with its top, while the badge's slot is empty.
         case news
         /// Some of the decisions owed are idle sessions: a halo around the
         /// badge.

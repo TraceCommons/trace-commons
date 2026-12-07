@@ -90,7 +90,7 @@ pub fn render(challenge: &NearWalletChallenge) -> Result<String, NearWalletError
     let wallets = manifest["wallets"]
         .as_array_mut()
         .ok_or(NearWalletError::Unavailable)?;
-    for wallet in wallets {
+    for wallet in wallets.iter_mut() {
         let id = wallet["id"]
             .as_str()
             .ok_or(NearWalletError::Unavailable)?
@@ -108,6 +108,19 @@ pub fn render(challenge: &NearWalletChallenge) -> Result<String, NearWalletError
             object.remove("sha256");
         }
     }
+    // NEAR Connect renders the choice. The browser script handles this built-in
+    // entry before the SDK's executor path, so it has no executor or permissions.
+    wallets.push(serde_json::json!({
+        "id": "intear-wallet",
+        "name": "Intear Wallet",
+        "icon": "https://wallet.intear.tech/favicon.svg",
+        "website": "https://wallet.intear.tech",
+        "version": "1.0.0",
+        "type": "sandbox",
+        "platform": { "web": "https://wallet.intear.tech" },
+        "permissions": {},
+        "features": { "mainnet": true, "signMessage": true, "signInWithoutAddKey": true }
+    }));
     configuration["manifest"] = manifest;
     configuration["cspNonce"] = Value::String(nonce.clone());
     configuration["copy"] = crate::private_inference_copy::wallet_browser_copy();

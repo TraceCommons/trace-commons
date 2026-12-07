@@ -67,16 +67,16 @@ final class NudgeMenuBarTests: XCTestCase {
         """#
 
     /// The spoken label and the tooltip say what the strip draws: the
-    /// core's mark sentence only while the ring or halo is on screen, never
+    /// core's mark sentence only while the news dot or halo is on screen, never
     /// for a mark the badge or the condition hid.
     func test_theMarksWordsFollowTheMarkTheStripDraws() throws {
         let news = try DaemonDataDecoding.decoder().decode(DaemonData.Status.self, from: Data(Self.newsStatus.utf8)).nudge
-        // The ring, drawn: no badge, a live strip.
-        let ring = MenuPanelStatus.markWords(news, available: true, badge: nil, condition: .live)
-        XCTAssertEqual(MenuPanelStatus.markAccessibility(base: "Base.", words: ring),
+        // The news dot, drawn: no badge, a live strip.
+        let dot = MenuPanelStatus.markWords(news, available: true, badge: nil, condition: .live)
+        XCTAssertEqual(MenuPanelStatus.markAccessibility(base: "Base.", words: dot),
                        "Base. New: 2 accepted and 1 held for privacy review.")
-        XCTAssertEqual(MenuPanelStatus.markTooltip(ring), "Verdicts are in.")
-        // A badge holds the ring's slot, so no ring is drawn and none is said.
+        XCTAssertEqual(MenuPanelStatus.markTooltip(dot), "Verdicts are in.")
+        // A badge holds the dot's slot, so no dot is drawn and none is said.
         for words in [
             MenuPanelStatus.markWords(news, available: true, badge: 1, condition: .live),
             MenuPanelStatus.markWords(news, available: true, badge: nil, condition: .attention),
@@ -97,7 +97,7 @@ final class NudgeMenuBarTests: XCTestCase {
     }
 
 
-    /// The estimate lights the same ring the verdict news does, on the
+    /// The estimate lights the same news dot the verdict news does, on the
     /// daemon's say-so, and only while the strip can vouch for it.
     func testTheNewsMarkLightsForTheEstimate() throws {
         let json = #"""
@@ -109,7 +109,7 @@ final class NudgeMenuBarTests: XCTestCase {
         XCTAssertEqual(MenuPanelStatus.mark(nudge, available: false), GlassMenuBarStrip.Mark.none)
         let words = MenuPanelStatus.markWords(nudge, available: true, badge: nil, condition: .live)
         XCTAssertEqual(MenuPanelStatus.markTooltip(words), "Estimate ready")
-        // A paused strip does not draw the ring.
+        // A paused strip does not draw the news dot.
         XCTAssertNil(MenuPanelStatus.markWords(nudge, available: true, badge: nil, condition: .paused))
     }
 }

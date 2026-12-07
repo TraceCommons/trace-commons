@@ -468,7 +468,7 @@ final class MonitorNavigationTests: XCTestCase {
                 }
         """), "a request before the core answers must wait, keeping its destination")
         XCTAssertTrue(main.contains("""
-                    .onChange(of: model.onboardingKnown) { _, known in
+                    .onChange(of: snap.onboardingKnown) { _, known in
                         if known { releaseHeldRequest() }
                     }
         """), "the core's answer must release a held request")
@@ -927,7 +927,7 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(main.contains("""
                 MenuBarStripLabel(model: model, store: menuPanel)
                     .task { launch() }
-                    .onChange(of: model.launchOpening, initial: true) { _, opening in
+                    .onChange(of: snap.launchOpening, initial: true) { _, opening in
                         openAtLaunch(opening)
                     }
         """), "the launch request must hang off the always-present label")

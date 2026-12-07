@@ -187,8 +187,8 @@ struct UndoDetail: View {
             Text(redactionBegun).fixedSize(horizontal: false, vertical: true)
         }
         if toast.offerUndo {
-            TimelineView(.periodic(from: at, by: 1)) { context in
-                Text(QueueLegacyWords.approvedAgo(max(0, Int(context.date.timeIntervalSince(at)))))
+            GlassPeriodicTimeline(from: at, by: 1) { date in
+                Text(QueueLegacyWords.approvedAgo(max(0, Int(date.timeIntervalSince(at)))))
                     .monospacedDigit()
             }
         }

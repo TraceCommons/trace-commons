@@ -42,7 +42,7 @@
 //! ## The icon
 //!
 //! The icon is the Mac's menu-bar item: the NEAR AI N in the logo kit's
-//! single ink, with the decisions-owed badge, the news ring and the halo
+//! single ink, with the decisions-owed badge, the news dot and the halo
 //! under the Mac's conditions (`tray_icon`). It is drawn into
 //! `IconPixmap`s, re-drawn when what it shows changes, and the host is told
 //! with `NewIcon`. While pixmaps are offered `IconName` is empty, because a
@@ -371,7 +371,7 @@ impl Item {
     /// outcome than the mark, but it is still better than a broken one,
     /// and this is a bonus surface.
     /// Empty while pixmaps are offered: a host that can resolve a name
-    /// prefers it, and would then never show the badge, ring or halo.
+    /// prefers it, and would then never show the badge, news dot or halo.
     #[zbus(property)]
     fn icon_name(&self) -> String {
         if lock(&self.icon.pixmaps).is_empty() {

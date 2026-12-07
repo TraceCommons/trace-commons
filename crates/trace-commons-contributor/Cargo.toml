@@ -1,6 +1,6 @@
 [package]
 name = "trace-commons-contributor"
-version = "1.0.30"
+version = "1.0.31"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -93,6 +93,8 @@ dirs = "6"
 hex = "0.4"
 # Approved for read-only OpenCode session discovery; already used by IronWire.
 rusqlite = { version = "0.41", features = ["bundled", "hooks", "fallible_uint"] }
+# Approved by user for Hermes Agent config.yaml preview-and-commit routing.
+serde_norway = "0.9.42"
 # OS credential stores approved by the operator on 2026-09-09.
 keyring-core = "=1.0.0"
 # IronWire's proxy, run in-process behind the private_inference switch, and

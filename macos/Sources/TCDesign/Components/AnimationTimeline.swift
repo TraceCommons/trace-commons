@@ -43,6 +43,32 @@ public struct GlassAnimationTimeline<Content: View>: View {
     }
 }
 
+/// A periodic clock that stops ticking while its window is minimized,
+/// occluded, on another Space, or hidden (`glassWindowPresence == .hidden`).
+/// When visibility returns, it resumes immediately on the requested interval.
+public struct GlassPeriodicTimeline<Content: View>: View {
+    private let startDate: Date
+    private let interval: TimeInterval
+    private let content: (Date) -> Content
+    @Environment(\.glassWindowPresence) private var presence
+
+    public init(from startDate: Date, by interval: TimeInterval, @ViewBuilder content: @escaping (Date) -> Content) {
+        self.startDate = startDate
+        self.interval = interval
+        self.content = content
+    }
+
+    public var body: some View {
+        if presence == .hidden {
+            content(Date())
+        } else {
+            TimelineView(.periodic(from: startDate, by: interval)) { timeline in
+                content(timeline.date)
+            }
+        }
+    }
+}
+
 /// Where a view's window stands, for its animations.
 public enum GlassWindowPresence: Equatable, Sendable {
     /// The key window, or the main window of the active app.
@@ -189,6 +215,7 @@ struct GlassWindowVisibilityProbe: NSViewRepresentable {
         /// not, and focus arriving or leaving.
         static let windowNotifications: [Notification.Name] = [
             NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.willMiniaturizeNotification,
             NSWindow.didMiniaturizeNotification,
             NSWindow.didDeminiaturizeNotification,
             NSWindow.didBecomeKeyNotification,
@@ -218,8 +245,15 @@ struct GlassWindowVisibilityProbe: NSViewRepresentable {
                     Self.windowNotifications.map { ($0, window) }
                     + Self.appNotifications.map { ($0, NSApplication.shared) }
                 for (name, object) in names {
+                    let isWillMiniaturize = name == NSWindow.willMiniaturizeNotification
                     observers.append(centre.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
-                        MainActor.assumeIsolated { self?.refresh() }
+                        MainActor.assumeIsolated {
+                            if isWillMiniaturize {
+                                self?.report(.hidden)
+                            } else {
+                                self?.refresh()
+                            }
+                        }
                     })
                 }
             }
@@ -227,7 +261,10 @@ struct GlassWindowVisibilityProbe: NSViewRepresentable {
         }
 
         func refresh() {
-            let now = GlassAnimationGate.presence(window)
+            report(GlassAnimationGate.presence(window))
+        }
+
+        private func report(_ now: GlassWindowPresence) {
             guard now != reported else { return }
             reported = now
             // Reported after the current update: AppKit can move a view
