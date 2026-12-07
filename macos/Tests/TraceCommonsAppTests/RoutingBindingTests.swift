@@ -311,16 +311,21 @@ final class RoutingBindingTests: XCTestCase {
         )
         // The panel is built by `makePanel`, which the file picker for Red
         // Team inputs shares: `choose()` fixes the two arguments that make
-        // it a single-folder chooser, and `makePanel` fixes the two
-        // properties that hold for every caller.
+        // it a single-folder chooser, and `makePanel` defaults to allowing
+        // directories while keeping directory creation off for every caller.
         XCTAssertTrue(
             panel.contains("makePanel(canChooseFiles: false, allowsMultipleSelection: false)"), panel)
         let maker = try XCTUnwrap(
             RoutingCard.declaration(
-                "private static func makePanel(canChooseFiles: Bool, allowsMultipleSelection: Bool) -> NSOpenPanel {",
-                in: RoutingCard.panelPath)
+                """
+                private static func makePanel(
+                    canChooseDirectories: Bool = true,
+                    canChooseFiles: Bool,
+                    allowsMultipleSelection: Bool
+                ) -> NSOpenPanel {
+                """, in: RoutingCard.panelPath)
         )
-        XCTAssertTrue(maker.contains("panel.canChooseDirectories = true"), maker)
+        XCTAssertTrue(maker.contains("panel.canChooseDirectories = canChooseDirectories"), maker)
         XCTAssertTrue(maker.contains("panel.canChooseFiles = canChooseFiles"), maker)
         XCTAssertTrue(maker.contains("panel.allowsMultipleSelection = allowsMultipleSelection"), maker)
         XCTAssertTrue(maker.contains("panel.canCreateDirectories = false"), maker)
