@@ -83,6 +83,13 @@ public static partial class GlassTokens
         public const double EdgeRailZoneHeight = 240.0;
         public const double EdgeRailHandleWidth = 3.0;
         public const double EdgeRailHandleHeight = 72.0;
+        public const double ChatSidebarWidth = 256.0;
+        public const double ChatColumnMaxWidth = 720.0;
+        public const double ChatReceiptDrawerWidth = 340.0;
+        public const double ChatWindowWidth = 1160.0;
+        public const double ChatWindowHeight = 760.0;
+        public const double ChatWindowMinWidth = 760.0;
+        public const double ChatWindowMinHeight = 560.0;
     }
 
     public static class Radius

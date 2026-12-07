@@ -430,6 +430,87 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
         try await call("activity_missions_status", as: DaemonData.ActivityMissionsStatus.self)
     }
 
+    // MARK: Gateway Chat (§2.3)
+
+    public func chatListModels(cacheOnly: Bool) async throws -> DaemonData.ChatModelCatalog {
+        var params: [String: Any] = [:]
+        if cacheOnly { params["cache_only"] = true }
+        return try await call("chat_list_models", params: params, as: DaemonData.ChatModelCatalog.self)
+    }
+
+    public func chatListThreads(query: String?, limit: Int?, cursor: String?) async throws
+        -> DaemonData.ChatThreadList
+    {
+        var params: [String: Any] = [:]
+        if let query { params["query"] = query }
+        if let limit { params["limit"] = limit }
+        if let cursor { params["cursor"] = cursor }
+        return try await call("chat_list_threads", params: params, as: DaemonData.ChatThreadList.self)
+    }
+
+    public func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread {
+        try await call("chat_get_thread", params: ["thread_id": threadId], as: DaemonData.ChatThread.self)
+    }
+
+    public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
+        -> DaemonData.ChatThreadSummary
+    {
+        var params: [String: Any] = [
+            "temporary": temporary,
+            "collect_trace": collectTrace,
+        ]
+        if let modelId { params["model_id"] = modelId }
+        return try await call("chat_create_thread", params: params, as: DaemonData.ChatThreadEnvelope.self).thread
+    }
+
+    public func chatUpdateThread(
+        threadId: String,
+        title: String?,
+        modelId: String?,
+        pinned: Bool?,
+        collectTrace: Bool?
+    ) async throws -> DaemonData.ChatThreadSummary {
+        var params: [String: Any] = ["thread_id": threadId]
+        if let title { params["title"] = title }
+        if let modelId { params["model_id"] = modelId }
+        if let pinned { params["pinned"] = pinned }
+        if let collectTrace { params["collect_trace"] = collectTrace }
+        return try await call("chat_update_thread", params: params, as: DaemonData.ChatThreadEnvelope.self).thread
+    }
+
+    public func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck {
+        var params: [String: Any] = ["content": content]
+        if let threadId { params["thread_id"] = threadId }
+        if let modelId { params["model_id"] = modelId }
+        if let temporary { params["temporary"] = temporary }
+        if let collectTrace { params["collect_trace"] = collectTrace }
+        if !attachments.isEmpty {
+            params["attachments"] = attachments.map { $0.toJSONObject() }
+        }
+        if let regenerateMessageId { params["regenerate_message_id"] = regenerateMessageId }
+        return try await call("chat_send_message", params: params, as: DaemonData.ChatSendAck.self)
+    }
+
+    public func chatCancelStream(streamId: String) async throws -> DaemonData.ChatCancelResult {
+        try await call("chat_cancel_stream", params: ["stream_id": streamId], as: DaemonData.ChatCancelResult.self)
+    }
+
+    public func chatDeleteThread(threadId: String) async throws -> DaemonData.ChatDeleteResult {
+        try await call("chat_delete_thread", params: ["thread_id": threadId], as: DaemonData.ChatDeleteResult.self)
+    }
+
+    public func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup {
+        try await call("chat_get_receipt", params: ["message_id": messageId], as: DaemonData.ChatReceiptLookup.self)
+    }
+
     // MARK: PROVISIONAL shapes the screens still read
 
     public func inferenceSummary() async throws -> DaemonData.InferenceSummary {

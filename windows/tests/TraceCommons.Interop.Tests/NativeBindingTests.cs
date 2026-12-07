@@ -51,11 +51,13 @@ public class NativeBindingTests
     /// (137 in NativeMethods.cs, 14 in NativeMethods.Settings.cs). 152
     /// after the merge of #2256: its one credential-store binding (138 in
     /// NativeMethods.cs, 14 in NativeMethods.Settings.cs, no entry point twice).
+    /// 155 after Gateway Chat Wave 1C/2A: tc_chat_copy_json and
+    /// tc_chat_tier_disclosure_line.
     /// </summary>
-    private const int BoundFunctions = 153;
+    private const int BoundFunctions = 155;
 
     /// <summary>How many functions the header declares (both copies are identical).</summary>
-    private const int HeaderFunctions = 189;
+    private const int HeaderFunctions = 191;
 
     private static string HeaderPath => Path.Combine(AppContext.BaseDirectory, "abi", "trace_commons.h.txt");
 

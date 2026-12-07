@@ -353,7 +353,7 @@ public class FeatureFlagsTests
                 }
             }
 
-            Assert.True(overridable is not null, "this build allows no local override, so no change can be provoked");
+            Assert.True(overridable is not null, "this build allows no live local override, so no immediate change can be provoked");
 
             var plain = new ConcurrentQueue<string>();
             var accepting = new ConcurrentQueue<string>();
@@ -395,7 +395,7 @@ public class FeatureFlagsTests
     /// <c>feature_flags_changed</c>, the gate reads again on it, and the
     /// flag's value flips in the gate's snapshot. A flag the snapshot does
     /// not name reads off throughout. The flag is whichever one this build
-    /// allows a local override for: a production build no longer lists
+    /// allows a live local override for: a production build no longer lists
     /// insights_skills among its capabilities (#2242).
     /// </summary>
     [Fact]
@@ -419,7 +419,9 @@ public class FeatureFlagsTests
             {
                 foreach (JsonProperty p in allowed.EnumerateObject())
                 {
-                    if (p.Value.ValueKind == JsonValueKind.True)
+                    if (p.Value.ValueKind == JsonValueKind.True
+                        && before.Flags.TryGetValue(p.Name, out FeatureFlagDecision? decision)
+                        && decision.Timing == "live")
                     {
                         overridable = p.Name;
                         break;
@@ -427,7 +429,7 @@ public class FeatureFlagsTests
                 }
             }
 
-            Assert.True(overridable is not null, "this build allows no local override, so no change can be provoked");
+            Assert.True(overridable is not null, "this build allows no live local override, so no immediate change can be provoked");
             bool was = gate.IsEnabled(overridable!);
             using var heard = new SemaphoreSlim(0);
             TcSubscription? subscription = daemon.Subscribe(

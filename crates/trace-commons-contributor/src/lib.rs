@@ -11,6 +11,7 @@ pub mod appearance_copy;
 pub mod attach_copy;
 pub mod brand;
 pub mod channel;
+pub mod chat_copy;
 pub mod cli;
 pub mod cli_tool;
 pub mod commands;

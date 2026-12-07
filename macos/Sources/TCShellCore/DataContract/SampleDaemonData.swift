@@ -91,6 +91,9 @@ enum SampleDaemonData {
             return activityMissionsCatalogue
         // Insights feed T: hand-written, see `modelAnswers(_:)`.
         case "insights_model_answers": return modelAnswers(set)
+        // Gateway Chat: 3-tier catalog and grouped sample threads.
+        case "chat_list_models": return chatModels(set)
+        case "chat_list_threads": return chatThreads(set)
         default: return nil
         }
     }
@@ -401,5 +404,57 @@ enum SampleDaemonData {
 
     static let provisionalMissionCatalogue =
         #"{"_sample":"no source yet","fetched_at":"2026-09-30T06:00:00Z","posture":{"settlement":"disabled","graded":false,"explanation":"Sample settlement explanation, supplied by the commons"},"missions":[{"id":"mission-sample-1","title":"Debug a failing test","summary":"Failing test found, then fixed","credit_range":{"min":5,"max":20,"unit":"points"}},{"id":"mission-sample-2","title":"Review a pull request","summary":null,"credit_range":null}]}"#
+
+    // MARK: - Gateway Chat: 3-tier catalog, grouped threads & receipts (§3.3)
+
+    static let sampleChatThreadTeeId = "00000000-0000-4000-8000-000000000101"
+    static let sampleChatThreadIncognitoId = "00000000-0000-4000-8000-000000000102"
+    static let sampleChatMessageTeeId = "00000000-0000-4000-8000-000000000202"
+    static let sampleChatMessageIncognitoId = "00000000-0000-4000-8000-000000000204"
+
+    static func chatModels(_ set: Sample) -> String {
+        #"{"_sample":"hand-written","models":[{"id":"Qwen/Qwen3.8-27B","name":"Qwen 3.8 27B","tier":"near_ai","context_length":131072,"max_output_length":16384},{"id":"z-ai/glm-5.3","name":"GLM 5.3","tier":"near_ai","context_length":131072,"max_output_length":16384},{"id":"moonshotai/kimi-k3","name":"Kimi K3","tier":"external","context_length":131072,"max_output_length":16384},{"id":"openai/gpt-6-sol","name":"GPT-6 Sol","tier":"incognito","context_length":200000,"max_output_length":32768}],"default":"Qwen/Qwen3.8-27B","tier_order":["near_ai","external","incognito"],"favorites":["Qwen/Qwen3.8-27B"]}"#
+    }
+
+    static func chatThreads(_ set: Sample, now: Date = Date()) -> String {
+        guard set != .empty else {
+            return #"{"_sample":"hand-written","threads":[],"next_cursor":null}"#
+        }
+        let formatter = ISO8601DateFormatter()
+        let today = formatter.string(from: now.addingTimeInterval(-600))
+        let yesterday = formatter.string(from: now.addingTimeInterval(-90_000))
+        return #"{"_sample":"hand-written","threads":[{"id":"\#(sampleChatThreadTeeId)","title":"Audit webhook idempotency handler","model_id":"Qwen/Qwen3.8-27B","tier":"near_ai","pinned":true,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"\#(today)","updated_at":"\#(today)","last_proof":"verified"},{"id":"\#(sampleChatThreadIncognitoId)","title":"Compare SQLite WAL checkpoint modes","model_id":"openai/gpt-6-sol","tier":"incognito","pinned":false,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"\#(yesterday)","updated_at":"\#(yesterday)","last_proof":"gateway_only"}],"next_cursor":null}"#
+    }
+
+    static func chatThreadDetail(_ threadId: String, in set: Sample, now: Date = Date()) -> String? {
+        guard set != .empty else { return nil }
+        let formatter = ISO8601DateFormatter()
+        let today = formatter.string(from: now.addingTimeInterval(-600))
+        let yesterday = formatter.string(from: now.addingTimeInterval(-90_000))
+        switch threadId {
+        case sampleChatThreadTeeId:
+            return #"{"_sample":"hand-written","thread":{"id":"\#(sampleChatThreadTeeId)","title":"Audit webhook idempotency handler","model_id":"Qwen/Qwen3.8-27B","tier":"near_ai","pinned":true,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"\#(today)","updated_at":"\#(today)","last_proof":"verified"},"messages":[{"id":"00000000-0000-4000-8000-000000000201","seq":1,"role":"user","content":"Check webhook_handler.rs for idempotency race conditions.","model_id":null,"tier":null,"status":"complete","error_label":null,"created_at":"\#(today)","attachments":[{"id":"00000000-0000-4000-8000-000000000301","display_name":"webhook_handler.rs","media_type":"text/plain","byte_len":1420,"content_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"receipt_summary":null},{"id":"\#(sampleChatMessageTeeId)","seq":2,"role":"assistant","content":"Insert the idempotency key inside the same transaction using INSERT OR IGNORE:\n\n```rust\nlet inserted = tx.execute(\n    'INSERT OR IGNORE INTO processed_events (id) VALUES (?1)',\n    [event_id],\n)?;\nif inserted == 0 {\n    return Ok(());\n}\n```","model_id":"Qwen/Qwen3.8-27B","tier":"near_ai","status":"complete","error_label":null,"created_at":"\#(today)","attachments":[],"receipt_summary":{"proof":"verified","model_id":"Qwen/Qwen3.8-27B","tier":"near_ai","priced_micros":1840,"input_tokens":412,"output_tokens":136}}]}"#
+        case sampleChatThreadIncognitoId:
+            return #"{"_sample":"hand-written","thread":{"id":"\#(sampleChatThreadIncognitoId)","title":"Compare SQLite WAL checkpoint modes","model_id":"openai/gpt-6-sol","tier":"incognito","pinned":false,"collect_trace":false,"temporary":false,"message_count":2,"created_at":"\#(yesterday)","updated_at":"\#(yesterday)","last_proof":"gateway_only"},"messages":[{"id":"00000000-0000-4000-8000-000000000203","seq":1,"role":"user","content":"Summarize PASSIVE versus TRUNCATE checkpoints in SQLite WAL.","model_id":null,"tier":null,"status":"complete","error_label":null,"created_at":"\#(yesterday)","attachments":[],"receipt_summary":null},{"id":"\#(sampleChatMessageIncognitoId)","seq":2,"role":"assistant","content":"PASSIVE checkpoints frames without blocking readers; TRUNCATE waits for readers and resets the WAL file to zero bytes.","model_id":"openai/gpt-6-sol","tier":"incognito","status":"complete","error_label":null,"created_at":"\#(yesterday)","attachments":[],"receipt_summary":{"proof":"gateway_only","model_id":"openai/gpt-6-sol","tier":"incognito","priced_micros":2400,"input_tokens":84,"output_tokens":38}}]}"#
+        default:
+            return nil
+        }
+    }
+
+    static func chatReceipt(_ messageId: String, in set: Sample, now: Date = Date()) -> String {
+        guard set != .empty else {
+            return #"{"_sample":"hand-written","found":false,"receipt":null}"#
+        }
+        let formatter = ISO8601DateFormatter()
+        let today = formatter.string(from: now.addingTimeInterval(-595))
+        switch messageId {
+        case sampleChatMessageTeeId:
+            return #"{"_sample":"hand-written","found":true,"receipt":{"message_id":"\#(sampleChatMessageTeeId)","chat_id":"chatcmpl-sample-tee-01","ledger_row_id":281474976710657,"model_id":"Qwen/Qwen3.8-27B","tier":"near_ai","proof":"verified","signature_kind":"provider_tee","signing_algo":"ed25519","signing_address":"0xSAMPLE0000000000000000000000000000000101","quote_sha256":"a9f3c1e8b4d2076f5123456789abcdef0123456789abcdef0123456789abcdef","mrtd":"4b8e2f0a19c7d361e804f2a5b6c7d8e9f0123456789abcdef0123456789abcd1","request_sha256":"1111111111111111111111111111111111111111111111111111111111111111","response_sha256":"2222222222222222222222222222222222222222222222222222222222222222","input_tokens":412,"output_tokens":136,"priced_micros":1840,"verified_at":"\#(today)"}}"#
+        case sampleChatMessageIncognitoId:
+            return #"{"_sample":"hand-written","found":true,"receipt":{"message_id":"\#(sampleChatMessageIncognitoId)","chat_id":"chatcmpl-sample-incog-02","ledger_row_id":281474976710658,"model_id":"openai/gpt-6-sol","tier":"incognito","proof":"gateway_only","signature_kind":"gateway","signing_algo":"ed25519","signing_address":"0xSAMPLE0000000000000000000000000000000102","quote_sha256":null,"mrtd":null,"request_sha256":"3333333333333333333333333333333333333333333333333333333333333333","response_sha256":"4444444444444444444444444444444444444444444444444444444444444444","input_tokens":84,"output_tokens":38,"priced_micros":2400,"verified_at":null}}"#
+        default:
+            return #"{"_sample":"hand-written","found":false,"receipt":null}"#
+        }
+    }
 }
 #endif

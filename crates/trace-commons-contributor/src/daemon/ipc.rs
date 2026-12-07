@@ -103,6 +103,13 @@
 //! signing key, and their content never enters logs, audit records, history,
 //! notifications, or receipts.
 //!
+//! **The Gateway Chat exemption.** `"chat_get_thread"`, `"chat_send_message"`,
+//! and opted-in `"chat_stream_delta"` events carry the contributor's local chat
+//! prompts, bounded UTF-8 attachments, and assistant responses within the local
+//! `0700` socket / in-process FFI boundary. Chat text is never logged, audited,
+//! stored in history, or broadcast to subscribers that did not opt into chat
+//! events via `subscribe`'s `accepts`.
+//!
 //! # Sync vs. async dispatch
 //!
 //! Most of this surface needs no `.await` and is answered by the synchronous
@@ -348,6 +355,15 @@ const QUIESCE_POLL_MS: u64 = 200;
 /// until #777. Four members (`arming_suggestion`, `decline_arming`,
 /// `probe_routed_tools`, `search_original`) appear nowhere in it.
 pub const METHODS: &[&str] = &[
+    "chat_list_models",
+    "chat_list_threads",
+    "chat_get_thread",
+    "chat_create_thread",
+    "chat_update_thread",
+    "chat_send_message",
+    "chat_cancel_stream",
+    "chat_delete_thread",
+    "chat_get_receipt",
     "feature_flags_snapshot",
     "feature_flags_refresh",
     "feature_flags_override_set",
@@ -576,6 +592,14 @@ pub const METHODS: &[&str] = &[
 /// `skill_install_*` writes and `insights_analyze_session` (with `save` it
 /// writes the person's real Insights store, and can make its digest key).
 pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
+    "chat_list_models",
+    "chat_list_threads",
+    "chat_get_thread",
+    "chat_create_thread",
+    "chat_update_thread",
+    "chat_cancel_stream",
+    "chat_delete_thread",
+    "chat_get_receipt",
     "feature_flags_snapshot",
     "hello",
     "status",
@@ -745,7 +769,15 @@ pub const EVENT_REENGAGE_DUE: &str = "reengage_due";
 
 /// Events a subscriber receives only after naming them in `subscribe`'s
 /// `accepts`. Every other event goes to every subscriber, as it always has.
-pub const OPT_IN_EVENTS: &[&str] = &[EVENT_REENGAGE_DUE, EVENT_FEATURE_FLAGS_CHANGED];
+pub const OPT_IN_EVENTS: &[&str] = &[
+    EVENT_REENGAGE_DUE,
+    EVENT_FEATURE_FLAGS_CHANGED,
+    super::chat::EVENT_CHAT_STREAM_DELTA,
+    super::chat::EVENT_CHAT_STREAM_DONE,
+    super::chat::EVENT_CHAT_STREAM_ERROR,
+    super::chat::EVENT_CHAT_RECEIPT_UPDATED,
+    super::chat::EVENT_CHAT_THREADS_CHANGED,
+];
 
 /// Whether `event` is withheld from a subscriber that did not accept it.
 pub fn event_is_opt_in(event: &str) -> bool {
@@ -832,6 +864,11 @@ impl RendererDeclaration {
     /// Whether this subscriber declared `event`.
     pub fn accepts(&self, event: &str) -> bool {
         self.events.contains(&event)
+    }
+
+    /// Whether this subscriber declared any event in `events`.
+    pub fn accepts_any(&self, events: &[&str]) -> bool {
+        events.iter().any(|event| self.events.contains(event))
     }
 }
 
@@ -1052,6 +1089,14 @@ pub struct DaemonShared {
     /// long poll makes it most likely to arrive.
     pub shutdown_signal: Arc<Notify>,
     pub events: broadcast::Sender<Event>,
+    /// Dedicated high-volume broadcast bus (capacity 1024) for opt-in Gateway
+    /// Chat streaming and thread lifecycle events, kept strictly isolated from
+    /// `events` (capacity 256) so heavy SSE streaming never lags Monitor, Menu
+    /// Bar, or queue notifications.
+    pub chat_events: broadcast::Sender<Event>,
+    /// Daemon-owned Gateway Chat coordinator (`chat.sqlite`, RAM-only
+    /// `EphemeralStore`, lazy embedded IronWire `ChatRoute`, and `ChatLedger`).
+    pub chat: Arc<super::chat::ChatService>,
     /// Live socket subscribers per opt-in event they declared in
     /// `subscribe`'s `accepts`; see [`Self::has_renderer`]. In-process
     /// subscribers (the FFI's `tc_subscribe` without a socket) never count
@@ -1678,6 +1723,8 @@ impl DaemonShared {
             derived: false,
         });
         let (events, _) = broadcast::channel(256);
+        let (chat_events, _) = broadcast::channel(1024);
+        let chat = Arc::new(super::chat::ChatService::open(&store));
         let renderers = Arc::new(RendererCounts::default());
         let paused = state.paused;
         let pin_store = store.clone();
@@ -1718,6 +1765,8 @@ impl DaemonShared {
             shutdown: AtomicBool::new(false),
             shutdown_signal: Arc::new(Notify::new()),
             events,
+            chat_events,
+            chat,
             renderers,
             time_driven_status: Mutex::new(None),
             estimate_in_force: Mutex::new(EstimateInForce::of(EstimateTableSlot::built_in())),
@@ -4041,6 +4090,15 @@ fn handle_certificate_detail(shared: &DaemonShared, req: &Request) -> Response {
 /// Labels are explicit because several methods share a label that cannot
 /// be derived from their names, including the onboarding and profile groups.
 const ASYNC_ONLY_METHODS: &[(&str, &str)] = &[
+    ("chat_list_models", "chat-requires-async"),
+    ("chat_list_threads", "chat-requires-async"),
+    ("chat_get_thread", "chat-requires-async"),
+    ("chat_create_thread", "chat-requires-async"),
+    ("chat_update_thread", "chat-requires-async"),
+    ("chat_send_message", "chat-requires-async"),
+    ("chat_cancel_stream", "chat-requires-async"),
+    ("chat_delete_thread", "chat-requires-async"),
+    ("chat_get_receipt", "chat-requires-async"),
     ("claude_desktop_status", "claude-desktop-requires-async"),
     ("claude_desktop_configure", "claude-desktop-requires-async"),
     ("claude_desktop_preset", "claude-desktop-requires-async"),
@@ -7558,6 +7616,15 @@ pub async fn handle_request_async(shared: &DaemonShared, req: &Request) -> Respo
         return super::managed::handle_async(shared, req).await;
     }
     match req.method.as_str() {
+        "chat_list_models" => handle_chat_async(shared, req).await,
+        "chat_list_threads" => handle_chat_async(shared, req).await,
+        "chat_get_thread" => handle_chat_async(shared, req).await,
+        "chat_create_thread" => handle_chat_async(shared, req).await,
+        "chat_update_thread" => handle_chat_async(shared, req).await,
+        "chat_send_message" => handle_chat_async(shared, req).await,
+        "chat_cancel_stream" => handle_chat_async(shared, req).await,
+        "chat_delete_thread" => handle_chat_async(shared, req).await,
+        "chat_get_receipt" => handle_chat_async(shared, req).await,
         "claude_desktop_status" => super::claude_desktop::handle(shared, req).await,
         "claude_desktop_configure" => super::claude_desktop::handle(shared, req).await,
         "claude_desktop_preset" => super::claude_desktop::handle(shared, req).await,
@@ -7714,6 +7781,17 @@ pub async fn handle_request_async(shared: &DaemonShared, req: &Request) -> Respo
         "set_public_profile" => super::profile::handle_set_public_profile(shared, req).await,
         "clear_public_profile" => super::profile::handle_clear_public_profile(shared, req).await,
         _ => handle_request(shared, req),
+    }
+}
+
+async fn handle_chat_async(shared: &DaemonShared, req: &Request) -> Response {
+    match super::chat::handle_async(shared, &req.method, req.params.clone()).await {
+        Ok(value) => Response::ok(req.id, value),
+        Err(error) => Response {
+            id: req.id,
+            result: None,
+            error: Some(error),
+        },
     }
 }
 
@@ -10305,6 +10383,7 @@ where
     let (read_half, mut write_half) = tokio::io::split(stream);
     let mut reader = BufReader::new(read_half);
     let mut subscription: Option<broadcast::Receiver<Event>> = None;
+    let mut chat_subscription: Option<broadcast::Receiver<Event>> = None;
     // This connection's `accepts`. `None` -- never subscribed, or subscribed
     // without `accepts` -- withholds every opt-in event. Dropped with the
     // connection, which retracts it from `DaemonShared::has_renderer`.
@@ -10337,19 +10416,24 @@ where
                 let resp = handle_request_async(&shared, &req).await;
                 write_json(&mut write_half, &resp).await?;
                 if is_subscribe && resp.error.is_none() {
+                    let accepted = match subscribe_accepts(&req.params) {
+                        Ok(Some(accepted)) if !accepted.is_empty() => Some(accepted),
+                        _ => None,
+                    };
+                    let wants_chat = accepted.as_ref().is_some_and(|evs| {
+                        evs.iter()
+                            .any(|ev| super::chat::CHAT_OPT_IN_EVENTS.contains(ev))
+                    });
                     // Snapshot first, so an application never has to race the
                     // event stream against a separate list call.
                     subscription = Some(shared.events.subscribe());
+                    chat_subscription = wants_chat.then(|| shared.chat_events.subscribe());
                     // Declared after the receiver exists, so nothing the
                     // arbiter publishes on the strength of this declaration
                     // can precede the receiver. A repeat subscribe replaces
                     // the previous declaration rather than adding to it.
-                    declaration = match subscribe_accepts(&req.params) {
-                        Ok(Some(accepted)) if !accepted.is_empty() => {
-                            Some(RendererDeclaration::new(&shared.renderers, accepted))
-                        }
-                        _ => None,
-                    };
+                    declaration = accepted
+                        .map(|evs| RendererDeclaration::new(&shared.renderers, evs));
                     let snap = Event {
                         event: EVENT_SNAPSHOT.to_string(),
                         data: shared.snapshot_value(),
@@ -10380,6 +10464,32 @@ where
                         write_json(&mut write_half, &ev).await?;
                     }
                     Err(broadcast::error::RecvError::Closed) => return Ok(()),
+                }
+            }
+            chat_event = async {
+                match chat_subscription.as_mut() {
+                    Some(rx) => rx.recv().await,
+                    // Subscriber did not opt into any chat event: park forever
+                    // without ever subscribing to `chat_events`.
+                    None => std::future::pending().await,
+                }
+            } => {
+                match chat_event {
+                    Ok(ev) => {
+                        if declaration.as_ref().is_some_and(|d| d.accepts(&ev.event)) {
+                            write_json(&mut write_half, &ev).await?;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        let ev = Event {
+                            event: EVENT_RESYNC_REQUIRED.to_string(),
+                            data: serde_json::json!({}),
+                        };
+                        write_json(&mut write_half, &ev).await?;
+                    }
+                    Err(broadcast::error::RecvError::Closed) => {
+                        chat_subscription = None;
+                    }
                 }
             }
         }
@@ -20609,7 +20719,7 @@ mod tests {
     #[test]
     fn every_async_only_method_is_advertised_and_refused_synchronously() {
         let s = shared();
-        assert_eq!(ASYNC_ONLY_METHODS.len(), 83);
+        assert_eq!(ASYNC_ONLY_METHODS.len(), 92);
         let mut seen = std::collections::BTreeSet::new();
         for &(method, label) in ASYNC_ONLY_METHODS {
             assert!(
@@ -21093,7 +21203,7 @@ mod tests {
             "pub async fn handle_request_async(shared",
         ));
         assert_eq!(sync.len(), 118, "synchronous dispatcher arms: {sync:?}");
-        assert_eq!(asy.len(), 90, "asynchronous dispatcher arms: {asy:?}");
+        assert_eq!(asy.len(), 99, "asynchronous dispatcher arms: {asy:?}");
 
         let dispatched: std::collections::BTreeSet<String> = sync.union(&asy).cloned().collect();
         let advertised: std::collections::BTreeSet<String> =
@@ -22720,12 +22830,76 @@ mod tests {
         fn opt_in_events_include_declared_feature_changes() {
             assert_eq!(
                 OPT_IN_EVENTS,
-                &[EVENT_REENGAGE_DUE, EVENT_FEATURE_FLAGS_CHANGED]
+                &[
+                    EVENT_REENGAGE_DUE,
+                    EVENT_FEATURE_FLAGS_CHANGED,
+                    crate::daemon::chat::EVENT_CHAT_STREAM_DELTA,
+                    crate::daemon::chat::EVENT_CHAT_STREAM_DONE,
+                    crate::daemon::chat::EVENT_CHAT_STREAM_ERROR,
+                    crate::daemon::chat::EVENT_CHAT_RECEIPT_UPDATED,
+                    crate::daemon::chat::EVENT_CHAT_THREADS_CHANGED,
+                ]
             );
             assert!(event_is_opt_in(EVENT_FEATURE_FLAGS_CHANGED));
             assert!(event_is_opt_in(EVENT_REENGAGE_DUE));
+            for ev in crate::daemon::chat::CHAT_OPT_IN_EVENTS {
+                assert!(event_is_opt_in(ev), "{ev}");
+            }
             assert!(!event_is_opt_in(EVENT_QUEUE_CHANGED));
             assert!(!event_is_opt_in(EVENT_DIGEST_DUE));
+        }
+
+        #[tokio::test]
+        async fn chat_events_are_isolated_from_non_chat_subscribers() {
+            let shared = Arc::new(shared());
+            let mut plain = connect(&shared);
+            let plain_resp = subscribe(&mut plain, None).await;
+            assert_eq!(plain_resp["result"]["subscribed"], true);
+
+            let mut chat_client = connect(&shared);
+            let chat_resp = subscribe(
+                &mut chat_client,
+                Some(serde_json::json!({
+                    "accepts": crate::daemon::chat::CHAT_OPT_IN_EVENTS
+                })),
+            )
+            .await;
+            assert_eq!(chat_resp["result"]["subscribed"], true);
+
+            // Flood chat_events well past control-plane capacity (256); plain
+            // subscriber must never see a chat frame or resync_required.
+            for seq in 1..=300u64 {
+                let _ = shared.chat_events.send(Event {
+                    event: crate::daemon::chat::EVENT_CHAT_STREAM_DELTA.to_string(),
+                    data: serde_json::json!({ "seq": seq, "delta": "x" }),
+                });
+            }
+            shared.publish(EVENT_QUEUE_CHANGED, serde_json::json!({}));
+
+            // Plain subscriber gets queue_changed cleanly with zero lag.
+            let plain_ev = frame(&mut plain.0).await;
+            assert_eq!(plain_ev["event"], EVENT_QUEUE_CHANGED);
+
+            // Chat subscriber receives both queue_changed and chat_stream_delta
+            // frames without resync_required; relative order across the two
+            // broadcast receivers depends on tokio::select! scheduling.
+            let mut saw_chat_delta = false;
+            let mut saw_queue_changed = false;
+            for _ in 0..301 {
+                let chat_ev = frame(&mut chat_client.0).await;
+                let ev_name = chat_ev["event"].as_str().unwrap_or_default();
+                assert_ne!(ev_name, EVENT_RESYNC_REQUIRED);
+                if ev_name == crate::daemon::chat::EVENT_CHAT_STREAM_DELTA {
+                    saw_chat_delta = true;
+                } else if ev_name == EVENT_QUEUE_CHANGED {
+                    saw_queue_changed = true;
+                }
+                if saw_chat_delta && saw_queue_changed {
+                    break;
+                }
+            }
+            assert!(saw_chat_delta);
+            assert!(saw_queue_changed);
         }
     }
 

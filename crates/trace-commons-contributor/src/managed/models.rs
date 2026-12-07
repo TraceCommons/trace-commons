@@ -683,6 +683,47 @@ pub fn select(
     .ok_or(ManagedError::ModelUnavailable)
 }
 
+/// The model Gateway Chat starts on when none was chosen.
+///
+/// Picks the most private tier strictly below [`ModelTier::Incognito`]
+/// ([`ModelTier::NearAi`], else [`ModelTier::External`]), matching the first
+/// listed entry in [`PRIVATE_PREFERRED`], then the first model in that tier's
+/// pool. Falls back to [`ModelTier::Incognito`] (first listed) only when no
+/// TEE model exists in the catalogue, and finally to the first listed model
+/// if no known tier is present.
+pub fn default_for_chat(models: &[ChatModel]) -> Option<&ChatModel> {
+    let best = models
+        .iter()
+        .filter_map(|m| m.tier)
+        .filter(|tier| *tier < ModelTier::Incognito)
+        .min();
+    if let Some(best) = best {
+        let mut pool = models.iter().filter(move |m| m.tier == Some(best));
+        return listed(PRIVATE_PREFERRED, pool.clone()).or_else(|| pool.next());
+    }
+    models
+        .iter()
+        .find(|m| m.tier == Some(ModelTier::Incognito))
+        .or_else(|| models.first())
+}
+
+/// The model a Gateway Chat turn runs on: the requested model when it is
+/// present in `models`, or [`default_for_chat`] when none was requested.
+///
+/// Fails closed with [`ManagedError::ModelUnavailable`] if a requested model
+/// is absent (never silently substituting or downgrading to a less private
+/// tier such as [`ModelTier::Incognito`]) or if the catalogue is empty.
+pub fn select_for_chat<'a>(
+    requested: Option<&str>,
+    models: &'a [ChatModel],
+) -> Result<&'a ChatModel, ManagedError> {
+    match requested {
+        Some(id) => models.iter().find(|m| m.id == id),
+        None => default_for_chat(models),
+    }
+    .ok_or(ManagedError::ModelUnavailable)
+}
+
 /// NEAR AI's chat models, read from `{base_url}/models`. Read directly
 /// because the session proxy's own list carries ids only. Sent without a
 /// key: the list is public, and a key goes only to the proxy. None when
@@ -1811,6 +1852,125 @@ mod tests {
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017",
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
             ]
+        );
+    }
+
+    #[test]
+    fn default_for_chat_prefers_most_private_tee_tier_and_preferred_order() {
+        let model = |id: &str, tier: ModelTier| ChatModel {
+            id: id.into(),
+            name: None,
+            tier: Some(tier),
+            ..Default::default()
+        };
+
+        // NEAR AI tier wins over External and Incognito, picking PRIVATE_PREFERRED order.
+        let full = vec![
+            model("anthropic/claude-sonnet-5-5", ModelTier::Incognito),
+            model("moonshotai/kimi-k3", ModelTier::External),
+            model("z-ai/glm-5.3-flash", ModelTier::NearAi),
+            model("Qwen/Qwen3.8-27B", ModelTier::NearAi),
+            model("z-ai/glm-5.3", ModelTier::NearAi),
+        ];
+        assert_eq!(
+            default_for_chat(&full).map(|m| m.id.as_str()),
+            Some("Qwen/Qwen3.8-27B")
+        );
+
+        // When no PRIVATE_PREFERRED entry exists in NearAi, pick first NearAi model
+        // (never skip to External or Incognito).
+        let unpreferred_near = vec![
+            model("anthropic/claude-sonnet-5-5", ModelTier::Incognito),
+            model("moonshotai/kimi-k3", ModelTier::External),
+            model("acme/near-alpha", ModelTier::NearAi),
+            model("acme/near-beta", ModelTier::NearAi),
+        ];
+        assert_eq!(
+            default_for_chat(&unpreferred_near).map(|m| m.id.as_str()),
+            Some("acme/near-alpha")
+        );
+
+        // Without NearAi, External wins over Incognito (PRIVATE_PREFERRED first, else first External).
+        let external_pref = vec![
+            model("openai/gpt-6-sol", ModelTier::Incognito),
+            model("acme/ext-first", ModelTier::External),
+            model("z-ai/glm-5", ModelTier::External),
+            model("moonshotai/kimi-k3", ModelTier::External),
+        ];
+        assert_eq!(
+            default_for_chat(&external_pref).map(|m| m.id.as_str()),
+            Some("moonshotai/kimi-k3")
+        );
+
+        let external_fallback = vec![
+            model("openai/gpt-6-sol", ModelTier::Incognito),
+            model("acme/ext-first", ModelTier::External),
+            model("acme/ext-second", ModelTier::External),
+        ];
+        assert_eq!(
+            default_for_chat(&external_fallback).map(|m| m.id.as_str()),
+            Some("acme/ext-first")
+        );
+
+        // Only falls back to Incognito when no TEE model exists.
+        let incognito_only = vec![
+            model("anthropic/claude-sonnet-5-5", ModelTier::Incognito),
+            model("openai/gpt-6-sol", ModelTier::Incognito),
+        ];
+        assert_eq!(
+            default_for_chat(&incognito_only).map(|m| m.id.as_str()),
+            Some("anthropic/claude-sonnet-5-5")
+        );
+
+        // Empty catalog yields None.
+        assert_eq!(default_for_chat(&[]), None);
+    }
+
+    #[test]
+    fn select_for_chat_fails_closed_and_never_downgrades() {
+        let model = |id: &str, tier: ModelTier| ChatModel {
+            id: id.into(),
+            name: None,
+            tier: Some(tier),
+            ..Default::default()
+        };
+        let catalogue = vec![
+            model("anthropic/claude-sonnet-5-5", ModelTier::Incognito),
+            model("moonshotai/kimi-k3", ModelTier::External),
+            model("Qwen/Qwen3.8-27B", ModelTier::NearAi),
+        ];
+
+        // None uses default_for_chat.
+        assert_eq!(
+            select_for_chat(None, &catalogue).unwrap().id,
+            "Qwen/Qwen3.8-27B"
+        );
+        // Explicit selection returns exact model when listed (including explicit Incognito).
+        assert_eq!(
+            select_for_chat(Some("moonshotai/kimi-k3"), &catalogue)
+                .unwrap()
+                .id,
+            "moonshotai/kimi-k3"
+        );
+        assert_eq!(
+            select_for_chat(Some("anthropic/claude-sonnet-5-5"), &catalogue)
+                .unwrap()
+                .id,
+            "anthropic/claude-sonnet-5-5"
+        );
+        // Missing requested model fails closed even if Incognito/other models exist.
+        assert_eq!(
+            select_for_chat(Some("z-ai/glm-5.3"), &catalogue),
+            Err(ManagedError::ModelUnavailable)
+        );
+        let incognito_only = vec![model("openai/gpt-6-sol", ModelTier::Incognito)];
+        assert_eq!(
+            select_for_chat(Some("Qwen/Qwen3.8-27B"), &incognito_only),
+            Err(ManagedError::ModelUnavailable)
+        );
+        assert_eq!(
+            select_for_chat(None, &[]),
+            Err(ManagedError::ModelUnavailable)
         );
     }
 }

@@ -2774,6 +2774,21 @@ char*       tc_private_ai_campaign_json(void);
  */
 char*       tc_shell_words_copy_json(void);
 
+/* Gateway Chat words (chat_copy::chat_copy), as a JSON object of ChatCopy's
+ * fields. Gateway Chat RPCs (`chat_get_thread`, `chat_send_message`) and
+ * opted-in `chat_stream_delta` events carry local chat text over `tc_call` /
+ * `tc_subscribe_with_accepts` within the local 0700 socket / in-process FFI
+ * boundary only; chat text is never logged, audited, or broadcast to non-chat
+ * subscribers. Free with tc_string_free. NULL only on a caught panic.
+ */
+char*       tc_chat_copy_json(void);
+
+/* 1-line composer tier disclosure for "near_ai" | "external" | "incognito"
+ * (unknown/NULL/non-UTF-8 fails closed to the "incognito" line, which claims
+ * the least). Free with tc_string_free. NULL only on a caught panic.
+ */
+char*       tc_chat_tier_disclosure_line(const char* tier);
+
 /* The grant screens' words for one disclosure the daemon chose and named
  * (consent_copy::automatic_grant_copy_named): an armed folder's list_projects
  * row carries automatic_disclosure ("patterns_only" or "model_scrubbed"),

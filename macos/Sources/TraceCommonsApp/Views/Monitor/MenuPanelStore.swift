@@ -293,7 +293,9 @@ final class MenuPanelStore {
             switch event {
             case .snapshot, .queueChanged, .statusChanged, .resyncRequired, .inferenceCallAdded:
                 await load()
-            case .digestDue, .reengageDue, .previewReady, .unknown:
+            case .digestDue, .reengageDue, .previewReady,
+                 .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
+                 .chatThreadsChanged, .unknown:
                 break
             case .usageChanged:
                 await loadGlance()

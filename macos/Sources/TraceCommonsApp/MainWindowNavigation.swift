@@ -19,13 +19,37 @@ final class MainWindowNavigation {
 
     /// Leaves one request's destination for the Monitor. A request with
     /// none (a Dock click, an invite link) leaves a waiting destination in
-    /// place rather than clearing it, and a Settings destination is the
-    /// Settings modal's (`requestSettings(at:)`), never the Monitor's.
+    /// place rather than clearing it, and a Settings or Chat destination
+    /// never overwrites a waiting Monitor deep link.
     func leave(_ destination: MonitorDestination?) {
-        guard let destination, destination.settingsSection == nil else { return }
+        guard let destination, destination.settingsSection == nil, !destination.isChat else { return }
         pending = destination
         requests += 1
     }
+
+    /// The Chat thread id requested by an outside opener (`OpenMonitor.request(.chat(threadId:))`),
+    /// consumed by `ChatWindowView` when `chatRequests` increments.
+    var pendingChatThreadId: String?
+    /// Bumped whenever a `.chat` destination arrives so an open Chat window
+    /// observes repeated requests even when `pendingChatThreadId` is unchanged.
+    private(set) var chatRequests = 0
+    /// Bumped by `requestNewChat()` (`Cmd-N`) so `ChatWindowView` starts a
+    /// fresh draft thread without disturbing `pending`.
+    private(set) var newChatRequests = 0
+
+    /// Leaves a Chat thread request without disturbing any pending Monitor
+    /// destination.
+    func leaveChat(threadId: String?) {
+        pendingChatThreadId = threadId
+        chatRequests += 1
+    }
+
+    /// Requests a new chat draft in the Chat window (`Cmd-N`).
+    func requestNewChat() {
+        pendingChatThreadId = nil
+        newChatRequests += 1
+    }
+
     private(set) var servicesActivated = false
     /// Starts services once. D-11: no section defers them any more; the
     /// Monitor starts them on appear, and launch starts them here. Insights

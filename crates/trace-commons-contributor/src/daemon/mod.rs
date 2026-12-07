@@ -37,6 +37,7 @@ pub mod attention;
 pub mod attestation_mark;
 pub mod audit;
 pub mod automatic_gate;
+pub mod chat;
 pub mod client;
 pub(crate) mod cloud_credential_lifecycle;
 #[cfg(test)]
@@ -245,6 +246,7 @@ impl Drop for PrivateInferenceShutdown {
     fn drop(&mut self) {
         if let Some(shared) = self.0.upgrade() {
             shared.request_private_inference_stop();
+            shared.chat.request_shutdown();
         }
     }
 }
@@ -323,6 +325,7 @@ impl EmbeddedDaemon {
     /// request) calling this.
     pub fn close(self) {
         drop(self.private_inference_shutdown);
+        self.shared.chat.request_shutdown();
         self.server.abort();
         // Ask the pool to stop first, so a worker between jobs exits on its
         // own; abort then covers the one that is mid-build, which cannot be
@@ -915,6 +918,7 @@ async fn supervise(
     // counter pass between files, the settlement scan between traces.
     shared.shutdown.store(true, Ordering::Relaxed);
     shared.stop_private_inference().await;
+    shared.chat.shutdown().await;
     result
 }
 

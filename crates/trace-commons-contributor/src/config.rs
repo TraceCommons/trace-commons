@@ -48,6 +48,17 @@ pub const DAEMON_AUDIT_FILE: &str = "daemon-audit.jsonl";
 /// unchanged trace is never read twice. Holds no path and no content.
 /// Deleted when the estimate switch is turned off; swept by `wipe()`.
 pub const DAEMON_SETTLEMENT_FEATURES_FILE: &str = "daemon-settlement-features.json";
+/// Local SQLite database for Gateway Chat threads, messages, attachments, and
+/// attestation receipts (`0600`, WAL mode). Swept by `wipe()`, deliberately
+/// excluded from [`ENROLLMENT_FILES`] so `unenroll` preserves local chats.
+pub const DAEMON_CHAT_DB_FILE: &str = "chat.sqlite";
+/// State directory (`0700`) for Gateway Chat's dedicated embedded IronWire
+/// instance and its content-free ledger. Swept by `wipe()`, deliberately
+/// excluded from [`ENROLLMENT_FILES`].
+pub const DAEMON_CHAT_ROUTE_DIR: &str = "chat-route";
+/// Optional local chat attachment staging directory (`0700`). Swept by
+/// `wipe()`, deliberately excluded from [`ENROLLMENT_FILES`].
+pub const DAEMON_CHAT_ATTACHMENTS_DIR: &str = "chat-attachments";
 /// The account session token from the loopback browser sign-in
 /// (`crate::account_auth`). A SECRET, written at 0600 inside the 0700 state
 /// directory exactly like the device key, and swept by `wipe()` -- a logout
@@ -1601,6 +1612,8 @@ impl ConfigStore {
             crate::managed::native_collection::STAGING,
             crate::managed::session_binding::DIRECTORY,
             crate::managed::collection_plan::DIRECTORY,
+            DAEMON_CHAT_ROUTE_DIR,
+            DAEMON_CHAT_ATTACHMENTS_DIR,
         ] {
             let staged = self.dir.join(directory);
             match std::fs::symlink_metadata(&staged) {
@@ -1645,6 +1658,9 @@ impl ConfigStore {
             LEGACY_INVITE_REFUSAL_FILE,
             RETIRED_REMEMBERED_CREDENTIALS_FILE,
             DAEMON_SETTLEMENT_FEATURES_FILE,
+            DAEMON_CHAT_DB_FILE,
+            "chat.sqlite-wal",
+            "chat.sqlite-shm",
             crate::daemon::terms_state::TERMS_STATE_FILE,
         ] {
             let path = self.dir.join(name);
@@ -1676,6 +1692,7 @@ impl ConfigStore {
             LEGACY_INVITE_REFUSAL_FILE,
             RETIRED_REMEMBERED_CREDENTIALS_FILE,
             DAEMON_SETTLEMENT_FEATURES_FILE,
+            DAEMON_CHAT_DB_FILE,
             crate::daemon::terms_state::TERMS_STATE_FILE,
         ]
         .into_iter()
@@ -2526,6 +2543,38 @@ mod tests {
                 "{name} survived logout"
             );
         }
+    }
+
+    #[test]
+    fn wipe_removes_chat_state_while_unenroll_preserves_it() {
+        let (_d, store) = store();
+        store
+            .write_daemon_file(DAEMON_CHAT_DB_FILE, b"sqlite")
+            .unwrap();
+        store.write_daemon_file("chat.sqlite-wal", b"wal").unwrap();
+        store.write_daemon_file("chat.sqlite-shm", b"shm").unwrap();
+        let route_dir = store.dir().join(DAEMON_CHAT_ROUTE_DIR);
+        std::fs::create_dir_all(&route_dir).unwrap();
+        std::fs::write(route_dir.join("ledger.sqlite"), b"ledger").unwrap();
+        let attachments_dir = store.dir().join(DAEMON_CHAT_ATTACHMENTS_DIR);
+        std::fs::create_dir_all(&attachments_dir).unwrap();
+        std::fs::write(attachments_dir.join("note.txt"), b"note").unwrap();
+
+        // Unenroll must keep local Gateway Chat files intact.
+        store.remove_enrollment_files().unwrap();
+        assert!(store.dir().join(DAEMON_CHAT_DB_FILE).exists());
+        assert!(store.dir().join("chat.sqlite-wal").exists());
+        assert!(store.dir().join("chat.sqlite-shm").exists());
+        assert!(route_dir.join("ledger.sqlite").exists());
+        assert!(attachments_dir.join("note.txt").exists());
+
+        // Full wipe removes every chat file and directory.
+        store.wipe().unwrap();
+        assert!(!store.dir().join(DAEMON_CHAT_DB_FILE).exists());
+        assert!(!store.dir().join("chat.sqlite-wal").exists());
+        assert!(!store.dir().join("chat.sqlite-shm").exists());
+        assert!(!route_dir.exists());
+        assert!(!attachments_dir.exists());
     }
 
     #[test]

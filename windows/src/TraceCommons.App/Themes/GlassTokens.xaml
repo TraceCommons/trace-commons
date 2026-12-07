@@ -346,6 +346,13 @@
     <x:Double x:Key="TcGlassSizeEdgeRailZoneHeight">240</x:Double>
     <x:Double x:Key="TcGlassSizeEdgeRailHandleWidth">3</x:Double>
     <x:Double x:Key="TcGlassSizeEdgeRailHandleHeight">72</x:Double>
+    <x:Double x:Key="TcGlassSizeChatSidebarWidth">256</x:Double>
+    <x:Double x:Key="TcGlassSizeChatColumnMaxWidth">720</x:Double>
+    <x:Double x:Key="TcGlassSizeChatReceiptDrawerWidth">340</x:Double>
+    <x:Double x:Key="TcGlassSizeChatWindowWidth">1160</x:Double>
+    <x:Double x:Key="TcGlassSizeChatWindowHeight">760</x:Double>
+    <x:Double x:Key="TcGlassSizeChatWindowMinWidth">760</x:Double>
+    <x:Double x:Key="TcGlassSizeChatWindowMinHeight">560</x:Double>
 
     <!-- Opacities. -->
     <x:Double x:Key="TcGlassOpacityDisabled">0.45</x:Double>

@@ -1,7 +1,17 @@
 {
   "schema_version": 1,
-  "registry_version": 7,
+  "registry_version": 8,
   "flags": {
+    "chat_main_experience": {
+      "description": "Make Near AI Gateway Chat the primary launch window while keeping Gateway Monitor launchable on demand.",
+      "owner": "private-ai",
+      "class": "product",
+      "default": false,
+      "required_capabilities": [
+        "chat_main_experience_v1"
+      ],
+      "timing": "next_start"
+    },
     "claude_desktop_private_ai": {
       "description": "Claude Desktop Code setup and dedicated Private AI routing",
       "owner": "private-ai",

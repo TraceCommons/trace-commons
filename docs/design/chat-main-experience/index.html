@@ -1,0 +1,2919 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Near AI Gateway — Chat-First Main Experience Wireframe</title>
+<style>
+html, body { margin: 0; padding: 0; }
+/* === shell.css === */
+.gw-root,.gw-root[data-theme="dark"]{
+  --bg-scene:#070a1a;--bg-pane:rgba(13,17,36,0.88);--bg-card:rgba(13,17,36,0.42);--bg-card-quiet:rgba(13,17,36,0.28);
+  --bg-well:rgba(0,0,0,0.30);--bg-chart:#0d1124;--bg-popover:rgba(11,15,34,0.92);--bg-control:rgba(0,0,0,0.30);--bg-control-hover:rgba(0,0,0,0.44);
+  --accent:#7ebcff;--accent-ink:#071a2e;--brand-blue:#0091fd;--text-1:#f2f3f8;--text-2:rgba(242,243,248,0.88);--text-3:rgba(242,243,248,0.72);
+  --status-on:#30d158;--status-ask:#ffc75c;--status-outside:#ff6b6b;--data-shared:#8a3dff;--data-kept:#3a7bd5;
+  --tint-on:rgba(61,220,132,0.18);--tint-ask:rgba(245,193,66,0.18);--tint-outside:rgba(255,107,107,0.18);--tint-accent:rgba(0,145,253,0.22);
+  --rule:rgba(255,255,255,0.12);--hairline:rgba(255,255,255,0.08);--inactive-dim:rgba(7,10,26,0.14);
+  --shadow-pane:0 18px 36px rgba(2,3,10,0.60);--blur-pane:blur(22px) saturate(1.25);
+  --radius-pane:20px;--radius-card:16px;--radius-control:11px;
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;color-scheme:dark;
+}
+.gw-root[data-theme="light"]{
+  --bg-scene:#e6eaf1;--bg-pane:rgba(244,246,249,0.86);--bg-card:rgba(255,255,255,0.68);--bg-card-quiet:rgba(255,255,255,0.50);
+  --bg-well:rgba(0,0,0,0.06);--bg-chart:#f7f8fa;--bg-popover:rgba(247,247,249,0.94);--bg-control:rgba(255,255,255,0.70);--bg-control-hover:rgba(255,255,255,0.92);
+  --accent:#0558b6;--accent-ink:#ffffff;--brand-blue:#0091fd;--text-1:#1d1d1f;--text-2:#48484f;--text-3:#5c5c63;
+  --status-on:#1a8f4c;--status-ask:#a8690f;--status-outside:#d0342c;--data-shared:#7a2cf5;--data-kept:#2f6bc4;
+  --tint-on:rgba(26,143,76,0.14);--tint-ask:rgba(168,105,15,0.14);--tint-outside:rgba(208,52,44,0.12);--tint-accent:rgba(5,107,220,0.14);
+  --rule:rgba(0,0,0,0.12);--hairline:rgba(0,0,0,0.08);--inactive-dim:rgba(0,0,0,0.06);
+  --shadow-pane:0 14px 30px rgba(0,0,0,0.12);--blur-pane:blur(18px) saturate(1.15);color-scheme:light;
+}
+.gw-root[data-fidelity="wireframe"]{--blur-pane:none;--radius-pane:8px;--radius-card:6px;--radius-control:5px;}
+.gw-root[data-fidelity="wireframe"][data-theme="dark"]{
+  --bg-scene:#0c101b;--bg-pane:#121726;--bg-card:#161c2e;--bg-card-quiet:#141a2b;--bg-well:#0e1320;--bg-chart:#0e1320;
+  --bg-popover:#141a2b;--bg-control:#182035;--bg-control-hover:#212b46;--rule:rgba(148,174,224,0.45);--hairline:rgba(148,174,224,0.28);
+  --shadow-pane:0 2px 0 rgba(148,174,224,0.25);
+}
+.gw-root[data-fidelity="wireframe"][data-theme="light"]{
+  --bg-scene:#f3f5f8;--bg-pane:#ffffff;--bg-card:#f8fafc;--bg-card-quiet:#f8fafc;--bg-well:#eef2f7;--bg-chart:#f8fafc;
+  --bg-popover:#ffffff;--bg-control:#ffffff;--bg-control-hover:#edf2f7;--rule:rgba(29,39,60,0.42);--hairline:rgba(29,39,60,0.22);
+  --shadow-pane:0 2px 0 rgba(29,39,60,0.18);
+}
+
+.gw-root,.gw-root *{box-sizing:border-box;}
+.gw-root{position:relative;display:flex;flex-direction:column;width:100%;height:100vh;min-height:680px;overflow:hidden;background:var(--bg-scene);color:var(--text-1);font-family:var(--font-ui);font-size:13px;line-height:1.4;-webkit-font-smoothing:antialiased;}
+.gw-root button{font:inherit;color:inherit;}
+.gw-root button:focus-visible,.gw-root input:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+.gw-ico{width:15px;height:15px;display:inline-block;flex-shrink:0;vertical-align:middle;}
+.gw-wordmark{height:16px;width:auto;display:inline-block;vertical-align:middle;}
+.gw-nmark,.gw-tracenodes{width:18px;height:18px;display:inline-block;vertical-align:middle;}
+
+.gw-review-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;min-height:40px;background:var(--bg-pane);border-bottom:1px solid var(--rule);z-index:50;flex-wrap:wrap;}
+.gw-review-left,.gw-review-right,.gw-scenarios{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.gw-review-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding-right:4px;}
+.gw-review-tag{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:999px;background:var(--tint-accent);color:var(--accent);}
+.gw-seg{display:inline-flex;padding:2px;gap:2px;border-radius:8px;background:var(--bg-well);border:1px solid var(--hairline);}
+.gw-seg-btn{border:0;background:transparent;color:var(--text-2);padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;}
+.gw-seg-btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);}
+.gw-pill-btn{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--hairline);background:var(--bg-well);color:var(--text-2);padding:4px 9px;border-radius:999px;font-size:11px;font-weight:500;cursor:pointer;}
+.gw-pill-btn:hover{background:var(--bg-control-hover);color:var(--text-1);}
+.gw-pill-btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent;}
+
+.gw-desktop{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;background:var(--bg-scene);}
+.gw-root[data-fidelity="glass"][data-theme="dark"] .gw-desktop{background:radial-gradient(60% 55% at 18% 22%,rgba(0,145,253,.24),transparent 68%),radial-gradient(50% 50% at 84% 78%,rgba(138,61,255,.22),transparent 68%),linear-gradient(155deg,#070a1a 0%,#0d1533 55%,#090e24 100%);}
+.gw-root[data-fidelity="glass"][data-theme="light"] .gw-desktop{background:radial-gradient(55% 50% at 18% 20%,rgba(0,145,253,.16),transparent 70%),radial-gradient(50% 50% at 82% 82%,rgba(5,88,182,.13),transparent 70%),linear-gradient(155deg,#e3e8f2 0%,#eef2f8 55%,#dce3ef 100%);}
+.gw-root[data-fidelity="wireframe"] .gw-desktop{background-image:linear-gradient(to right,var(--hairline) 1px,transparent 1px),linear-gradient(to bottom,var(--hairline) 1px,transparent 1px);background-size:28px 28px;}
+
+.gw-menubar{position:relative;z-index:42;height:28px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;background:var(--bg-pane);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border-bottom:1px solid var(--hairline);font-size:12px;user-select:none;}
+.gw-menubar-left,.gw-menubar-right{display:flex;align-items:center;gap:10px;height:100%;}
+.gw-menu-item{background:none;border:0;padding:2px 6px;border-radius:4px;color:var(--text-2);cursor:pointer;font-size:12px;}
+.gw-menu-item:hover{background:var(--bg-well);color:var(--text-1);}
+.gw-menu-app{font-weight:700;color:var(--text-1);}
+.gw-menubar-clock{font-size:11.5px;font-weight:500;color:var(--text-2);white-space:nowrap;}
+#menubar-slot{position:relative;display:flex;align-items:center;height:100%;overflow:visible;}
+
+.gw-stage{position:relative;flex:1;min-height:0;padding:14px 20px 76px;overflow:hidden;}
+.gw-root[data-split="true"][data-monitor-open="true"] .gw-stage{display:flex;gap:12px;align-items:stretch;}
+.gw-win-slot{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;border-radius:var(--radius-pane);background:var(--bg-pane);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);}
+.gw-root[data-fidelity="wireframe"] .gw-win-slot{border-width:1.5px;}
+.gw-win-slot>*{flex:1;min-height:0;min-width:0;width:100%;height:100%;}
+.gw-win-slot.is-inactive::after{content:"";position:absolute;inset:0;background:var(--inactive-dim);pointer-events:none;z-index:40;}
+.gw-win-chat{width:min(1040px,100%);height:100%;margin:0 auto;z-index:14;}
+.gw-root[data-monitor-open="true"][data-split="false"] .gw-win-chat{margin:0 auto 0 12px;width:min(920px,calc(100% - 80px));}
+.gw-win-monitor{position:absolute;top:22px;right:28px;bottom:84px;width:min(980px,calc(100% - 76px));z-index:16;}
+.gw-win-slot.is-active{z-index:24;}
+.gw-win-monitor[hidden]{display:none;}
+.gw-root[data-split="true"][data-monitor-open="true"] .gw-win-chat{flex:1 1 46%;width:0;min-width:0;margin:0;}
+.gw-root[data-split="true"][data-monitor-open="true"] .gw-win-monitor{position:relative;top:auto;right:auto;bottom:auto;flex:1 1 54%;width:0;min-width:0;height:100%;}
+
+.gw-edgerail-slot{position:absolute;top:8px;right:0;bottom:72px;z-index:35;display:flex;align-items:center;justify-content:flex-end;pointer-events:none;}
+.gw-edgerail-slot>*{pointer-events:auto;}
+
+.gw-dock{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:18px;background:var(--bg-pane);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);}
+.gw-root[data-fidelity="wireframe"] .gw-dock{border-width:1.5px;border-radius:10px;}
+.gw-dock-item{position:relative;width:40px;height:40px;border-radius:11px;border:1px solid var(--hairline);background:var(--bg-control);display:grid;place-items:center;cursor:pointer;transition:transform 140ms ease;}
+.gw-dock-item:hover{transform:translateY(-2px);background:var(--bg-control-hover);}
+.gw-dock-item.is-primary{background:var(--brand-blue);color:#fff;border-color:transparent;}
+.gw-dock-item.is-running::after{content:"";position:absolute;bottom:-4px;width:4px;height:4px;border-radius:50%;background:var(--text-1);}
+.gw-dock-badge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--status-outside);color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;}
+.gw-dock-sep{width:1px;height:26px;background:var(--rule);margin:0 2px;}
+
+.gw-annotations-layer{position:absolute;inset:0;pointer-events:none;z-index:44;}
+.gw-annotations-layer[hidden]{display:none;}
+.gw-pin{position:absolute;pointer-events:auto;display:inline-flex;align-items:center;gap:6px;padding:4px 9px 4px 4px;border-radius:999px;background:var(--bg-popover);border:1.5px solid var(--brand-blue);box-shadow:var(--shadow-pane);color:var(--text-1);font-size:11px;font-weight:600;cursor:pointer;}
+.gw-pin:hover{transform:scale(1.03);}
+.gw-pin-num{width:20px;height:20px;border-radius:50%;background:var(--brand-blue);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;}
+
+.gw-arch-scrim{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,0.45);display:grid;place-items:center;padding:20px;}
+.gw-arch-scrim[hidden]{display:none;}
+.gw-arch-modal{width:min(760px,100%);max-height:90vh;overflow:auto;border-radius:var(--radius-pane);background:var(--bg-popover);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1.5px solid var(--rule);box-shadow:var(--shadow-pane);padding:18px 20px;}
+.gw-arch-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--rule);}
+.gw-arch-head h2{margin:0;font-size:16px;font-weight:700;}
+.gw-arch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px;}
+@media (max-width:680px){.gw-arch-grid{grid-template-columns:1fr;}}
+.gw-arch-node{border-radius:var(--radius-card);background:var(--bg-card);border:1px solid var(--rule);padding:12px;display:flex;flex-direction:column;gap:8px;}
+.gw-arch-node.is-primary{border-color:var(--brand-blue);}
+.gw-arch-kicker{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);}
+.gw-arch-title{font-size:14px;font-weight:600;margin:0;}
+.gw-arch-desc{margin:0;font-size:12px;color:var(--text-2);}
+.gw-arch-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:4px;}
+.gw-arch-btn{border:1px solid var(--rule);background:var(--bg-control);color:var(--text-1);border-radius:7px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer;}
+.gw-arch-btn:hover{background:var(--accent);color:var(--accent-ink);border-color:transparent;}
+.gw-close-btn{width:26px;height:26px;border-radius:50%;border:1px solid var(--hairline);background:var(--bg-control);display:grid;place-items:center;cursor:pointer;}
+.gw-close-btn:hover{background:var(--bg-control-hover);}
+
+/* === chat.css === */
+/* Near AI Gateway — ChatGPT-Inspired Main Experience Styles */
+.gwc-win { position: relative; display: flex; width: 100%; height: 100%; overflow: hidden; container-type: inline-size; color: var(--text-1); }
+
+.gwc-lights { display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; }
+.gwc-win .gwc-dot { width: 11px; height: 11px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; }
+.gwc-win .gwc-dot.is-r { background: #ff5f57; }
+.gwc-win .gwc-dot.is-y { background: #febc2e; }
+.gwc-win .gwc-dot.is-g { background: #28c840; }
+.gwc-win[data-active="false"] .gwc-dot { background: var(--rule); }
+
+.gwc-win .gwc-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 7px; border: 1px solid transparent; background: transparent; color: var(--text-2); cursor: pointer;
+}
+.gwc-win .gwc-icon-btn:hover,
+.gwc-win .gwc-icon-btn[aria-pressed="true"] { background: var(--bg-control-hover); color: var(--text-1); border-color: var(--hairline); }
+
+/* Sidebar */
+.gwc-side {
+  width: 256px; flex: 0 0 256px; height: 100%; display: flex; flex-direction: column;
+  background: var(--bg-well); border-right: 1px solid var(--rule);
+  transition: width 160ms ease, flex-basis 160ms ease, opacity 140ms ease; z-index: 25;
+}
+.gwc-win[data-side="closed"] .gwc-side { width: 0; flex-basis: 0; border-right-width: 0; opacity: 0; overflow: hidden; pointer-events: none; }
+.gwc-side-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 10px 6px 12px; }
+.gwc-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.gwc-side-top .gw-wordmark { height: 14px; }
+
+.gwc-win .gwc-new-btn {
+  margin: 4px 10px 6px; height: 34px; padding: 0 11px; display: flex; align-items: center; gap: 8px;
+  border-radius: var(--radius-control); border: 1px solid var(--rule); background: var(--bg-control);
+  color: var(--text-1); font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.gwc-win .gwc-new-btn:hover { background: var(--bg-control-hover); }
+
+.gwc-search-wrap { position: relative; margin: 0 10px 6px; display: flex; align-items: center; }
+.gwc-search-ico { position: absolute; left: 9px; color: var(--text-3); pointer-events: none; display: grid; place-items: center; }
+.gwc-search {
+  width: 100%; height: 30px; padding: 0 24px 0 28px; border-radius: 8px;
+  border: 1px solid var(--hairline); background: var(--bg-card); color: var(--text-1); font: inherit; font-size: 12px;
+}
+.gwc-search::placeholder { color: var(--text-3); }
+.gwc-win .gwc-search-clr {
+  position: absolute; right: 4px; width: 20px; height: 20px; border: 0;
+  background: transparent; color: var(--text-3); cursor: pointer; display: grid; place-items: center;
+}
+.gwc-win .gwc-search-clr[hidden] { display: none; }
+
+.gwc-threads { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.gwc-grp-lbl { font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); padding: 8px 8px 3px; }
+.gwc-thread {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent;
+  color: var(--text-2); font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.gwc-thread:hover { background: var(--bg-control); color: var(--text-1); }
+.gwc-thread.is-selected { background: var(--tint-accent); border-color: var(--hairline); color: var(--text-1); font-weight: 600; }
+.gwc-thread-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.gwc-win .gwc-thread-del { opacity: 0; border: 0; background: transparent; color: var(--text-3); padding: 2px; cursor: pointer; display: grid; place-items: center; }
+.gwc-thread:hover .gwc-thread-del, .gwc-thread.is-selected .gwc-thread-del { opacity: 0.75; }
+.gwc-win .gwc-thread-del:hover { opacity: 1; color: var(--status-outside); }
+.gwc-no-res { padding: 14px 10px; font-size: 12px; color: var(--text-3); text-align: center; }
+
+/* Monitor Launcher Card */
+.gwc-mon-card {
+  margin: 4px 10px 6px; padding: 8px; border-radius: var(--radius-card);
+  border: 1px solid var(--rule); background: var(--bg-card); display: flex; flex-direction: column; gap: 7px;
+}
+.gwc-win .gwc-mon-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;
+  border: 0; background: transparent; padding: 2px; cursor: pointer; text-align: left; color: var(--text-1);
+}
+.gwc-mon-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.gwc-mon-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-3); padding: 0 2px; }
+.gwc-live-dot { display: inline-flex; align-items: center; gap: 5px; color: var(--status-on); font-weight: 600; }
+.gwc-live-dot i { width: 6px; height: 6px; border-radius: 50%; background: var(--status-on); display: inline-block; }
+.gwc-wait-pill { padding: 1px 6px; border-radius: 999px; background: var(--status-outside); color: #fff; font-size: 10px; font-weight: 700; }
+.gwc-mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.gwc-win .gwc-mon-pill {
+  border: 1px solid var(--hairline); background: var(--bg-control); color: var(--text-2);
+  border-radius: 7px; padding: 4px 6px; font-size: 11px; font-weight: 600; cursor: pointer; text-align: center;
+}
+.gwc-win .gwc-mon-pill:hover { background: var(--bg-control-hover); color: var(--text-1); }
+
+.gwc-acct { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 10px 12px; border-top: 1px solid var(--hairline); }
+.gwc-acct-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gwc-avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--brand-blue); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
+.gwc-acct-name { font-size: 12px; font-weight: 600; color: var(--text-1); }
+.gwc-acct-bal { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Main Pane & Top Bar */
+.gwc-main { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.gwc-top { height: 46px; padding: 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--hairline); flex-shrink: 0; }
+.gwc-top-l, .gwc-top-r { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.gwc-win .gwc-model-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: 9px;
+  border: 1px solid var(--hairline); background: var(--bg-control); color: var(--text-1);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; max-width: 260px;
+}
+.gwc-win .gwc-model-btn:hover { background: var(--bg-control-hover); }
+.gwc-win .gwc-model-btn > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gwc-win .gwc-tier-pill,
+.gwc-win .gwc-turn-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px;
+  border-radius: 999px; font-size: 11px; font-weight: 600; cursor: pointer; border: 1px solid transparent; white-space: nowrap;
+}
+.gwc-win .gwc-tier-pill.is-on, .gwc-win .gwc-turn-pill.is-on { background: var(--tint-on); color: var(--status-on); border-color: color-mix(in srgb, var(--status-on) 35%, transparent); }
+.gwc-win .gwc-tier-pill.is-blue, .gwc-win .gwc-turn-pill.is-blue { background: var(--tint-accent); color: var(--brand-blue); border-color: color-mix(in srgb, var(--brand-blue) 35%, transparent); }
+.gwc-win .gwc-tier-pill.is-ask, .gwc-win .gwc-turn-pill.is-ask { background: var(--tint-ask); color: var(--status-ask); border-color: color-mix(in srgb, var(--status-ask) 35%, transparent); }
+.gwc-ico-on { color: var(--status-on); }
+.gwc-ico-blue { color: var(--brand-blue); }
+.gwc-ico-ask { color: var(--status-ask); }
+
+.gwc-win .gwc-top-pill {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border-radius: 8px;
+  border: 1px solid var(--hairline); background: var(--bg-control); color: var(--text-2);
+  font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.gwc-win .gwc-top-pill:hover { background: var(--bg-control-hover); color: var(--text-1); }
+.gwc-win .gwc-top-pill[aria-pressed="true"] { background: var(--tint-accent); color: var(--accent); border-color: var(--accent); }
+
+/* Model Picker Popover */
+.gwc-picker {
+  position: absolute; top: 44px; left: 12px; width: min(376px, calc(100% - 24px)); max-height: min(430px, calc(100% - 64px));
+  z-index: 32; display: flex; flex-direction: column; border-radius: var(--radius-card);
+  background: var(--bg-popover); backdrop-filter: var(--blur-pane); -webkit-backdrop-filter: var(--blur-pane);
+  border: 1px solid var(--rule); box-shadow: var(--shadow-pane); overflow: hidden;
+}
+.gwc-picker-hd { padding: 8px; border-bottom: 1px solid var(--hairline); }
+.gwc-picker-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.gwc-pk-grp { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px 3px; font-size: 11px; font-weight: 700; color: var(--text-2); }
+.gwc-pk-badge { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+.gwc-pk-badge.is-on { background: var(--tint-on); color: var(--status-on); }
+.gwc-pk-badge.is-blue { background: var(--tint-accent); color: var(--brand-blue); }
+.gwc-pk-badge.is-ask { background: var(--tint-ask); color: var(--status-ask); }
+.gwc-pk-note { font-size: 10.5px; color: var(--status-ask); padding: 0 8px 2px; font-weight: 600; }
+
+.gwc-win .gwc-pk-item {
+  width: 100%; text-align: left; padding: 7px 8px; border-radius: 9px; border: 1px solid transparent;
+  background: transparent; color: var(--text-1); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.gwc-win .gwc-pk-item:hover { background: var(--bg-control); }
+.gwc-win .gwc-pk-item.is-selected { background: var(--tint-accent); border-color: var(--hairline); }
+.gwc-pk-name { font-size: 12.5px; font-weight: 600; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.gwc-pk-tag { font-size: 10px; padding: 1px 5px; border-radius: 5px; background: var(--bg-well); color: var(--text-2); font-weight: 600; }
+.gwc-pk-sub { font-size: 11px; color: var(--text-3); margin-top: 1px; }
+.gwc-pk-right { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+
+/* Scrollable Conversation & Empty State */
+.gwc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 18px 20px 14px; display: flex; flex-direction: column; }
+.gwc-empty { margin: auto; width: min(640px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 12px 0; }
+.gwc-hero-plate { width: 48px; height: 48px; border-radius: 14px; background: var(--tint-accent); border: 1px solid var(--rule); color: var(--brand-blue); display: grid; place-items: center; }
+.gwc-hero-plate .gw-nmark { width: 26px; height: 26px; }
+.gwc-empty h1 { margin: 2px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; }
+.gwc-empty-sub { margin: 0; font-size: 12.5px; color: var(--text-2); }
+.gwc-starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin-top: 10px; }
+.gwc-win .gwc-starter {
+  padding: 11px 13px; border-radius: var(--radius-card); border: 1px solid var(--rule); background: var(--bg-card);
+  color: var(--text-1); text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 3px;
+}
+.gwc-win .gwc-starter:hover { background: var(--bg-control-hover); border-color: var(--accent); }
+.gwc-win .gwc-starter.is-tool { border-color: color-mix(in srgb, var(--brand-blue) 45%, var(--rule)); }
+.gwc-starter-t { font-size: 12.5px; font-weight: 600; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.gwc-starter-s { font-size: 11.5px; color: var(--text-3); }
+
+/* Thread Column */
+.gwc-thread-col { width: min(720px, 100%); margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.gwc-temp-flag { align-self: center; font-size: 11px; font-weight: 600; color: var(--text-3); padding: 3px 10px; border-radius: 999px; border: 1px dashed var(--rule); }
+.gwc-turn-u { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.gwc-u-bubble {
+  padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--bg-card); border: 1px solid var(--rule);
+  font-size: 13px; line-height: 1.5; color: var(--text-1); word-break: break-word;
+}
+.gwc-u-bubble code, .gwc-md code { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 5px; border-radius: 5px; background: var(--bg-well); }
+.gwc-file-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--rule); background: var(--bg-well); font-size: 11.5px; color: var(--text-2); }
+.gwc-win .gwc-file-rm { border: 0; background: transparent; color: var(--text-3); cursor: pointer; padding: 0 2px; font-weight: 700; }
+
+.gwc-turn-a { display: flex; flex-direction: column; gap: 7px; }
+.gwc-md { font-size: 13.5px; line-height: 1.58; color: var(--text-1); }
+.gwc-md p { margin: 0 0 8px; }
+.gwc-md p:last-child { margin-bottom: 0; }
+.gwc-md ul { margin: 0 0 8px; padding-left: 18px; }
+.gwc-md li { margin-bottom: 4px; }
+
+.gwc-code { margin: 8px 0; border-radius: 10px; border: 1px solid var(--rule); background: var(--bg-chart); overflow: hidden; }
+.gwc-code-hd { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; border-bottom: 1px solid var(--hairline); font-family: var(--font-mono); font-size: 11px; color: var(--text-3); }
+.gwc-win .gwc-code-copy {
+  border: 1px solid var(--hairline); background: var(--bg-control); color: var(--text-2); border-radius: 5px;
+  padding: 1px 7px; font-family: var(--font-ui); font-size: 10.5px; font-weight: 600; cursor: pointer;
+}
+.gwc-win .gwc-code-copy:hover { color: var(--text-1); background: var(--bg-control-hover); }
+.gwc-code pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.48; color: var(--text-1); }
+.gwc-code pre code { padding: 0; background: none; font-size: inherit; }
+
+.gwc-caret { display: inline-block; width: 7px; height: 14px; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: gwcBlink 0.9s steps(2) infinite; }
+@keyframes gwcBlink { 50% { opacity: 0; } }
+
+.gwc-msg-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--text-3); }
+.gwc-win .gwc-act-btn {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border-radius: 6px;
+  border: 1px solid transparent; background: transparent; color: var(--text-3); font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.gwc-win .gwc-act-btn:hover { background: var(--bg-control); color: var(--text-1); border-color: var(--hairline); }
+
+/* Composer */
+.gwc-comp-wrap { flex-shrink: 0; padding: 6px 20px 11px; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.gwc-comp-inner { width: min(720px, 100%); display: flex; flex-direction: column; gap: 6px; }
+.gwc-comp-box { position: relative; border-radius: 16px; background: var(--bg-card); border: 1px solid var(--rule); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
+.gwc-comp-box:focus-within { border-color: var(--accent); }
+.gwc-input { width: 100%; min-height: 22px; max-height: 128px; resize: none; border: 0; outline: none; background: transparent; color: var(--text-1); font-family: var(--font-ui); font-size: 13px; line-height: 1.45; }
+.gwc-input::placeholder { color: var(--text-3); }
+
+.gwc-comp-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gwc-comp-l, .gwc-comp-r { display: flex; align-items: center; gap: 6px; position: relative; }
+.gwc-win .gwc-chip-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--hairline); background: var(--bg-well); color: var(--text-2); font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.gwc-win .gwc-chip-btn:hover { background: var(--bg-control-hover); color: var(--text-1); }
+.gwc-win .gwc-chip-btn[aria-pressed="true"] { background: var(--tint-accent); color: var(--accent); border-color: var(--accent); }
+
+.gwc-tools-menu {
+  position: absolute; bottom: 34px; left: 0; width: 170px; padding: 4px; border-radius: 10px;
+  border: 1px solid var(--rule); background: var(--bg-popover); backdrop-filter: var(--blur-pane);
+  box-shadow: var(--shadow-pane); z-index: 30; display: flex; flex-direction: column; gap: 2px;
+}
+.gwc-win .gwc-tools-menu button {
+  border: 0; background: transparent; color: var(--text-1); padding: 6px 8px; border-radius: 7px;
+  text-align: left; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 7px;
+}
+.gwc-win .gwc-tools-menu button:hover { background: var(--accent); color: var(--accent-ink); }
+
+.gwc-tier-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.gwc-tier-dot.is-on { background: var(--status-on); }
+.gwc-tier-dot.is-blue { background: var(--brand-blue); }
+.gwc-tier-dot.is-ask { background: var(--status-ask); }
+.gwc-comp-model { font-size: 11px; color: var(--text-3); }
+
+.gwc-win .gwc-send-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 11px; border-radius: 999px;
+  border: 0; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.gwc-win .gwc-send-btn:disabled { opacity: 0.45; cursor: default; }
+.gwc-win .gwc-send-btn.is-stop { background: var(--status-outside); color: #fff; }
+.gwc-stop-sq { width: 8px; height: 8px; border-radius: 2px; background: currentColor; display: inline-block; }
+.gwc-comp-foot { font-size: 11px; color: var(--text-3); text-align: center; }
+
+/* Attestation Proof Drawer */
+.gwc-drawer {
+  position: absolute; top: 46px; right: 0; bottom: 0; width: min(322px, 92%); z-index: 28;
+  background: var(--bg-popover); backdrop-filter: var(--blur-pane); -webkit-backdrop-filter: var(--blur-pane);
+  border-left: 1px solid var(--rule); box-shadow: var(--shadow-pane); padding: 14px;
+  display: flex; flex-direction: column; gap: 12px; overflow-y: auto;
+}
+.gwc-dr-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gwc-dr-hd h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.gwc-dr-status { padding: 10px 12px; border-radius: var(--radius-control); border: 1px solid var(--rule); background: var(--bg-card); display: flex; flex-direction: column; gap: 4px; }
+.gwc-kv { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--radius-control); border: 1px solid var(--hairline); background: var(--bg-card); }
+.gwc-kv-row { display: flex; flex-direction: column; gap: 2px; }
+.gwc-kv-k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); }
+.gwc-kv-v { font-size: 12px; color: var(--text-1); word-break: break-all; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.gwc-mono { font-family: var(--font-mono); font-size: 11.5px; }
+.gwc-win .gwc-dr-cta {
+  margin-top: auto; height: 34px; border-radius: var(--radius-control); border: 0;
+  background: var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+
+/* Wireframe Fidelity */
+.gw-root[data-fidelity="wireframe"] .gwc-side { background: var(--bg-card); border-right: 1.5px dashed var(--rule); }
+.gw-root[data-fidelity="wireframe"] .gwc-top { border-bottom: 1.5px dashed var(--rule); }
+.gw-root[data-fidelity="wireframe"] .gwc-mon-card,
+.gw-root[data-fidelity="wireframe"] .gwc-starter,
+.gw-root[data-fidelity="wireframe"] .gwc-u-bubble,
+.gw-root[data-fidelity="wireframe"] .gwc-code,
+.gw-root[data-fidelity="wireframe"] .gwc-comp-box,
+.gw-root[data-fidelity="wireframe"] .gwc-picker,
+.gw-root[data-fidelity="wireframe"] .gwc-drawer {
+  border-width: 1.5px; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none;
+}
+.gw-root[data-fidelity="wireframe"] .gwc-comp-box { border-radius: var(--radius-card); }
+.gw-root[data-fidelity="wireframe"] .gwc-drawer { border-left: 1.5px solid var(--rule); }
+
+/* Narrow & Split View */
+@container (max-width: 680px) {
+  .gwc-side { position: absolute; top: 0; left: 0; bottom: 0; background: var(--bg-popover); box-shadow: var(--shadow-pane); }
+  .gwc-top-lbl { display: none; }
+}
+@container (max-width: 520px) {
+  .gwc-starters { grid-template-columns: 1fr; }
+  .gwc-comp-model { display: none; }
+}
+
+/* === surfaces.css === */
+/* Gateway Monitor + Unchanged macOS OS Surfaces (Menu Bar & Edge Rail) */
+.gw-mon-shell{display:flex;flex-direction:column;height:100%;min-height:0;color:var(--text-1);position:relative}
+.gw-mon-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;border-bottom:1px solid var(--hairline);flex-shrink:0}
+.gw-mon-bar-l,.gw-mon-bar-r{display:flex;align-items:center;gap:8px;min-width:0}
+.gw-lights{display:inline-flex;align-items:center;gap:6px;margin-right:4px}
+.gw-light{width:11px;height:11px;border-radius:50%;border:0;padding:0;cursor:pointer;display:inline-block}
+.gw-light.r{background:#ff5f57}.gw-light.y{background:#febc2e}.gw-light.g{background:#28c840}
+.gw-mon-back{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 9px;border-radius:999px;border:1px solid var(--rule);background:var(--bg-control);font-size:11px;font-weight:600;cursor:pointer}
+.gw-mon-back:hover{background:var(--bg-control-hover)}
+.gw-mon-title{font-size:12.5px;font-weight:600;color:var(--text-2);white-space:nowrap}
+.gw-mon-tb-grp{display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;background:var(--bg-well);border:1px solid var(--hairline)}
+.gw-mon-tb-btn{height:24px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:var(--text-3);font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.gw-mon-tb-btn:hover:not(:disabled){color:var(--text-1);background:var(--bg-control)}
+.gw-mon-tb-btn[aria-pressed="true"]{background:var(--bg-control-hover);color:var(--text-1);box-shadow:inset 0 0 0 1px var(--rule)}
+.gw-mon-tb-btn:disabled{opacity:.38;cursor:default}
+.gw-surf-round{width:26px;height:26px;border-radius:50%;border:1px solid var(--hairline);background:var(--bg-control);color:var(--text-2);display:grid;place-items:center;cursor:pointer;position:relative;flex-shrink:0}
+.gw-surf-round:hover{background:var(--bg-control-hover);color:var(--text-1)}
+
+.gw-mon-panes{display:flex;flex:1;min-height:0;overflow-x:auto;overflow-y:hidden}
+.gw-mon-main{flex:1 1 350px;min-width:295px;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--hairline)}
+.gw-mon-main:last-child{border-right:0}
+.gw-mon-tabs{display:flex;align-items:center;gap:3px;margin:10px 14px 8px;padding:3px;border-radius:999px;background:var(--bg-well);border:1px solid var(--hairline);flex-shrink:0}
+.gw-mon-tab{flex:1;height:26px;border:0;border-radius:999px;background:transparent;color:var(--text-2);font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;padding:0 8px}
+.gw-mon-tab:hover{color:var(--text-1)}
+.gw-mon-tab[aria-selected="true"]{background:#6d14f3;color:#fff}
+.gw-mon-scroll{flex:1;min-height:0;overflow-y:auto;padding:4px 14px 14px;display:flex;flex-direction:column;gap:10px}
+
+.gw-surf-card{background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--radius-card);padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.gw-surf-card.is-click{cursor:pointer}
+.gw-surf-card.is-click:hover{background:var(--bg-control-hover)}
+.gw-surf-eyebrow{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.gw-surf-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gw-surf-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--bg-well);border:1px solid var(--hairline);color:var(--text-2);white-space:nowrap}
+.gw-surf-badge{min-width:16px;height:16px;padding:0 5px;border-radius:999px;font-size:10px;font-weight:700;display:inline-grid;place-items:center;background:rgba(255,255,255,.18);color:inherit}
+.gw-surf-badge.red{background:var(--status-outside);color:#fff}
+.gw-sdot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.gw-sdot.on{background:var(--status-on)}.gw-sdot.ask{background:var(--status-ask)}.gw-sdot.outside{background:var(--status-outside)}.gw-sdot.off{background:var(--text-3)}
+
+.gw-mon-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.gw-mon-tile{background:var(--bg-card);border:1px solid var(--rule);border-radius:var(--radius-card);padding:10px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.gw-mon-tile:hover{background:var(--bg-control-hover)}
+.gw-mon-tile-v{font-size:19px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+
+.gw-tool-row{display:flex;flex-wrap:wrap;gap:6px}
+.gw-tool-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:var(--radius-control);border:1px solid var(--rule);background:var(--bg-control);font-size:11.5px;font-weight:600;cursor:pointer}
+.gw-tool-btn:hover{background:var(--bg-control-hover)}
+.gw-tdot{width:8px;height:8px;border-radius:3px;display:inline-block}
+.gw-tdot.claude{background:#e08a6a}.gw-tdot.codex{background:#e6e6ec;border:1px solid var(--rule)}.gw-tdot.opencode{background:#4fd39a}.gw-tdot.chat{background:var(--brand-blue)}
+
+.gw-launch-sheet{background:var(--tint-accent);border:1.5px solid var(--brand-blue);border-radius:var(--radius-card);padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.gw-btn{height:26px;padding:0 10px;border-radius:8px;border:1px solid var(--rule);background:var(--bg-control);font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.gw-btn:hover{background:var(--bg-control-hover)}
+.gw-btn.pri{background:var(--brand-blue);color:#fff;border-color:transparent}
+.gw-btn.pri:hover{filter:brightness(1.08)}
+.gw-btn.sm{height:22px;padding:0 8px;font-size:10.5px}
+
+.gw-ledger-list{display:flex;flex-direction:column;gap:1px}
+.gw-ledger-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px;border-top:1px solid var(--hairline);font-size:11.5px}
+.gw-ledger-item:first-child{border-top:0}
+.gw-mono{font-family:var(--font-mono);font-size:11px}
+.gw-proof{padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+.gw-proof.verified{background:var(--tint-on);color:var(--status-on)}
+.gw-proof.gateway_only{background:var(--tint-ask);color:var(--status-ask)}
+
+.gw-tree-folder{border:1px solid var(--hairline);border-radius:11px;background:var(--bg-card-quiet);overflow:hidden}
+.gw-tree-folder.is-sel{border-color:var(--accent)}
+.gw-tree-fhead{display:flex;align-items:center;gap:6px;padding:7px 9px;cursor:pointer}
+.gw-tree-fhead:hover{background:var(--bg-control)}
+.gw-tree-sessions{border-top:1px solid var(--hairline);padding:4px 6px;display:flex;flex-direction:column;gap:4px}
+.gw-tree-srow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 6px;border-radius:8px;background:var(--bg-well);font-size:11px}
+
+.gw-graph-foot{border-top:1px solid var(--rule);padding:10px 14px;background:var(--bg-card-quiet);flex-shrink:0;display:flex;flex-direction:column;gap:6px}
+.gw-legend-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.gw-legend-pills{display:flex;align-items:center;gap:6px}
+.gw-lcell{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;background:var(--bg-well);border:1px solid var(--hairline)}
+.gw-lswatch{width:8px;height:8px;border-radius:2px}
+.gw-lswatch.shared{background:var(--data-shared)}.gw-lswatch.kept{background:var(--data-kept)}
+
+.gw-bars{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:4px;align-items:end;height:74px;padding-top:4px}
+.gw-bars.compact{height:58px}
+.gw-bar-col{display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end;cursor:pointer}
+.gw-bar-stack{width:100%;max-width:14px;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;flex:1}
+.gw-bar-seg{width:100%;border-radius:2px;transition:opacity 120ms ease}
+.gw-bar-seg.s{background:var(--data-shared)}.gw-bar-seg.k{background:var(--data-kept)}
+.gw-bars.is-paused .gw-bar-seg{background:var(--text-3);opacity:.42}
+.gw-bar-col:hover .gw-bar-seg{filter:brightness(1.18)}
+.gw-bar-lbl{font-size:9px;color:var(--text-3)}
+
+.gw-chart-box{background:var(--bg-chart);border:1px solid var(--hairline);border-radius:var(--radius-card);padding:10px}
+.gw-mon-map{flex:1.15 1 320px;min-width:270px;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:12px;background:radial-gradient(60% 60% at 50% 50%,rgba(0,145,253,.06),transparent 75%)}
+.gw-map-switch{align-self:flex-end;display:inline-flex;padding:2px;gap:2px;border-radius:999px;background:var(--bg-well);border:1px solid var(--hairline);z-index:2}
+.gw-map-sw-btn{border:0;border-radius:999px;background:transparent;color:var(--text-2);padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.gw-map-sw-btn[aria-selected="true"]{background:#6d14f3;color:#fff}
+.gw-map-svg{width:100%;height:100%;max-height:360px;flex:1;display:block}
+.gw-map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:10.5px;color:var(--text-3);padding-top:4px}
+.gw-map-leg-item{display:inline-flex;align-items:center;gap:4px}
+.gw-ring{width:9px;height:9px;border-radius:50%;border:2px solid currentColor;display:inline-block}
+.gw-ring.dash{border-style:dashed}
+
+.gw-mon-insp{flex:0 0 238px;min-width:220px;border-left:1px solid var(--hairline);padding:12px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;background:var(--bg-card-quiet)}
+.gw-rule-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:2px;border-radius:9px;background:var(--bg-well);border:1px solid var(--hairline)}
+.gw-rule-btn{border:0;border-radius:7px;background:transparent;color:var(--text-2);padding:4px 2px;font-size:10.5px;font-weight:600;cursor:pointer}
+.gw-rule-btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.gw-mon-settings-pop{position:absolute;top:46px;right:12px;width:240px;z-index:30;padding:11px;border-radius:var(--radius-card);background:var(--bg-popover);backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);display:flex;flex-direction:column;gap:8px}
+
+/* Menu Bar Strip + Popover */
+.gw-mb-strip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--text-1);cursor:pointer}
+.gw-mb-strip:hover,.gw-mb-strip[aria-expanded="true"]{background:var(--bg-well)}
+.gw-mb-n{width:13px;height:13px}
+.gw-mb-mini{display:inline-flex;align-items:center;gap:1.5px;height:14px;position:relative;padding:0 1px}
+.gw-mb-mini::after{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:var(--hairline)}
+.gw-mb-mcol{display:flex;flex-direction:column;align-items:center;justify-content:center;width:2px;height:14px;gap:1px}
+.gw-mb-mup{width:2px;background:#b08bff;border-radius:1px 1px 0 0;align-self:flex-end}
+.gw-mb-mdn{width:2px;background:#6aa6ff;border-radius:0 0 1px 1px}
+.gw-mb-strip.is-paused .gw-mb-mup,.gw-mb-strip.is-paused .gw-mb-mdn{background:var(--text-3);opacity:.45}
+
+.gw-mb-pop{position:absolute;top:calc(100% + 5px);right:0;width:285px;z-index:60;padding:12px;border-radius:var(--radius-pane);background:var(--bg-popover);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);display:flex;flex-direction:column;gap:9px;color:var(--text-1)}
+.gw-mb-wordmark{height:16px;width:auto}
+.gw-watch-wrap{position:relative}
+.gw-watch-menu{position:absolute;top:30px;right:0;width:160px;z-index:65;padding:4px;border-radius:10px;background:var(--bg-popover);border:1px solid var(--rule);box-shadow:var(--shadow-pane);display:flex;flex-direction:column;gap:2px}
+.gw-watch-item{text-align:left;border:0;background:transparent;padding:5px 8px;border-radius:6px;font-size:11.5px;font-weight:500;cursor:pointer;color:var(--text-1)}
+.gw-watch-item:hover{background:var(--brand-blue);color:#fff}
+.gw-mb-linkrow{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;background:transparent;padding:5px 6px;border-radius:8px;text-align:left;cursor:pointer;font-size:12px;color:var(--text-1)}
+.gw-mb-linkrow:hover{background:var(--bg-control-hover)}
+.gw-hairline{height:1px;background:var(--hairline);width:100%}
+
+/* Right Edge Rail + Peek */
+.gw-rail-hit{width:14px;height:96px;display:flex;align-items:center;justify-content:flex-end;padding-right:3px;cursor:pointer}
+.gw-rail-handle{width:3px;height:72px;border-radius:999px;background:rgba(255,255,255,.32);transition:background 140ms ease,transform 140ms ease}
+.gw-root[data-theme="light"] .gw-rail-handle{background:rgba(29,29,31,.28)}
+.gw-rail-hit:hover .gw-rail-handle{background:var(--brand-blue);transform:scaleY(1.06)}
+.gw-rail-open{display:flex;align-items:center;gap:8px;padding-right:6px}
+.gw-rail-peek{width:336px;max-height:calc(100vh - 150px);overflow-y:auto;padding:13px;border-radius:var(--radius-pane);background:var(--bg-popover);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);display:flex;flex-direction:column;gap:10px}
+.gw-rail-bar{width:56px;padding:8px 6px;border-radius:var(--radius-pane);background:var(--bg-popover);backdrop-filter:var(--blur-pane);-webkit-backdrop-filter:var(--blur-pane);border:1px solid var(--rule);box-shadow:var(--shadow-pane);display:flex;flex-direction:column;align-items:center;gap:6px}
+.gw-rail-tile{width:40px;height:40px;border-radius:11px;border:1px solid transparent;background:transparent;color:var(--text-2);display:grid;place-items:center;cursor:pointer}
+.gw-rail-tile:hover{background:var(--bg-control-hover);color:var(--text-1)}
+.gw-rail-tile[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.gw-rail-rule{width:28px;height:1px;background:var(--rule);margin:2px 0}
+.gw-rail-nbtn{color:var(--brand-blue)}
+.gw-rail-tiles2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+/* Wireframe Fidelity Overrides */
+.gw-root[data-fidelity="wireframe"] .gw-mon-tab[aria-selected="true"],
+.gw-root[data-fidelity="wireframe"] .gw-map-sw-btn[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.gw-root[data-fidelity="wireframe"] .gw-surf-card,
+.gw-root[data-fidelity="wireframe"] .gw-mon-tile,
+.gw-root[data-fidelity="wireframe"] .gw-mb-pop,
+.gw-root[data-fidelity="wireframe"] .gw-rail-peek,
+.gw-root[data-fidelity="wireframe"] .gw-rail-bar{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;border-width:1.5px}
+.gw-root[data-fidelity="wireframe"] .gw-chart-box,
+.gw-root[data-fidelity="wireframe"] .gw-mon-map{border-style:dashed;background-image:none}
+.gw-root[data-split="true"] .gw-mon-main{min-width:255px}
+.gw-root[data-split="true"] .gw-mon-map{min-width:220px}
+.gw-root[data-split="true"] .gw-mon-insp{flex:0 0 205px;min-width:195px}
+.gw-root[data-split="true"] .gw-mon-tab{padding:0 5px;font-size:11px;gap:4px}
+.gw-root[data-split="true"] .gw-mon-title{display:none}
+</style>
+</head>
+<body>
+<div id="gw-app"></div>
+<script>
+/* === store.js === */
+(() => {
+  'use strict';
+
+  const NEAR_PATHS = [
+    'M74.3943,0.533711C59.8836,0.533711,49.3315,3.95853,40.3658,11.8567L24.5351,25.5477C23.215,26.6046,20.5749,27.3939,18.7322,25.8086C16.8844,24.2299,16.6214,22.1245,18.2028,20.0175L26.6458,7.37669C27.9642,5.53049,26.9122,3.16253,24.5351,3.16253H4.22152C1.84943,3.16253,0,5.00874,0,7.37669V130.624C0,132.992,1.84943,134.838,4.22152,134.838H25.3258C27.6979,134.838,29.5456,132.992,29.5456,130.624V61.102C29.5456,29.2384,56.1915,24.2366,66.2142,24.2366C87.5798,24.2366,95.2322,39.5112,95.2322,51.0951V130.624C95.2322,132.992,97.0799,134.838,99.452,134.838H120.556C122.928,134.838,124.778,132.992,124.778,130.624V48.4613C124.778,18.9656,105.516,0.533711,74.3892,0.533711H74.3943Z',
+    'M210.771,0.00509583C169.882,0.00509583,143.766,25.0241,143.766,58.9948V77.6942C143.766,113.508,169.882,138,210.771,138C246.91,138,272.236,119.301,274.874,94.019C275.142,91.3852,273.293,89.544,270.654,89.544H250.078C248.23,89.544,246.648,90.6009,246.119,92.4404C243.479,100.867,231.084,113.508,210.771,113.508C190.457,113.508,171.463,98.7616,171.725,77.6942L171.993,54.2572C172.254,36.6147,190.723,24.5023,210.771,24.5023C228.973,24.5023,246.648,34.7752,248.491,51.6284C248.644,53.5766,247.302,55.3358,245.377,55.7054L186.23,67.1655C183.858,67.694,182.011,69.7994,182.011,72.4299V72.6908C182.011,75.0587,184.383,77.1658,187.812,77.1658H272.758C275.092,77.1658,276.98,75.2761,276.98,72.9516V56.3643C276.98,25.0308,249.806,0.0101099,210.766,0.0101099L210.771,0.00509583Z',
+    'M357.965,0.00483262C324.989,0.00483262,296.5,19.226,296.5,44.5076C296.5,46.6146,298.35,48.1933,300.722,48.1933H322.087C324.198,48.1933,325.779,46.6146,326.048,44.5076C328.158,32.9237,342.14,24.4971,357.175,24.4971C375.111,24.4971,387.25,35.5575,387.25,54.5195V77.4314C387.25,100.867,369.837,112.718,348.204,112.718C331.321,112.718,321.56,106.399,321.56,96.1258C321.56,87.1708,326.309,79.5335,345.827,75.0585L374.052,67.4211C376.954,66.6318,378.012,64.2572,377.483,61.6284C377.222,59.5213,374.848,58.4661,372.732,58.4661H343.455C318.658,58.4661,293.594,74.2641,293.594,97.4369V101.123C293.594,124.826,316.018,137.199,341.605,137.199C357.96,137.199,371.941,130.879,380.646,123.508L393.575,112.446C395.686,110.601,397.797,110.601,399.639,112.446C401.221,114.024,400.691,116.399,399.373,118.238L391.459,130.618C390.139,132.463,391.193,134.831,393.57,134.831H412.564C414.936,134.831,416.785,132.986,416.785,130.618V50.8221C416.785,20.2779,394.89,-0.00018147,357.955,-0.00018147L357.965,0.00483262Z',
+    'M530.748,3.16809H501.203C490.917,3.16809,480.889,9.48764,473.766,15.548L462.162,25.5532C460.842,26.6085,458.465,27.3978,456.883,26.0817C455.034,24.7639,454.243,22.1284,455.83,20.0213L464.273,7.38223C465.591,5.53604,464.539,3.16809,462.162,3.16809H442.378C440.006,3.16809,438.156,5.01428,438.156,7.38223V130.629C438.156,132.997,440.006,134.842,442.378,134.842H464.01C466.383,134.842,468.231,132.997,468.231,130.629V67.4271C468.231,40.2994,479.313,28.1871,503.318,28.1871H530.753C533.125,28.1871,534.975,26.3426,534.975,23.9746V7.38223C534.975,5.01428,533.125,3.16809,530.753,3.16809H530.748Z'
+  ];
+  const AI_PATHS = [
+    'M612.823,84.5346H650.363C651.388,84.5346,651.854,83.976,651.574,82.9543L632.571,26.881C632.105,25.672,631.082,25.672,630.71,26.881L611.706,82.9543C611.333,83.976,611.798,84.5346,612.823,84.5346ZM649.06,6.3287L695.078,130.193C695.915,132.703,694.332,134.842,691.816,134.842H672.721C670.95,134.842,669.553,133.912,668.995,132.24L659.307,104.9C659.026,104.155,658.376,103.784,657.63,103.784H605.556C604.811,103.784,604.161,104.155,603.88,104.9L594.286,132.052C593.634,133.912,592.329,134.842,590.466,134.842H571.463C568.854,134.842,567.271,132.611,568.203,130.193L614.127,6.3287C614.966,4.19153,616.549,3.16809,618.786,3.16809H644.401C646.638,3.16809,648.314,4.19153,649.06,6.3287Z',
+    'M708.016,3.16809H726.368C728.417,3.16809,730,4.7484,730,6.7936V131.216C730,133.261,728.417,134.842,726.368,134.842H708.016C705.968,134.842,704.383,133.261,704.383,131.216V6.7936C704.383,4.7484,705.968,3.16809,708.016,3.16809Z'
+  ];
+  const N_PATH = 'M292.106,82.1357C283.445,82.1357,275.379,86.5848,270.847,93.9047L221.912,165.811C220.318,168.188,220.971,171.382,223.353,172.96C225.292,174.234,227.866,174.082,229.633,172.58L277.799,131.227C278.605,130.504,279.834,130.581,280.545,131.379C280.872,131.74,281.044,132.216,281.044,132.691V262.169C281.044,263.233,280.18,264.089,279.085,264.089C278.509,264.089,277.952,263.842,277.587,263.404L132.014,90.8817C127.271,85.3489,120.318,82.1548,112.982,82.1357H107.893C94.1229,82.1357,82.9648,93.1822,82.9648,106.814V289.167C82.9648,302.799,94.1229,313.846,107.893,313.846C116.554,313.846,124.62,309.397,129.153,302.077L178.087,230.17C179.681,227.793,179.028,224.599,176.646,223.021C174.707,221.747,172.133,221.899,170.366,223.401L122.2,264.754C121.394,265.477,120.165,265.401,119.454,264.602C119.128,264.241,118.955,263.766,118.955,263.29V133.775C118.955,132.71,119.819,131.854,120.914,131.854C121.49,131.854,122.047,132.102,122.412,132.539L267.966,305.1C272.709,310.632,279.662,313.827,286.998,313.846H292.087C305.857,313.846,317.034,302.799,317.034,289.167V106.833C317.034,93.2012,305.876,82.1548,292.106,82.1548V82.1357Z';
+
+  const ICONS = {
+    shield: '<path d="M10 2.5L16.2 5v4.6c0 3.9-2.6 6.8-6.2 8.1-3.6-1.3-6.2-4.2-6.2-8.1V5L10 2.5z"/><path d="M7.6 10.1l1.7 1.7 3.3-3.4"/>',
+    eye: '<path d="M2.2 10s3-5.2 7.8-5.2S17.8 10 17.8 10s-3 5.2-7.8 5.2S2.2 10 2.2 10z"/><circle cx="10" cy="10" r="2.3"/>',
+    eyeOff: '<path d="M3 3l14 14M8.4 5.1A8.2 8.2 0 0110 4.9c4.8 0 7.8 5.1 7.8 5.1a13.2 13.2 0 01-2.6 3.2M5.4 6.6A13 13 0 002.2 10s3 5.2 7.8 5.2c1.4 0 2.6-.4 3.7-1M8.7 8.7a2.2 2.2 0 003 3"/>',
+    gear: '<circle cx="10" cy="10" r="2.7"/><path d="M10 2.3v1.8M10 15.9v1.8M2.3 10h1.8M15.9 10h1.8M4.6 4.6l1.3 1.3M14.1 14.1l1.3 1.3M15.4 4.6l-1.3 1.3M5.9 14.1l-1.3 1.3"/>',
+    power: '<path d="M10 2.7v6.2M6 5a6.5 6.5 0 108 0"/>',
+    monitor: '<rect x="2.5" y="3.5" width="15" height="10.2" rx="1.8"/><path d="M7 16.7h6M10 13.7v3"/>',
+    sidebar: '<rect x="2.6" y="3.5" width="14.8" height="13" rx="2"/><path d="M7.5 3.5v13"/>',
+    send: '<path d="M10 15.8V4.4M5.2 9.1L10 4.3l4.8 4.8"/>',
+    copy: '<rect x="7" y="6.8" width="9.5" height="10" rx="1.6"/><path d="M13 6.8V4.8A1.6 1.6 0 0011.4 3.2H4.8A1.6 1.6 0 003.2 4.8v7.6A1.6 1.6 0 004.8 14H7"/>',
+    check: '<path d="M4.2 10.5l3.7 3.7 7.9-8"/>',
+    lock: '<rect x="4.2" y="9" width="11.6" height="8" rx="1.8"/><path d="M6.8 9V6.5a3.2 3.2 0 016.4 0V9"/>',
+    sparkles: '<path d="M10 2.6l1.4 4.2 4.2 1.4-4.2 1.4-1.4 4.2-1.4-4.2-4.2-1.4 4.2-1.4zM15.5 13.2l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/>',
+    plus: '<path d="M10 4.2v11.6M4.2 10h11.6"/>',
+    chevronRight: '<path d="M7.5 4.8L12.7 10l-5.2 5.2"/>',
+    chevronDown: '<path d="M4.8 7.5L10 12.7l5.2-5.2"/>',
+    close: '<path d="M5 5l10 10M15 5L5 15"/>',
+    split: '<rect x="2.5" y="3.8" width="15" height="12.4" rx="2"/><path d="M10 3.8v12.4"/>',
+    diagram: '<rect x="2.4" y="7.2" width="4.4" height="5.6" rx="1"/><rect x="13.2" y="3.2" width="4.4" height="4.8" rx="1"/><rect x="13.2" y="12" width="4.4" height="4.8" rx="1"/><path d="M6.8 10h3.2M10 5.6v8.8M10 5.6h3.2M10 14.4h3.2"/>',
+    search: '<circle cx="8.8" cy="8.8" r="4.8"/><path d="M12.4 12.4l4.1 4.1"/>',
+    trash: '<path d="M4.2 5.6h11.6M8 5.6V3.8h4v1.8M5.8 5.6l.8 10.6h6.8l.8-10.6"/>',
+    refresh: '<path d="M16.2 9.8a6.2 6.2 0 11-1.6-4.2M16.2 3.4v3.4h-3.4"/>',
+    paperclip: '<path d="M13.8 6.8l-5.9 5.9a2.5 2.5 0 01-3.5-3.5l6.4-6.4a3.8 3.8 0 015.4 5.4l-6.4 6.4a5.1 5.1 0 01-7.2-7.2l5.8-5.8"/>',
+    terminal: '<rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M6 8l2.6 2.2L6 12.4M10.2 12.5h3.6"/>'
+  };
+
+  const wrap = (fn) => { fn.toString = () => fn(''); fn[Symbol.toPrimitive] = () => fn(''); return fn; };
+  const GatewayIcons = {
+    wordmark: wrap((c = '') => `<svg class="gw-wordmark${c ? ' ' + c : ''}" viewBox="0 0 730 138" fill="none" aria-label="NEAR AI">${NEAR_PATHS.map(d => `<path d="${d}" fill="currentColor"/>`).join('')}${AI_PATHS.map(d => `<path d="${d}" fill="#0091FD"/>`).join('')}</svg>`),
+    nMark: wrap((c = '') => `<svg class="gw-nmark${c ? ' ' + c : ''}" viewBox="82.96 82.13 234.08 231.72" fill="none" aria-hidden="true"><path d="${N_PATH}" fill="currentColor"/></svg>`),
+    traceNodes: wrap((c = '') => `<svg class="gw-tracenodes${c ? ' ' + c : ''}" viewBox="0 0 20 20" fill="none" aria-hidden="true"><line x1="3.2" y1="6" x2="16.8" y2="6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><line x1="10" y1="6" x2="10" y2="16.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="3.2" cy="6" r="2.4" fill="currentColor"/><circle cx="10" cy="6" r="2.4" fill="currentColor"/><circle cx="16.8" cy="6" r="2.4" fill="currentColor"/><circle cx="10" cy="16.8" r="2.4" fill="currentColor"/></svg>`)
+  };
+  for (const k in ICONS) GatewayIcons[k] = wrap((c = '') => `<svg class="gw-ico${c ? ' ' + c : ''}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`);
+
+  let state = {
+    fidelity: 'glass', theme: 'dark', annotations: false, activeWindow: 'chat',
+    monitorOpen: false, monitorTab: 'home', monitorMapTab: 'traces',
+    monitorShowsMap: true, monitorShowsInspector: false, monitorSelectedFolder: null,
+    splitView: false, menuBarOpen: false, edgeRailOpen: false, edgeRailPeek: 'privateAI',
+    archModalOpen: false, watchingPaused: false, pauseLabel: 'Watching',
+    privateAIOn: true, selectedModelId: 'Qwen/Qwen3.8-27B', temporaryChat: false,
+    collectTrace: false, pendingToolLaunch: null,
+    balanceUsd: 14.80, creditPoints: 140, contributedCount: 14,
+    callsCount: 18, verifiedCount: 16, pricedUsd: 0.42,
+    folders: [
+      { id: 'payments-api', label: 'payments-api', tool: 'Claude Code', mode: 'ask', sessions: [{ id: 's-1', when: '14 min ago', tool: 'Claude Code', status: 'waiting', tokens: '18.4k', title: 'Fix idempotency key check on Stripe webhook' }] },
+      { id: 'dotfiles', label: 'dotfiles', tool: 'Claude Code', mode: 'ask', sessions: [{ id: 's-2', when: '2 hrs ago', tool: 'Claude Code', status: 'waiting', tokens: '6.2k', title: 'Update tmux status bar bindings' }] },
+      { id: 'trace-commons', label: 'trace-commons', tool: 'Codex', mode: 'auto', sessions: [] }
+    ],
+    recentCalls: [
+      { id: 'c-1', source: 'Claude Code', modelId: 'Qwen/Qwen3.8-27B', tier: 'nearai', proof: 'verified', tokens: '14.2k', priced: 0.04, when: '4 min ago', quoteHash: '0x9a3f...81c2' },
+      { id: 'c-2', source: 'Gateway Chat', modelId: 'z-ai/glm-5.3', tier: 'nearai', proof: 'verified', tokens: '3.8k', priced: 0.02, when: '22 min ago', quoteHash: '0x4e71...b09d' },
+      { id: 'c-3', source: 'Codex', modelId: 'openai/gpt-6-sol', tier: 'incognito', proof: 'gateway_only', tokens: '21.6k', priced: 0.18, when: '1 hr ago', quoteHash: '0x2c08...5f14' },
+      { id: 'c-4', source: 'OpenCode', modelId: 'moonshotai/kimi-k3', tier: 'external', proof: 'verified', tokens: '9.4k', priced: 0.06, when: '2 hrs ago', quoteHash: '0x7d52...e301' },
+      { id: 'c-5', source: 'Claude Code', modelId: 'Qwen/Qwen3.8-27B', tier: 'nearai', proof: 'verified', tokens: '18.1k', priced: 0.08, when: '3 hrs ago', quoteHash: '0x1b64...a77e' },
+      { id: 'c-6', source: 'Gateway Chat', modelId: 'openai/gpt-6-sol', tier: 'incognito', proof: 'gateway_only', tokens: '4.1k', priced: 0.04, when: '5 hrs ago', quoteHash: '0x6f19...d42a' }
+    ],
+    barDays: [
+      { day: 'Mon', shared: 1, kept: 0 }, { day: 'Tue', shared: 2, kept: 1 }, { day: 'Wed', shared: 0, kept: 1 },
+      { day: 'Thu', shared: 3, kept: 0 }, { day: 'Fri', shared: 2, kept: 1 }, { day: 'Sat', shared: 1, kept: 0 },
+      { day: 'Sun', shared: 0, kept: 0 }, { day: 'Mon', shared: 2, kept: 1 }, { day: 'Tue', shared: 1, kept: 0 },
+      { day: 'Wed', shared: 2, kept: 1 }, { day: 'Thu', shared: 0, kept: 2 }
+    ]
+  };
+
+  const listeners = new Set();
+  const emit = () => { for (const fn of Array.from(listeners)) { try { fn(state); } catch (e) { console.error(e); } } };
+
+  const submitWhere = (folderId, pred) => {
+    let n = 0;
+    const folders = state.folders.map(f => f.id !== folderId ? f : {
+      ...f,
+      sessions: f.sessions.map(s => (pred(s) && s.status === 'waiting') ? (n++, { ...s, status: 'submitted' }) : s)
+    });
+    if (!n) return state;
+    const last = state.barDays.length - 1;
+    const barDays = state.barDays.map((d, i) => i === last ? { ...d, shared: d.shared + n, kept: Math.max(0, d.kept - n) } : d);
+    return GatewayStore.update({ folders, contributedCount: state.contributedCount + n, barDays });
+  };
+
+  const GatewayStore = {
+    get state() { return state; },
+    getWaitingCount() { return state.folders.reduce((a, f) => a + f.sessions.filter(s => s.status === 'waiting').length, 0); },
+    subscribe(fn) { if (typeof fn !== 'function') return () => {}; listeners.add(fn); return () => listeners.delete(fn); },
+    update(patchOrFn) {
+      const patch = typeof patchOrFn === 'function' ? patchOrFn(state) : patchOrFn;
+      if (!patch || typeof patch !== 'object') return state;
+      state = { ...state, ...patch };
+      emit();
+      return state;
+    },
+    submitSession(folderId, sessionId) { return submitWhere(folderId, s => s.id === sessionId); },
+    submitFolder(folderId) { return submitWhere(folderId, () => true); },
+    recordChatCall({ modelId, tier, tokens, priced, quoteHash }) {
+      const cost = typeof priced === 'number' ? priced : parseFloat(String(priced || 0).replace(/[^0-9.]/g, '')) || 0;
+      const t = tier || 'nearai';
+      const verified = t === 'nearai' || t === 'external';
+      const entry = {
+        id: 'c-' + Date.now().toString(36), source: 'Gateway Chat',
+        modelId: modelId || state.selectedModelId, tier: t,
+        proof: verified ? 'verified' : 'gateway_only', tokens: tokens || '1.4k',
+        priced: cost, when: 'Just now', quoteHash: quoteHash || '0x8f4e...c91a'
+      };
+      return this.update({
+        callsCount: state.callsCount + 1,
+        verifiedCount: state.verifiedCount + (verified ? 1 : 0),
+        pricedUsd: Math.round((state.pricedUsd + cost) * 10000) / 10000,
+        recentCalls: [entry, ...state.recentCalls]
+      });
+    },
+    togglePause(choiceLabel) { return this.update({ watchingPaused: true, pauseLabel: choiceLabel || 'Paused · Until resumed' }); },
+    resumeWatching() { return this.update({ watchingPaused: false, pauseLabel: 'Watching' }); }
+  };
+
+  window.GatewayIcons = GatewayIcons;
+  window.GatewayStore = GatewayStore;
+})();
+
+/* === chat-data.js === */
+// Near AI Gateway — Chat Catalog, Seeded Threads & Attestation Helpers
+(function () {
+  const TIERS = {
+    nearai: {
+      id: 'nearai',
+      heading: 'NEAR AI private models',
+      badge: 'Confidential TEE',
+      tone: 'on',
+      pill: 'Verified TEE',
+      note: '',
+      footer: 'Verified in NEAR AI Confidential TEE · Chats stay on this Mac',
+      verified: true
+    },
+    external: {
+      id: 'external',
+      heading: 'External private models',
+      badge: '3P Confidential TEE',
+      tone: 'blue',
+      pill: '3P TEE',
+      note: '',
+      footer: 'Verified in 3P Confidential TEE · Chats stay on this Mac',
+      verified: true
+    },
+    incognito: {
+      id: 'incognito',
+      heading: 'Incognito models',
+      badge: 'Vendor via NEAR AI gateway',
+      tone: 'ask',
+      pill: 'Incognito',
+      note: 'No provider TEE',
+      footer: 'Routed via NEAR AI gateway · No provider TEE · Chats stay on this Mac',
+      verified: false
+    }
+  };
+
+  const MODELS = [
+    { id: 'Qwen/Qwen3.8-27B', name: 'Qwen 3.8 27B', tier: 'nearai', tag: 'Default', context: '128K', enclave: 'Intel TDX · H100 TEE', price: '$0.30 / 1M', rate: 0.0003 },
+    { id: 'z-ai/glm-5.3', name: 'GLM 5.3', tier: 'nearai', tag: 'Reasoning', context: '128K', enclave: 'Intel TDX · H100 TEE', price: '$0.45 / 1M', rate: 0.00045 },
+    { id: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', name: 'DeepSeek V4.1 Flash', tier: 'nearai', tag: 'Fast', context: '128K', enclave: 'Intel TDX · H100 TEE', price: '$0.18 / 1M', rate: 0.00018 },
+    { id: 'z-ai/glm-5.3-flash', name: 'GLM 5.3 Flash', tier: 'nearai', tag: 'Fast', context: '128K', enclave: 'Intel TDX · H100 TEE', price: '$0.14 / 1M', rate: 0.00014 },
+    { id: 'moonshotai/kimi-k3', name: 'Kimi K3', tier: 'external', tag: 'Long context', context: '256K', enclave: '3P Attested TDX', price: '$0.60 / 1M', rate: 0.0006 },
+    { id: 'z-ai/glm-5', name: 'GLM 5', tier: 'external', tag: 'Balanced', context: '128K', enclave: '3P Attested TDX', price: '$0.40 / 1M', rate: 0.0004 },
+    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek V3.2', tier: 'external', tag: 'Code', context: '128K', enclave: '3P Attested TDX', price: '$0.28 / 1M', rate: 0.00028 },
+    { id: 'anthropic/claude-sonnet-5-5', name: 'Claude Sonnet 5.5', tier: 'incognito', tag: 'Incognito', context: '200K', enclave: 'Gateway signed · No provider TEE', price: '$3.00 / 1M', rate: 0.003 },
+    { id: 'openai/gpt-6-sol', name: 'GPT-6 Sol', tier: 'incognito', tag: 'Incognito', context: '400K', enclave: 'Gateway signed · No provider TEE', price: '$2.50 / 1M', rate: 0.0025 }
+  ];
+
+  const THREAD_GROUPS = ['Pinned', 'Today', 'Yesterday', 'Previous 7 days'];
+
+  function hashHex(seed, len) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
+    let out = '';
+    for (let i = 0; i < len; i++) {
+      h = Math.imul(h ^ (i + 17), 0x85ebca6b);
+      out += ((h >>> 0) % 16).toString(16);
+    }
+    return '0x' + out;
+  }
+
+  const getModel = id => MODELS.find(m => m.id === id) || MODELS[0];
+  const getTier = id => TIERS[id] || TIERS.nearai;
+
+  function buildReceipt(model, prompt, reply, tokens, when) {
+    const m = typeof model === 'string' ? getModel(model) : (model || MODELS[0]);
+    const t = getTier(m.tier);
+    const tok = tokens || Math.max(840, Math.round((prompt.length + reply.length) * 2.4));
+    const priced = Math.max(0.01, Number(((tok / 1000) * m.rate * 20).toFixed(2)));
+    const seed = `${m.id}:${prompt.slice(0, 32)}:${reply.slice(0, 32)}:${tok}`;
+    return {
+      status: t.verified ? 'Verified' : 'Gateway only',
+      verified: t.verified,
+      modelId: m.id,
+      modelName: m.name,
+      tier: m.tier,
+      tierHeading: t.heading,
+      tierBadge: t.badge,
+      tierPill: t.pill,
+      enclave: m.enclave,
+      noTeeNote: t.note || '',
+      quoteHash: hashHex('q:' + seed, 16),
+      mrtd: t.verified ? (m.tier === 'nearai' ? '0x8f4e71b2d904c91a' : '0x5c219a0e4471b83d') : 'None (vendor server)',
+      promptHash: hashHex('p:' + prompt, 16),
+      responseHash: hashHex('r:' + reply, 16),
+      tokens: tok,
+      priced,
+      pricedLabel: `$${priced.toFixed(2)}`,
+      when: when || 'Just now'
+    };
+  }
+
+  function seedThread(id, group, title, modelId, prompt, reply, tokens, when, attachment) {
+    return {
+      id, group, title, modelId,
+      messages: [
+        { id: id + '-u', role: 'user', content: prompt, attachment: attachment || null },
+        { id: id + '-a', role: 'assistant', content: reply, receipt: buildReceipt(modelId, prompt, reply, tokens, when) }
+      ]
+    };
+  }
+
+  const THREADS = [
+    seedThread(
+      't-pinned-1', 'Pinned', 'Stripe webhook idempotency review', 'Qwen/Qwen3.8-27B',
+      'Check `webhook_handler.rs` for idempotency race conditions before Stripe retries.',
+      'Two concurrent retries can both pass a naive `SELECT` check before either commits.\n\n- Claim the event ID up front using `INSERT ... ON CONFLICT DO NOTHING` inside your transaction.\n- Return `200 OK` immediately when `rows_affected() == 0`.\n- Verify the `Stripe-Signature` header on raw body bytes before parsing JSON.\n\n```rust\nlet inserted = sqlx::query!(\n    "INSERT INTO stripe_events (id) VALUES ($1) ON CONFLICT (id) DO NOTHING",\n    event.id\n).execute(&mut *tx).await?.rows_affected();\nif inserted == 0 { return Ok(StatusCode::OK); }\n```',
+      1420, '14m ago', { name: 'webhook_handler.rs', size: '4.2 KB' }
+    ),
+    seedThread(
+      't-today-1', 'Today', 'Verify Intel TDX quote against MRTD', 'z-ai/glm-5.3',
+      'Which Intel TDX quote fields bind the chat request to the enclave image?',
+      'Verify three fields from the TDX quote before trusting the response:\n\n- **MRTD**: measures the initial virtual firmware and guest image.\n- **RTMR0–RTMR3**: captures runtime kernel and container boot measurements.\n- **REPORTDATA**: binds the enclave public key and SHA-256 request nonce.\n\n```rust\nlet expected = format!("mrtd={},mrconfigid={}", mrtd_hex, cfg_hex);\nverify_quote(&quote_bytes, &expected, &nonce)?;\n```',
+      980, '42m ago'
+    ),
+    seedThread(
+      't-today-2', 'Today', 'Compare 256K context memory footprint', 'moonshotai/kimi-k3',
+      'How should I budget repo context size for Kimi K3 at 256K?',
+      'Reserve **16K–24K tokens** for tool schemas and final patches, keeping inputs under **220K**.\n\n- Pin architecture docs and failing test logs first.\n- Omit lockfiles and generated bindings so attention stays crisp.',
+      640, '2h ago'
+    ),
+    seedThread(
+      't-yest-1', 'Yesterday', 'Refactor SQLite WAL checkpoint hook', 'deepseek/deepseek-v3.2',
+      'Give me a clean shutdown checkpoint for our local trace SQLite store.',
+      'Run a `TRUNCATE` checkpoint once write transactions drain so the `-wal` file shrinks cleanly:\n\n```sql\nPRAGMA busy_timeout = 3000;\nPRAGMA wal_checkpoint(TRUNCATE);\n```',
+      510, 'Yesterday'
+    ),
+    seedThread(
+      't-yest-2', 'Yesterday', 'Draft release notes for v0.18 gateway', 'anthropic/claude-sonnet-5-5',
+      'Summarize the Private AI chat launch in 3 crisp bullet points.',
+      'Here is a tight changelog summary:\n\n- **Chat-first workspace**: Open Near AI Gateway straight into private chat with local history.\n- **Tiered TEE privacy**: Choose NEAR AI, 3P Confidential TEE, or Incognito models with receipts.\n- **Coding sessions**: Launch Claude Code, Codex, or OpenCode from the composer or Monitor.',
+      460, 'Yesterday'
+    ),
+    seedThread(
+      't-prev-1', 'Previous 7 days', 'Optimize Rust async stream backpressure', 'deepseek-ai/DeepSeek-V4.1-Flash-1017',
+      'How should we bound SSE token chunks when a client pauses reads?',
+      'Use a bounded `tokio::sync::mpsc::channel(64)` and `.await` `tx.send(chunk)` instead of `try_send` so upstream HTTP reads apply TCP backpressure automatically.',
+      390, '4d ago'
+    )
+  ];
+
+  const STARTERS = [
+    { id: 'st-audit', title: 'Audit webhook handler', sub: 'Check Rust code for idempotency races', prompt: 'Review webhook_handler.rs for idempotency race conditions and missing signature verification.', attach: true },
+    { id: 'st-tdx', title: 'Explain TDX attestation', sub: 'How MRTD & quote hashes verify enclaves', prompt: 'How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?' },
+    { id: 'st-sqlite', title: 'Write SQLite WAL test', sub: 'Generate an isolated Rust integration test', prompt: 'Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers.' },
+    { id: 'st-claude', title: 'Launch Claude Code in Private AI', sub: 'Open coding session in Gateway Monitor', action: 'launch_claude' }
+  ];
+
+  const SAMPLE_ATTACHMENT = { name: 'webhook_handler.rs', size: '4.2 KB' };
+
+  function generateReply(prompt, model, attachment) {
+    const q = (prompt || '').toLowerCase();
+    const m = typeof model === 'string' ? getModel(model) : (model || MODELS[0]);
+    const tier = getTier(m.tier);
+    if (q.includes('webhook') || attachment) {
+      return `Audited \`${attachment ? attachment.name : 'webhook_handler.rs'}\` inside **${m.name}** (${tier.badge}):\n\n- **Replay guard**: Insert \`event.id\` with \`ON CONFLICT DO NOTHING\` before side effects.\n- **Constant-time HMAC**: Verify \`Stripe-Signature\` on raw request bytes.\n\n\`\`\`rust\nif !verify_hmac_ct(&raw_body, sig_header, &secret) {\n    return Err(StatusCode::UNAUTHORIZED);\n}\n\`\`\``;
+    }
+    if (q.includes('tdx') || q.includes('mrtd') || q.includes('attest') || q.includes('tee')) {
+      return `Every turn routed to **${m.name}** includes a per-request attestation receipt:\n\n- **MRTD**: Pins the measured TEE firmware and model runtime image (\`0x8f4e...c91a\`).\n- **REPORTDATA**: Binds your prompt SHA-256 and enclave key to the Intel TDX quote.\n- **Local verification**: Near AI Gateway verifies the quote locally before showing \`Verified TEE\`.`;
+    }
+    if (q.includes('sqlite') || q.includes('wal')) {
+      return `Here is a minimal SQLite WAL concurrency test:\n\n- Enable \`PRAGMA journal_mode = WAL;\` once at pool startup.\n- Verify concurrent readers observe the committed snapshot while a writer runs.\n\n\`\`\`rust\n#[tokio::test]\nasync fn wal_allows_concurrent_reader() {\n    let pool = SqlitePool::connect("sqlite::memory:?cache=shared").await.unwrap();\n    sqlx::query("PRAGMA journal_mode = WAL").execute(&pool).await.unwrap();\n}\n\`\`\``;
+    }
+    const privacyNote = tier.verified
+      ? `Executed inside **${m.enclave}** with local quote verification.`
+      : `Routed via NEAR AI gateway to **${m.name}** (**No provider TEE**).`;
+    return `${privacyNote}\n\n- **Scope**: Chats stay on this Mac unless you opt in to \`Collect trace\`.\n- **Receipt**: Click the status pill below to inspect SHA-256 hashes and pricing (\`${m.price}\`).\n\n\`\`\`text\nmodel=${m.id}  tier=${m.tier}  context=${m.context}\n\`\`\``;
+  }
+
+  window.GatewayChatData = {
+    TIERS, MODELS, THREAD_GROUPS, THREADS, STARTERS, SAMPLE_ATTACHMENT,
+    getModel, getTier, buildReceipt, generateReply
+  };
+})();
+
+/* === chat-view.js === */
+// Near AI Gateway — ChatGPT-Inspired Primary Window Controller
+(function () {
+  const TEMP_BUBBLE_SVG = '<svg class="gw-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-dasharray="2.4 2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 3.2c4 0 7.2 2.7 7.2 6.1 0 3.4-3.2 6.1-7.2 6.1-1.2 0-2.4-.2-3.4-.7l-3.2 1.2.9-2.8C3.3 12 2.8 10.7 2.8 9.3c0-3.4 3.2-6.1 7.2-6.1z"/></svg>';
+
+  let rootEl = null;
+  let subscribed = false;
+  let threads = [];
+  let activeThreadId = null;
+  let sidebarOpen = true;
+  let searchQuery = '';
+  let modelFilter = '';
+  let draftText = '';
+  let attachment = null;
+  let modelPickerOpen = false;
+  let toolsMenuOpen = false;
+  let proofDrawerOpen = false;
+  let activeReceipt = null;
+  let streamTimer = null;
+  let streamingTarget = null; // { threadId, msgId, fullText, idx, receipt }
+  let copiedKey = null;
+  let copyTimer = null;
+  let lastSnapshot = {};
+
+  const D = () => window.GatewayChatData;
+  const S = () => window.GatewayStore;
+  const I = () => window.GatewayIcons || {};
+  const Desk = () => window.GatewayDesktop;
+  const ico = (name, cls = '') => {
+    const fn = I()[name];
+    return typeof fn === 'function' ? fn(cls) : (fn || '');
+  };
+
+  function esc(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  const inlineMd = raw => String(raw || '').split(/(`[^`\n]+`)/g).map((seg, i) =>
+    i % 2 ? `<code>${esc(seg.slice(1, -1))}</code>` : esc(seg).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>')
+  ).join('');
+
+  function renderMd(raw) {
+    const text = String(raw || '');
+    const parts = text.split(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g);
+    let html = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      const prose = (parts[i] || '').trim();
+      if (prose) {
+        const blocks = prose.split(/\n{2,}/);
+        for (const blk of blocks) {
+          const lines = blk.split('\n').map(l => l.trimEnd());
+          if (lines.every(l => /^[-*]\s+/.test(l))) {
+            html += '<ul>' + lines.map(l => `<li>${inlineMd(l.replace(/^[-*]\s+/, ''))}</li>`).join('') + '</ul>';
+          } else {
+            html += `<p>${inlineMd(blk)}</p>`;
+          }
+        }
+      }
+      if (i + 2 < parts.length) {
+        const lang = parts[i + 1] || 'text';
+        const code = parts[i + 2].replace(/\n$/, '');
+        html += `<div class="gwc-code"><div class="gwc-code-hd"><span>${esc(lang)}</span><button type="button" class="gwc-code-copy" data-act="copy-code">Copy</button></div><pre><code>${esc(code)}</code></pre></div>`;
+      }
+    }
+    return html || '<p></p>';
+  }
+
+  function initThreads() {
+    if (!threads.length && D()) {
+      threads = D().THREADS.map(t => ({
+        ...t,
+        messages: t.messages.map(m => ({ ...m }))
+      }));
+      activeThreadId = threads[0] ? threads[0].id : null;
+    }
+  }
+
+  function getActiveThread() {
+    return threads.find(t => t.id === activeThreadId) || null;
+  }
+
+  function getCurrentReceipt() {
+    const thread = getActiveThread();
+    if (thread) {
+      for (let i = thread.messages.length - 1; i >= 0; i--) {
+        if (thread.messages[i].receipt) return thread.messages[i].receipt;
+      }
+    }
+    const model = D().getModel(S().state.selectedModelId);
+    return D().buildReceipt(model, 'Preview attestation', 'Ready', 320, 'Preview');
+  }
+
+  function toneClass(tierId) {
+    if (tierId === 'nearai') return 'is-on';
+    if (tierId === 'external') return 'is-blue';
+    return 'is-ask';
+  }
+
+  function copyText(text, key, btnEl) {
+    let copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { navigator.clipboard.writeText(text).catch(() => {}); copied = true; } catch {}
+    }
+    if (!copied || location.protocol === 'file:') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.cssText = 'position:fixed;opacity:0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch {}
+    }
+    if (btnEl && btnEl.dataset.act === 'copy-code') {
+      btnEl.textContent = 'Copied';
+      setTimeout(() => { if (btnEl.isConnected) btnEl.textContent = 'Copy'; }, 1400);
+      return;
+    }
+    copiedKey = key;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { copiedKey = null; render(); }, 1400);
+    render();
+  }
+
+  function stopStreaming(discardRecord) {
+    if (!streamTimer && !streamingTarget) return;
+    clearInterval(streamTimer);
+    streamTimer = null;
+    const tgt = streamingTarget;
+    streamingTarget = null;
+    if (!tgt) return;
+    const t = threads.find(x => x.id === tgt.threadId);
+    const m = t && t.messages.find(x => x.id === tgt.msgId);
+    if (m) {
+      m.streaming = false;
+      if (!m.content) m.content = tgt.fullText.slice(0, Math.max(24, tgt.idx)) || 'Stopped.';
+      m.receipt = tgt.receipt;
+    }
+    if (!discardRecord && S() && typeof S().recordChatCall === 'function') {
+      const r = tgt.receipt;
+      const tokStr = r.tokens >= 1000 ? (r.tokens / 1000).toFixed(1) + 'k' : String(r.tokens);
+      const shortQ = r.quoteHash.slice(0, 6) + '...' + r.quoteHash.slice(-4);
+      S().recordChatCall({
+        modelId: r.modelId,
+        tier: r.tier,
+        tokens: tokStr,
+        priced: r.priced,
+        quoteHash: shortQ
+      });
+    }
+    render();
+  }
+
+  function startStream(thread, msgId, fullText, model) {
+    stopStreaming(true);
+    const promptMsg = [...thread.messages].reverse().find(x => x.role === 'user');
+    const receipt = D().buildReceipt(model, promptMsg ? promptMsg.content : '', fullText);
+    streamingTarget = { threadId: thread.id, msgId, fullText, idx: 0, receipt };
+    streamTimer = setInterval(() => {
+      if (!streamingTarget) return;
+      streamingTarget.idx = Math.min(streamingTarget.fullText.length, streamingTarget.idx + 14);
+      const slice = streamingTarget.fullText.slice(0, streamingTarget.idx);
+      const t = threads.find(x => x.id === streamingTarget.threadId);
+      const m = t && t.messages.find(x => x.id === streamingTarget.msgId);
+      if (m) m.content = slice;
+
+      const bodyEl = rootEl && rootEl.querySelector(`[data-stream-id="${msgId}"]`);
+      if (bodyEl) {
+        bodyEl.innerHTML = renderMd(slice) + '<span class="gwc-caret"></span>';
+        const scrollEl = rootEl.querySelector('.gwc-scroll');
+        if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+      }
+      if (streamingTarget.idx >= streamingTarget.fullText.length) {
+        stopStreaming(false);
+      }
+    }, 18);
+  }
+
+  function submitPrompt(overrideText, overrideAttach) {
+    if (streamingTarget) return;
+    const raw = (overrideText != null ? overrideText : draftText).trim();
+    if (!raw) return;
+    const st = S().state;
+    const model = D().getModel(st.selectedModelId);
+    const att = overrideAttach !== undefined ? overrideAttach : attachment;
+
+    let thread = getActiveThread();
+    if (!thread || (thread.temporary && !st.temporaryChat) || (!thread.temporary && st.temporaryChat)) {
+      const id = 't-' + Date.now().toString(36);
+      thread = {
+        id,
+        group: 'Today',
+        title: raw.length > 44 ? raw.slice(0, 44).trim() + '…' : raw,
+        modelId: model.id,
+        temporary: Boolean(st.temporaryChat),
+        messages: []
+      };
+      if (!st.temporaryChat) {
+        threads.unshift(thread);
+      } else {
+        threads = [thread, ...threads.filter(t => !t.temporary)];
+      }
+      activeThreadId = thread.id;
+    }
+
+    const uId = 'm-u-' + Date.now().toString(36);
+    const aId = 'm-a-' + Date.now().toString(36);
+    thread.messages.push({ id: uId, role: 'user', content: raw, attachment: att ? { ...att } : null });
+    thread.messages.push({ id: aId, role: 'assistant', content: '', streaming: true, receipt: null });
+
+    if (overrideText == null) {
+      draftText = '';
+      attachment = null;
+    }
+    modelPickerOpen = false;
+    toolsMenuOpen = false;
+    render();
+
+    const scrollEl = rootEl && rootEl.querySelector('.gwc-scroll');
+    if (scrollEl) scrollEl.scrollTop = scrollEl.scrollHeight;
+
+    const reply = D().generateReply(raw, model, att);
+    startStream(thread, aId, reply, model);
+  }
+
+  function renderThreadListHTML() {
+    const q = searchQuery.trim().toLowerCase();
+    const visible = threads.filter(t => !t.temporary);
+    const filtered = !q ? visible : visible.filter(t =>
+      t.title.toLowerCase().includes(q) ||
+      t.messages.some(m => m.content.toLowerCase().includes(q))
+    );
+    if (!filtered.length) return '<div class="gwc-no-res">No matching chats</div>';
+    return D().THREAD_GROUPS.map(grp => {
+      const items = filtered.filter(t => t.group === grp);
+      if (!items.length) return '';
+      return `<div class="gwc-grp-lbl">${esc(grp)}</div>` + items.map(t => `
+        <div class="gwc-thread${t.id === activeThreadId ? ' is-selected' : ''}" data-act="select-thread" data-id="${esc(t.id)}" role="button" tabindex="0">
+          <span class="gwc-thread-t">${esc(t.title)}</span>
+          <button type="button" class="gwc-thread-del" data-act="delete-thread" data-id="${esc(t.id)}" aria-label="Delete ${esc(t.title)}" title="Delete">${ico('trash')}</button>
+        </div>`).join('');
+    }).join('');
+  }
+
+  function renderPickerListHTML(selectedId) {
+    const q = modelFilter.trim().toLowerCase();
+    return ['nearai', 'external', 'incognito'].map(tierId => {
+      const tier = D().getTier(tierId);
+      const list = D().MODELS.filter(m => m.tier === tierId && (!q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q)));
+      if (!list.length) return '';
+      return `
+        <div class="gwc-pk-grp">
+          <span>${esc(tier.heading)}</span>
+          <span class="gwc-pk-badge ${toneClass(tierId)}">${esc(tier.badge)}</span>
+        </div>
+        ${tier.note ? `<div class="gwc-pk-note">${esc(tier.note)}</div>` : ''}
+        ${list.map(m => `
+          <button type="button" class="gwc-pk-item${m.id === selectedId ? ' is-selected' : ''}" data-act="pick-model" data-model="${esc(m.id)}">
+            <div>
+              <div class="gwc-pk-name">${esc(m.name)} <span class="gwc-pk-tag">${esc(m.tag)}</span></div>
+              <div class="gwc-pk-sub">${esc(m.enclave)} · ${esc(m.price)}</div>
+            </div>
+            <div class="gwc-pk-right">
+              <span>${esc(m.context)}</span>
+              ${m.id === selectedId ? `<span class="gwc-ico-${tier.tone}">${ico('check')}</span>` : ''}
+            </div>
+          </button>`).join('')}`;
+    }).join('') || '<div class="gwc-no-res">No matching models</div>';
+  }
+
+  function renderLightsHTML() {
+    return `<div class="gwc-lights">
+      <button type="button" class="gwc-dot is-r" data-act="focus-win" aria-label="Window close"></button>
+      <button type="button" class="gwc-dot is-y" data-act="toggle-side" aria-label="Toggle sidebar"></button>
+      <button type="button" class="gwc-dot is-g" data-act="split-win" aria-label="Toggle split view"></button>
+    </div>`;
+  }
+
+  function renderDrawerHTML() {
+    if (!proofDrawerOpen) return '';
+    const r = activeReceipt || getCurrentReceipt();
+    const tCls = toneClass(r.tier);
+    const summary = r.verified
+      ? 'Intel TDX quote verified locally on this Mac.'
+      : 'Signed by NEAR AI gateway. Vendor servers do not publish a provider TEE quote.';
+    return `
+      <aside class="gwc-drawer" aria-label="Attestation receipt">
+        <div class="gwc-dr-hd">
+          <h2>Attestation receipt</h2>
+          <button type="button" class="gwc-icon-btn" data-act="close-drawer" aria-label="Close">${ico('close')}</button>
+        </div>
+        <div class="gwc-dr-status">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <span class="gwc-tier-pill ${tCls}">${ico(r.verified ? 'lock' : 'eye')} ${esc(r.status)}</span>
+            ${r.noTeeNote ? `<span class="gwc-pk-badge is-ask">${esc(r.noTeeNote)}</span>` : ''}
+          </div>
+          <div style="font-size:11.5px;color:var(--text-2);margin-top:4px">${esc(summary)}</div>
+        </div>
+        <div class="gwc-kv">
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Model</span><span class="gwc-kv-v"><strong>${esc(r.modelName)}</strong><span class="gwc-mono">${esc(r.modelId)}</span></span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Privacy tier</span><span class="gwc-kv-v">${esc(r.tierHeading)} · ${esc(r.tierBadge)}</span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Enclave</span><span class="gwc-kv-v">${esc(r.enclave)}</span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">TDX quote hash</span><span class="gwc-kv-v"><span class="gwc-mono">${esc(r.quoteHash)}</span><button type="button" class="gwc-code-copy" data-act="copy-quote" data-val="${esc(r.quoteHash)}">${copiedKey === 'quote' ? 'Copied' : 'Copy'}</button></span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">MRTD measurement</span><span class="gwc-kv-v gwc-mono">${esc(r.mrtd)}</span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Prompt SHA-256</span><span class="gwc-kv-v gwc-mono">${esc(r.promptHash)}</span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Response SHA-256</span><span class="gwc-kv-v gwc-mono">${esc(r.responseHash)}</span></div>
+          <div class="gwc-kv-row"><span class="gwc-kv-k">Usage &amp; cost</span><span class="gwc-kv-v">${esc(r.tokens.toLocaleString())} tok · ${esc(r.pricedLabel)}</span></div>
+        </div>
+        <button type="button" class="gwc-dr-cta" data-act="open-monitor" data-tab="inference">Open in Private AI ledger</button>
+      </aside>`;
+  }
+
+  function renderMainContentHTML(model, tier, st) {
+    const thread = getActiveThread();
+    if (!thread) {
+      return `
+        <div class="gwc-empty">
+          <div class="gwc-hero-plate">${ico('nMark')}</div>
+          <h1>Private chat on NEAR AI</h1>
+          <p class="gwc-empty-sub">Using ${esc(model.name)} · ${esc(tier.badge)}${st.temporaryChat ? ' · Temporary chat' : ''}</p>
+          <div class="gwc-starters">
+            ${D().STARTERS.map(stCard => `
+              <button type="button" class="gwc-starter${stCard.action ? ' is-tool' : ''}" data-act="starter" data-id="${esc(stCard.id)}">
+                <span class="gwc-starter-t">${stCard.action ? ico('terminal') : ico('sparkles')} ${esc(stCard.title)}</span>
+                <span class="gwc-starter-s">${esc(stCard.sub)}</span>
+              </button>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    return `<div class="gwc-thread-col">
+      ${thread.temporary ? '<div class="gwc-temp-flag">Temporary chat · Not saved to history</div>' : ''}
+      ${thread.messages.map(msg => {
+        if (msg.role === 'user') {
+          return `<div class="gwc-turn-u">
+            ${msg.attachment ? `<div class="gwc-file-chip">${ico('paperclip')} <span>${esc(msg.attachment.name)} · ${esc(msg.attachment.size)}</span></div>` : ''}
+            <div class="gwc-u-bubble">${esc(msg.content).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>')}</div>
+          </div>`;
+        }
+        const r = msg.receipt;
+        const tCls = r ? toneClass(r.tier) : toneClass(model.tier);
+        return `<div class="gwc-turn-a">
+          <div class="gwc-md" data-stream-id="${esc(msg.id)}">${renderMd(msg.content)}${msg.streaming ? '<span class="gwc-caret"></span>' : ''}</div>
+          ${!msg.streaming && r ? `
+            <div class="gwc-msg-foot">
+              <button type="button" class="gwc-act-btn" data-act="copy-msg" data-id="${esc(msg.id)}">${ico(copiedKey === msg.id ? 'check' : 'copy')} ${copiedKey === msg.id ? 'Copied' : 'Copy'}</button>
+              <button type="button" class="gwc-act-btn" data-act="regen-msg" data-id="${esc(msg.id)}">${ico('refresh')} Regenerate</button>
+              <span>${esc(r.modelName)}</span>
+              <button type="button" class="gwc-turn-pill ${tCls}" data-act="open-msg-proof" data-id="${esc(msg.id)}">${ico(r.verified ? 'shield' : 'eye')} ${esc(r.tierPill)}</button>
+            </div>` : ''}
+        </div>`;
+      }).join('')}
+    </div>`;
+  }
+
+  function render() {
+    if (!rootEl || !S() || !D()) return;
+    initThreads();
+
+    // Preserve active input focus/selection & scroll across full renders
+    const ae = document.activeElement;
+    const focusRole = ae && rootEl.contains(ae) ? ae.dataset.role : null;
+    const selStart = ae && typeof ae.selectionStart === 'number' ? ae.selectionStart : null;
+    const selEnd = ae && typeof ae.selectionEnd === 'number' ? ae.selectionEnd : null;
+    const prevScroll = rootEl.querySelector('.gwc-scroll');
+    const scrollTop = prevScroll ? prevScroll.scrollTop : 0;
+
+    const st = S().state;
+    const waiting = S().getWaitingCount();
+    const isActive = !st.monitorOpen || st.activeWindow === 'chat';
+    const model = D().getModel(st.selectedModelId);
+    const tier = D().getTier(model.tier);
+    const tCls = toneClass(model.tier);
+    const streaming = Boolean(streamingTarget);
+
+    lastSnapshot = {
+      selectedModelId: st.selectedModelId,
+      temporaryChat: st.temporaryChat,
+      collectTrace: st.collectTrace,
+      splitView: st.splitView,
+      monitorOpen: st.monitorOpen,
+      activeWindow: st.activeWindow,
+      balanceUsd: st.balanceUsd,
+      callsCount: st.callsCount,
+      privateAIOn: st.privateAIOn,
+      waiting
+    };
+
+    rootEl.innerHTML = `
+      <div class="gwc-win" data-active="${isActive}" data-side="${sidebarOpen ? 'open' : 'closed'}">
+        <aside class="gwc-side" aria-label="Chat history">
+          <div class="gwc-side-top">
+            <div class="gwc-brand">
+              ${renderLightsHTML()}
+              ${ico('wordmark')}
+            </div>
+            <button type="button" class="gwc-icon-btn" data-act="toggle-side" aria-label="Hide sidebar" title="Hide sidebar">${ico('sidebar')}</button>
+          </div>
+          <button type="button" class="gwc-new-btn" data-act="new-chat">${ico('plus')} <span>New chat</span></button>
+          <div class="gwc-search-wrap">
+            <span class="gwc-search-ico">${ico('search')}</span>
+            <input type="text" class="gwc-search" data-role="chat-search" placeholder="Search chats" aria-label="Search chats" value="${esc(searchQuery)}">
+            <button type="button" class="gwc-search-clr" data-act="clear-search" aria-label="Clear search"${searchQuery ? '' : ' hidden'}>×</button>
+          </div>
+          <div class="gwc-threads">${renderThreadListHTML()}</div>
+
+          <div class="gwc-mon-card">
+            <button type="button" class="gwc-mon-head" data-act="open-monitor" data-tab="home">
+              <span class="gwc-mon-title">${ico('monitor')} <span>Gateway Monitor</span></span>
+              ${waiting > 0 ? `<span class="gwc-wait-pill">${waiting} waiting</span>` : ''}
+            </button>
+            <div class="gwc-mon-meta">
+              <span class="gwc-live-dot"><i></i> Private AI · ${st.privateAIOn ? 'On' : 'Off'}</span>
+              <span>${st.callsCount} calls</span>
+            </div>
+            <div class="gwc-mon-grid">
+              <button type="button" class="gwc-mon-pill" data-act="open-monitor" data-tab="home">Home</button>
+              <button type="button" class="gwc-mon-pill" data-act="open-monitor" data-tab="inference">Private AI</button>
+              <button type="button" class="gwc-mon-pill" data-act="open-monitor" data-tab="traces">Traces</button>
+              <button type="button" class="gwc-mon-pill" data-act="open-monitor" data-tab="insights">Insights</button>
+            </div>
+          </div>
+
+          <div class="gwc-acct">
+            <div class="gwc-acct-id">
+              <span class="gwc-avatar">A</span>
+              <div>
+                <div class="gwc-acct-name">@alex.near</div>
+                <div class="gwc-acct-bal">$${st.balanceUsd.toFixed(2)}</div>
+              </div>
+            </div>
+            <button type="button" class="gwc-icon-btn" data-act="open-monitor" data-tab="inference" aria-label="Settings" title="Private AI settings">${ico('gear')}</button>
+          </div>
+        </aside>
+
+        <section class="gwc-main" aria-label="Conversation">
+          <header class="gwc-top">
+            <div class="gwc-top-l">
+              ${!sidebarOpen ? `${renderLightsHTML()}<button type="button" class="gwc-icon-btn" data-act="toggle-side" aria-label="Show sidebar" title="Show sidebar">${ico('sidebar')}</button>` : ''}
+              <button type="button" class="gwc-model-btn" data-act="toggle-picker" aria-expanded="${modelPickerOpen}">
+                <span class="gwc-ico-${tier.tone}">${ico('shield')}</span>
+                <span>${esc(model.name)}</span>
+                <span class="gwc-pk-tag">${esc(model.tag)}</span>
+                ${ico('chevronDown')}
+              </button>
+            </div>
+            <div class="gwc-top-r">
+              <button type="button" class="gwc-tier-pill ${tCls}" data-act="open-proof">${ico(tier.verified ? 'lock' : 'eye')} <span>${esc(tier.pill)}</span></button>
+              <button type="button" class="gwc-top-pill" data-act="toggle-temp" aria-pressed="${Boolean(st.temporaryChat)}" title="Temporary chat">${TEMP_BUBBLE_SVG}<span class="gwc-top-lbl">Temporary</span></button>
+              <button type="button" class="gwc-top-pill" data-act="open-monitor" data-tab="home">${ico('monitor')}<span class="gwc-top-lbl">Monitor</span>${waiting > 0 ? `<span class="gwc-wait-pill">${waiting}</span>` : ''}</button>
+              <button type="button" class="gwc-icon-btn" data-act="split-win" aria-pressed="${Boolean(st.splitView)}" aria-label="Toggle split view" title="Split view">${ico('split')}</button>
+            </div>
+          </header>
+
+          ${modelPickerOpen ? `
+            <div class="gwc-picker" role="dialog" aria-label="Select model">
+              <div class="gwc-picker-hd">
+                <div class="gwc-search-wrap" style="margin:0">
+                  <span class="gwc-search-ico">${ico('search')}</span>
+                  <input type="text" class="gwc-search" data-role="model-search" placeholder="Filter models…" aria-label="Filter models" value="${esc(modelFilter)}">
+                </div>
+              </div>
+              <div class="gwc-picker-list">${renderPickerListHTML(model.id)}</div>
+            </div>` : ''}
+
+          <div class="gwc-scroll">${renderMainContentHTML(model, tier, st)}</div>
+
+          ${renderDrawerHTML()}
+
+          <div class="gwc-comp-wrap">
+            <div class="gwc-comp-inner">
+              ${attachment ? `<div><span class="gwc-file-chip">${ico('paperclip')} <span>${esc(attachment.name)} · ${esc(attachment.size)}</span> <button type="button" class="gwc-file-rm" data-act="remove-attach" aria-label="Remove file">×</button></span></div>` : ''}
+              <div class="gwc-comp-box">
+                <textarea class="gwc-input" data-role="composer" rows="1" placeholder="Ask privately…" aria-label="Message input">${esc(draftText)}</textarea>
+                <div class="gwc-comp-bar">
+                  <div class="gwc-comp-l">
+                    <button type="button" class="gwc-chip-btn" data-act="toggle-attach" aria-pressed="${Boolean(attachment)}">${ico('plus')} <span>Attach</span></button>
+                    <button type="button" class="gwc-chip-btn" data-act="toggle-tools" aria-expanded="${toolsMenuOpen}">${ico('terminal')} <span>Tools</span> ${ico('chevronDown')}</button>
+                    ${toolsMenuOpen ? `
+                      <div class="gwc-tools-menu" role="menu">
+                        <button type="button" data-act="launch-tool" data-tool="Claude Code">${ico('terminal')} Claude Code</button>
+                        <button type="button" data-act="launch-tool" data-tool="Codex">${ico('terminal')} Codex</button>
+                        <button type="button" data-act="launch-tool" data-tool="OpenCode">${ico('terminal')} OpenCode</button>
+                      </div>` : ''}
+                    <button type="button" class="gwc-chip-btn" data-act="toggle-collect" aria-pressed="${Boolean(st.collectTrace)}"><span>Collect trace</span></button>
+                  </div>
+                  <div class="gwc-comp-r">
+                    <span class="gwc-tier-dot ${tCls}"></span>
+                    <span class="gwc-comp-model">${esc(model.name)}</span>
+                    ${streaming
+                      ? `<button type="button" class="gwc-send-btn is-stop" data-act="stop"><span class="gwc-stop-sq"></span><span>Stop</span></button>`
+                      : `<button type="button" class="gwc-send-btn" data-act="send" ${!draftText.trim() ? 'disabled' : ''}>${ico('send')}<span>Send</span></button>`}
+                  </div>
+                </div>
+              </div>
+              <div class="gwc-comp-foot">${esc(tier.footer)}</div>
+            </div>
+          </div>
+        </section>
+      </div>`;
+
+    const scrollAfter = rootEl.querySelector('.gwc-scroll');
+    if (scrollAfter && scrollTop) scrollAfter.scrollTop = scrollTop;
+
+    const comp = rootEl.querySelector('[data-role="composer"]');
+    if (comp) {
+      comp.style.height = 'auto';
+      comp.style.height = Math.min(128, comp.scrollHeight) + 'px';
+    }
+    if (focusRole) {
+      const target = rootEl.querySelector(`[data-role="${focusRole}"]`);
+      if (target) {
+        target.focus();
+        if (selStart !== null && typeof target.setSelectionRange === 'function') {
+          try { target.setSelectionRange(selStart, selEnd); } catch {}
+        }
+      }
+    }
+  }
+
+  function handleStoreChange(st) {
+    if (!rootEl) return;
+    if (st.splitView && !lastSnapshot.splitView) {
+      sidebarOpen = false;
+      modelPickerOpen = false;
+      toolsMenuOpen = false;
+      proofDrawerOpen = false;
+    }
+    const waiting = S().getWaitingCount();
+    const isActive = !st.monitorOpen || st.activeWindow === 'chat';
+    const win = rootEl.querySelector('.gwc-win');
+    if (win) win.dataset.active = String(isActive);
+
+    const needsFull = (
+      st.selectedModelId !== lastSnapshot.selectedModelId ||
+      st.temporaryChat !== lastSnapshot.temporaryChat ||
+      st.collectTrace !== lastSnapshot.collectTrace ||
+      st.splitView !== lastSnapshot.splitView ||
+      st.balanceUsd !== lastSnapshot.balanceUsd ||
+      waiting !== lastSnapshot.waiting ||
+      st.callsCount !== lastSnapshot.callsCount
+    );
+    if (needsFull && !streamingTarget) render();
+  }
+
+  function bindEvents() {
+    rootEl.addEventListener('click', e => {
+      if (Desk() && typeof Desk().focusWindow === 'function' && S().state.activeWindow !== 'chat') {
+        Desk().focusWindow('chat');
+      }
+
+      const btn = e.target.closest('[data-act]');
+      if (!btn) {
+        if (modelPickerOpen && !e.target.closest('.gwc-picker')) { modelPickerOpen = false; render(); }
+        if (toolsMenuOpen && !e.target.closest('.gwc-tools-menu')) { toolsMenuOpen = false; render(); }
+        return;
+      }
+
+      const act = btn.dataset.act;
+      if (act !== 'toggle-picker' && modelPickerOpen && !e.target.closest('.gwc-picker')) modelPickerOpen = false;
+      if (act !== 'toggle-tools' && toolsMenuOpen && !e.target.closest('.gwc-tools-menu')) toolsMenuOpen = false;
+
+      if (act === 'toggle-side') {
+        sidebarOpen = !sidebarOpen;
+        render();
+      } else if (act === 'new-chat') {
+        GatewayChat.startNewChat();
+      } else if (act === 'clear-search') {
+        searchQuery = '';
+        render();
+      } else if (act === 'select-thread') {
+        if (e.target.closest('[data-act="delete-thread"]')) return;
+        stopStreaming(true);
+        activeThreadId = btn.dataset.id;
+        if (window.innerWidth < 680 || (rootEl.querySelector('.gwc-win')?.clientWidth || 999) <= 680) sidebarOpen = false;
+        if (proofDrawerOpen) activeReceipt = getCurrentReceipt();
+        render();
+        const sc = rootEl.querySelector('.gwc-scroll');
+        if (sc) sc.scrollTop = 0;
+      } else if (act === 'delete-thread') {
+        e.stopPropagation();
+        const id = btn.dataset.id;
+        threads = threads.filter(t => t.id !== id);
+        if (activeThreadId === id) activeThreadId = null;
+        render();
+      } else if (act === 'open-monitor') {
+        Desk()?.openMonitor(btn.dataset.tab || 'home');
+      } else if (act === 'split-win') {
+        Desk()?.toggleSplitView();
+      } else if (act === 'toggle-picker') {
+        modelPickerOpen = !modelPickerOpen;
+        if (modelPickerOpen) modelFilter = '';
+        render();
+        if (modelPickerOpen) setTimeout(() => rootEl.querySelector('[data-role="model-search"]')?.focus(), 0);
+      } else if (act === 'pick-model') {
+        S().update({ selectedModelId: btn.dataset.model });
+        modelPickerOpen = false;
+        render();
+      } else if (act === 'toggle-temp') {
+        S().update(s => ({ temporaryChat: !s.temporaryChat }));
+      } else if (act === 'toggle-collect') {
+        S().update(s => ({ collectTrace: !s.collectTrace }));
+      } else if (act === 'toggle-attach') {
+        attachment = attachment ? null : { ...D().SAMPLE_ATTACHMENT };
+        render();
+      } else if (act === 'remove-attach') {
+        attachment = null;
+        render();
+      } else if (act === 'toggle-tools') {
+        toolsMenuOpen = !toolsMenuOpen;
+        render();
+      } else if (act === 'launch-tool') {
+        toolsMenuOpen = false;
+        render();
+        Desk()?.openMonitor('inference', { tool: btn.dataset.tool });
+      } else if (act === 'open-proof') {
+        GatewayChat.openProofDrawer(getCurrentReceipt());
+      } else if (act === 'open-msg-proof') {
+        const t = getActiveThread();
+        const m = t && t.messages.find(x => x.id === btn.dataset.id);
+        GatewayChat.openProofDrawer((m && m.receipt) || getCurrentReceipt());
+      } else if (act === 'close-drawer') {
+        proofDrawerOpen = false;
+        render();
+      } else if (act === 'copy-quote') {
+        copyText(btn.dataset.val || '', 'quote');
+      } else if (act === 'copy-code') {
+        const codeEl = btn.closest('.gwc-code')?.querySelector('code');
+        copyText(codeEl ? codeEl.textContent : '', 'code', btn);
+      } else if (act === 'copy-msg') {
+        const t = getActiveThread();
+        const m = t && t.messages.find(x => x.id === btn.dataset.id);
+        if (m) copyText(m.content, m.id);
+      } else if (act === 'regen-msg') {
+        const t = getActiveThread();
+        if (!t) return;
+        const idx = t.messages.findIndex(x => x.id === btn.dataset.id);
+        if (idx < 0) return;
+        let prompt = '';
+        for (let i = idx - 1; i >= 0; i--) {
+          if (t.messages[i].role === 'user') { prompt = t.messages[i].content; break; }
+        }
+        const model = D().getModel(S().state.selectedModelId);
+        const msg = t.messages[idx];
+        msg.content = '';
+        msg.streaming = true;
+        msg.receipt = null;
+        render();
+        startStream(t, msg.id, D().generateReply(prompt, model, null), model);
+      } else if (act === 'starter') {
+        const sc = D().STARTERS.find(x => x.id === btn.dataset.id);
+        if (!sc) return;
+        if (sc.action === 'launch_claude') {
+          Desk()?.openMonitor('inference', { tool: 'Claude Code' });
+        } else {
+          submitPrompt(sc.prompt, sc.attach ? { ...D().SAMPLE_ATTACHMENT } : null);
+        }
+      } else if (act === 'send') {
+        submitPrompt();
+      } else if (act === 'stop') {
+        stopStreaming(false);
+      }
+    });
+
+    rootEl.addEventListener('input', e => {
+      const role = e.target.dataset.role;
+      if (role === 'chat-search') {
+        searchQuery = e.target.value;
+        const list = rootEl.querySelector('.gwc-threads');
+        if (list) list.innerHTML = renderThreadListHTML();
+        const clr = rootEl.querySelector('[data-act="clear-search"]');
+        if (clr) clr.hidden = !searchQuery;
+      } else if (role === 'model-search') {
+        modelFilter = e.target.value;
+        const list = rootEl.querySelector('.gwc-picker-list');
+        if (list) list.innerHTML = renderPickerListHTML(S().state.selectedModelId);
+      } else if (role === 'composer') {
+        draftText = e.target.value;
+        e.target.style.height = 'auto';
+        e.target.style.height = Math.min(128, e.target.scrollHeight) + 'px';
+        const sendBtn = rootEl.querySelector('[data-act="send"]');
+        if (sendBtn) sendBtn.disabled = !draftText.trim();
+      }
+    });
+
+    rootEl.addEventListener('keydown', e => {
+      if (e.target.dataset.role === 'composer' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        if (!streamingTarget && draftText.trim()) submitPrompt();
+      } else if (e.key === 'Escape') {
+        if (modelPickerOpen || toolsMenuOpen || proofDrawerOpen) {
+          modelPickerOpen = false;
+          toolsMenuOpen = false;
+          proofDrawerOpen = false;
+          render();
+        }
+      } else if (e.target.dataset.act === 'select-thread' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
+  }
+
+  const GatewayChat = {
+    mount(el) {
+      if (!el) return;
+      const isNew = rootEl !== el;
+      rootEl = el;
+      initThreads();
+      if (isNew) bindEvents();
+      if (!subscribed && S()) {
+        S().subscribe(handleStoreChange);
+        subscribed = true;
+      }
+      render();
+    },
+    render,
+    openModelPicker() {
+      modelPickerOpen = true;
+      modelFilter = '';
+      toolsMenuOpen = false;
+      proofDrawerOpen = false;
+      render();
+      setTimeout(() => rootEl?.querySelector('[data-role="model-search"]')?.focus(), 0);
+    },
+    closeOverlays() {
+      if (!modelPickerOpen && !toolsMenuOpen && !proofDrawerOpen) return;
+      modelPickerOpen = false;
+      toolsMenuOpen = false;
+      proofDrawerOpen = false;
+      render();
+    },
+    openProofDrawer(receipt) {
+      activeReceipt = receipt || getCurrentReceipt();
+      proofDrawerOpen = true;
+      modelPickerOpen = false;
+      toolsMenuOpen = false;
+      render();
+    },
+    startNewChat() {
+      stopStreaming(true);
+      activeThreadId = null;
+      draftText = '';
+      attachment = null;
+      modelPickerOpen = false;
+      toolsMenuOpen = false;
+      proofDrawerOpen = false;
+      render();
+      setTimeout(() => rootEl?.querySelector('[data-role="composer"]')?.focus(), 0);
+    }
+  };
+
+  window.GatewayChat = GatewayChat;
+})();
+
+/* === monitor-view.js === */
+(() => {
+  'use strict';
+
+  const Store = () => window.GatewayStore;
+  const Icons = () => window.GatewayIcons || {};
+  const Desk = () => window.GatewayDesktop || {};
+
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ico = (name, cls) => {
+    const fn = Icons()[name];
+    return typeof fn === 'function' ? fn(cls || '') : (fn || '');
+  };
+
+  const TOOL_DEFAULTS = {
+    'Claude Code': { model: 'Qwen/Qwen3.8-27B', tier: 'nearai', badge: 'Confidential TEE', key: 'claude' },
+    'Codex': { model: 'openai/gpt-6-sol', tier: 'incognito', badge: 'Gateway signed · No provider TEE', key: 'codex' },
+    'OpenCode': { model: 'Qwen/Qwen3.8-27B', tier: 'nearai', badge: 'Confidential TEE', key: 'opencode' }
+  };
+
+  let rootEl = null;
+  let unsub = null;
+  const ui = {
+    expanded: new Set(['payments-api', 'dotfiles']),
+    selectedSession: null,
+    showsGraph: true,
+    settingsOpen: false,
+    launchFolder: 'payments-api',
+    launched: []
+  };
+
+  function modeMeta(mode) {
+    if (mode === 'auto') return { label: 'Automatic', cls: 'on', color: 'var(--status-on)' };
+    if (mode === 'never') return { label: 'Never', cls: 'outside', color: 'var(--status-outside)' };
+    return { label: 'Ask me', cls: 'ask', color: 'var(--status-ask)' };
+  }
+
+  function renderBars(days, paused) {
+    const max = Math.max(4, ...days.map(d => (d.shared || 0) + (d.kept || 0)));
+    const totalS = days.reduce((a, d) => a + (d.shared || 0), 0);
+    const totalK = days.reduce((a, d) => a + (d.kept || 0), 0);
+    const cols = days.map((d, i) => {
+      const sh = Math.round(((d.shared || 0) / max) * 52);
+      const kh = Math.round(((d.kept || 0) / max) * 52);
+      return `<div class="gw-bar-col" data-bar-idx="${i}" data-s="${d.shared}" data-k="${d.kept}" data-d="${esc(d.day)}" title="${esc(d.day)}: ${d.shared} shared, ${d.kept} kept">
+        <div class="gw-bar-stack">
+          ${d.shared ? `<div class="gw-bar-seg s" style="height:${Math.max(3, sh)}px"></div>` : ''}
+          ${d.kept ? `<div class="gw-bar-seg k" style="height:${Math.max(3, kh)}px"></div>` : ''}
+        </div>
+        <span class="gw-bar-lbl">${esc(d.day.slice(0, 2))}</span>
+      </div>`;
+    }).join('');
+    return `<div class="gw-graph-wrap" data-total-s="${totalS}" data-total-k="${totalK}">
+      <div class="gw-legend-row">
+        <div class="gw-legend-pills">
+          <span class="gw-lcell"><span class="gw-lswatch shared"></span>Shared <b class="gw-val-shared">${totalS}</b></span>
+          <span class="gw-lcell"><span class="gw-lswatch kept"></span>Kept <b class="gw-val-kept">${totalK}</b></span>
+        </div>
+        <span class="gw-bar-day" style="font-size:10.5px;color:var(--text-3)">${paused ? 'Paused · 11 days' : 'Last 11 days'}</span>
+      </div>
+      <div class="gw-bars${paused ? ' is-paused' : ''}">${cols}</div>
+    </div>`;
+  }
+
+  function renderHome(s, waiting) {
+    const watchDot = s.watchingPaused ? 'ask' : 'on';
+    const watchTitle = s.watchingPaused ? s.pauseLabel : 'Watching 2 tools';
+    const waitText = waiting === 1 ? '1 session waiting for you' : `${waiting} sessions waiting for you`;
+    return `
+      <div class="gw-surf-card is-click" data-act="tab" data-tab="traces">
+        <div class="gw-surf-row">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="gw-sdot ${watchDot}"></span>
+            <div>
+              <div style="font-weight:600">${esc(watchTitle)}</div>
+              <div style="font-size:11.5px;color:var(--text-2)">${waiting > 0 ? waitText : 'No sessions waiting'}</div>
+            </div>
+          </div>
+          ${ico('chevronRight')}
+        </div>
+      </div>
+      <div class="gw-mon-tiles">
+        <button type="button" class="gw-mon-tile" data-act="tab" data-tab="traces">
+          <span class="gw-surf-eyebrow">WAITING</span>
+          <span class="gw-mon-tile-v">${waiting}</span>
+        </button>
+        <button type="button" class="gw-mon-tile" data-act="tab" data-tab="traces">
+          <span class="gw-surf-eyebrow">CONTRIBUTED</span>
+          <span class="gw-mon-tile-v">${s.contributedCount}</span>
+        </button>
+        <button type="button" class="gw-mon-tile" data-act="tab" data-tab="inference">
+          <span class="gw-surf-eyebrow">CREDIT</span>
+          <span class="gw-mon-tile-v">${s.creditPoints} pts</span>
+        </button>
+      </div>
+      <div class="gw-surf-card is-click" data-act="tab" data-tab="inference">
+        <div class="gw-surf-row">
+          <span class="gw-surf-eyebrow">PRIVATE AI</span>
+          <span class="gw-surf-pill"><span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span>${s.privateAIOn ? 'On' : 'Off'}</span>
+        </div>
+        <div class="gw-surf-row">
+          <div>
+            <div style="font-weight:600">${s.privateAIOn ? 'On' : 'Off'} · ${s.verifiedCount} verified calls</div>
+            <div style="font-size:11.5px;color:var(--text-2)">Balance $${s.balanceUsd.toFixed(2)}</div>
+          </div>
+          <span style="font-size:11.5px;font-weight:600;color:var(--accent);display:inline-flex;align-items:center;gap:3px">Open Private AI ${ico('chevronRight')}</span>
+        </div>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-row">
+          <span class="gw-surf-eyebrow">MISSIONS</span>
+          <span class="gw-surf-pill">Drafts</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-2)">No mission drafts on this machine.</div>
+      </div>
+      <div class="gw-surf-card is-click" data-act="tab" data-tab="traces">
+        <div class="gw-surf-row">
+          <span class="gw-surf-eyebrow">HISTORY</span>
+          ${ico('chevronRight')}
+        </div>
+        <div style="font-size:11.5px;color:var(--text-2)">${s.contributedCount} traces shared from this machine.</div>
+      </div>`;
+  }
+
+  function renderPrivateAI(s) {
+    const pending = s.pendingToolLaunch;
+    const def = pending ? (TOOL_DEFAULTS[pending] || TOOL_DEFAULTS['Claude Code']) : null;
+    const launchSheet = pending ? `
+      <div class="gw-launch-sheet" data-testid="launch-sheet">
+        <div class="gw-surf-row">
+          <div style="display:flex;align-items:center;gap:6px;font-weight:700">
+            <span class="gw-tdot ${def.key}"></span>Launch ${esc(pending)} in Private AI
+          </div>
+          <span class="gw-proof ${def.tier === 'nearai' ? 'verified' : 'gateway_only'}">${esc(def.badge)}</span>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-2);display:flex;flex-direction:column;gap:3px">
+          <div>Model: <code class="gw-mono">${esc(def.model)}</code></div>
+          <div>Folder: <code class="gw-mono">~/${esc(ui.launchFolder)}</code>
+            <button type="button" class="gw-btn sm" data-act="cycle-folder" style="margin-left:6px">Switch</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;justify-content:flex-end">
+          <button type="button" class="gw-btn" data-act="cancel-launch">Cancel</button>
+          <button type="button" class="gw-btn pri" data-act="confirm-launch" data-tool="${esc(pending)}">Launch</button>
+        </div>
+      </div>` : '';
+
+    const activeSessions = ui.launched.map(l => `
+      <div class="gw-surf-row" style="font-size:11.5px;padding-top:4px;border-top:1px solid var(--hairline)">
+        <span><span class="gw-sdot on" style="margin-right:5px"></span><b>${esc(l.tool)}</b> · <code class="gw-mono">${esc(l.model)}</code></span>
+        <span style="color:var(--text-3)">~/${esc(l.folder)}</span>
+      </div>`).join('');
+
+    const callsHtml = s.recentCalls.map(c => {
+      const m = c.modelId || c.model || '';
+      const pr = typeof c.priced === 'number' ? `$${c.priced.toFixed(2)}` : esc(c.priced || '$0.00');
+      const isV = c.proof === 'verified';
+      return `<div class="gw-ledger-item">
+        <div style="min-width:0;flex:1">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="font-weight:600">${esc(c.source)}</span>
+            <span style="font-size:10.5px;color:var(--text-3)">${esc(c.when)}</span>
+          </div>
+          <div class="gw-mono" style="color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m)} · ${esc(c.tokens)}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+          <span style="font-variant-numeric:tabular-nums;color:var(--text-2)">${pr}</span>
+          <span class="gw-proof ${isV ? 'verified' : 'gateway_only'}">${isV ? 'Verified' : 'Gateway only'}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="gw-surf-card">
+        <div class="gw-surf-row">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-weight:700;font-size:13.5px">Private AI</span>
+            <span class="gw-surf-pill"><span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span>${s.privateAIOn ? 'On' : 'Off'}</span>
+          </div>
+          <button type="button" class="gw-btn sm" data-act="toggle-pai">${s.privateAIOn ? 'Turn off' : 'Turn on'}</button>
+        </div>
+        <div style="font-size:11.5px;color:var(--text-2)">Route AI requests through NEAR AI. Verified calls earn priority credits.</div>
+      </div>
+      ${launchSheet}
+      <div class="gw-surf-card">
+        <div class="gw-surf-eyebrow">My Private AI sessions</div>
+        <div class="gw-tool-row">
+          ${['Claude Code', 'Codex', 'OpenCode'].map(t => `<button type="button" class="gw-tool-btn" data-act="pick-tool" data-tool="${esc(t)}"><span class="gw-tdot ${TOOL_DEFAULTS[t].key}"></span>${esc(t)}</button>`).join('')}
+        </div>
+        ${activeSessions}
+      </div>
+      <div class="gw-mon-tiles">
+        <div class="gw-mon-tile" style="cursor:default"><span class="gw-surf-eyebrow">CALLS (24H)</span><span class="gw-mon-tile-v">${s.callsCount}</span></div>
+        <div class="gw-mon-tile" style="cursor:default"><span class="gw-surf-eyebrow">VERIFIED</span><span class="gw-mon-tile-v" style="color:var(--status-on)">${s.verifiedCount}</span></div>
+        <div class="gw-mon-tile" style="cursor:default"><span class="gw-surf-eyebrow">PRICED</span><span class="gw-mon-tile-v">$${s.pricedUsd.toFixed(2)}</span></div>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-row"><span class="gw-surf-eyebrow">CALLS LEDGER</span><span style="font-size:10.5px;color:var(--text-3)">Newest first</span></div>
+        <div class="gw-ledger-list">${callsHtml}</div>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-row">
+          <div>
+            <div class="gw-surf-eyebrow">BALANCE</div>
+            <div style="font-size:17px;font-weight:700">$${s.balanceUsd.toFixed(2)}</div>
+          </div>
+          <span class="gw-surf-pill">@alex.near</span>
+        </div>
+      </div>`;
+  }
+
+  function renderTraces(s) {
+    const rows = s.folders.map(f => {
+      const m = modeMeta(f.mode);
+      const waitN = f.sessions.filter(x => x.status === 'waiting').length;
+      const open = ui.expanded.has(f.id);
+      const sel = s.monitorSelectedFolder === f.id;
+      const sessHtml = open && f.sessions.length ? `<div class="gw-tree-sessions">${f.sessions.map(x => `
+        <div class="gw-tree-srow" data-act="review-session" data-fid="${esc(f.id)}" data-sid="${esc(x.id)}">
+          <div style="min-width:0;flex:1;cursor:pointer">
+            <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.title)}</div>
+            <div style="font-size:10px;color:var(--text-3)">${esc(x.tool)} · ${esc(x.when)} · ${esc(x.tokens)}</div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0">
+            ${x.status === 'waiting'
+              ? `<button type="button" class="gw-btn sm" data-act="review-btn" data-fid="${esc(f.id)}" data-sid="${esc(x.id)}">Review</button>
+                 <button type="button" class="gw-btn sm pri" data-act="submit-session" data-fid="${esc(f.id)}" data-sid="${esc(x.id)}">Submit</button>`
+              : `<span class="gw-proof verified">Shared</span>`}
+          </div>
+        </div>`).join('')}</div>` : (open ? `<div class="gw-tree-sessions" style="font-size:11px;color:var(--text-3);padding:6px 10px">No waiting sessions</div>` : '');
+
+      return `<div class="gw-tree-folder${sel ? ' is-sel' : ''}">
+        <div class="gw-tree-fhead" data-act="select-folder" data-fid="${esc(f.id)}">
+          <button type="button" class="gw-btn sm" style="border:0;background:transparent;padding:0 3px" data-act="toggle-folder" data-fid="${esc(f.id)}">${open ? ico('chevronDown') : ico('chevronRight')}</button>
+          <span class="gw-sdot ${m.cls}"></span>
+          <span style="font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(f.label)}</span>
+          <span class="gw-surf-pill">${m.label}</span>
+          ${waitN > 0 ? `<span class="gw-surf-badge red">${waitN}</span><button type="button" class="gw-btn sm pri" data-act="submit-folder" data-fid="${esc(f.id)}">Submit</button>` : ''}
+        </div>
+        ${sessHtml}
+      </div>`;
+    }).join('');
+    return `<div style="display:flex;flex-direction:column;gap:7px">${rows}</div>`;
+  }
+
+  function renderInsights(s) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const pai = [12, 19, 15, 24, 21, 14, Math.min(34, 10 + s.callsCount)];
+    const sub = [28, 25, 31, 22, 26, 18, 20];
+    const max = Math.max(...pai, ...sub, 32);
+    const barsSvg = days.map((d, i) => {
+      const x = 16 + i * 44;
+      const h1 = Math.round((pai[i] / max) * 76);
+      const h2 = Math.round((sub[i] / max) * 76);
+      return `<rect x="${x}" y="${92 - h1}" width="13" height="${h1}" rx="3" fill="#0091fd"/>
+        <rect x="${x + 15}" y="${92 - h2}" width="13" height="${h2}" rx="3" fill="#d95926"/>
+        <text x="${x + 14}" y="106" text-anchor="middle" fill="var(--text-3)" font-size="9">${d}</text>`;
+    }).join('');
+
+    const byModel = {};
+    s.recentCalls.forEach(c => {
+      const m = c.modelId || c.model || 'Qwen/Qwen3.8-27B';
+      byModel[m] = (byModel[m] || 0) + 1;
+    });
+    const topRows = Object.entries(byModel).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([m, n]) => `
+      <div class="gw-surf-row" style="font-size:11.5px;padding:4px 0;border-top:1px solid var(--hairline)">
+        <span class="gw-mono" style="overflow:hidden;text-overflow:ellipsis">${esc(m)}</span>
+        <span class="gw-surf-pill">${n} calls</span>
+      </div>`).join('');
+
+    return `
+      <div class="gw-surf-card">
+        <div class="gw-surf-eyebrow">PRIVATE USAGE</div>
+        <div class="gw-surf-row">
+          <div><div style="font-size:17px;font-weight:700">${s.callsCount} routed calls</div><div style="font-size:11px;color:var(--text-2)">${s.verifiedCount} verified in TEE · $${s.pricedUsd.toFixed(2)}</div></div>
+          <div style="display:flex;gap:8px;font-size:10.5px">
+            <span style="display:inline-flex;align-items:center;gap:4px"><span class="gw-lswatch" style="background:#0091fd"></span>Private AI</span>
+            <span style="display:inline-flex;align-items:center;gap:4px"><span class="gw-lswatch" style="background:#d95926"></span>Subscriptions</span>
+          </div>
+        </div>
+        <div class="gw-chart-box">
+          <svg viewBox="0 0 320 112" style="width:100%;height:112px;display:block" aria-label="Private AI vs Subscriptions">
+            <line x1="8" y1="20" x2="312" y2="20" stroke="var(--hairline)" stroke-dasharray="2 3"/>
+            <line x1="8" y1="56" x2="312" y2="56" stroke="var(--hairline)" stroke-dasharray="2 3"/>
+            <line x1="8" y1="92" x2="312" y2="92" stroke="var(--rule)"/>
+            ${barsSvg}
+          </svg>
+        </div>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-eyebrow">TOP MODELS</div>
+        <div>${topRows}</div>
+      </div>`;
+  }
+
+  function renderMap(s) {
+    const isPai = s.monitorMapTab === 'privateAI';
+    let svg = '';
+    if (!isPai) {
+      const fCoords = [{ y: 66 }, { y: 112 }, { y: 158 }];
+      const tools = [
+        { name: 'Claude Code', code: 'CC', col: '#e08a6a', y: 68, watched: true },
+        { name: 'Codex', code: 'Cx', col: '#e6e6ec', y: 132, watched: true },
+        { name: 'Gemini CLI', code: 'Gm', col: '#6d9cff', y: 196, watched: false },
+        { name: 'Cline', code: 'Cl', col: '#a78bfa', y: 260, watched: false },
+        { name: 'OpenCode', code: 'Oc', col: '#4fd39a', y: 324, watched: false }
+      ];
+      const hub = { x: 428, y: 196 };
+      const fNodes = s.folders.slice(0, 3).map((f, i) => {
+        const y = fCoords[i].y;
+        const m = modeMeta(f.mode);
+        const sel = s.monitorSelectedFolder === f.id;
+        const ty = f.tool === 'Codex' ? 132 : 68;
+        return `<path d="M 102 ${y} C 160 ${y}, 180 ${ty}, 238 ${ty}" fill="none" stroke="var(--rule)" stroke-width="1.4"/>
+          <g data-act="map-folder" data-fid="${esc(f.id)}" style="cursor:pointer">
+            <circle cx="94" cy="${y}" r="8" fill="var(--bg-pane)" stroke="${m.color}" stroke-width="${sel ? 3 : 2}"/>
+            <text x="94" y="${y + 21}" text-anchor="middle" fill="var(--text-1)" font-size="11" font-weight="${sel ? 700 : 500}">${esc(f.label)}</text>
+          </g>`;
+      }).join('');
+      const tNodes = tools.map(t => `<path d="M 268 ${t.y} C 334 ${t.y}, 355 ${hub.y}, ${hub.x - 22} ${hub.y}" fill="none" stroke="var(--rule)" stroke-width="1.4"${t.watched ? '' : ' stroke-dasharray="4 4"'}/>
+        <circle cx="252" cy="${t.y}" r="15" fill="var(--bg-card)" stroke="var(--rule)" stroke-width="1.5"${t.watched ? '' : ' stroke-dasharray="3 3"'}/>
+        <circle cx="252" cy="${t.y}" r="9" fill="${t.col}"/>
+        <text x="252" y="${t.y + 3.5}" text-anchor="middle" fill="#0b0d18" font-size="8.5" font-weight="800">${t.code}</text>
+        <text x="252" y="${t.y + 28}" text-anchor="middle" fill="var(--text-2)" font-size="10.5">${t.name}</text>`).join('');
+      const activeLib = s.contributedCount > 0;
+      svg = `<svg class="gw-map-svg" viewBox="0 0 540 365" aria-label="Traces flow map">
+        <path d="M ${hub.x} ${hub.y - 22} C ${hub.x} 106, 442 62, 460 62" fill="none" stroke="${activeLib ? 'var(--brand-blue)' : 'var(--rule)'}" stroke-width="1.6" stroke-dasharray="${activeLib ? '5 4' : '2 4'}"/>
+        ${fNodes}${tNodes}
+        <circle cx="${hub.x}" cy="${hub.y}" r="22" fill="var(--bg-card)" stroke="var(--rule)" stroke-width="2"/>
+        <circle cx="${hub.x}" cy="${hub.y}" r="13" fill="var(--text-3)" opacity=".45"/>
+        <text x="${hub.x}" y="${hub.y + 36}" text-anchor="middle" fill="var(--text-1)" font-size="11" font-weight="600">This computer</text>
+        <circle cx="476" cy="62" r="14" fill="${activeLib ? 'var(--brand-blue)' : 'var(--text-3)'}" opacity="${activeLib ? '.85' : '.45'}"/>
+        <text x="476" y="92" text-anchor="middle" fill="var(--text-2)" font-size="10.5">Library · commons</text>
+      </svg>
+      <div class="gw-map-legend">
+        <span class="gw-map-leg-item" style="color:var(--status-on)"><span class="gw-ring"></span>Automatic</span>
+        <span class="gw-map-leg-item" style="color:var(--status-ask)"><span class="gw-ring"></span>Ask me</span>
+        <span class="gw-map-leg-item" style="color:var(--status-outside)"><span class="gw-ring"></span>Never</span>
+        <span class="gw-map-leg-item"><span class="gw-ring dash"></span>Tool not watched</span>
+      </div>`;
+    } else {
+      const srcs = [
+        { name: 'Gateway Chat', col: 'var(--brand-blue)', y: 74, tool: '' },
+        { name: 'Claude Code', col: '#e08a6a', y: 146, tool: 'Claude Code' },
+        { name: 'Codex', col: '#e6e6ec', y: 218, tool: 'Codex' },
+        { name: 'OpenCode', col: '#4fd39a', y: 290, tool: 'OpenCode' }
+      ];
+      const on = s.privateAIOn;
+      const stroke = on ? 'var(--status-on)' : 'var(--rule)';
+      svg = `<svg class="gw-map-svg" viewBox="0 0 540 365" aria-label="Private AI flow map">
+        ${srcs.map(r => `<path d="M 116 ${r.y} C 180 ${r.y}, 205 182, 260 182" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-dasharray="${on ? '6 4' : '3 4'}"/>
+          <g ${r.tool ? `data-act="map-tool" data-tool="${esc(r.tool)}" style="cursor:pointer"` : ''}>
+            <circle cx="98" cy="${r.y}" r="15" fill="var(--bg-card)" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="98" cy="${r.y}" r="7.5" fill="${r.col}" stroke="${r.name === 'Codex' ? 'var(--rule)' : 'none'}" stroke-width="1"/>
+            <text x="98" y="${r.y + 29}" text-anchor="middle" fill="var(--text-1)" font-size="11.5" font-weight="600">${r.name}</text>
+          </g>`).join('')}
+        <path d="M 314 182 L 414 182" fill="none" stroke="${stroke}" stroke-width="2"/>
+        <circle cx="288" cy="182" r="26" fill="var(--bg-card)" stroke="${stroke}" stroke-width="2"/>
+        <text x="288" y="186" text-anchor="middle" fill="var(--text-1)" font-size="10.5" font-weight="700">IronWire</text>
+        <text x="288" y="224" text-anchor="middle" fill="var(--text-2)" font-size="11">This computer</text>
+        <circle cx="446" cy="182" r="32" fill="${on ? 'var(--tint-on)' : 'var(--bg-well)'}" stroke="${stroke}" stroke-width="2"/>
+        <text x="446" y="186" text-anchor="middle" fill="${on ? 'var(--status-on)' : 'var(--text-3)'}" font-size="11.5" font-weight="700">NEAR AI</text>
+        <text x="446" y="230" text-anchor="middle" fill="var(--text-2)" font-size="11" font-weight="600">Confidential TEE</text>
+      </svg>
+      <div class="gw-map-legend">
+        <span class="gw-map-leg-item"><span class="gw-sdot ${on ? 'on' : 'off'}"></span>${on ? 'Attested Intel TDX routing active' : 'Private AI turned off'}</span>
+      </div>`;
+    }
+
+    return `<div class="gw-mon-map">
+      <div class="gw-map-switch" role="tablist">
+        <button type="button" class="gw-map-sw-btn" data-act="map-tab" data-mtab="traces" aria-selected="${!isPai}">Traces</button>
+        <button type="button" class="gw-map-sw-btn" data-act="map-tab" data-mtab="privateAI" aria-selected="${isPai}"><span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span>Private AI</button>
+      </div>
+      ${svg}
+    </div>`;
+  }
+
+  function renderInspector(s, waiting) {
+    const folder = s.monitorSelectedFolder ? s.folders.find(f => f.id === s.monitorSelectedFolder) : null;
+    if (folder) {
+      const waitList = folder.sessions.filter(x => x.status === 'waiting');
+      const modes = [['ask', 'Ask me'], ['auto', 'Automatic'], ['never', 'Never']];
+      return `<div class="gw-mon-insp">
+        <div class="gw-surf-row">
+          <div style="font-weight:700;font-size:13px">${esc(folder.label)}</div>
+          <button type="button" class="gw-surf-round" data-act="close-insp" title="Close">${ico('close')}</button>
+        </div>
+        <div class="gw-surf-eyebrow">Contribution rule</div>
+        <div class="gw-rule-seg">
+          ${modes.map(([m, lbl]) => `<button type="button" class="gw-rule-btn" data-act="set-mode" data-fid="${esc(folder.id)}" data-mode="${m}" aria-pressed="${folder.mode === m}">${lbl}</button>`).join('')}
+        </div>
+        <div class="gw-surf-row" style="margin-top:4px">
+          <span class="gw-surf-eyebrow">Waiting (${waitList.length})</span>
+          ${waitList.length > 0 ? `<button type="button" class="gw-btn sm pri" data-act="submit-folder" data-fid="${esc(folder.id)}">Submit all</button>` : ''}
+        </div>
+        ${waitList.length ? waitList.map(x => `
+          <div class="gw-surf-card" style="${ui.selectedSession === x.id ? 'border-color:var(--brand-blue)' : ''}">
+            <div style="font-size:11.5px;font-weight:600">${esc(x.title)}</div>
+            <div class="gw-surf-row" style="font-size:10.5px;color:var(--text-3)">
+              <span>${esc(x.tool)} · ${esc(x.tokens)}</span>
+              <button type="button" class="gw-btn sm pri" data-act="submit-session" data-fid="${esc(folder.id)}" data-sid="${esc(x.id)}">Submit</button>
+            </div>
+          </div>`).join('') : `<div style="font-size:11.5px;color:var(--text-2)">No sessions waiting in this folder.</div>`}
+      </div>`;
+    }
+    return `<div class="gw-mon-insp">
+      <div class="gw-surf-row">
+        <div style="font-weight:700;font-size:13px">Summary</div>
+        <button type="button" class="gw-surf-round" data-act="close-insp" title="Close">${ico('close')}</button>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-row"><span style="color:var(--text-2)">Waiting</span><b>${waiting}</b></div>
+        <div class="gw-surf-row"><span style="color:var(--text-2)">Contributed</span><b>${s.contributedCount}</b></div>
+        <div class="gw-surf-row"><span style="color:var(--text-2)">Private AI</span><span class="gw-surf-pill"><span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span>${s.privateAIOn ? 'On' : 'Off'}</span></div>
+      </div>
+      <div class="gw-surf-card">
+        <div class="gw-surf-eyebrow">Safeguards</div>
+        <div style="font-size:11px;color:var(--text-2)">Secrets scrubbed locally. Trace collection stays opt-in.</div>
+      </div>
+    </div>`;
+  }
+
+  let lastKey = '';
+
+  function monKey(s) {
+    if (!s.monitorOpen) return 'closed';
+    return JSON.stringify([
+      s.monitorTab, s.monitorMapTab, s.monitorShowsMap, s.monitorShowsInspector, s.monitorSelectedFolder,
+      s.watchingPaused, s.pauseLabel, s.privateAIOn, s.pendingToolLaunch, s.balanceUsd, s.creditPoints,
+      s.contributedCount, s.callsCount, s.verifiedCount, s.pricedUsd, s.folders, s.recentCalls.length,
+      s.recentCalls[0] && s.recentCalls[0].id, s.barDays
+    ]);
+  }
+
+  function render(force) {
+    if (!rootEl || !Store()) return;
+    const s = Store().state;
+    const key = monKey(s);
+    if (force !== true && key === lastKey) return;
+    lastKey = key;
+    if (!s.monitorOpen) { rootEl.innerHTML = ''; return; }
+    const waiting = Store().getWaitingCount();
+    const tab = s.monitorTab || 'home';
+    const onTraces = tab === 'traces';
+
+    let body = '';
+    if (tab === 'home') body = renderHome(s, waiting);
+    else if (tab === 'inference') body = renderPrivateAI(s);
+    else if (tab === 'traces') body = renderTraces(s);
+    else body = renderInsights(s);
+
+    const settingsPop = ui.settingsOpen ? `<div class="gw-mon-settings-pop">
+      <div class="gw-surf-row"><span style="font-weight:700">Monitor Settings</span><button type="button" class="gw-btn sm" data-act="toggle-settings">Done</button></div>
+      <div class="gw-surf-row" style="font-size:11.5px"><span>Private AI proxy</span><button type="button" class="gw-btn sm" data-act="toggle-pai">${s.privateAIOn ? 'On' : 'Off'}</button></div>
+      <div class="gw-surf-row" style="font-size:11.5px"><span>Watching</span><button type="button" class="gw-btn sm" data-act="toggle-watch">${s.watchingPaused ? 'Resume' : 'Pause'}</button></div>
+    </div>` : '';
+
+    rootEl.innerHTML = `<div class="gw-mon-shell">
+      <div class="gw-mon-bar">
+        <div class="gw-mon-bar-l">
+          <div class="gw-lights">
+            <button type="button" class="gw-light r" data-act="close-win" title="Close Monitor"></button>
+            <button type="button" class="gw-light y" data-act="focus-win" title="Minimize"></button>
+            <button type="button" class="gw-light g" data-act="split-win" title="Toggle split view"></button>
+          </div>
+          <button type="button" class="gw-mon-back" data-act="back-chat">← Chat</button>
+          <span class="gw-mon-title">Gateway Monitor</span>
+        </div>
+        <div class="gw-mon-bar-r">
+          <div class="gw-mon-tb-grp">
+            <button type="button" class="gw-mon-tb-btn" data-act="toggle-graph" aria-pressed="${onTraces && ui.showsGraph}" ${onTraces ? '' : 'disabled'}>Graph</button>
+            <button type="button" class="gw-mon-tb-btn" data-act="toggle-map" aria-pressed="${!!s.monitorShowsMap}">Map</button>
+            <button type="button" class="gw-mon-tb-btn" data-act="toggle-insp" aria-pressed="${!!s.monitorShowsInspector}">Inspector</button>
+          </div>
+          <button type="button" class="gw-surf-round" data-act="toggle-settings" title="Settings">${ico('gear')}</button>
+        </div>
+      </div>
+      ${settingsPop}
+      <div class="gw-mon-panes">
+        <div class="gw-mon-main">
+          <div class="gw-mon-tabs" role="tablist">
+            <button type="button" class="gw-mon-tab" data-act="tab" data-tab="home" aria-selected="${tab === 'home'}">Home</button>
+            <button type="button" class="gw-mon-tab" data-act="tab" data-tab="inference" aria-selected="${tab === 'inference'}">Private AI <span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span></button>
+            <button type="button" class="gw-mon-tab" data-act="tab" data-tab="traces" aria-selected="${tab === 'traces'}">Traces ${waiting > 0 ? `<span class="gw-surf-badge">${waiting}</span>` : ''}</button>
+            <button type="button" class="gw-mon-tab" data-act="tab" data-tab="insights" aria-selected="${tab === 'insights'}">Insights</button>
+          </div>
+          <div class="gw-mon-scroll">${body}</div>
+          ${onTraces && ui.showsGraph ? `<div class="gw-graph-foot">${renderBars(s.barDays, s.watchingPaused)}</div>` : ''}
+        </div>
+        ${s.monitorShowsMap ? renderMap(s) : ''}
+        ${s.monitorShowsInspector ? renderInspector(s, waiting) : ''}
+      </div>
+    </div>`;
+  }
+
+  function onMouseOver(e) {
+    const col = e.target.closest('.gw-bar-col');
+    if (!col) return;
+    const wrap = col.closest('.gw-graph-wrap');
+    if (!wrap) return;
+    wrap.querySelector('.gw-val-shared').textContent = col.dataset.s;
+    wrap.querySelector('.gw-val-kept').textContent = col.dataset.k;
+    wrap.querySelector('.gw-bar-day').textContent = `${col.dataset.d} · ${col.dataset.s} shared, ${col.dataset.k} kept`;
+  }
+
+  function onMouseOut(e) {
+    const bars = e.target.closest('.gw-bars');
+    if (!bars || bars.contains(e.relatedTarget)) return;
+    const wrap = bars.closest('.gw-graph-wrap');
+    if (!wrap) return;
+    wrap.querySelector('.gw-val-shared').textContent = wrap.dataset.totalS;
+    wrap.querySelector('.gw-val-kept').textContent = wrap.dataset.totalK;
+    wrap.querySelector('.gw-bar-day').textContent = Store().state.watchingPaused ? 'Paused · 11 days' : 'Last 11 days';
+  }
+
+  function onClick(e) {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) {
+      if (Store().state.activeWindow !== 'monitor' && Desk().focusWindow) Desk().focusWindow('monitor');
+      return;
+    }
+    const act = btn.dataset.act;
+    const s = Store().state;
+    if (act === 'close-win') { e.stopPropagation(); Desk().closeMonitor ? Desk().closeMonitor() : Store().update({ monitorOpen: false, activeWindow: 'chat' }); return; }
+    if (act === 'back-chat') { e.stopPropagation(); Desk().openChat ? Desk().openChat() : Store().update({ activeWindow: 'chat' }); return; }
+    if (act === 'split-win') { e.stopPropagation(); Desk().toggleSplitView ? Desk().toggleSplitView() : Store().update({ splitView: !s.splitView }); return; }
+    if (act === 'focus-win') { if (Desk().focusWindow) Desk().focusWindow('monitor'); return; }
+
+    if (s.activeWindow !== 'monitor' && Desk().focusWindow) Desk().focusWindow('monitor');
+
+    if (act === 'tab') {
+      const t = btn.dataset.tab;
+      const patch = { monitorTab: t };
+      if (t === 'inference') patch.monitorMapTab = 'privateAI';
+      else if (t === 'traces') patch.monitorMapTab = 'traces';
+      Store().update(patch);
+    } else if (act === 'toggle-graph') { ui.showsGraph = !ui.showsGraph; render(true); }
+    else if (act === 'toggle-map') Store().update({ monitorShowsMap: !s.monitorShowsMap });
+    else if (act === 'toggle-insp') Store().update({ monitorShowsInspector: !s.monitorShowsInspector });
+    else if (act === 'close-insp') Store().update({ monitorShowsInspector: false });
+    else if (act === 'toggle-settings') { ui.settingsOpen = !ui.settingsOpen; render(true); }
+    else if (act === 'toggle-pai') Store().update({ privateAIOn: !s.privateAIOn });
+    else if (act === 'toggle-watch') s.watchingPaused ? Store().resumeWatching() : Store().togglePause('Paused · 1 hour');
+    else if (act === 'map-tab') Store().update({ monitorMapTab: btn.dataset.mtab });
+    else if (act === 'pick-tool') Store().update({ pendingToolLaunch: btn.dataset.tool, monitorTab: 'inference', monitorMapTab: 'privateAI' });
+    else if (act === 'cancel-launch') Store().update({ pendingToolLaunch: null });
+    else if (act === 'cycle-folder') {
+      const list = ['payments-api', 'dotfiles', 'trace-commons'];
+      ui.launchFolder = list[(list.indexOf(ui.launchFolder) + 1) % list.length];
+      render(true);
+    } else if (act === 'confirm-launch') {
+      const tool = btn.dataset.tool;
+      const def = TOOL_DEFAULTS[tool] || TOOL_DEFAULTS['Claude Code'];
+      ui.launched.unshift({ tool, model: def.model, folder: ui.launchFolder });
+      if (ui.launched.length > 3) ui.launched.pop();
+      const verified = def.tier === 'nearai';
+      const entry = {
+        id: 'c-' + Date.now().toString(36),
+        source: tool,
+        modelId: def.model,
+        tier: def.tier,
+        proof: verified ? 'verified' : 'gateway_only',
+        tokens: '2.4k',
+        priced: verified ? 0.01 : 0.03,
+        when: 'Just now',
+        quoteHash: '0x5c2a...9e41'
+      };
+      Store().update({
+        pendingToolLaunch: null,
+        callsCount: s.callsCount + 1,
+        verifiedCount: s.verifiedCount + (verified ? 1 : 0),
+        pricedUsd: Math.round((s.pricedUsd + entry.priced) * 10000) / 10000,
+        recentCalls: [entry, ...s.recentCalls]
+      });
+    } else if (act === 'toggle-folder') {
+      e.stopPropagation();
+      const fid = btn.dataset.fid;
+      ui.expanded.has(fid) ? ui.expanded.delete(fid) : ui.expanded.add(fid);
+      render(true);
+    } else if (act === 'select-folder' || act === 'map-folder') {
+      ui.selectedSession = null;
+      Store().update({ monitorSelectedFolder: btn.dataset.fid, monitorShowsInspector: true, monitorTab: 'traces' });
+    } else if (act === 'review-btn' || act === 'review-session') {
+      ui.selectedSession = btn.dataset.sid;
+      Store().update({ monitorSelectedFolder: btn.dataset.fid, monitorShowsInspector: true });
+      render(true);
+    } else if (act === 'submit-folder') {
+      e.stopPropagation();
+      Store().submitFolder(btn.dataset.fid);
+    } else if (act === 'submit-session') {
+      e.stopPropagation();
+      Store().submitSession(btn.dataset.fid, btn.dataset.sid);
+    } else if (act === 'set-mode') {
+      const fid = btn.dataset.fid;
+      const mode = btn.dataset.mode;
+      Store().update({ folders: s.folders.map(f => f.id === fid ? { ...f, mode } : f) });
+    } else if (act === 'map-tool') {
+      Store().update({ monitorTab: 'inference', pendingToolLaunch: btn.dataset.tool });
+    }
+  }
+
+  window.GatewayMonitor = {
+    mount(el) {
+      rootEl = el;
+      if (!el._gwMonBound) {
+        el.addEventListener('click', onClick);
+        el.addEventListener('mouseover', onMouseOver);
+        el.addEventListener('mouseout', onMouseOut);
+        el._gwMonBound = true;
+      }
+      if (!unsub && Store()) unsub = Store().subscribe(() => render(false));
+      render(true);
+    },
+    render: () => render(true)
+  };
+})();
+
+/* === os-surfaces.js === */
+(() => {
+  'use strict';
+
+  const Store = () => window.GatewayStore;
+  const Icons = () => window.GatewayIcons || {};
+  const Desk = () => window.GatewayDesktop || {};
+
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const ico = (name, cls) => {
+    const fn = Icons()[name];
+    return typeof fn === 'function' ? fn(cls || '') : (fn || '');
+  };
+
+  let mbEl = null;
+  let railEl = null;
+  let unsub = null;
+  let closeTimer = null;
+  let openTimer = null;
+  let docBound = false;
+
+  const ui = {
+    mbWatchMenu: false,
+    railWatchMenu: false,
+    railExpanded: new Set(['payments-api']),
+    updateNote: ''
+  };
+
+  function closeMenuBar() {
+    ui.mbWatchMenu = false;
+    Desk().toggleMenuBar ? Desk().toggleMenuBar(false) : Store().update({ menuBarOpen: false });
+  }
+
+  function closeEdgeRail() {
+    ui.railWatchMenu = false;
+    clearTimeout(openTimer);
+    clearTimeout(closeTimer);
+    Desk().toggleEdgeRail ? Desk().toggleEdgeRail(false) : Store().update({ edgeRailOpen: false });
+  }
+
+  function openMonitorTool(tab, tool) {
+    if (tool) Store().update({ pendingToolLaunch: tool });
+    if (Desk().openMonitor) Desk().openMonitor(tab, tool ? { tool } : undefined);
+    else Store().update({ monitorOpen: true, activeWindow: 'monitor', monitorTab: tab, ...(tool ? { pendingToolLaunch: tool } : {}) });
+  }
+
+  function openChatWindow() {
+    if (Desk().openChat) Desk().openChat();
+    else Store().update({ activeWindow: 'chat' });
+  }
+
+  function renderWatchDropdown(s, which) {
+    const open = which === 'mb' ? ui.mbWatchMenu : ui.railWatchMenu;
+    const btn = `<button type="button" class="gw-surf-round" data-surf-act="${which}-watch-toggle" title="${esc(s.pauseLabel)}">${s.watchingPaused ? ico('eyeOff') : ico('eye')}</button>`;
+    if (!open) return `<div class="gw-watch-wrap">${btn}</div>`;
+    const items = s.watchingPaused
+      ? `<button type="button" class="gw-watch-item" data-surf-act="watch-resume">Resume</button>`
+      : ['1 hour', 'Until morning', 'Until resumed'].map(c =>
+          `<button type="button" class="gw-watch-item" data-surf-act="watch-pause" data-choice="Paused · ${esc(c)}">${esc(c)}</button>`
+        ).join('');
+    return `<div class="gw-watch-wrap">${btn}<div class="gw-watch-menu">
+      <div class="gw-surf-eyebrow" style="padding:3px 8px">Watching</div>${items}</div></div>`;
+  }
+
+  function renderCompactBars(days, paused) {
+    const max = Math.max(4, ...days.map(d => (d.shared || 0) + (d.kept || 0)));
+    const totalS = days.reduce((a, d) => a + (d.shared || 0), 0);
+    const totalK = days.reduce((a, d) => a + (d.kept || 0), 0);
+    const cols = days.map((d, i) => {
+      const sh = Math.round(((d.shared || 0) / max) * 38);
+      const kh = Math.round(((d.kept || 0) / max) * 38);
+      return `<div class="gw-bar-col" data-bar-idx="${i}" data-s="${d.shared}" data-k="${d.kept}" data-d="${esc(d.day)}">
+        <div class="gw-bar-stack">
+          ${d.shared ? `<div class="gw-bar-seg s" style="height:${Math.max(3, sh)}px"></div>` : ''}
+          ${d.kept ? `<div class="gw-bar-seg k" style="height:${Math.max(3, kh)}px"></div>` : ''}
+        </div>
+        <span class="gw-bar-lbl">${esc(d.day.slice(0, 1))}</span>
+      </div>`;
+    }).join('');
+    return `<div class="gw-graph-wrap" data-total-s="${totalS}" data-total-k="${totalK}">
+      <div class="gw-legend-row" style="margin-bottom:4px">
+        <div class="gw-legend-pills">
+          <span class="gw-lcell"><span class="gw-lswatch shared"></span>Shared <b class="gw-val-shared">${totalS}</b></span>
+          <span class="gw-lcell"><span class="gw-lswatch kept"></span>Kept <b class="gw-val-kept">${totalK}</b></span>
+        </div>
+        <span class="gw-bar-day" style="font-size:10px;color:var(--text-3)">${paused ? 'Paused' : '11d'}</span>
+      </div>
+      <div class="gw-bars compact${paused ? ' is-paused' : ''}">${cols}</div>
+    </div>`;
+  }
+
+  function glanceSummary(s) {
+    const order = ['Gateway Chat', 'Claude Code', 'Codex'];
+    const map = {};
+    s.recentCalls.forEach(c => {
+      if (!map[c.source]) map[c.source] = { count: 0, tokens: c.tokens || '2.0k' };
+      map[c.source].count += 1;
+    });
+    return order.filter(k => map[k]).map(k => ({ name: k, count: map[k].count, tokens: map[k].tokens }));
+  }
+
+  let lastMbKey = '', lastRailKey = '';
+
+  function renderMenuBar(force) {
+    if (!mbEl || !Store()) return;
+    const s = Store().state;
+    const k = JSON.stringify([s.menuBarOpen, s.watchingPaused, s.pauseLabel, s.privateAIOn, s.folders, s.recentCalls.length, s.recentCalls[0] && s.recentCalls[0].id, s.barDays, ui.mbWatchMenu, ui.updateNote]);
+    if (force !== true && k === lastMbKey) return;
+    lastMbKey = k;
+    const waiting = Store().getWaitingCount();
+    const miniCols = s.barDays.slice(-7).map(d => {
+      const up = Math.min(6, Math.max(1, d.shared * 2));
+      const dn = Math.min(6, Math.max(1, d.kept * 2));
+      return `<span class="gw-mb-mcol">
+        <span class="gw-mb-mup" style="height:${d.shared ? up : 1}px;opacity:${d.shared ? 1 : .25}"></span>
+        <span class="gw-mb-mdn" style="height:${d.kept ? dn : 1}px;opacity:${d.kept ? 1 : .25}"></span>
+      </span>`;
+    }).join('');
+
+    const estUsd = (waiting * 0.70).toFixed(2);
+    const glance = glanceSummary(s);
+
+    const pop = s.menuBarOpen ? `<div class="gw-mb-pop" role="dialog" aria-label="Near AI Gateway Menu">
+      <div class="gw-surf-row">
+        ${ico('wordmark', 'gw-mb-wordmark')}
+        <div style="display:flex;align-items:center;gap:5px">
+          ${renderWatchDropdown(s, 'mb')}
+          <button type="button" class="gw-surf-round" data-surf-act="mb-settings" title="Settings">${ico('gear')}</button>
+          <button type="button" class="gw-surf-round" data-surf-act="mb-quit" title="Quit">${ico('power')}</button>
+        </div>
+      </div>
+      <div class="gw-surf-card" style="padding:9px 10px">
+        <div class="gw-surf-row">
+          <span class="gw-surf-eyebrow">PRIVATE AI</span>
+          <span class="gw-surf-pill"><span class="gw-sdot ${s.privateAIOn ? 'on' : 'off'}"></span>${s.privateAIOn ? 'On' : 'Off'}</span>
+        </div>
+        <div class="gw-tool-row">
+          ${['Claude Code', 'Codex', 'OpenCode'].map((t, idx) => {
+            const cls = ['claude', 'codex', 'opencode'][idx];
+            return `<button type="button" class="gw-tool-btn" style="height:25px;padding:0 8px;font-size:11px" data-surf-act="mb-tool" data-tool="${t}"><span class="gw-tdot ${cls}"></span>${t}</button>`;
+          }).join('')}
+        </div>
+      </div>
+      ${waiting > 0 ? `<button type="button" class="gw-mb-linkrow" data-surf-act="mb-traces">
+        <span><b>${waiting}</b> ${waiting === 1 ? 'session' : 'sessions'} waiting for you</span>${ico('chevronRight')}
+      </button>` : ''}
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <span class="gw-surf-eyebrow" style="padding:0 6px">Estimate</span>
+        <button type="button" class="gw-mb-linkrow" data-surf-act="mb-traces">
+          <span>${waiting > 0 ? `~$${estUsd} pending` : 'No pending estimate'}</span>${ico('chevronRight')}
+        </button>
+      </div>
+      ${renderCompactBars(s.barDays, s.watchingPaused)}
+      <div style="display:flex;flex-direction:column;gap:3px">
+        <div class="gw-surf-row" style="padding:0 6px"><span class="gw-surf-eyebrow">Today</span><span style="font-size:10px;color:var(--text-3)">Routed only</span></div>
+        ${glance.map(g => `<button type="button" class="gw-mb-linkrow" style="padding:3px 6px;font-size:11.5px" data-surf-act="mb-inference">
+          <span><b>${esc(g.name)}</b> · ${g.count} ${g.count === 1 ? 'call' : 'calls'}</span><span style="color:var(--text-3)">${esc(g.tokens)}</span>
+        </button>`).join('')}
+      </div>
+      <div class="gw-hairline"></div>
+      <div style="display:flex;flex-direction:column;gap:2px">
+        <button type="button" class="gw-mb-linkrow" style="font-weight:700" data-surf-act="mb-open-chat">
+          <span>Open Near AI Gateway</span>${ico('chevronRight')}
+        </button>
+        <button type="button" class="gw-mb-linkrow" data-surf-act="mb-updates">
+          <span>Check for Updates</span><span style="font-size:10.5px;color:var(--text-3)">${esc(ui.updateNote)}</span>
+        </button>
+      </div>
+    </div>` : '';
+
+    mbEl.innerHTML = `<button type="button" class="gw-mb-strip${s.watchingPaused ? ' is-paused' : ''}" data-surf-act="mb-toggle" aria-expanded="${!!s.menuBarOpen}" title="${esc(s.pauseLabel)}">
+      ${ico('nMark', 'gw-mb-n')}
+      <span class="gw-mb-mini" aria-hidden="true">${miniCols}</span>
+      ${waiting > 0 ? `<span class="gw-surf-badge red">${waiting}</span>` : ''}
+    </button>${pop}`;
+  }
+
+  function renderEdgeRail(force) {
+    if (!railEl || !Store()) return;
+    const s = Store().state;
+    const k = JSON.stringify([s.edgeRailOpen, s.edgeRailPeek, s.watchingPaused, s.pauseLabel, s.privateAIOn, s.creditPoints, s.balanceUsd, s.folders, s.barDays, ui.railWatchMenu, Array.from(ui.railExpanded)]);
+    if (force !== true && k === lastRailKey) return;
+    lastRailKey = k;
+    if (!s.edgeRailOpen) {
+      railEl.innerHTML = `<div class="gw-rail-hit" data-surf-act="rail-open" role="button" tabindex="0" aria-label="Open Edge Rail" title="Hover or click to open Edge Rail">
+        <div class="gw-rail-handle"></div>
+      </div>`;
+      return;
+    }
+
+    const peek = s.edgeRailPeek || 'privateAI';
+    let peekBody = '';
+    if (peek === 'privateAI') {
+      const on = s.privateAIOn;
+      const col = on ? 'var(--status-on)' : 'var(--rule)';
+      peekBody = `
+        <div class="gw-surf-row">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-weight:700;font-size:14px">Private AI</span>
+            <span class="gw-surf-pill"><span class="gw-sdot ${on ? 'on' : 'off'}"></span>${on ? 'On' : 'Off'}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px">
+            <button type="button" class="gw-surf-round" data-surf-act="rail-settings" data-tab="inference" title="Settings">${ico('gear')}</button>
+            <button type="button" class="gw-surf-round" data-surf-act="rail-close" title="Close">${ico('power')}</button>
+          </div>
+        </div>
+        <div class="gw-tool-row">
+          ${['Claude Code', 'Codex', 'OpenCode'].map((t, idx) => {
+            const cls = ['claude', 'codex', 'opencode'][idx];
+            return `<button type="button" class="gw-tool-btn" data-surf-act="rail-tool" data-tool="${t}"><span class="gw-tdot ${cls}"></span>${t}</button>`;
+          }).join('')}
+        </div>
+        <div class="gw-rail-tiles2">
+          <button type="button" class="gw-mon-tile" data-surf-act="rail-open-tab" data-tab="inference">
+            <span class="gw-surf-eyebrow">CREDIT</span>
+            <span class="gw-mon-tile-v" style="font-size:16px">${s.creditPoints} pts</span>
+          </button>
+          <button type="button" class="gw-mon-tile" data-surf-act="rail-open-tab" data-tab="inference">
+            <span class="gw-surf-eyebrow">BALANCE</span>
+            <span class="gw-mon-tile-v" style="font-size:16px">$${s.balanceUsd.toFixed(2)}</span>
+          </button>
+        </div>
+        <div class="gw-surf-card" style="padding:8px">
+          <svg viewBox="0 0 300 130" style="width:100%;height:126px;display:block" aria-label="Private AI flow">
+            ${[['Gateway Chat', 'var(--brand-blue)', 22], ['Claude Code', '#e08a6a', 52], ['Codex', '#e6e6ec', 82], ['OpenCode', '#4fd39a', 112]].map(([lbl, c, y]) => `
+              <path d="M 86 ${y} C 122 ${y}, 134 65, 166 65" fill="none" stroke="${col}" stroke-width="1.3" stroke-dasharray="${on ? '4 3' : '2 3'}"/>
+              <text x="72" y="${y + 3}" text-anchor="end" fill="var(--text-2)" font-size="9.5">${lbl}</text>
+              <circle cx="80" cy="${y}" r="5.5" fill="${c}" stroke="${lbl === 'Codex' ? 'var(--rule)' : 'none'}" stroke-width="1"/>`).join('')}
+            <path d="M 192 65 L 244 65" fill="none" stroke="${col}" stroke-width="1.5"/>
+            <circle cx="179" cy="65" r="12" fill="var(--bg-card)" stroke="${col}" stroke-width="1.5"/>
+            <text x="179" y="68" text-anchor="middle" fill="var(--text-1)" font-size="7.5" font-weight="700">Mac</text>
+            <circle cx="264" cy="65" r="18" fill="${on ? 'var(--tint-on)' : 'var(--bg-well)'}" stroke="${col}" stroke-width="1.5"/>
+            <text x="264" y="64" text-anchor="middle" fill="${on ? 'var(--status-on)' : 'var(--text-3)'}" font-size="8" font-weight="700">NEAR</text>
+            <text x="264" y="73" text-anchor="middle" fill="var(--text-2)" font-size="7">TEE</text>
+          </svg>
+        </div>`;
+    } else {
+      const fRows = s.folders.map(f => {
+        const waitN = f.sessions.filter(x => x.status === 'waiting').length;
+        const open = ui.railExpanded.has(f.id);
+        const sess = open ? f.sessions.map(x => `
+          <div class="gw-tree-srow" style="padding:4px 6px">
+            <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer" data-surf-act="rail-open-tab" data-tab="traces">${esc(x.when)} · ${esc(x.tool)}</span>
+            ${x.status === 'waiting'
+              ? `<button type="button" class="gw-btn sm pri" data-surf-act="rail-submit-session" data-fid="${esc(f.id)}" data-sid="${esc(x.id)}">Submit</button>`
+              : `<span class="gw-proof verified">Shared</span>`}
+          </div>`).join('') : '';
+        return `<div class="gw-tree-folder">
+          <div class="gw-tree-fhead" style="padding:5px 7px">
+            <button type="button" class="gw-btn sm" style="border:0;background:transparent;padding:0 2px" data-surf-act="rail-toggle-folder" data-fid="${esc(f.id)}">${open ? ico('chevronDown') : ico('chevronRight')}</button>
+            <span style="font-weight:600;font-size:11.5px;flex:1;cursor:pointer" data-surf-act="rail-open-tab" data-tab="traces">${esc(f.label)}</span>
+            ${waitN > 0 ? `<button type="button" class="gw-btn sm pri" data-surf-act="rail-submit-folder" data-fid="${esc(f.id)}">Submit ${waitN}</button>` : ''}
+          </div>
+          ${sess ? `<div class="gw-tree-sessions">${sess}</div>` : ''}
+        </div>`;
+      }).join('');
+      peekBody = `
+        <div class="gw-surf-row">
+          <span style="font-weight:700;font-size:14px">Traces</span>
+          <div style="display:flex;align-items:center;gap:5px">
+            ${renderWatchDropdown(s, 'rail')}
+            <button type="button" class="gw-surf-round" data-surf-act="rail-settings" data-tab="traces" title="Settings">${ico('gear')}</button>
+            <button type="button" class="gw-surf-round" data-surf-act="rail-close" title="Close">${ico('power')}</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px">${fRows}</div>
+        ${renderCompactBars(s.barDays, s.watchingPaused)}`;
+    }
+
+    railEl.innerHTML = `<div class="gw-rail-open">
+      <div class="gw-rail-peek">${peekBody}</div>
+      <div class="gw-rail-bar">
+        <button type="button" class="gw-rail-tile" data-surf-act="rail-peek" data-peek="privateAI" aria-selected="${peek === 'privateAI'}" title="Private AI">${ico('shield')}</button>
+        <button type="button" class="gw-rail-tile" data-surf-act="rail-peek" data-peek="traces" aria-selected="${peek === 'traces'}" title="Traces">${ico('traceNodes')}</button>
+        <div class="gw-rail-rule"></div>
+        <button type="button" class="gw-rail-tile gw-rail-nbtn" data-surf-act="rail-open-chat" title="Open Near AI Gateway">${ico('nMark')}</button>
+      </div>
+    </div>`;
+  }
+
+  function handleGraphHover(e, out) {
+    const col = e.target.closest('.gw-bar-col');
+    if (!out && col) {
+      const wrap = col.closest('.gw-graph-wrap');
+      if (!wrap) return;
+      wrap.querySelector('.gw-val-shared').textContent = col.dataset.s;
+      wrap.querySelector('.gw-val-kept').textContent = col.dataset.k;
+      wrap.querySelector('.gw-bar-day').textContent = `${col.dataset.d}: ${col.dataset.s}/${col.dataset.k}`;
+    } else if (out) {
+      const bars = e.target.closest('.gw-bars');
+      if (!bars || bars.contains(e.relatedTarget)) return;
+      const wrap = bars.closest('.gw-graph-wrap');
+      if (!wrap) return;
+      wrap.querySelector('.gw-val-shared').textContent = wrap.dataset.totalS;
+      wrap.querySelector('.gw-val-kept').textContent = wrap.dataset.totalK;
+      wrap.querySelector('.gw-bar-day').textContent = Store().state.watchingPaused ? 'Paused' : '11d';
+    }
+  }
+
+  function onSurfaceClick(e) {
+    const btn = e.target.closest('[data-surf-act]');
+    if (!btn) return;
+    e.stopPropagation();
+    const act = btn.dataset.surfAct;
+    const s = Store().state;
+
+    if (act === 'mb-toggle') {
+      ui.mbWatchMenu = false;
+      Desk().toggleMenuBar ? Desk().toggleMenuBar() : Store().update({ menuBarOpen: !s.menuBarOpen });
+    } else if (act === 'mb-watch-toggle') { ui.mbWatchMenu = !ui.mbWatchMenu; renderMenuBar(true); }
+    else if (act === 'rail-watch-toggle') { ui.railWatchMenu = !ui.railWatchMenu; renderEdgeRail(true); }
+    else if (act === 'watch-pause') { ui.mbWatchMenu = false; ui.railWatchMenu = false; Store().togglePause(btn.dataset.choice); }
+    else if (act === 'watch-resume') { ui.mbWatchMenu = false; ui.railWatchMenu = false; Store().resumeWatching(); }
+    else if (act === 'mb-settings' || act === 'mb-inference') { closeMenuBar(); openMonitorTool('inference'); }
+    else if (act === 'mb-traces') { closeMenuBar(); openMonitorTool('traces'); }
+    else if (act === 'mb-tool') { closeMenuBar(); openMonitorTool('inference', btn.dataset.tool); }
+    else if (act === 'mb-quit') { closeMenuBar(); }
+    else if (act === 'mb-open-chat') { closeMenuBar(); openChatWindow(); }
+    else if (act === 'mb-updates') {
+      ui.updateNote = 'Up to date';
+      renderMenuBar(true);
+      setTimeout(() => { ui.updateNote = ''; renderMenuBar(true); }, 1800);
+    } else if (act === 'rail-open') {
+      clearTimeout(openTimer);
+      Desk().toggleEdgeRail ? Desk().toggleEdgeRail(true) : Store().update({ edgeRailOpen: true });
+    } else if (act === 'rail-close') { closeEdgeRail(); }
+    else if (act === 'rail-peek') {
+      ui.railWatchMenu = false;
+      Store().update({ edgeRailPeek: btn.dataset.peek });
+    } else if (act === 'rail-open-chat') { closeEdgeRail(); openChatWindow(); }
+    else if (act === 'rail-settings' || act === 'rail-open-tab') { closeEdgeRail(); openMonitorTool(btn.dataset.tab || 'inference'); }
+    else if (act === 'rail-tool') { closeEdgeRail(); openMonitorTool('inference', btn.dataset.tool); }
+    else if (act === 'rail-toggle-folder') {
+      const fid = btn.dataset.fid;
+      ui.railExpanded.has(fid) ? ui.railExpanded.delete(fid) : ui.railExpanded.add(fid);
+      renderEdgeRail(true);
+    } else if (act === 'rail-submit-folder') { Store().submitFolder(btn.dataset.fid); }
+    else if (act === 'rail-submit-session') { Store().submitSession(btn.dataset.fid, btn.dataset.sid); }
+  }
+
+  function render(force = true) {
+    renderMenuBar(force);
+    renderEdgeRail(force);
+  }
+
+  function bindGlobal() {
+    if (docBound) return;
+    docBound = true;
+    document.addEventListener('click', e => {
+      const s = Store() && Store().state;
+      if (!s) return;
+      if (s.menuBarOpen && mbEl && !mbEl.contains(e.target) && !e.target.closest('.gw-review-bar,.gw-pin')) {
+        closeMenuBar();
+      }
+      if (s.edgeRailOpen && railEl && !railEl.contains(e.target) && !e.target.closest('.gw-review-bar,.gw-pin,.gw-arch-modal')) {
+        closeEdgeRail();
+      }
+    });
+  }
+
+  window.GatewayOSSurfaces = {
+    mountMenuBar(el) {
+      mbEl = el;
+      if (!el._gwMbBound) {
+        el.addEventListener('click', onSurfaceClick);
+        el.addEventListener('mouseover', e => handleGraphHover(e, false));
+        el.addEventListener('mouseout', e => handleGraphHover(e, true));
+        el._gwMbBound = true;
+      }
+      bindGlobal();
+      if (!unsub && Store()) unsub = Store().subscribe(() => render(false));
+      renderMenuBar(true);
+    },
+    mountEdgeRail(el) {
+      railEl = el;
+      if (!el._gwRailBound) {
+        el.addEventListener('click', onSurfaceClick);
+        el.addEventListener('mouseover', e => {
+          clearTimeout(closeTimer);
+          const s = Store().state;
+          if (!s.edgeRailOpen && e.target.closest('.gw-rail-hit')) {
+            clearTimeout(openTimer);
+            openTimer = setTimeout(() => {
+              if (!Store().state.edgeRailOpen) {
+                Desk().toggleEdgeRail ? Desk().toggleEdgeRail(true) : Store().update({ edgeRailOpen: true });
+              }
+            }, 120);
+            return;
+          }
+          const tile = e.target.closest('.gw-rail-tile[data-peek]');
+          if (tile && s.edgeRailOpen && s.edgeRailPeek !== tile.dataset.peek) {
+            ui.railWatchMenu = false;
+            Store().update({ edgeRailPeek: tile.dataset.peek });
+          }
+          handleGraphHover(e, false);
+        });
+        el.addEventListener('mouseout', e => {
+          handleGraphHover(e, true);
+          if (!el.contains(e.relatedTarget)) {
+            clearTimeout(openTimer);
+            if (Store().state.edgeRailOpen) {
+              clearTimeout(closeTimer);
+              closeTimer = setTimeout(() => {
+                if (Store().state.edgeRailOpen) closeEdgeRail();
+              }, 340);
+            }
+          }
+        });
+        el._gwRailBound = true;
+      }
+      bindGlobal();
+      if (!unsub && Store()) unsub = Store().subscribe(() => render(false));
+      renderEdgeRail(true);
+    },
+    render: () => render(true)
+  };
+})();
+
+/* === shell.js === */
+(() => {
+  'use strict';
+
+  const APPLE = '<svg class="gw-ico" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M12.7 9.5c0-1.9 1.6-2.9 1.7-3-1-1.4-2.4-1.6-2.9-1.6-1.2-.1-2.4.7-3 .7-.6 0-1.6-.7-2.6-.7-1.3 0-2.6.8-3.3 2-1.4 2.4-.4 6 1 8 .7 1 1.5 2 2.5 2 1 0 1.4-.7 2.6-.7 1.2 0 1.5.7 2.6.7 1.1 0 1.8-.9 2.4-1.9.8-1.1 1.1-2.2 1.1-2.3 0 0-2.1-.8-2.1-3.2zM10.7 3.7c.6-.7 1-1.7.8-2.7-.8 0-1.8.6-2.4 1.3-.5.6-1 1.6-.8 2.6.9.1 1.8-.5 2.4-1.2z"/></svg>';
+  const WIFI = '<svg class="gw-ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3.2 7.6a10.2 10.2 0 0113.6 0M6 10.6a6.2 6.2 0 018 0M8.8 13.5a2.1 2.1 0 012.4 0"/><circle cx="10" cy="15.8" r="1" fill="currentColor" stroke="none"/></svg>';
+  const SCENARIOS = [
+    ['chat', 'Chat'], ['new-chat', 'New chat'], ['models', 'Models & TEE'],
+    ['monitor', 'Launch Monitor'], ['edge-rail', 'Edge Rail'], ['menu-bar', 'Menu Bar'], ['architecture', 'Architecture']
+  ];
+  const PINS = [
+    [1, '1. NEW: ChatGPT-style Main Experience', 'top:54px;left:210px'],
+    [2, '2. NEAR Private AI 3-Tier Picker & TEE Receipts', 'top:18px;left:370px'],
+    [3, '3. LAUNCHABLE: Gateway Monitor (Secondary Window)', 'bottom:66px;left:calc(50% + 26px)'],
+    [4, '4. UNCHANGED: Edge Rail (Right Edge)', 'top:50%;right:16px;transform:translateY(-50%)'],
+    [5, '5. UNCHANGED: Menu Bar Strip & Popover', 'top:6px;right:14px']
+  ];
+  const ARCH_NODES = [
+    { cls: ' is-primary', k: 'Primary Window (Default Launch)', t: 'Near AI Gateway · Chat', d: 'ChatGPT-style workspace: threads, 3-tier Private AI picker, TDX receipt drawer, opt-in trace toggle, tool launch.', b: [['chat', 'Open Chat'], ['new-chat', 'New chat'], ['models', 'Models & TEE']] },
+    { cls: '', k: 'Secondary Window (Launchable)', t: 'Gateway Monitor', d: '4 destinations reachable from Chat, Dock, Menu Bar, or Edge Rail, with a persistent ← Chat return pill.', b: [['mon-home', 'Home'], ['mon-inference', 'Private AI'], ['mon-traces', 'Traces'], ['mon-insights', 'Insights']] },
+    { cls: '', k: 'Unchanged OS Surface', t: 'Menu Bar Strip & Popover', d: '285px glance popover (MenuBarGlassPanel.swift). Pause/resume, launch tools, or Open Near AI Gateway to focus Chat.', b: [['menu-bar', 'Open Menu Bar']] },
+    { cls: '', k: 'Unchanged OS Surface', t: 'Right Edge Rail', d: '3×72px edge handle expanding into Private AI and Traces peeks (EdgeRailView.swift). Blue N tile raises Chat.', b: [['edge-private', 'Private AI peek'], ['edge-traces', 'Traces peek']] }
+  ];
+
+  let rootEl = null, activeScenario = 'chat', subscribed = false;
+  const mounted = { chat: false, monitor: false, menuBar: false, edgeRail: false };
+  const S = () => window.GatewayStore;
+
+  function mountChildren() {
+    if (!rootEl) return;
+    if (!mounted.chat && window.GatewayChat?.mount) { window.GatewayChat.mount(rootEl.querySelector('#chat-window-slot')); mounted.chat = true; }
+    if (!mounted.monitor && window.GatewayMonitor?.mount) { window.GatewayMonitor.mount(rootEl.querySelector('#monitor-window-slot')); mounted.monitor = true; }
+    if (window.GatewayOSSurfaces) {
+      if (!mounted.menuBar && window.GatewayOSSurfaces.mountMenuBar) { window.GatewayOSSurfaces.mountMenuBar(rootEl.querySelector('#menubar-slot')); mounted.menuBar = true; }
+      if (!mounted.edgeRail && window.GatewayOSSurfaces.mountEdgeRail) { window.GatewayOSSurfaces.mountEdgeRail(rootEl.querySelector('#edgerail-slot')); mounted.edgeRail = true; }
+    }
+  }
+
+  function syncShell() {
+    if (!rootEl || !S()) return;
+    const s = S().state, waiting = S().getWaitingCount();
+    rootEl.dataset.fidelity = s.fidelity;
+    rootEl.dataset.theme = s.theme;
+    rootEl.dataset.annotations = String(Boolean(s.annotations));
+    rootEl.dataset.split = String(Boolean(s.splitView));
+    rootEl.dataset.monitorOpen = String(Boolean(s.monitorOpen));
+
+    rootEl.querySelectorAll('[data-fidelity-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.fidelityBtn === s.fidelity)));
+    rootEl.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === s.theme)));
+    rootEl.querySelector('[data-action="callouts"]')?.setAttribute('aria-pressed', String(Boolean(s.annotations)));
+    rootEl.querySelectorAll('[data-scenario]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scenario === activeScenario)));
+
+    const chatSlot = rootEl.querySelector('#chat-window-slot');
+    const monSlot = rootEl.querySelector('#monitor-window-slot');
+    const chatActive = !s.monitorOpen || s.activeWindow !== 'monitor';
+    chatSlot.classList.toggle('is-active', chatActive);
+    chatSlot.classList.toggle('is-inactive', s.monitorOpen && !chatActive);
+    monSlot.hidden = !s.monitorOpen;
+    monSlot.classList.toggle('is-active', s.monitorOpen && s.activeWindow === 'monitor');
+    monSlot.classList.toggle('is-inactive', s.monitorOpen && s.activeWindow !== 'monitor');
+
+    const dm = rootEl.querySelector('[data-dock="monitor"]');
+    if (dm) {
+      dm.classList.toggle('is-running', Boolean(s.monitorOpen));
+      const badge = dm.querySelector('.gw-dock-badge');
+      if (badge) { badge.hidden = waiting === 0; badge.textContent = String(waiting); }
+    }
+
+    const ann = rootEl.querySelector('.gw-annotations-layer');
+    if (ann) {
+      ann.hidden = !s.annotations;
+      const p3 = ann.querySelector('[data-pin="3"]');
+      if (p3) Object.assign(p3.style, s.monitorOpen ? { top: '48px', right: '22%', bottom: 'auto', left: 'auto' } : { top: 'auto', right: 'auto', bottom: '66px', left: 'calc(50% + 26px)' });
+      const p4 = ann.querySelector('[data-pin="4"]');
+      if (p4) p4.style.right = s.edgeRailOpen ? '412px' : '16px';
+    }
+    const scrim = rootEl.querySelector('.gw-arch-scrim');
+    if (scrim) scrim.hidden = !s.archModalOpen;
+  }
+
+  function buildMarkup() {
+    const I = window.GatewayIcons;
+    return `<div class="gw-root" data-theme="dark" data-fidelity="glass" data-annotations="false" data-split="false" data-monitor-open="false">` +
+      `<header class="gw-review-bar" aria-label="Wireframe review controls">` +
+      `<div class="gw-review-left"><span class="gw-review-title">${I.nMark()} <span>Near AI Gateway</span> <span class="gw-review-tag">Chat-First</span></span>` +
+      `<button type="button" class="gw-pill-btn" data-action="arch" title="Window &amp; surface architecture">${I.diagram()} <span>Routing</span></button></div>` +
+      `<nav class="gw-scenarios" aria-label="Scenarios">${SCENARIOS.map(([id, lbl]) => `<button type="button" class="gw-pill-btn" data-scenario="${id}" aria-pressed="false">${lbl}</button>`).join('')}</nav>` +
+      `<div class="gw-review-right">` +
+      `<div class="gw-seg" role="group" aria-label="Fidelity"><button type="button" class="gw-seg-btn" data-fidelity-btn="wireframe" aria-pressed="false">Wireframe</button><button type="button" class="gw-seg-btn" data-fidelity-btn="glass" aria-pressed="true">Flat Glass</button></div>` +
+      `<div class="gw-seg" role="group" aria-label="Theme"><button type="button" class="gw-seg-btn" data-theme-btn="dark" aria-pressed="true">Dark</button><button type="button" class="gw-seg-btn" data-theme-btn="light" aria-pressed="false">Light</button></div>` +
+      `<button type="button" class="gw-pill-btn" data-action="callouts" aria-pressed="false">${I.sparkles()} <span>Callouts</span></button></div></header>` +
+      `<div class="gw-desktop"><div class="gw-menubar" role="menubar" aria-label="macOS menu bar">` +
+      `<div class="gw-menubar-left"><span style="display:inline-flex;align-items:center">${APPLE}</span>` +
+      `<button type="button" class="gw-menu-item gw-menu-app" data-menu="app">Near AI Gateway</button>` +
+      `<button type="button" class="gw-menu-item" data-menu="file">File</button><button type="button" class="gw-menu-item" data-menu="edit">Edit</button>` +
+      `<button type="button" class="gw-menu-item" data-menu="view">View</button><button type="button" class="gw-menu-item" data-menu="window">Window</button></div>` +
+      `<div class="gw-menubar-right"><div id="menubar-slot"></div><span style="display:inline-flex;align-items:center;color:var(--text-2)">${WIFI}</span><span class="gw-menubar-clock">Fri 10:42 AM</span></div></div>` +
+      `<main class="gw-stage"><section id="chat-window-slot" class="gw-win-slot gw-win-chat is-active" aria-label="Near AI Gateway Chat"></section>` +
+      `<section id="monitor-window-slot" class="gw-win-slot gw-win-monitor" aria-label="Gateway Monitor" hidden></section>` +
+      `<aside id="edgerail-slot" class="gw-edgerail-slot" aria-label="Edge Rail"></aside>` +
+      `<div class="gw-annotations-layer" hidden>${PINS.map(([n, txt, st]) => `<button type="button" class="gw-pin" data-pin="${n}" style="${st}"><span class="gw-pin-num">${n}</span>${txt}</button>`).join('')}</div>` +
+      `<nav class="gw-dock" aria-label="macOS Dock"><button type="button" class="gw-dock-item is-primary is-running" data-dock="chat" title="Near AI Gateway (Chat)">${I.nMark()}</button>` +
+      `<button type="button" class="gw-dock-item" data-dock="monitor" title="Gateway Monitor">${I.traceNodes()}<span class="gw-dock-badge" hidden>0</span></button>` +
+      `<span class="gw-dock-sep" aria-hidden="true"></span><button type="button" class="gw-dock-item" data-dock="split" title="Toggle Split View">${I.split()}</button>` +
+      `<button type="button" class="gw-dock-item" data-dock="arch" title="Window Architecture">${I.diagram()}</button></nav></main></div>` +
+      `<div class="gw-arch-scrim" hidden role="dialog" aria-modal="true" aria-labelledby="gw-arch-title"><div class="gw-arch-modal">` +
+      `<div class="gw-arch-head"><h2 id="gw-arch-title">Information Architecture &amp; Window Routing</h2><button type="button" class="gw-close-btn" data-action="close-arch" aria-label="Close">${I.close()}</button></div>` +
+      `<div class="gw-arch-grid">${ARCH_NODES.map(n => `<div class="gw-arch-node${n.cls}"><span class="gw-arch-kicker">${n.k}</span><h3 class="gw-arch-title">${n.t}</h3><p class="gw-arch-desc">${n.d}</p><div class="gw-arch-actions">${n.b.map(([j, l]) => `<button type="button" class="gw-arch-btn" data-jump="${j}">${l}</button>`).join('')}</div></div>`).join('')}</div></div></div></div>`;
+  }
+
+  function bindEvents() {
+    const jumpMap = {
+      chat: () => GatewayDesktop.openChat(), 'new-chat': () => GatewayDesktop.applyScenario('new-chat'),
+      models: () => GatewayDesktop.applyScenario('models'), 'mon-home': () => GatewayDesktop.openMonitor('home'),
+      'mon-inference': () => GatewayDesktop.openMonitor('inference'), 'mon-traces': () => GatewayDesktop.openMonitor('traces'),
+      'mon-insights': () => GatewayDesktop.openMonitor('insights'), 'menu-bar': () => GatewayDesktop.applyScenario('menu-bar'),
+      'edge-private': () => GatewayDesktop.toggleEdgeRail(true, 'privateAI'), 'edge-traces': () => GatewayDesktop.toggleEdgeRail(true, 'traces')
+    };
+    rootEl.addEventListener('click', e => {
+      const t = e.target.closest('button, .gw-arch-scrim');
+      if (!t) return;
+      if (t.classList.contains('gw-arch-scrim') && e.target === t) return S().update({ archModalOpen: false });
+      const d = t.dataset;
+      if (d.fidelityBtn) S().update({ fidelity: d.fidelityBtn });
+      else if (d.themeBtn) S().update({ theme: d.themeBtn });
+      else if (d.action === 'callouts') S().update(s => ({ annotations: !s.annotations }));
+      else if (d.action === 'arch' || d.dock === 'arch') S().update(s => ({ archModalOpen: !s.archModalOpen }));
+      else if (d.action === 'close-arch') S().update({ archModalOpen: false });
+      else if (d.scenario) GatewayDesktop.applyScenario(d.scenario);
+      else if (d.dock === 'chat' || d.menu === 'app') GatewayDesktop.openChat();
+      else if (d.dock === 'monitor' || d.menu === 'window') GatewayDesktop.openMonitor(S().state.monitorTab || 'home');
+      else if (d.dock === 'split' || d.menu === 'view') GatewayDesktop.toggleSplitView();
+      else if (d.menu === 'file') GatewayDesktop.applyScenario('new-chat');
+      else if (d.pin) GatewayDesktop.applyScenario({ 1: 'chat', 2: 'models', 3: 'monitor', 4: 'edge-rail', 5: 'menu-bar' }[d.pin]);
+      else if (d.jump && jumpMap[d.jump]) { jumpMap[d.jump](); S().update({ archModalOpen: false }); }
+    });
+    rootEl.querySelector('#chat-window-slot').addEventListener('mousedown', () => GatewayDesktop.focusWindow('chat'), true);
+    rootEl.querySelector('#monitor-window-slot').addEventListener('mousedown', () => GatewayDesktop.focusWindow('monitor'), true);
+    document.addEventListener('pointerdown', e => {
+      if (S().state.menuBarOpen && !e.target.closest('#menubar-slot, .gw-review-bar, .gw-pin, .gw-arch-modal')) S().update({ menuBarOpen: false });
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      const s = S().state;
+      if (s.archModalOpen) S().update({ archModalOpen: false });
+      else if (s.menuBarOpen) S().update({ menuBarOpen: false });
+      else if (s.edgeRailOpen) S().update({ edgeRailOpen: false });
+    });
+  }
+
+  const GatewayDesktop = {
+    init() {
+      let host = document.getElementById('gw-app');
+      if (!host) { host = document.createElement('div'); host.id = 'gw-app'; document.body.appendChild(host); }
+      if (!rootEl) { host.innerHTML = buildMarkup(); rootEl = host.querySelector('.gw-root'); bindEvents(); }
+      mountChildren();
+      if (!subscribed && S()) { S().subscribe(syncShell); subscribed = true; }
+      syncShell();
+    },
+    openChat() {
+      activeScenario = 'chat';
+      S().update({ activeWindow: 'chat', menuBarOpen: false, edgeRailOpen: false, archModalOpen: false });
+    },
+    openMonitor(tab, opts = {}) {
+      const norm = tab === 'privateAI' ? 'inference' : (tab || S().state.monitorTab || 'home');
+      const patch = { monitorOpen: true, activeWindow: 'monitor', monitorTab: norm, menuBarOpen: false, edgeRailOpen: false, archModalOpen: false };
+      if (opts.tool) patch.pendingToolLaunch = opts.tool;
+      if (opts.folder) { patch.monitorSelectedFolder = opts.folder; patch.monitorShowsInspector = true; }
+      if (opts.mapTab) patch.monitorMapTab = opts.mapTab;
+      else if (norm === 'inference') patch.monitorMapTab = 'privateAI';
+      else if (norm === 'traces') patch.monitorMapTab = 'traces';
+      if (typeof opts.splitView === 'boolean') patch.splitView = opts.splitView;
+      activeScenario = 'monitor';
+      window.GatewayChat?.closeOverlays?.();
+      S().update(patch);
+    },
+    closeMonitor() {
+      activeScenario = 'chat';
+      S().update({ monitorOpen: false, splitView: false, activeWindow: 'chat', pendingToolLaunch: null });
+    },
+    focusWindow(name) {
+      const target = name === 'monitor' && S().state.monitorOpen ? 'monitor' : 'chat';
+      if (S().state.activeWindow !== target) S().update({ activeWindow: target });
+    },
+    toggleSplitView() {
+      const s = S().state;
+      S().update(!s.monitorOpen ? { monitorOpen: true, splitView: true, activeWindow: 'chat', menuBarOpen: false, edgeRailOpen: false } : { splitView: !s.splitView });
+    },
+    toggleMenuBar(force) {
+      const next = typeof force === 'boolean' ? force : !S().state.menuBarOpen;
+      S().update({ menuBarOpen: next, edgeRailOpen: next ? false : S().state.edgeRailOpen });
+    },
+    toggleEdgeRail(force, peek) {
+      const next = typeof force === 'boolean' ? force : !S().state.edgeRailOpen;
+      const patch = { edgeRailOpen: next, menuBarOpen: next ? false : S().state.menuBarOpen };
+      if (peek === 'privateAI' || peek === 'traces') patch.edgeRailPeek = peek;
+      S().update(patch);
+    },
+    applyScenario(name) {
+      activeScenario = name;
+      const base = { monitorOpen: false, splitView: false, activeWindow: 'chat', menuBarOpen: false, edgeRailOpen: false, archModalOpen: false };
+      if (name !== 'models') window.GatewayChat?.closeOverlays?.();
+      if (name === 'chat') S().update(base);
+      else if (name === 'new-chat') { S().update(base); window.GatewayChat?.startNewChat?.(); }
+      else if (name === 'models') { S().update(base); window.GatewayChat?.openModelPicker?.(); }
+      else if (name === 'monitor') this.openMonitor('home');
+      else if (name === 'edge-rail') S().update({ ...base, edgeRailOpen: true, edgeRailPeek: 'privateAI' });
+      else if (name === 'menu-bar') S().update({ ...base, menuBarOpen: true });
+      else if (name === 'architecture') S().update({ ...base, archModalOpen: true });
+      syncShell();
+    }
+  };
+
+  window.GatewayDesktop = GatewayDesktop;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => GatewayDesktop.init());
+  else setTimeout(() => GatewayDesktop.init(), 0);
+})();
+
+/* === boot === */
+(() => {
+  const boot = () => {
+    if (window.GatewayDesktop) {
+      window.GatewayDesktop.init();
+      window.GatewayDesktop.applyScenario('chat');
+    }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
