@@ -669,6 +669,15 @@ public sealed partial class MainWindow
         public int Left, Top, Right, Bottom;
     }
 
+    /// <summary>The frame DWM draws for a window (<c>DWMWA_EXTENDED_FRAME_BOUNDS</c>), in screen pixels.</summary>
+    private static PixelRect? DrawnOf(AppWindow window)
+    {
+        IntPtr hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(window.Id);
+        return DwmGetWindowAttribute(hwnd, DwmwaExtendedFrameBounds, out NativeRect drawn, Marshal.SizeOf<NativeRect>()) == 0
+            ? new PixelRect(drawn.Left, drawn.Top, drawn.Right - drawn.Left, drawn.Bottom - drawn.Top)
+            : null;
+    }
+
     /// <summary>The invisible resize borders around a window, from its outer and DWM-drawn rectangles.</summary>
     private static FrameInsets InsetsOf(AppWindow window)
     {
@@ -692,6 +701,16 @@ public sealed partial class MainWindow
     /// invisible borders, and placed again after a turn in case moving it to
     /// a screen of another DPI resized it.
     /// </summary>
+    /// <remarks>
+    /// Both windows take exact halves even below their minimums, as the Mac's
+    /// setFrame does (owner, 2026-12-07): each window's minimum is relaxed to
+    /// its tiled width while the tile holds, and restored once it ends
+    /// (<see cref="EndSplitView"/>). The Monitor reads the daemon only once
+    /// shown, so a demand that opens the inspector lands after the tile; while
+    /// the tile holds, that pane move stays within the Monitor's half instead
+    /// of growing the window over Chat (box, 2026-12-07: tiled at 955 px, then
+    /// 1258 px against the right edge).
+    /// </remarks>
     private void TileWithMonitor()
     {
         if (_chatWindow is not { } chat)
@@ -704,6 +723,98 @@ public sealed partial class MainWindow
         DispatcherQueue.TryEnqueue(() => TileWindows(chat, again: true));
     }
 
+    /// <summary>Where the last tile left Chat and the Monitor, as drawn; null once split view is left.</summary>
+    private (ChatWindow Chat, IntPtr ChatHandle, PixelRect? ChatFrame, PixelRect? MonitorFrame)? _tile;
+
+    /// <summary>True while the tile itself moves the windows, so their changes do not end it.</summary>
+    private bool _tiling;
+
+    /// <summary>The windows whose changes are watched for the end of split view.</summary>
+    private ChatWindow? _tileWatchedChat;
+    private bool _tileWatchedMonitor;
+
+    /// <summary>
+    /// Whether split view still holds (<see cref="SplitViewGeometry.Holds"/>):
+    /// Chat is the tiled window, both are shown, and both are drawn exactly
+    /// where the tile left them. Otherwise it ends here.
+    /// </summary>
+    private bool SplitViewHolds()
+    {
+        if (_tile is { } tile && ReferenceEquals(tile.Chat, _chatWindow)
+            && SplitViewGeometry.Holds(
+                ChatVisible, MonitorVisible, tile.ChatFrame, DrawnOf(tile.Chat.AppWindow), tile.MonitorFrame, DrawnOf(AppWindow)))
+        {
+            return true;
+        }
+
+        EndSplitView();
+        return false;
+    }
+
+    /// <summary>
+    /// Split view is over: each window's normal minimum applies again from its
+    /// next resize. Neither window is resized now, so nothing jumps.
+    /// </summary>
+    private void EndSplitView()
+    {
+        if (_tile is not { } tile)
+        {
+            return;
+        }
+
+        _tile = null;
+        WindowMinimumSize.Untile(tile.ChatHandle);
+        WindowMinimumSize.Untile(WinRT.Interop.WindowNative.GetWindowHandle(this));
+    }
+
+    /// <summary>
+    /// A move, resize, presenter or visibility change by anyone but the tile
+    /// ends split view (a drag by the person ends it earlier, at
+    /// <see cref="WindowMinimumSize.SizeMoveStarted"/>).
+    /// </summary>
+    private void OnTiledWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (_tiling || _tile is null)
+        {
+            return;
+        }
+
+        if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange || args.DidVisibilityChange)
+        {
+            _ = SplitViewHolds();
+        }
+    }
+
+    private void WatchTiledWindows(ChatWindow chat)
+    {
+        if (!ReferenceEquals(_tileWatchedChat, chat))
+        {
+            _tileWatchedChat = chat;
+            chat.AppWindow.Changed += OnTiledWindowChanged;
+            chat.Closed += (_, _) =>
+            {
+                if (_tile is { } tile && ReferenceEquals(tile.Chat, chat))
+                {
+                    EndSplitView();
+                }
+            };
+        }
+
+        if (!_tileWatchedMonitor)
+        {
+            _tileWatchedMonitor = true;
+            AppWindow.Changed += OnTiledWindowChanged;
+            WindowMinimumSize.SizeMoveStarted += hwnd =>
+            {
+                if (_tile is { } tile
+                    && (hwnd == tile.ChatHandle || hwnd == WinRT.Interop.WindowNative.GetWindowHandle(this)))
+                {
+                    EndSplitView();
+                }
+            };
+        }
+    }
+
     private void TileWindows(ChatWindow chat, bool again)
     {
         if (_closed || !ReferenceEquals(chat, _chatWindow))
@@ -711,35 +822,53 @@ public sealed partial class MainWindow
             return;
         }
 
-        foreach (AppWindow window in new[] { chat.AppWindow, AppWindow })
+        WatchTiledWindows(chat);
+        _tiling = true;
+        try
         {
-            if (window.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored } presenter)
+            // A pane move under way ends first: its later frames would undo the tile.
+            FinishMove();
+            foreach (AppWindow window in new[] { chat.AppWindow, AppWindow })
             {
-                presenter.Restore();
+                if (window.Presenter is OverlappedPresenter { State: not OverlappedPresenterState.Restored } presenter)
+                {
+                    presenter.Restore();
+                }
             }
+
+            DisplayArea area = DisplayArea.GetFromWindowId(chat.AppWindow.Id, DisplayAreaFallback.Nearest);
+            RectInt32 work = area.WorkArea;
+            double scale = MonitorScale.For(chat.AppWindow);
+            (PixelRect left, PixelRect right) = SplitViewGeometry.Halves(new PixelRect(work.X, work.Y, work.Width, work.Height), scale);
+            PlaceVisible(chat.AppWindow, left);
+            PlaceVisible(AppWindow, right);
+            _tile = (chat, Microsoft.UI.Win32Interop.GetWindowFromWindowId(chat.AppWindow.Id), DrawnOf(chat.AppWindow), DrawnOf(AppWindow));
+        }
+        finally
+        {
+            _tiling = false;
         }
 
-        DisplayArea area = DisplayArea.GetFromWindowId(chat.AppWindow.Id, DisplayAreaFallback.Nearest);
-        RectInt32 work = area.WorkArea;
-        double scale = MonitorScale.For(chat.AppWindow);
-        int monitorMin = MonitorPaneLayout.ToPhysical(MonitorPaneLayout.MinimumWindowWidth(_presented.Map, _presented.Inspector), scale);
-        (PixelRect left, PixelRect right) = SplitViewGeometry.Halves(new PixelRect(work.X, work.Y, work.Width, work.Height), scale, monitorMin);
-        PlaceVisible(chat.AppWindow, left);
-        PlaceVisible(AppWindow, right);
         if (again)
         {
             DispatcherQueue.TryEnqueue(() => TileWindows(chat, again: false));
         }
     }
 
+    /// <summary>
+    /// Places <paramref name="window"/> so it draws <paramref name="visible"/>,
+    /// its minimum first relaxed to that width (split view holds).
+    /// </summary>
     private static void PlaceVisible(AppWindow window, PixelRect visible)
     {
         PixelRect outer = InsetsOf(window).Outer(visible);
+        WindowMinimumSize.Tile(Microsoft.UI.Win32Interop.GetWindowFromWindowId(window.Id), outer.Width);
         window.MoveAndResize(new RectInt32(outer.X, outer.Y, outer.Width, outer.Height));
     }
 
     private void CloseChatWindow()
     {
+        EndSplitView();
         ChatWindow? chat = _chatWindow;
         _chatWindow = null;
         _chatStore = null;

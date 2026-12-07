@@ -19,6 +19,11 @@ public sealed class SplitViewGeometryTests
     [InlineData(0, 0, 2880, 1560, 1.5, 0, 1432, 1447, 1432)]
     // 125%: gap ceil(12.5) = 13; floor((2400 - 13) / 2) = 1193; Monitor at 1206.
     [InlineData(0, 0, 2400, 1300, 1.25, 0, 1193, 1206, 1193)]
+    // tc-win-az at 150%: floor((1920 - 15) / 2) = 952, below both windows'
+    // minimums (Chat 1144, the Monitor 1219 or more): the halves still hold.
+    [InlineData(0, 0, 1920, 1008, 1.5, 0, 952, 967, 952)]
+    // tc-win-az at 125%: floor((1920 - 13) / 2) = 953; the Monitor at 966.
+    [InlineData(0, 0, 1920, 1020, 1.25, 0, 953, 966, 953)]
     // A second monitor left of the primary, negative origin: offsets carry.
     [InlineData(-1920, 40, 1920, 1000, 1.0, -1920, 955, -955, 955)]
     public void ChatTakesTheLeftHalfAndTheMonitorTheRightAfterThePaneGap(
@@ -30,17 +35,41 @@ public sealed class SplitViewGeometryTests
     }
 
     /// <summary>
-    /// A Monitor whose minimum width is wider than the half keeps its
-    /// minimum against the right edge, and Chat takes what is left of the
-    /// gap, as AppKit's clamp leaves the Mac's frames: 1920 - 1000 - 10 = 910.
+    /// The minimum a window reports: its normal one, or while tiled no more
+    /// than its tiled width. Numbers from tc-win-az at 150%: Chat's 760-DIP
+    /// minimum is 1162 px outer (1140 client and 22 of frame), its tiled half 970 px outer.
     /// </summary>
-    [Fact]
-    public void AMonitorWiderThanTheHalfKeepsItsMinimum()
+    [Theory]
+    [InlineData(1162, null, 1162)]
+    [InlineData(1162, 970, 970)]
+    [InlineData(812, 969, 812)]
+    public void TheMinimumIsRelaxedToTheTiledWidthOnlyWhileTiled(int normal, int? tiled, int expected) =>
+        Assert.Equal(expected, SplitViewGeometry.MinimumTrackWidth(normal, tiled));
+
+    public static TheoryData<bool, bool, PixelRect?, PixelRect?, PixelRect?, PixelRect?, bool> HoldsCases()
     {
-        (PixelRect chat, PixelRect monitor) = SplitViewGeometry.Halves(new PixelRect(0, 0, 1920, 1040), 1.0, monitorMinWidth: 1000);
-        Assert.Equal(new PixelRect(0, 0, 910, 1040), chat);
-        Assert.Equal(new PixelRect(920, 0, 1000, 1040), monitor);
+        var chat = new PixelRect(0, 0, 952, 1008);
+        var monitor = new PixelRect(967, 0, 952, 1008);
+        var moved = new PixelRect(20, 0, 952, 1008);
+        var wider = new PixelRect(967, 0, 1000, 1008);
+        return new()
+        {
+            { true, true, chat, chat, monitor, monitor, true },
+            { true, true, chat, moved, monitor, monitor, false },
+            { true, true, chat, chat, monitor, wider, false },
+            { false, true, chat, chat, monitor, monitor, false },
+            { true, false, chat, chat, monitor, monitor, false },
+            { true, true, chat, null, monitor, monitor, false },
+            { true, true, null, null, monitor, monitor, false },
+        };
     }
+
+    /// <summary>Split view holds only while both windows are shown and drawn where the tile placed them.</summary>
+    [Theory]
+    [MemberData(nameof(HoldsCases))]
+    public void SplitViewHoldsOnlyWhereTheTilePlacedBothWindows(
+        bool chatShown, bool monitorShown, PixelRect? chatPlaced, PixelRect? chatDrawn, PixelRect? monitorPlaced, PixelRect? monitorDrawn, bool expected) =>
+        Assert.Equal(expected, SplitViewGeometry.Holds(chatShown, monitorShown, chatPlaced, chatDrawn, monitorPlaced, monitorDrawn));
 
     /// <summary>
     /// The invisible resize borders: a window whose DWM frame is 7 px inside

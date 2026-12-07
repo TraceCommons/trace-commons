@@ -74,6 +74,10 @@ internal sealed class EdgeRailWindow : Window
     private readonly Func<ChatWords?> _chatWords;
     private readonly Action<EdgeRailChatRoute> _chatGo;
     private readonly StackPanel _chatRows = new() { Spacing = HomeTrayInks.Measures.S3 };
+    // The panel _chatRows was last added to. Once that panel is itself
+    // detached by _peek.Children.Clear(), _chatRows.Parent can no longer be
+    // trusted, so the rows are removed from the remembered holder instead.
+    private Panel? _chatRowsHolder;
     private bool _chatListening;
 
     public EdgeRailWindow(
@@ -544,8 +548,10 @@ internal sealed class EdgeRailWindow : Window
         body.Children.Add(newChatButton);
 
         // The rows region outlives each peek it is shown in.
+        _chatRowsHolder?.Children.Remove(_chatRows);
         (_chatRows.Parent as Panel)?.Children.Remove(_chatRows);
         body.Children.Add(_chatRows);
+        _chatRowsHolder = body;
 
         // GlassHairline in the rule colour (:188).
         var rule = new Rectangle { Height = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
