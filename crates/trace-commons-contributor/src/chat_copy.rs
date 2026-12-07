@@ -87,7 +87,8 @@ pub struct ChatStarterCopy {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatCopy {
     // -- Window & cross-window navigation -----------------------------------
-    /// Primary Chat window title (`brand::APP_NAME`).
+    /// Chat window title: "Chat" before the app's name, so it differs from
+    /// the Monitor's title in the window switcher (owner, 2026-12-06).
     pub window_title: String,
     /// Monitor titlebar pill returning to Chat. DRAFT, NEEDS APPROVAL.
     pub return_to_chat: String,
@@ -145,9 +146,9 @@ pub struct ChatCopy {
     pub unknown_value: String,
 
     // -- macOS edge rail: Chat peek -----------------------------------------
-    /// Edge rail tile label and the Chat peek's heading. DRAFT, NEEDS APPROVAL.
+    /// Edge rail tile label and the Chat peek's heading. Approved by the owner 2026-12-06.
     pub rail_chat: String,
-    /// Edge rail Chat peek row that opens the Chat window. DRAFT, NEEDS APPROVAL.
+    /// Edge rail Chat peek row that opens the Chat window. Approved by the owner 2026-12-06.
     pub rail_open_chat: String,
 
     // -- Top bar, model picker & privacy tier pills -------------------------
@@ -409,7 +410,7 @@ pub fn chat_copy() -> ChatCopy {
         .collect();
 
     ChatCopy {
-        window_title: crate::brand::APP_NAME.to_owned(),
+        window_title: concat!("Chat — ", crate::app_name!()).to_owned(),
         // DRAFT, NEEDS APPROVAL
         return_to_chat: "\u{2190} Chat".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -464,9 +465,7 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         unknown_value: "\u{2014}".to_owned(),
 
-        // DRAFT, NEEDS APPROVAL
         rail_chat: "Chat".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         rail_open_chat: "Open Chat".to_owned(),
 
         // DRAFT, NEEDS APPROVAL

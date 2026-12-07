@@ -405,7 +405,7 @@ struct MonitorCommands: Commands {
         }
         CommandGroup(after: .sidebar) {
             if chatMenu.enabled {
-                Button(ChatWords.windowTitle) { OpenMonitor.request(.chat(threadId: nil)) }
+                Button(ChatWords.railChat) { OpenMonitor.request(.chat(threadId: nil)) }
                     .keyboardShortcut(KeyEquivalent(Self.focusChatKey), modifiers: Self.tabModifiers)
                 Divider()
             }
