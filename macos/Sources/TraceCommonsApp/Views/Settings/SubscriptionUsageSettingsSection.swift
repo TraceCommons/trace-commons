@@ -42,15 +42,6 @@ struct SubscriptionUsageSettingsCard: View {
                         .toggleStyle(GlassToggleStyle(.settings))
                         .disabled(!model.changingProviders.isEmpty)
                     }
-                    if let enabled = model.geminiEnabled {
-                        detail("analytics_subscriptions_gemini_detail")
-                        Toggle(text("analytics_subscriptions_setting_gemini"), isOn: Binding(
-                            get: { enabled },
-                            set: { on in Task { await model.setEnabled("gemini", on: on) } }
-                        ))
-                        .toggleStyle(GlassToggleStyle(.settings))
-                        .disabled(!model.changingProviders.isEmpty)
-                    }
                     // Claude has its own switch, on by default (2026-10-27).
                     if let enabled = model.claudeEnabled {
                         detail("analytics_subscriptions_claude_detail")

@@ -106,7 +106,7 @@ public sealed partial class InsightsView
             rows.Add(UsageRow(modelWindow.Label, modelWindow.Remaining));
             if (modelWindow.Reset is { } modelReset)
             {
-                rows.Add(Caption(InsightsAnalyticsWords.Fill(Text(copy, "analytics_subscriptions_resets"), ("time", modelReset))));
+                rows.Add(Caption(InsightsAnalyticsWords.Fill(Text(copy, "analytics_limits_resets_in"), ("time", modelReset))));
             }
         }
         if (row.Headline is null) rows.Add(UsageRow(Text(copy, "analytics_limits_pace"), row.Pace, row.PaceWarns));

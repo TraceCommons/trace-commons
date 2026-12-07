@@ -53,8 +53,6 @@ enum InsightsSubscriptionWords {
             state = text("analytics_subscriptions_claude_auth_changed")
         case "credentials_expired" where provider == "gemini", "auth_expired" where provider == "gemini":
             state = text("analytics_subscriptions_gemini_expired")
-        case "auth_missing" where provider == "gemini":
-            state = text("analytics_subscriptions_gemini_auth_missing")
         case "auth_changed" where provider == "gemini":
             state = text("analytics_subscriptions_gemini_auth_changed")
         case "request_timeout", "rate_limited":

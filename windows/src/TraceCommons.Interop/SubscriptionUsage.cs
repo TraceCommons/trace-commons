@@ -771,7 +771,6 @@ public static class InsightsSubscriptionWords
             "credential_read_timeout" => Text("analytics_subscriptions_credential_pending"),
             "auth_changed" when claude => Text("analytics_subscriptions_claude_auth_changed"),
             "credentials_expired" or "auth_expired" when gemini => Text("analytics_subscriptions_gemini_expired"),
-            "auth_missing" when gemini => Text("analytics_subscriptions_gemini_auth_missing"),
             "auth_changed" when gemini => Text("analytics_subscriptions_gemini_auth_changed"),
             "request_timeout" or "rate_limited" => Text("analytics_subscriptions_" + reason),
             "credentials_missing" or "credentials_expired" or "sign_in_required" or "unsupported_login" or "authentication_failed"

@@ -492,10 +492,6 @@ internal sealed class EdgeRailWindow : Window
     {
         static string Text(string key) => InsightsSettingsWords.Text(key);
         IReadOnlyList<InsightsLimitsRows.Row> logins = InsightsLimitsRows.Rows(_subscriptions.SupportedProviders, DateTimeOffset.Now, Text);
-        if (logins.Count > 0 && !_subscriptions.IsRefreshing)
-        {
-            _peek.Children.Add(PeekCaption(Text("analytics_subscriptions_refresh_hint")));
-        }
 
         if (_subscriptions.FailureKey is { } failure && logins.Count > 0)
         {
@@ -568,13 +564,6 @@ internal sealed class EdgeRailWindow : Window
         AutomationProperties.SetName(refresh, InsightsAnalyticsWords.Fill(
             Text(copy, "analytics_subscriptions_refresh_login_accessibility"),
             ("harness", providerName), ("login", row.LoginLabel)));
-        string tipKey = row.Provider switch
-        {
-            "claude" => "analytics_subscriptions_claude_detail",
-            "gemini" => "analytics_subscriptions_gemini_detail",
-            _ => "analytics_subscriptions_codex_detail",
-        };
-        ToolTipService.SetToolTip(refresh, Text(copy, tipKey));
         refresh.Click += (_, _) => _ = _subscriptions.Refresh(row.Provider, row.LoginId);
         Grid.SetColumn(refresh, 1);
         header.Children.Add(refresh);
@@ -596,7 +585,10 @@ internal sealed class EdgeRailWindow : Window
         if (row.Session is { } session)
         {
             panel.Children.Add(PeekUsageRow(Text(copy, "analytics_limits_session_left"), session));
-            panel.Children.Add(UsageProgressBar(row.SessionPermille, row.PaceWarns));
+            if (row.SessionPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(row.SessionPermille, row.PaceWarns));
+            }
         }
 
         if (row.SessionReset is { } sessionReset)
@@ -607,7 +599,10 @@ internal sealed class EdgeRailWindow : Window
         if (row.Weekly is { } weekly)
         {
             panel.Children.Add(PeekUsageRow(Text(copy, "analytics_limits_weekly_left"), weekly));
-            panel.Children.Add(UsageProgressBar(row.WeeklyPermille, row.PaceWarns));
+            if (row.WeeklyPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(row.WeeklyPermille, row.PaceWarns));
+            }
         }
 
         if (row.WeeklyReset is { } weeklyReset)
@@ -618,17 +613,16 @@ internal sealed class EdgeRailWindow : Window
         foreach (InsightsLimitsRows.ModelWindow modelWindow in row.ModelWindows)
         {
             panel.Children.Add(PeekUsageRow(modelWindow.Label, modelWindow.Remaining));
-            panel.Children.Add(UsageProgressBar(modelWindow.RemainingPermille, (modelWindow.RemainingPermille ?? 1_000) <= 200));
+            if (modelWindow.RemainingPermille is not null)
+            {
+                panel.Children.Add(UsageProgressBar(modelWindow.RemainingPermille, (modelWindow.RemainingPermille ?? 1_000) <= 200));
+            }
+
             if (modelWindow.Reset is { } modelReset)
             {
                 panel.Children.Add(PeekCaption(InsightsAnalyticsWords.Fill(
-                    Text(copy, "analytics_subscriptions_resets"), ("time", modelReset))));
+                    Text(copy, "analytics_limits_resets_in"), ("time", modelReset))));
             }
-        }
-
-        if (row.Headline is null && (row.Session is not null || row.Weekly is not null || row.ModelWindows.Count > 0))
-        {
-            panel.Children.Add(PeekUsageRow(Text(copy, "analytics_limits_pace"), row.Pace, row.PaceWarns));
         }
 
         if (row.Banked is { } banked)

@@ -101,7 +101,7 @@ struct InsightsUsageCards: View {
             ForEach(row.modelWindows) { modelWindow in
                 InsightsUsageRow(label: modelWindow.label, value: modelWindow.remaining)
                 if let reset = modelWindow.reset {
-                    Text(InsightsOverviewWords.fill(text("analytics_subscriptions_resets"), ["time": reset]))
+                    Text(InsightsOverviewWords.fill(text("analytics_limits_resets_in"), ["time": reset]))
                         .insightsCaption()
                 }
             }

@@ -688,16 +688,17 @@ final class SubscriptionUsageTests: XCTestCase {
         XCTAssertTrue(lines.contains("set:gemini:false"))
 
         let copy = try uiCopy()
-        for (reason, key) in [
-            ("auth_expired", "analytics_subscriptions_gemini_expired"),
-            ("auth_missing", "analytics_subscriptions_gemini_auth_missing"),
-            ("scope_missing", "analytics_subscriptions_gemini_scope"),
-            ("auth_changed", "analytics_subscriptions_gemini_auth_changed"),
+        let geminiName = copy["analytics_subscriptions_provider_gemini"] ?? ""
+        for (reason, expected) in [
+            ("auth_expired", copy["analytics_subscriptions_gemini_expired"]),
+            ("auth_missing", InsightsOverviewWords.fill(copy["analytics_subscriptions_sign_in"] ?? "", ["harness": geminiName])),
+            ("scope_missing", copy["analytics_subscriptions_gemini_scope"]),
+            ("auth_changed", copy["analytics_subscriptions_gemini_auth_changed"]),
         ] {
             let login = DaemonData.SubscriptionUsageLogin(
                 id: "gemini-default", label: "Gemini", defaultLogin: true, state: "unknown", reason: reason)
             let words = InsightsSubscriptionWords.login(login, provider: "gemini", now: Self.now, copy: copy)
-            XCTAssertEqual(words.state, copy[key])
+            XCTAssertEqual(words.state, expected)
         }
     }
 }

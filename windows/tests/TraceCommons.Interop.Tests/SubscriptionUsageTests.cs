@@ -1074,17 +1074,18 @@ public sealed class SubscriptionUsageTests
         Assert.False(model.IsVisible);
         Assert.Contains("set:gemini:False", calls);
 
-        foreach ((string reason, string key) in new[]
+        string geminiName = Copy("analytics_subscriptions_provider_gemini") ?? string.Empty;
+        foreach ((string reason, string? expected) in new[]
         {
-            ("auth_expired", "analytics_subscriptions_gemini_expired"),
-            ("auth_missing", "analytics_subscriptions_gemini_auth_missing"),
-            ("scope_missing", "analytics_subscriptions_gemini_scope"),
-            ("auth_changed", "analytics_subscriptions_gemini_auth_changed"),
+            ("auth_expired", Copy("analytics_subscriptions_gemini_expired")),
+            ("auth_missing", InsightsAnalyticsWords.Fill(Copy("analytics_subscriptions_sign_in") ?? string.Empty, ("harness", geminiName))),
+            ("scope_missing", Copy("analytics_subscriptions_gemini_scope")),
+            ("auth_changed", Copy("analytics_subscriptions_gemini_auth_changed")),
         })
         {
             var login = new SubscriptionUsageLogin("gemini-default", "Gemini", "unknown", DefaultLogin: true, Reason: reason);
             InsightsSubscriptionWords.Login words = InsightsSubscriptionWords.Of(login, "gemini", Copy);
-            Assert.Equal(Copy(key), words.State);
+            Assert.Equal(expected, words.State);
         }
     }
 

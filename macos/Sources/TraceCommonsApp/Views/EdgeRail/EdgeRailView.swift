@@ -609,9 +609,6 @@ struct EdgeRailUsagePeek: View {
                 subscriptions?.supportedProviders ?? [], now: date, copy: Self.copy)
             if !logins.isEmpty {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-                    if let subscriptions, !subscriptions.isRefreshing {
-                        Text(text("analytics_subscriptions_refresh_hint")).insightsCaption()
-                    }
                     if let failure = subscriptions?.failureKey {
                         Text(text(failure)).insightsError()
                     }
@@ -667,31 +664,34 @@ private struct EdgeRailSubscriptionCard: View {
             }
             if let session = row.session {
                 InsightsUsageRow(label: text("analytics_limits_session_left"), value: session)
-                EdgeRailUsageBar(remainingPermille: row.sessionPermille, warns: row.paceWarns)
+                if row.sessionPermille != nil {
+                    EdgeRailUsageBar(remainingPermille: row.sessionPermille, warns: row.paceWarns)
+                }
             }
             if let reset = row.sessionReset {
                 InsightsUsageRow(label: text("analytics_usage_session_resets"), value: reset)
             }
             if let weekly = row.weekly {
                 InsightsUsageRow(label: text("analytics_limits_weekly_left"), value: weekly)
-                EdgeRailUsageBar(remainingPermille: row.weeklyPermille, warns: row.paceWarns)
+                if row.weeklyPermille != nil {
+                    EdgeRailUsageBar(remainingPermille: row.weeklyPermille, warns: row.paceWarns)
+                }
             }
             if let reset = row.weeklyReset {
                 InsightsUsageRow(label: text("analytics_usage_weekly_resets"), value: reset)
             }
             ForEach(row.modelWindows) { modelWindow in
                 InsightsUsageRow(label: modelWindow.label, value: modelWindow.remaining)
-                EdgeRailUsageBar(
-                    remainingPermille: modelWindow.remainingPermille,
-                    warns: (modelWindow.remainingPermille ?? 1_000) <= 200
-                )
+                if modelWindow.remainingPermille != nil {
+                    EdgeRailUsageBar(
+                        remainingPermille: modelWindow.remainingPermille,
+                        warns: (modelWindow.remainingPermille ?? 1_000) <= 200
+                    )
+                }
                 if let reset = modelWindow.reset {
-                    Text(InsightsOverviewWords.fill(text("analytics_subscriptions_resets"), ["time": reset]))
+                    Text(InsightsOverviewWords.fill(text("analytics_limits_resets_in"), ["time": reset]))
                         .insightsCaption()
                 }
-            }
-            if row.headline == nil && (row.session != nil || row.weekly != nil || !row.modelWindows.isEmpty) {
-                InsightsUsageRow(label: text("analytics_limits_pace"), value: row.pace, warns: row.paceWarns)
             }
             if let banked = row.banked {
                 InsightsUsageRow(label: text("analytics_subscriptions_banked"), value: banked)
@@ -717,11 +717,6 @@ private struct EdgeRailSubscriptionCard: View {
         let accessibility = InsightsOverviewWords.fill(
             text("analytics_subscriptions_refresh_login_accessibility"),
             ["harness": name, "login": row.loginLabel])
-        let tip: String = switch row.provider {
-        case "claude": text("analytics_subscriptions_claude_detail")
-        case "gemini": text("analytics_subscriptions_gemini_detail")
-        default: text("analytics_subscriptions_codex_detail")
-        }
         return GlassRefreshButton(
             accessibility,
             title: SettingsLegacyWords.refresh,
@@ -731,7 +726,6 @@ private struct EdgeRailSubscriptionCard: View {
             subscriptions?.refresh(provider: row.provider, login: row.loginId)
         }
         .disabled(!(subscriptions?.canRefresh(provider: row.provider, login: row.loginId) ?? false))
-        .help(tip)
     }
 }
 

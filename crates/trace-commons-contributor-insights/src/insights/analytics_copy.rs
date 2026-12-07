@@ -191,11 +191,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ),
     (
         "analytics_subscriptions_gemini_expired",
-        "The saved Gemini sign-in expired. Open Gemini, then choose Refresh.",
-    ),
-    (
-        "analytics_subscriptions_gemini_auth_missing",
-        "Gemini sign-in credentials aren't available. Sign in with Gemini, then choose Refresh.",
+        "Gemini sign-in expired. Sign in to Gemini, then choose Refresh.",
     ),
     (
         "analytics_subscriptions_gemini_scope",
@@ -203,12 +199,9 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ),
     (
         "analytics_subscriptions_gemini_auth_changed",
-        "Gemini credentials changed while usage was read. Choose Refresh again.",
+        "Gemini sign-in changed. Choose Refresh.",
     ),
-    (
-        "analytics_subscriptions_empty",
-        "No subscription logins found.",
-    ),
+    ("analytics_subscriptions_empty", "No usage to show."),
     (
         "analytics_subscriptions_codex_detail",
         "Reads your Codex sign-in only when you press Refresh.",
@@ -268,6 +261,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // both); a window the provider does not report has no rows.
     ("analytics_usage_session_resets", "Session resets"),
     ("analytics_usage_weekly_resets", "Weekly resets"),
+    ("analytics_limits_resets_in", "Resets in {time}"),
     // NEAR AI tokens beside its spend, and under its spend on By project.
     ("analytics_usage_tokens", "{t} tokens"),
     ("analytics_usage_near_ai", "NEAR AI"),
