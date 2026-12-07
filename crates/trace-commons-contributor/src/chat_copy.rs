@@ -32,12 +32,12 @@ pub const CHAT_PLACEHOLDERS: &[&str] = &[
 /// Composer 1-line disclosure for [`ModelTier::NearAi`].
 /// DRAFT, NEEDS APPROVAL.
 pub const TIER_DISCLOSURE_NEAR_AI: &str =
-    "Verified in NEAR AI Confidential TEE \u{00b7} Chats stay on this computer";
+    "NEAR AI Confidential TEE \u{00b7} Chats stay on this computer";
 
 /// Composer 1-line disclosure for [`ModelTier::External`].
 /// DRAFT, NEEDS APPROVAL.
 pub const TIER_DISCLOSURE_EXTERNAL: &str =
-    "Verified in 3P Confidential TEE \u{00b7} Chats stay on this computer";
+    "3P Confidential TEE \u{00b7} Chats stay on this computer";
 
 /// Composer 1-line disclosure for [`ModelTier::Incognito`] and fail-closed
 /// fallback for [`ModelTier::Unknown`].
@@ -87,7 +87,8 @@ pub struct ChatStarterCopy {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ChatCopy {
     // -- Window & cross-window navigation -----------------------------------
-    /// Primary Chat window title (`brand::APP_NAME`).
+    /// Chat window title: "Chat" before the app's name, so it differs from
+    /// the Monitor's title in the window switcher (owner, 2026-12-06).
     pub window_title: String,
     /// Monitor titlebar pill returning to Chat. DRAFT, NEEDS APPROVAL.
     pub return_to_chat: String,
@@ -144,12 +145,18 @@ pub struct ChatCopy {
     /// Placeholder dash when a count or balance is unknown. DRAFT, NEEDS APPROVAL.
     pub unknown_value: String,
 
+    // -- macOS edge rail: Chat peek -----------------------------------------
+    /// Edge rail tile label and the Chat peek's heading. Approved by the owner 2026-12-06.
+    pub rail_chat: String,
+    /// Edge rail Chat peek row that opens the Chat window. Approved by the owner 2026-12-06.
+    pub rail_open_chat: String,
+
     // -- Top bar, model picker & privacy tier pills -------------------------
     /// Model picker button accessible name (`{model}`). DRAFT, NEEDS APPROVAL.
     pub model_picker_accessibility: String,
-    /// Top-bar / turn pill for verified NEAR AI TEE. DRAFT, NEEDS APPROVAL.
+    /// Tier badge for NEAR AI TEE models. DRAFT, NEEDS APPROVAL.
     pub tier_badge_near_ai: String,
-    /// Top-bar / turn pill for verified 3P TEE. DRAFT, NEEDS APPROVAL.
+    /// Tier badge for third-party TEE models. DRAFT, NEEDS APPROVAL.
     pub tier_badge_external: String,
     /// Top-bar / turn pill for Incognito / gateway-only models. DRAFT, NEEDS APPROVAL.
     pub tier_badge_incognito: String,
@@ -162,6 +169,8 @@ pub struct ChatCopy {
     /// Inline scope hint shown beside Temporary toggle when active/focused.
     /// DRAFT, NEEDS APPROVAL.
     pub temporary_hint: String,
+    /// Label for the time a model's deployment quote was verified. DRAFT, NEEDS APPROVAL.
+    pub deployment_verified_at: String,
 
     // -- Empty state & 4 starters -------------------------------------------
     /// Centered heading on the empty chat screen. DRAFT, NEEDS APPROVAL.
@@ -177,6 +186,8 @@ pub struct ChatCopy {
     // -- Thread actions & Rule 5 accessible names ---------------------------
     /// Visible Copy button label. DRAFT, NEEDS APPROVAL.
     pub copy: String,
+    /// Action that resumes following the latest turn. DRAFT, NEEDS APPROVAL.
+    pub jump_to_latest: String,
     /// Brief in-place Copied confirmation label. DRAFT, NEEDS APPROVAL.
     pub copied: String,
     /// Accessible name for copying an assistant response. DRAFT, NEEDS APPROVAL.
@@ -399,7 +410,7 @@ pub fn chat_copy() -> ChatCopy {
         .collect();
 
     ChatCopy {
-        window_title: crate::brand::APP_NAME.to_owned(),
+        window_title: concat!("Chat — ", crate::app_name!()).to_owned(),
         // DRAFT, NEEDS APPROVAL
         return_to_chat: "\u{2190} Chat".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -454,10 +465,13 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         unknown_value: "\u{2014}".to_owned(),
 
+        rail_chat: "Chat".to_owned(),
+        rail_open_chat: "Open Chat".to_owned(),
+
         // DRAFT, NEEDS APPROVAL
         model_picker_accessibility: "Choose model, currently {model}".to_owned(),
         // DRAFT, NEEDS APPROVAL
-        tier_badge_near_ai: "Verified TEE".to_owned(),
+        tier_badge_near_ai: "NEAR AI TEE".to_owned(),
         // DRAFT, NEEDS APPROVAL
         tier_badge_external: "3P TEE".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -470,6 +484,7 @@ pub fn chat_copy() -> ChatCopy {
         temporary_toggle_accessibility: "Toggle temporary chat".to_owned(),
         // DRAFT, NEEDS APPROVAL
         temporary_hint: TIER_DISCLOSURE_TEMPORARY.to_owned(),
+        deployment_verified_at: "Deployment verified".to_owned(),
 
         // DRAFT, NEEDS APPROVAL
         empty_heading: "Private chat on NEAR AI".to_owned(),
@@ -553,6 +568,7 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         inspect_receipt_accessibility: "Inspect {proof} receipt for {model}".to_owned(),
         // DRAFT, NEEDS APPROVAL
+        jump_to_latest: "Jump to latest".to_owned(),
         status_streaming: "Responding\u{2026}".to_owned(),
         // DRAFT, NEEDS APPROVAL
         status_cancelled: "Stopped".to_owned(),

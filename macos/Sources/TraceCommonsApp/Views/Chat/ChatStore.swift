@@ -1,13 +1,16 @@
 import Foundation
 import Observation
+import os
 import TCShellCore
 
 /// Gateway Chat screen state and streaming lifecycle coordinator.
 ///
 /// Mirrors `InferenceStore` and `TracesStore`: generation-guarded `attach(_:awaiting:)`
 /// drops replies from a prior daemon instance, `client == nil && !awaiting` fails
-/// closed as `.failed(.unreachable)`, and `selectedModelId` is the only preference
-/// persisted to `UserDefaults` (never drafts, search queries, or file paths).
+/// closed as `.failed(.unreachable)`, and the default model (`defaultModelId`) is the
+/// only preference persisted to `UserDefaults` (never drafts, search queries, or
+/// file paths). `selectedModelId` is the model shown for the open thread, which
+/// opening a thread changes without touching the persisted default.
 @MainActor
 @Observable
 final class ChatStore {
@@ -52,6 +55,16 @@ final class ChatStore {
     }
 
     static let selectedModelKey = "chat.selectedModelId"
+    /// A client-side failure with no daemon `chat-*` label. Not in the core's
+    /// error table, so `ChatWords.errorMessage` shows the core's generic line.
+    static let genericErrorLabel = "chat-client-failed"
+    /// How long a stop whose `done` event never arrives may hold the turn in
+    /// the stopping state before the store settles it from the daemon.
+    static let defaultStopTimeout: Duration = .seconds(5)
+    /// Fixed-label log lines only: no thread ids, content or error text.
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName,
+        category: "chat")
     static let maxAttachmentBytes: Int64 = 256 * 1024
     static let maxAttachmentsPerTurn = 8
     static let maxTurnAttachmentBytes: Int64 = 1024 * 1024
@@ -61,7 +74,11 @@ final class ChatStore {
     private(set) var threads: [DaemonData.ChatThreadSummary] = []
     private(set) var activeThread: DaemonData.ChatThreadSummary?
     private(set) var messages: [DaemonData.ChatMessage] = []
+    /// The model shown for the open thread, or the default for a new chat.
     private(set) var selectedModelId: String?
+    /// The persisted default for new chats: the person's own pick in the
+    /// picker, reconciled against the catalog. Never an opened thread's model.
+    private(set) var defaultModelId: String?
 
     /// Ephemeral RAM-only chat toggle for a new thread; forces `collectTrace = false`.
     private(set) var temporaryChat = false
@@ -72,10 +89,27 @@ final class ChatStore {
     var searchQuery = ""
     var draftText = ""
     private(set) var pendingAttachments: [PendingAttachment] = []
+    private(set) var composerID = UUID()
+    private struct ComposerDraft {
+        var text = ""
+        var attachments: [PendingAttachment] = []
+    }
+    // A nil key is the regular new-chat composer. Temporary drafts are never parked.
+    @ObservationIgnored private var savedDrafts: [String?: ComposerDraft] = [:]
+    @ObservationIgnored private var threadLoadID = UUID()
 
     /// Active streaming state.
     private(set) var activeStreamId: String?
     private(set) var activeStreamMessageId: String?
+    private(set) var isStopping = false
+    /// The last delta sequence applied to the owned stream, so a replayed or
+    /// stale delta is never appended twice.
+    @ObservationIgnored private var lastAppliedDeltaSeq: UInt64?
+    /// Set when deltas of the owned stream were lost (a resync, or a gap in
+    /// sequence numbers): the finished turn is refetched from the daemon.
+    @ObservationIgnored private var streamMissedDeltas = false
+    @ObservationIgnored private var stopTimeoutTask: Task<Void, Never>?
+    @ObservationIgnored private let stopTimeout: Duration
 
     /// Fixed daemon `chat-*` error label shown inline above the composer.
     private(set) var inlineErrorLabel: String?
@@ -92,7 +126,6 @@ final class ChatStore {
     private(set) var awaiting = false
     private var generation = 0
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private var streamTask: Task<Void, Never>?
 
     /// Buffers streaming events that may race ahead of `chat_send_message`'s ack.
     @ObservationIgnored private var bufferedDeltas: [String: [DaemonData.ChatStreamDelta]] = [:]
@@ -100,10 +133,17 @@ final class ChatStore {
     @ObservationIgnored private var bufferedError: [String: DaemonData.ChatStreamError] = [:]
     @ObservationIgnored private var bufferedReceipts: [String: DaemonData.ChatReceiptUpdated] = [:]
 
-    init(client: (any DaemonDataClient)?, defaults: UserDefaults = .standard) {
+    init(
+        client: (any DaemonDataClient)?,
+        defaults: UserDefaults = .standard,
+        stopTimeout: Duration = ChatStore.defaultStopTimeout
+    ) {
         self.client = client
         self.defaults = defaults
-        self.selectedModelId = defaults.string(forKey: Self.selectedModelKey)
+        self.stopTimeout = stopTimeout
+        let stored = defaults.string(forKey: Self.selectedModelKey)
+        self.defaultModelId = stored
+        self.selectedModelId = stored
     }
 
     // MARK: Derived state
@@ -202,8 +242,6 @@ final class ChatStore {
     /// Attach a new daemon client (or `nil`). Drops any in-flight work from an
     /// earlier client generation.
     func attach(_ client: (any DaemonDataClient)?, awaiting: Bool = false) {
-        streamTask?.cancel()
-        streamTask = nil
         markActiveStreamAborted()
         self.client = client
         self.awaiting = awaiting && client == nil
@@ -271,10 +309,14 @@ final class ChatStore {
             guard mine == generation else { return }
             failures["chat_list_models"] = nil
             catalog = loaded
-            let reconciled = Self.reconcileModelSelection(stored: selectedModelId, catalog: loaded)
-            if let reconciled, reconciled != selectedModelId {
-                selectedModelId = reconciled
+            let reconciled = Self.reconcileModelSelection(stored: defaultModelId, catalog: loaded)
+            if let reconciled, reconciled != defaultModelId {
+                defaultModelId = reconciled
                 defaults.set(reconciled, forKey: Self.selectedModelKey)
+            }
+            // An open thread keeps showing its own model; a new chat shows the default.
+            if activeThread == nil {
+                selectedModelId = defaultModelId
             }
         } catch let error as DaemonDataError {
             guard mine == generation else { return }
@@ -340,6 +382,7 @@ final class ChatStore {
 
     func selectModel(_ modelId: String) {
         selectedModelId = modelId
+        defaultModelId = modelId
         defaults.set(modelId, forKey: Self.selectedModelKey)
         if inlineErrorLabel == "chat-model-unavailable" {
             inlineErrorLabel = nil
@@ -361,8 +404,15 @@ final class ChatStore {
     }
 
     func startNewChat(temporary: Bool? = nil) {
-        if isStreaming {
-            stopStreaming()
+        guard !isAwaitingStreamAcknowledgement else { return }
+        threadLoadID = UUID()
+        leaveActiveThread()
+        if activeThread != nil || isTemporaryActive {
+            switchDraft(to: nil, temporary: temporary ?? false)
+        } else {
+            draftText = ""
+            pendingAttachments = []
+            composerID = UUID()
         }
         activeThread = nil
         messages = []
@@ -376,10 +426,19 @@ final class ChatStore {
         } else {
             temporaryChat = false
         }
+        // A new chat starts on the person's default, never on the model of the
+        // thread just left (an Incognito thread must not carry over).
+        if let catalog {
+            selectedModelId = Self.reconcileModelSelection(stored: defaultModelId, catalog: catalog)
+        } else {
+            selectedModelId = defaultModelId
+        }
     }
 
     func setTemporaryChat(_ on: Bool) {
-        guard activeThread == nil, !isStreaming else { return }
+        guard activeThread == nil, !isStreaming, on != temporaryChat else { return }
+        threadLoadID = UUID()
+        switchDraft(to: nil, temporary: on)
         temporaryChat = on
         if on {
             collectTrace = false
@@ -387,6 +446,18 @@ final class ChatStore {
         if inlineErrorLabel == "chat-temporary-cannot-collect" {
             inlineErrorLabel = nil
         }
+    }
+
+    /// Closing the window ends a temporary chat: its stream is cancelled and
+    /// the daemon's RAM-only copy is deleted (`leaveActiveThread`). A turn still
+    /// waiting for its acknowledgement is abandoned here; `send` deletes the
+    /// temporary thread its late ack names.
+    func discardTemporaryChatOnClose() {
+        guard isTemporaryActive else { return }
+        if isAwaitingStreamAcknowledgement {
+            markActiveStreamAborted()
+        }
+        startNewChat()
     }
 
     func setCollectTrace(_ on: Bool) async {
@@ -418,34 +489,40 @@ final class ChatStore {
     }
 
     func openThread(_ threadId: String) async {
+        guard !isAwaitingStreamAcknowledgement, !(activeThread?.id == threadId && isStreaming) else { return }
         guard let client else {
             phase = .failed(.unreachable)
             return
         }
-        if activeThread?.id != threadId, isStreaming {
-            stopStreaming()
-        }
+        let requestID = UUID()
+        threadLoadID = requestID
         let mine = generation
         do {
             let loaded = try await client.chatGetThread(threadId: threadId)
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID, !isAwaitingStreamAcknowledgement else { return }
+            if activeThread?.id != loaded.thread.id {
+                leaveActiveThread()
+                switchDraft(to: loaded.thread.id, temporary: loaded.thread.temporary)
+            } else if isStreaming {
+                return
+            }
             failures["chat_get_thread"] = nil
             activeThread = loaded.thread
             messages = loaded.messages
             temporaryChat = loaded.thread.temporary
             collectTrace = loaded.thread.temporary ? false : loaded.thread.collectTrace
+            // Shown for this thread only; the persisted default is unchanged.
             selectedModelId = loaded.thread.modelId
-            defaults.set(loaded.thread.modelId, forKey: Self.selectedModelKey)
             inspectedReceiptMessageId = nil
             inspectedReceipt = nil
             receiptLoading = false
             inlineErrorLabel = nil
         } catch let error as DaemonDataError {
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID else { return }
             failures["chat_get_thread"] = error
             inlineErrorLabel = Self.extractChatErrorLabel(error)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, requestID == threadLoadID else { return }
             failures["chat_get_thread"] = .undecodable(method: "chat_get_thread")
         }
     }
@@ -529,7 +606,10 @@ final class ChatStore {
                 content: trimmed,
                 attachments: attachmentsToSend.map(\.wireInput),
                 regenerateMessageId: nil)
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else {
+                await discardUnownedTurn(ack, temporary: tempFlag == true, client: client)
+                return
+            }
 
             reconcileAck(
                 ack,
@@ -539,10 +619,9 @@ final class ChatStore {
                 temporary: tempFlag ?? false,
                 collectTrace: collectFlag)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else { return }
             messages.removeAll { $0.id == provisionalUserId || $0.id == provisionalAssistantId }
-            activeStreamId = nil
-            activeStreamMessageId = nil
+            clearStreamState()
             if promptOverride == nil {
                 draftText = savedDraft
             }
@@ -592,7 +671,10 @@ final class ChatStore {
                 content: "",
                 attachments: [],
                 regenerateMessageId: messageId)
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else {
+                await discardUnownedTurn(ack, temporary: thread.temporary, client: client)
+                return
+            }
 
             reconcileAck(
                 ack,
@@ -602,10 +684,9 @@ final class ChatStore {
                 temporary: thread.temporary,
                 collectTrace: thread.collectTrace)
         } catch {
-            guard mine == generation else { return }
+            guard mine == generation, activeStreamMessageId == provisionalAssistantId else { return }
             messages = previousMessages
-            activeStreamId = nil
-            activeStreamMessageId = nil
+            clearStreamState()
             if let daemonError = error as? DaemonDataError, case .unreachable = daemonError {
                 phase = .failed(.unreachable)
             } else {
@@ -614,24 +695,135 @@ final class ChatStore {
         }
     }
 
-    func stopStreaming() {
-        let streamId = activeStreamId
-        let messageId = activeStreamMessageId
-        streamTask?.cancel()
-        streamTask = nil
-        activeStreamId = nil
-        activeStreamMessageId = nil
-
-        if let messageId, let idx = messages.firstIndex(where: { $0.id == messageId }),
-           messages[idx].status == .streaming
-        {
-            messages[idx].status = .cancelled
+    func stopStreaming() async {
+        guard isStreaming, !isStopping else { return }
+        isStopping = true
+        armStopTimeout()
+        if let streamId = activeStreamId, let client {
+            await requestStop(streamId, client: client)
         }
+    }
 
+    private func requestStop(_ streamId: String, client: any DaemonDataClient) async {
+        do {
+            let result = try await client.chatCancelStream(streamId: streamId)
+            if !result.cancelled {
+                await reconcileStoppedStream(streamId, client: client)
+            }
+        } catch {
+            guard activeStreamId == streamId else { return }
+            isStopping = false
+            cancelStopTimeout()
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
+        }
+    }
+
+    private func reconcileStoppedStream(_ streamId: String, client: any DaemonDataClient) async {
+        guard activeStreamId == streamId, let threadID = activeThread?.id,
+              let messageID = activeStreamMessageId else { return }
+        let mine = generation
+        do {
+            let loaded = try await client.chatGetThread(threadId: threadID)
+            guard mine == generation, activeStreamId == streamId,
+                  let message = loaded.messages.first(where: { $0.id == messageID }),
+                  message.status != .streaming,
+                  let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
+            messages[index] = message
+            clearStreamState()
+        } catch {
+            guard mine == generation, activeStreamId == streamId else { return }
+            isStopping = false
+            cancelStopTimeout()
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
+        }
+    }
+
+    /// Bounds the stopping state: a cancel the daemon accepted whose `done`
+    /// event never arrives would otherwise leave the turn stopping forever.
+    private func armStopTimeout() {
+        stopTimeoutTask?.cancel()
+        let mine = generation
+        let timeout = stopTimeout
+        stopTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled, let self, mine == self.generation, self.isStopping else { return }
+            await self.settleStopAfterTimeout()
+        }
+    }
+
+    private func cancelStopTimeout() {
+        stopTimeoutTask?.cancel()
+        stopTimeoutTask = nil
+    }
+
+    /// Takes the stopped turn from the daemon if it has finished there, and
+    /// always leaves the stopping state, whether or not the read succeeds.
+    private func settleStopAfterTimeout() async {
+        let messageID = activeStreamMessageId
+        let mine = generation
+        if let messageID, let threadID = activeThread?.id, let client,
+           let loaded = try? await client.chatGetThread(threadId: threadID),
+           mine == generation, isStopping, activeStreamMessageId == messageID,
+           let message = loaded.messages.first(where: { $0.id == messageID }),
+           message.status != .streaming,
+           let index = messages.firstIndex(where: { $0.id == messageID })
+        {
+            messages[index] = message
+        }
+        guard mine == generation, isStopping, activeStreamMessageId == messageID else { return }
+        Self.logger.notice("stop settled after timeout")
+        markActiveStreamAborted()
+    }
+
+    private func abandonStream() {
+        let streamId = activeStreamId
+        markActiveStreamAborted()
         if let streamId, let client {
             Task {
                 _ = try? await client.chatCancelStream(streamId: streamId)
             }
+        }
+    }
+
+    /// Leaves the open thread: its stream, if any, is cancelled, and a
+    /// temporary thread is deleted from the daemon, whose RAM-only store would
+    /// otherwise keep its prompts and replies until the daemon exits. Cancel
+    /// runs before delete, in one task. Failures are ignored and logged by
+    /// label only.
+    private func leaveActiveThread() {
+        let leaving = activeThread
+        let streamId = activeStreamId
+        markActiveStreamAborted()
+        let temporaryId = leaving?.temporary == true ? leaving?.id : nil
+        guard let client, streamId != nil || temporaryId != nil else { return }
+        Task {
+            if let streamId {
+                _ = try? await client.chatCancelStream(streamId: streamId)
+            }
+            if let temporaryId {
+                await Self.deleteTemporaryThread(temporaryId, client: client)
+            }
+        }
+    }
+
+    /// A send or regenerate whose turn the store gave up on before its ack
+    /// arrived (the chat was left or closed): the stream is cancelled, and a
+    /// temporary thread the store is not showing is deleted, since nothing
+    /// else would ever delete it.
+    private func discardUnownedTurn(
+        _ ack: DaemonData.ChatSendAck, temporary: Bool, client: any DaemonDataClient
+    ) async {
+        _ = try? await client.chatCancelStream(streamId: ack.streamId)
+        if temporary, activeThread?.id != ack.threadId {
+            await Self.deleteTemporaryThread(ack.threadId, client: client)
+        }
+    }
+
+    private static func deleteTemporaryThread(_ threadId: String, client: any DaemonDataClient) async {
+        do {
+            _ = try await client.chatDeleteThread(threadId: threadId)
+        } catch {
+            logger.notice("temporary chat delete failed: \(String(describing: type(of: error)), privacy: .public)")
         }
     }
 
@@ -666,19 +858,16 @@ final class ChatStore {
 
     func deleteThread(_ threadId: String) async {
         guard let client else { return }
+        guard activeThread?.id != threadId || !isAwaitingStreamAcknowledgement else { return }
         let mine = generation
         if activeThread?.id == threadId {
-            stopStreaming()
-            activeThread = nil
-            messages = []
-            inspectedReceiptMessageId = nil
-            inspectedReceipt = nil
-            receiptLoading = false
+            startNewChat()
         }
         do {
             _ = try await client.chatDeleteThread(threadId: threadId)
             guard mine == generation else { return }
             threads.removeAll { $0.id == threadId }
+            savedDrafts.removeValue(forKey: threadId)
         } catch {
             guard mine == generation else { return }
             inlineErrorLabel = Self.extractChatErrorLabel(error)
@@ -785,15 +974,23 @@ final class ChatStore {
         case .chatReceiptUpdated(let updated):
             await applyReceiptUpdated(updated)
         case .chatThreadsChanged(let changed):
-            if changed.reason == "deleted", activeThread?.id == changed.threadId {
-                stopStreaming()
-                activeThread = nil
-                messages = []
-                closeReceiptDrawer()
+            if changed.reason == "deleted" {
+                if activeThread?.id == changed.threadId {
+                    abandonStream()
+                    startNewChat()
+                }
+                savedDrafts.removeValue(forKey: changed.threadId)
             }
             await loadThreads()
         case .snapshot, .resyncRequired:
+            // Events may have been dropped: the active stream's deltas are
+            // taken from the daemon once the turn finishes.
+            if isStreaming { streamMissedDeltas = true }
             await load()
+            await refetchActiveThread()
+            if isStopping, let streamId = activeStreamId, let client {
+                await reconcileStoppedStream(streamId, client: client)
+            }
         case .queueChanged, .statusChanged, .digestDue, .reengageDue, .previewReady,
              .inferenceCallAdded, .usageChanged, .unknown:
             break
@@ -801,6 +998,25 @@ final class ChatStore {
     }
 
     // MARK: Private helpers
+
+    private var isAwaitingStreamAcknowledgement: Bool {
+        activeStreamMessageId != nil && activeStreamId == nil
+    }
+
+    private func switchDraft(to threadID: String?, temporary: Bool) {
+        if !isTemporaryActive {
+            let key = activeThread?.id
+            if draftText.isEmpty && pendingAttachments.isEmpty {
+                savedDrafts.removeValue(forKey: key)
+            } else {
+                savedDrafts[key] = ComposerDraft(text: draftText, attachments: pendingAttachments)
+            }
+        }
+        let next = temporary ? ComposerDraft() : savedDrafts.removeValue(forKey: threadID) ?? ComposerDraft()
+        draftText = next.text
+        pendingAttachments = next.attachments
+        composerID = UUID()
+    }
 
     private func reconcileAck(
         _ ack: DaemonData.ChatSendAck,
@@ -844,6 +1060,8 @@ final class ChatStore {
 
         activeStreamId = ack.streamId
         activeStreamMessageId = ack.assistantMessageId
+        lastAppliedDeltaSeq = nil
+        streamMissedDeltas = false
 
         if activeThread == nil {
             let firstLine = fallbackTitle.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
@@ -882,10 +1100,22 @@ final class ChatStore {
                 await self?.applyReceiptUpdated(receipt)
             }
         }
+        if isStopping, activeStreamId == ack.streamId, let client {
+            Task { await requestStop(ack.streamId, client: client) }
+        }
     }
 
     private func applyStreamDelta(_ delta: DaemonData.ChatStreamDelta) {
         if let idx = messages.firstIndex(where: { $0.id == delta.messageId }) {
+            // Only the stream this store owns appends: a delta from a stream it
+            // abandoned (the thread was left and reopened) or one already
+            // applied would duplicate text.
+            guard delta.streamId == activeStreamId, delta.messageId == activeStreamMessageId else { return }
+            if let last = lastAppliedDeltaSeq {
+                guard delta.seq > last else { return }
+                if delta.seq > last &+ 1 { streamMissedDeltas = true }
+            }
+            lastAppliedDeltaSeq = delta.seq
             messages[idx].content += delta.delta
         } else if activeStreamMessageId?.hasPrefix("pending-") == true {
             bufferedDeltas[delta.messageId, default: []].append(delta)
@@ -910,8 +1140,12 @@ final class ChatStore {
                 outputTokens: done.outputTokens)
         }
         if activeStreamId == done.streamId || activeStreamMessageId == done.messageId {
-            activeStreamId = nil
-            activeStreamMessageId = nil
+            let missed = streamMissedDeltas
+            clearStreamState()
+            // Deltas were lost along the way: the daemon holds the whole reply now.
+            if missed {
+                Task { [weak self] in await self?.refetchActiveThread() }
+            }
         }
         if activeThread?.id == done.threadId {
             activeThread?.lastProof = done.proof
@@ -934,8 +1168,7 @@ final class ChatStore {
         messages[idx].errorLabel = err.errorLabel
         inlineErrorLabel = err.errorLabel
         if activeStreamId == err.streamId || activeStreamMessageId == err.messageId {
-            activeStreamId = nil
-            activeStreamMessageId = nil
+            clearStreamState()
         }
     }
 
@@ -984,17 +1217,63 @@ final class ChatStore {
         {
             messages[idx].status = .cancelled
         }
-        activeStreamId = nil
-        activeStreamMessageId = nil
+        clearStreamState()
     }
 
-    private static func extractChatErrorLabel(_ error: Error) -> String? {
-        if let daemonError = error as? DaemonDataError {
-            if case .daemon(_, let message) = daemonError {
-                return message
+    /// Forgets the owned stream: no stream, not stopping, no stop timer.
+    private func clearStreamState() {
+        activeStreamId = nil
+        activeStreamMessageId = nil
+        isStopping = false
+        lastAppliedDeltaSeq = nil
+        streamMissedDeltas = false
+        cancelStopTimeout()
+    }
+
+    /// Re-reads the open thread after events may have been lost, replacing its
+    /// messages. A turn still streaming keeps the text it has (the daemon
+    /// writes a reply only when it finishes); a turn the daemon has finished
+    /// ends the stream here. Skipped while a send awaits its ack (messages
+    /// still hold provisional ids), and a failed read changes nothing.
+    private func refetchActiveThread() async {
+        guard let threadID = activeThread?.id, let client, !isAwaitingStreamAcknowledgement else { return }
+        let mine = generation
+        let requestID = threadLoadID
+        guard let loaded = try? await client.chatGetThread(threadId: threadID),
+              mine == generation, requestID == threadLoadID, activeThread?.id == threadID,
+              !isAwaitingStreamAcknowledgement
+        else { return }
+        var refreshed = loaded.messages
+        if let streamingID = activeStreamMessageId {
+            if let index = refreshed.firstIndex(where: { $0.id == streamingID }),
+               refreshed[index].status != .streaming
+            {
+                clearStreamState()
+            } else if let local = messages.first(where: { $0.id == streamingID }) {
+                if let index = refreshed.firstIndex(where: { $0.id == streamingID }) {
+                    refreshed[index] = local
+                } else {
+                    refreshed.append(local)
+                }
             }
         }
-        return nil
+        messages = refreshed
+        activeThread = loaded.thread
+    }
+
+    /// The label shown above the composer for a failed action: the daemon's
+    /// fixed `chat-*` label, or the generic one for any other failure, so a
+    /// failure never passes silently.
+    static func extractChatErrorLabel(_ error: Error) -> String? {
+        guard let daemonError = error as? DaemonDataError else { return genericErrorLabel }
+        switch daemonError {
+        case .daemon(_, let message):
+            return message.isEmpty ? genericErrorLabel : message
+        case .notAvailableYet:
+            return nil
+        default:
+            return genericErrorLabel
+        }
     }
 
     private static func mediaType(for pathExtension: String) -> String {

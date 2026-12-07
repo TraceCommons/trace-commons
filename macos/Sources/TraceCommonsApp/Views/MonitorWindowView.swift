@@ -319,7 +319,7 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
-                onReturnToChat: model.featureIsEnabled("chat_main_experience")
+                onReturnToChat: model.chatMainExperienceEnabled
                     ? { OpenMonitor.request(.chat(threadId: nil)) }
                     : nil,
                 onSettings: {
@@ -566,7 +566,13 @@ struct MonitorWindowView: View {
             async let c: () = home.run()
             _ = await (a, b, c)
         }
-        .background(MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true))
+        // Only while Chat is the main window; with it off, closing the
+        // Monitor behaves as it did before Chat.
+        .background {
+            if model.chatMainExperienceEnabled {
+                MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+        }
     }
 
     /// Lands the waiting destination, if this window can show it now
@@ -1291,10 +1297,11 @@ struct MonitorSettingsWindow: View {
 }
 
 /// Observes `NSWindow.willCloseNotification` on the Monitor window: when
-/// Monitor closes while the app is active and not quitting, brings any
-/// currently visible Chat window forward on the next run-loop turn
-/// (`GlassWindowFrame.onNextTurn`). Never reopens Chat if closed and never
-/// mutates frames during layout passes.
+/// Monitor closes while the app is active and not quitting, makes Chat key on
+/// the next run-loop turn (`GlassWindowFrame.onNextTurn`) if Chat is the
+/// frontmost visible titled window left. Another window in front (Settings,
+/// first run) keeps focus. Never reopens Chat if closed and never mutates
+/// frames during layout passes.
 private struct MonitorCloseFocusProbe: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { Probe() }
 
@@ -1327,13 +1334,13 @@ private struct MonitorCloseFocusProbe: NSViewRepresentable {
             guard !terminating, NSApp.isActive else { return }
             GlassWindowFrame.onNextTurn {
                 guard NSApp.isActive else { return }
-                guard let chatWindow = NSApp.windows.first(where: { candidate in
-                    guard candidate !== closing, candidate.isVisible,
-                          let raw = candidate.identifier?.rawValue
-                    else { return false }
-                    return raw == WindowID.chat || raw.hasPrefix("\(WindowID.chat)-")
-                }) else { return }
-                chatWindow.makeKeyAndOrderFront(nil)
+                // `orderedWindows` is front to back.
+                guard let next = NSApp.orderedWindows.first(where: { candidate in
+                    candidate !== closing && candidate.isVisible && candidate.styleMask.contains(.titled)
+                }), let raw = next.identifier?.rawValue,
+                    raw == WindowID.chat || raw.hasPrefix("\(WindowID.chat)-")
+                else { return }
+                next.makeKeyAndOrderFront(nil)
             }
         }
     }

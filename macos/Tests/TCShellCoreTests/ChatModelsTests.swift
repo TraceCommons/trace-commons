@@ -30,7 +30,10 @@ final class ChatModelsTests: XCTestCase {
           ],
           "default": "Qwen/Qwen3.8-27B",
           "tier_order": ["near_ai", "external", "incognito"],
-          "favorites": ["Qwen/Qwen3.8-27B"]
+          "favorites": ["Qwen/Qwen3.8-27B"],
+          "deployment_verified_at_unix": {
+            "Qwen/Qwen3.8-27B": 1796407200
+          }
         }
         """
         let catalog = try DaemonDataDecoding.decoder().decode(
@@ -44,6 +47,9 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(catalog.models[1].displayName, "moonshotai/kimi-k3")
         XCTAssertEqual(catalog.models[1].tierLabel, "external")
         XCTAssertEqual(catalog.models[2].tierLabel, "incognito")
+        XCTAssertEqual(
+            catalog.deploymentVerifiedAtUnix["Qwen/Qwen3.8-27B"], 1796407200)
+        XCTAssertNil(catalog.deploymentVerifiedAtUnix["openai/gpt-6-sol"])
     }
 
     func test_chatReceiptFailsClosedOnUnverifiedProofs() throws {

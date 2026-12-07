@@ -1135,7 +1135,9 @@ struct Inner {
 enum Verdict {
     Keys {
         keys: Vec<String>,
-        evidence: Option<VerifiedModelEvidence>,
+        /// One entry per verified quote: the lowercase-hex key its
+        /// `report_data[0..32]` committed to, and that quote's evidence.
+        evidence: Vec<(String, VerifiedModelEvidence)>,
     },
     NotAttested,
 }
@@ -1197,6 +1199,37 @@ impl NearAiQuoteAttestor {
     /// if the entry has lapsed, or if the model is not attested.
     #[must_use]
     pub fn verified_evidence(&self, model: &str) -> Option<VerifiedModelEvidence> {
+        self.fresh_evidence(model, |entries| {
+            entries.first().map(|(_, evidence)| evidence.clone())
+        })
+    }
+
+    /// Cached evidence for the one verified quote of `model` that bound
+    /// `signer` (the key that signed a specific exchange), under the same
+    /// freshness and pin rules as [`Self::verified_evidence`]. `None` when no
+    /// quote of this model bound that key: evidence is never borrowed from a
+    /// sibling entry or another model.
+    #[must_use]
+    pub fn verified_evidence_for_signer(
+        &self,
+        model: &str,
+        signer: &str,
+    ) -> Option<VerifiedModelEvidence> {
+        self.fresh_evidence(model, |entries| {
+            entries
+                .iter()
+                .find(|(key, _)| {
+                    trace_commons_attestation::receipt::signer_is_attested(signer, key)
+                })
+                .map(|(_, evidence)| evidence.clone())
+        })
+    }
+
+    fn fresh_evidence(
+        &self,
+        model: &str,
+        pick: impl FnOnce(&[(String, VerifiedModelEvidence)]) -> Option<VerifiedModelEvidence>,
+    ) -> Option<VerifiedModelEvidence> {
         let now = (self.inner.now_unix)();
         let pins_digest = self.inner.pins.current_digest_at(now)?;
         let cache = self.inner.cache.lock().ok()?;
@@ -1208,7 +1241,7 @@ impl NearAiQuoteAttestor {
             return None;
         }
         match &remembered.verdict {
-            Verdict::Keys { evidence, .. } => evidence.clone(),
+            Verdict::Keys { evidence, .. } => pick(evidence),
             Verdict::NotAttested => None,
         }
     }
@@ -1244,7 +1277,7 @@ impl NearAiQuoteAttestor {
         now: u64,
         pins_digest: &str,
         answer: &Attestation,
-        evidence: Option<VerifiedModelEvidence>,
+        evidence: Vec<(String, VerifiedModelEvidence)>,
     ) {
         let verdict = match answer {
             Attestation::Keys(keys) => Verdict::Keys {
@@ -1294,19 +1327,19 @@ impl NearAiQuoteAttestor {
         model: &str,
         now: u64,
         pins: &CurrentPins,
-    ) -> (Attestation, Option<VerifiedModelEvidence>) {
+    ) -> (Attestation, Vec<(String, VerifiedModelEvidence)>) {
         let inner = &self.inner;
         // A staging set without its allowlist pins nothing (S16): the sets
         // no longer pin RTMR3, and the allowlist is what stands in for it.
         #[cfg(feature = "near-ai-staging")]
         let Some(allowlist) = pins.allowlist.clone() else {
-            return (self.refused(PINS_NO_ALLOWLIST), None);
+            return (self.refused(PINS_NO_ALLOWLIST), Vec::new());
         };
         let Some(nonce) = (inner.nonce)() else {
-            return (Attestation::Unavailable, None);
+            return (Attestation::Unavailable, Vec::new());
         };
         let Ok(report) = inner.source.report(model, &nonce).await else {
-            return (Attestation::Unavailable, None);
+            return (Attestation::Unavailable, Vec::new());
         };
         // The JSON-level binding first: it is what enforces ed25519 and reads
         // only the model container, never the gateway's.
@@ -1314,40 +1347,40 @@ impl NearAiQuoteAttestor {
             match trace_commons_attestation::receipt::model_ed25519_keys(&report, &nonce, model) {
                 Ok(keys) => keys,
                 Err(AttestedKeyError::ModelNotAttested) => {
-                    return (self.refused(REPORT_NOT_ATTESTED), None);
+                    return (self.refused(REPORT_NOT_ATTESTED), Vec::new());
                 }
-                Err(_) => return (self.refused(REPORT_NOT_ATTESTED), None),
+                Err(_) => return (self.refused(REPORT_NOT_ATTESTED), Vec::new()),
             };
         // Each entry's quote, and in a staging build its own log and
         // compose-manager record beside it, all from this one report.
         #[cfg(feature = "near-ai-staging")]
         let Ok(entries) = model_entry_evidence(&report, model) else {
-            return (self.refused(REPORT_NOT_ATTESTED), None);
+            return (self.refused(REPORT_NOT_ATTESTED), Vec::new());
         };
         #[cfg(not(feature = "near-ai-staging"))]
         let Ok(entries) = model_entry_quotes(&report, model) else {
-            return (self.refused(REPORT_NOT_ATTESTED), None);
+            return (self.refused(REPORT_NOT_ATTESTED), Vec::new());
         };
         let mut verified = Vec::with_capacity(entries.len());
-        let mut first_quote_sha256: Option<String> = None;
+        let mut quote_sha256s: Vec<String> = Vec::with_capacity(entries.len());
         for entry in &entries {
             #[cfg(feature = "near-ai-staging")]
             let quote = &entry.quote;
             #[cfg(not(feature = "near-ai-staging"))]
             let quote = entry;
             let Ok(collateral) = inner.source.collateral(quote).await else {
-                return (Attestation::Unavailable, None);
+                return (Attestation::Unavailable, Vec::new());
             };
             let Some(checked) = (inner.verify)(quote, &collateral, now) else {
-                return (self.refused(QUOTE_UNVERIFIED), None);
+                return (self.refused(QUOTE_UNVERIFIED), Vec::new());
             };
             // A genuine quote from a platform behind on Intel's fixes earns
             // nothing, exactly as the server's drill refuses it.
             if checked.tcb_status != REQUIRED_TCB_STATUS {
-                return (self.refused(QUOTE_TCB_NOT_UP_TO_DATE), None);
+                return (self.refused(QUOTE_TCB_NOT_UP_TO_DATE), Vec::new());
             }
             if !image_is_pinned(&pins.sets, &checked) {
-                return (self.refused(QUOTE_NOT_PINNED), None);
+                return (self.refused(QUOTE_NOT_PINNED), Vec::new());
             }
             #[cfg(feature = "near-ai-staging")]
             match self
@@ -1355,12 +1388,12 @@ impl NearAiQuoteAttestor {
                 .await
             {
                 Ok(()) => {}
-                Err(StagingRefusal::Unavailable) => return (Attestation::Unavailable, None),
-                Err(StagingRefusal::Refused(label)) => return (self.refused(label), None),
+                Err(StagingRefusal::Unavailable) => return (Attestation::Unavailable, Vec::new()),
+                Err(StagingRefusal::Refused(label)) => return (self.refused(label), Vec::new()),
             }
-            if first_quote_sha256.is_none() {
+            {
                 use sha2::{Digest, Sha256};
-                first_quote_sha256 = Some(hex::encode(Sha256::digest(quote)));
+                quote_sha256s.push(hex::encode(Sha256::digest(quote)));
             }
             verified.push(checked);
         }
@@ -1369,17 +1402,28 @@ impl NearAiQuoteAttestor {
             Ok(keys) => {
                 #[cfg(feature = "near-ai-staging")]
                 inner.pins.set_attestation(ATTESTED);
-                let evidence =
-                    first_quote_sha256
-                        .zip(verified.first())
-                        .map(|(quote_sha256, checked)| VerifiedModelEvidence {
-                            quote_sha256,
-                            mrtd: checked.mrtd.clone(),
-                            verified_at_unix: now,
-                        });
+                // Each quote's evidence keyed by the key its own verified
+                // `report_data` committed to (the same bytes
+                // `quote_bound_keys` just checked), so a receipt can carry
+                // the quote that bound its actual signer and no other.
+                let evidence = quote_sha256s
+                    .into_iter()
+                    .zip(&verified)
+                    .filter_map(|(quote_sha256, checked)| {
+                        let key = hex::encode(checked.report_data.get(0..32)?);
+                        Some((
+                            key,
+                            VerifiedModelEvidence {
+                                quote_sha256,
+                                mrtd: checked.mrtd.clone(),
+                                verified_at_unix: now,
+                            },
+                        ))
+                    })
+                    .collect();
                 (Attestation::Keys(keys), evidence)
             }
-            Err(_) => (self.refused(QUOTE_KEYS_UNBOUND), None),
+            Err(_) => (self.refused(QUOTE_KEYS_UNBOUND), Vec::new()),
         }
     }
 
@@ -1909,7 +1953,7 @@ mod tests {
         // Earning keys populates quote_sha256, mrtd, and verified_at_unix from the verified quote.
         assert_eq!(
             attestor.model_keys(NEAR_AI_BACKEND, MODEL).await,
-            Attestation::Keys(vec![key])
+            Attestation::Keys(vec![key.clone()])
         );
         let quote_bytes = fixture_quote();
         let expected_quote_sha256 = hex::encode(Sha256::digest(&quote_bytes));
@@ -1927,6 +1971,21 @@ mod tests {
         };
         assert_eq!(attestor.verified_evidence(MODEL), Some(expected.clone()));
         assert_eq!(attestor.verified_evidence("Qwen/Qwen3.8-27B"), None);
+        // Per-exchange evidence: only the quote that bound this signer, for
+        // this model. Any other signer, or the same key under another model,
+        // gets none.
+        assert_eq!(
+            attestor.verified_evidence_for_signer(MODEL, &key.to_ascii_uppercase()),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            attestor.verified_evidence_for_signer(MODEL, &"ab".repeat(32)),
+            None
+        );
+        assert_eq!(
+            attestor.verified_evidence_for_signer("Qwen/Qwen3.8-27B", &key),
+            None
+        );
 
         // Still served right before FRESH_TTL lapses.
         clock.store(

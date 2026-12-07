@@ -655,8 +655,11 @@ impl ChatStore {
                 | OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )?;
 
+        // `secure_delete` zeroes freed pages so a deleted chat's text does
+        // not linger in the database file; `delete_thread` also truncates the
+        // WAL, which would otherwise keep the pre-delete frames.
         conn.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;",
+            "PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON;",
         )?;
 
         set_mode_0600_if_present(&sqlite_path)?;
@@ -929,6 +932,11 @@ impl ChatStore {
             params![thread_id.to_string()],
         )?;
         tx.commit()?;
+        if removed > 0 {
+            // Best effort: a busy reader only delays the truncation to the
+            // next checkpoint; the delete itself has committed.
+            let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE);", [], |_| Ok(()));
+        }
         if removed == 0 {
             Ok(None)
         } else {
@@ -1537,18 +1545,30 @@ impl EphemeralStore {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Create an in-memory temporary thread. Evicts the oldest entry if at
-    /// [`MAX_EPHEMERAL_THREADS`].
-    pub fn create_thread(&self, model_id: &str, tier: &str) -> ChatThreadSummary {
+    /// Create an in-memory temporary thread. At [`MAX_EPHEMERAL_THREADS`]
+    /// evicts the least recently updated thread that is idle: never one
+    /// `is_streaming` reports active, nor one holding a `'streaming'`
+    /// message. Returns `None` (create refused) when every thread is busy.
+    pub fn create_thread(
+        &self,
+        model_id: &str,
+        tier: &str,
+        is_streaming: &dyn Fn(Uuid) -> bool,
+    ) -> Option<ChatThreadSummary> {
         let mut map = self.lock();
         if map.len() >= MAX_EPHEMERAL_THREADS {
-            if let Some(oldest_key) = map
+            let oldest_idle = map
                 .iter()
+                .filter(|(_, t)| {
+                    !is_streaming(t.id)
+                        && !t
+                            .messages
+                            .iter()
+                            .any(|m| m.status == ChatMessageStatus::Streaming)
+                })
                 .min_by(|(_, a), (_, b)| a.updated_at.cmp(&b.updated_at))
-                .map(|(k, _)| k.clone())
-            {
-                map.remove(&oldest_key);
-            }
+                .map(|(k, _)| k.clone());
+            map.remove(&oldest_idle?);
         }
         let id = Uuid::new_v4();
         let now = now_rfc3339();
@@ -1565,7 +1585,7 @@ impl EphemeralStore {
         };
         let summary = thread.summary();
         map.insert(id.to_string(), thread);
-        summary
+        Some(summary)
     }
 
     #[must_use]
@@ -2072,12 +2092,45 @@ mod tests {
         assert!(store.delete_thread(t1.id).unwrap().is_none());
     }
 
+    /// A deleted chat's text must not survive on disk in freed pages or in
+    /// the WAL (`secure_delete` plus a truncating checkpoint).
+    #[test]
+    fn deleted_thread_text_leaves_no_bytes_in_db_or_wal() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ChatStore::open_in_dir(dir.path()).unwrap();
+        let marker = "zq-deleted-chat-marker-7f3a9c";
+        let t = store
+            .create_thread("Qwen/Qwen3.8-27B", "near_ai", false)
+            .unwrap();
+        let (_u, a) = store
+            .append_turn(t.id, marker, &[], "Qwen/Qwen3.8-27B", "near_ai")
+            .unwrap();
+        store
+            .finalize_assistant_message(t.id, a, marker, ChatMessageStatus::Complete, None)
+            .unwrap();
+        assert!(store.delete_thread(t.id).unwrap().is_some());
+
+        for name in [
+            DAEMON_CHAT_DB_FILE.to_string(),
+            format!("{DAEMON_CHAT_DB_FILE}-wal"),
+        ] {
+            let bytes = fs::read(dir.path().join(&name)).unwrap_or_default();
+            assert!(
+                !bytes.windows(marker.len()).any(|w| w == marker.as_bytes()),
+                "deleted chat text survived in {name}"
+            );
+        }
+    }
+
     #[test]
     fn ephemeral_store_writes_zero_files_caps_at_16_and_refuses_collect_trace() {
         let dir = tempfile::tempdir().unwrap();
         let ephemeral = EphemeralStore::new();
 
-        let t = ephemeral.create_thread("Qwen/Qwen3.8-27B", "near_ai");
+        let idle = |_: Uuid| false;
+        let t = ephemeral
+            .create_thread("Qwen/Qwen3.8-27B", "near_ai", &idle)
+            .unwrap();
         assert!(t.temporary);
         assert!(!t.collect_trace);
 
@@ -2127,10 +2180,36 @@ mod tests {
         assert!(ephemeral.save_receipt(t.id, &receipt));
         assert_eq!(ephemeral.get_receipt(a).unwrap().proof, "verified");
 
+        // A thread mid-stream (its assistant message still 'streaming') is
+        // the oldest, yet is never evicted by the cap.
+        let streaming = ephemeral
+            .create_thread("Qwen/Qwen3.8-27B", "near_ai", &idle)
+            .unwrap();
+        ephemeral
+            .append_turn(
+                streaming.id,
+                "in flight",
+                &[],
+                "Qwen/Qwen3.8-27B",
+                "near_ai",
+            )
+            .unwrap();
+
         // Cap at MAX_EPHEMERAL_THREADS.
         for _ in 0..(MAX_EPHEMERAL_THREADS + 5) {
-            ephemeral.create_thread("Qwen/Qwen3.8-27B", "near_ai");
+            ephemeral
+                .create_thread("Qwen/Qwen3.8-27B", "near_ai", &idle)
+                .unwrap();
         }
+        assert_eq!(ephemeral.len(), MAX_EPHEMERAL_THREADS);
+        assert!(ephemeral.contains_thread(streaming.id));
+
+        // Every thread reported streaming: create is refused, nothing evicted.
+        assert!(
+            ephemeral
+                .create_thread("Qwen/Qwen3.8-27B", "near_ai", &|_| true)
+                .is_none()
+        );
         assert_eq!(ephemeral.len(), MAX_EPHEMERAL_THREADS);
 
         // Zero disk writes anywhere in state dir.

@@ -40,11 +40,18 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
     }
 
     public let set: SampleSet
+    private let paceChatChunk: @Sendable (UInt64) async -> Void
     private let lock = NSLock()
     private var continuations: [UUID: AsyncStream<DaemonDataEvent>.Continuation] = [:]
 
-    public init(_ set: SampleSet) {
+    public init(
+        _ set: SampleSet,
+        paceChatChunk: @escaping @Sendable (UInt64) async -> Void = { _ in
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+    ) {
         self.set = set
+        self.paceChatChunk = paceChatChunk
     }
 
     /// The contribution override in force, as the daemon keeps it: the one
@@ -880,7 +887,8 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
             var accumulated = ""
             var seq: UInt64 = 0
             for chunk in chunks {
-                try? await Task.sleep(for: .milliseconds(25))
+                guard let pace = self?.paceChatChunk else { return }
+                await pace(seq)
                 guard let self else { return }
                 let cancelled = self.lock.withLock { self.chatState.cancelledStreams.contains(ack.streamId) }
                 if cancelled {

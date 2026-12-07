@@ -14,6 +14,12 @@ import TCShellCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var featureFlags: FeatureFlagSnapshot?
+    /// Whether this daemon's first flag read has answered (or failed), or
+    /// `LaunchRouting.coreAnswerDeadline` has passed since it started. Until
+    /// then the launch cannot tell Chat-primary from the Monitor default, and
+    /// waits (`launchOpening`).
+    @Published var featureFlagsSettled = false
+    var featureFlagSettleDeadline: Task<Void, Never>?
     var featureFlagReadGeneration: UInt64 = 0
     private var featureFlagWake: AnyCancellable?
     var featureFlagClient: DaemonClient? { client }
@@ -1818,6 +1824,7 @@ final class AppModel: ObservableObject {
                 self.liveData = DaemonDataWiring.live(daemon)
                 self.startup = .running
                 self.featureFlags = nil
+                self.armFeatureFlagSettleDeadline()
                 self.featureFlagWake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                     .sink { [weak self] _ in Task { @MainActor in self?.refreshFeatureFlagsAfterWake() } }
                 self.subscribe()
@@ -1863,12 +1870,11 @@ final class AppModel: ObservableObject {
         // Captured, not read through `self`: the callback runs on a Rust
         // thread, and `deliver` is lock-guarded and never calls back in.
         let liveData = self.liveData
-        // Feature changes and Gateway Chat streaming events are always accepted
-        // (chat events live on the isolated daemon `chat_events` bus). `reengage_due`
-        // is declared on this same subscription once the system's answer is known,
-        // only while a notification can be posted (`refreshReengageDeclaration`).
-        let baseAccepts = ["feature_flags_changed"] + DaemonDataEvent.chatOptInEvents
-        let subscription = daemon.subscribe(accepts: baseAccepts) { json in
+        // Feature changes are always accepted. `reengage_due` is declared
+        // on this same subscription once the system's answer is known, only while a
+        // notification can be posted, and Gateway Chat's streaming events only
+        // while `chat_main_experience` is on (`refreshReengageDeclaration`).
+        let subscription = daemon.subscribe(accepts: ["feature_flags_changed"]) { json in
             liveData?.deliver(eventJSON: json)
             // Rust background thread. Nothing observable may be touched
             // here; hop first, always.
@@ -1899,7 +1905,11 @@ final class AppModel: ObservableObject {
     /// prompt is answered, and when the app comes forward (the contributor
     /// may have changed it in System Settings).
     func refreshReengageDeclaration() async {
-        let accepts = await reengageAccepts() + ["feature_flags_changed"] + DaemonDataEvent.chatOptInEvents
+        let reengageEvents = await reengageAccepts()
+        // Read after the await: a call begun before the flags loaded must not
+        // finish last and withdraw the chat events a later call declared.
+        let chat = chatMainExperienceEnabled ? DaemonDataEvent.chatOptInEvents : []
+        let accepts = reengageEvents + ["feature_flags_changed"] + chat
         reengage?.update(accepts: accepts)
     }
 
@@ -2039,6 +2049,8 @@ final class AppModel: ObservableObject {
     func shutdown() {
         featureFlagWake = nil
         featureFlags = nil
+        featureFlagSettleDeadline?.cancel()
+        featureFlagSettleDeadline = nil
         featureFlagReadGeneration &+= 1
         daemonStartup.cancel()
         isStartingDaemon = false
@@ -3240,7 +3252,7 @@ final class AppModel: ObservableObject {
     var launchOpening: LaunchRouting.LaunchOpening {
         LaunchRouting.launchOpening(
             startup: startup, statusAnswered: status.answered, requiresOnboarding: requiresOnboarding,
-            chatPrimary: featureIsEnabled("chat_main_experience"),
+            chatPrimary: launchChatPrimary,
             kind: LaunchRouting.launchKind(
                 arguments: CommandLine.arguments, launchedAsLoginItem: LaunchRouting.launchedAsLoginItem,
                 active: NSApplication.shared.isActive))

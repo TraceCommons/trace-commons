@@ -657,6 +657,9 @@ final class MenuBarLabelModel: ObservableObject {
     struct Snapshot: Equatable {
         let launchOpening: LaunchRouting.LaunchOpening
         let onboardingKnown: Bool
+        /// Whether Chat-or-Monitor is known (`AppModel.launchChatPrimary`), so
+        /// a held request does not open the Monitor before the flags say.
+        let chatPrimaryKnown: Bool
         let creditArrivalCount: Int
         let available: Bool
         let decisionsOwed: Int?
@@ -670,6 +673,7 @@ final class MenuBarLabelModel: ObservableObject {
             Self(
                 launchOpening: model.launchOpening,
                 onboardingKnown: model.onboardingKnown,
+                chatPrimaryKnown: model.launchChatPrimary != nil,
                 creditArrivalCount: model.creditArrivalCount,
                 available: model.startup == .running,
                 decisionsOwed: model.decisionsOwed,

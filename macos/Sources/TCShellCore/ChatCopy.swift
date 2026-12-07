@@ -84,6 +84,11 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let accountSettingsAccessibility: String
     public let unknownValue: String
 
+    // MARK: macOS edge rail: Chat peek
+
+    public let railChat: String
+    public let railOpenChat: String
+
     // MARK: Top bar, model picker & privacy tier pills
 
     public let modelPickerAccessibility: String
@@ -94,6 +99,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let temporaryToggle: String
     public let temporaryToggleAccessibility: String
     public let temporaryHint: String
+    public let deploymentVerifiedAt: String?
 
     // MARK: Empty state & starters
 
@@ -105,6 +111,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     // MARK: Thread actions & Rule 5 accessible names
 
     public let copy: String
+    public let jumpToLatest: String?
     public let copied: String
     public let copyResponseAccessibility: String
     public let copyCodeAccessibility: String
@@ -211,6 +218,8 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case monitorWaitingMany = "monitor_waiting_many"
         case monitorPaused = "monitor_paused"
         case accountSignIn = "account_sign_in"
+        case railChat = "rail_chat"
+        case railOpenChat = "rail_open_chat"
         case accountSettingsAccessibility = "account_settings_accessibility"
         case unknownValue = "unknown_value"
 
@@ -222,6 +231,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case temporaryToggle = "temporary_toggle"
         case temporaryToggleAccessibility = "temporary_toggle_accessibility"
         case temporaryHint = "temporary_hint"
+        case deploymentVerifiedAt = "deployment_verified_at"
 
         case emptyHeading = "empty_heading"
         case emptySubtitle = "empty_subtitle"
@@ -229,6 +239,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case starters
 
         case copy
+        case jumpToLatest = "jump_to_latest"
         case copied
         case copyResponseAccessibility = "copy_response_accessibility"
         case copyCodeAccessibility = "copy_code_accessibility"
@@ -342,6 +353,8 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "account_sign_in",
         "account_settings_accessibility",
         "unknown_value",
+        "rail_chat",
+        "rail_open_chat",
         "model_picker_accessibility",
         "tier_badge_near_ai",
         "tier_badge_external",
@@ -350,11 +363,13 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "temporary_toggle",
         "temporary_toggle_accessibility",
         "temporary_hint",
+        "deployment_verified_at",
         "empty_heading",
         "empty_subtitle",
         "empty_subtitle_temporary",
         "starters",
         "copy",
+        "jump_to_latest",
         "copied",
         "copy_response_accessibility",
         "copy_code_accessibility",
@@ -445,6 +460,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.groupOlder, copy.noMatchingChats, copy.noChatsYet, copy.monitorLauncherTitle,
             copy.monitorWaitingOne, copy.monitorWaitingMany, copy.monitorPaused,
             copy.accountSignIn, copy.accountSettingsAccessibility, copy.unknownValue,
+            copy.railChat, copy.railOpenChat,
             copy.modelPickerAccessibility, copy.tierBadgeNearAi, copy.tierBadgeExternal,
             copy.tierBadgeIncognito, copy.tierBadgeUnknown, copy.temporaryToggle,
             copy.temporaryToggleAccessibility, copy.temporaryHint,

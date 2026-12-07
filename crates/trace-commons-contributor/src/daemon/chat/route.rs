@@ -9,7 +9,8 @@
 //!   `trusted_backends = ["nearai"]`), never enables `CredentialFiles::Discover`,
 //!   and attaches `NearAiQuoteAttestor` sharing `DaemonShared::near_ai_pins`.
 //! - Binds lazily on `127.0.0.1:0` inside `<state_dir>/chat-route/` (`0700`) and
-//!   rebuilds automatically when `near_ai_credential_changes` increments.
+//!   rebuilds when the NEAR AI key fingerprint changes (deferred while other
+//!   chat streams are live) and stops on sign-out.
 //! - `ChatLedger` wraps the live `IronWireLedger` plus a read-only SQLite
 //!   fallback on `<state_dir>/chat-route/ledger.sqlite` so Monitor, Menu Bar,
 //!   and Insights see Gateway Chat calls even before a chat is sent in the
@@ -66,6 +67,10 @@ pub enum ChatRouteError {
     SignInRequired,
     StorageUnavailable,
     StartFailed,
+    /// The key changed while another thread's stream is still on the old
+    /// proxy; rebuilding now would hold this turn behind that stream's drain
+    /// (or cut it), so the turn is refused until the other stream ends.
+    Busy,
 }
 
 /// Optional extra receipt fields read from `chat-route/ledger.sqlite` when the
@@ -95,7 +100,6 @@ impl std::fmt::Debug for ActiveChatRoute {
 
 struct RunningProxy {
     port: u16,
-    credential_change_count: u64,
     key_sha256: String,
     attestor: Option<Arc<NearAiQuoteAttestor>>,
     shutdown_tx: Option<tokio::sync::oneshot::Sender<()>>,
@@ -167,18 +171,27 @@ impl ChatRoute {
     }
 
     /// Ensure the dedicated embedded IronWire proxy is running with the
-    /// current NEAR AI inference key, lazily starting or rebuilding it when
-    /// `near_ai_credential_changes` increments or the key fingerprint changes.
+    /// current NEAR AI inference key, lazily starting it, or rebuilding it
+    /// when the key fingerprint changes or the proxy has exited.
+    ///
+    /// A credential ceremony that leaves the key unchanged does not rebuild:
+    /// the running proxy already holds that key. A real key change while
+    /// `streams_active` (another thread's stream is on the old proxy) is
+    /// refused with [`ChatRouteError::Busy`] rather than rebuilding: the old
+    /// proxy's shutdown drains that stream with no timeout, so a rebuild
+    /// would either stall this turn behind it or cut it. Sign-out does not go
+    /// through here; [`super::close_route_without_sign_in`] cancels streams
+    /// and stops the proxy.
     pub async fn ensure_ready(
         &self,
         shared: &DaemonShared,
         key: &str,
+        streams_active: bool,
     ) -> Result<ActiveChatRoute, ChatRouteError> {
         if key.is_empty() {
             return Err(ChatRouteError::SignInRequired);
         }
         let _guard = self.lifecycle.lock().await;
-        let change_count = shared.absorbed_near_ai_credential_change_count();
         let key_sha256 = fingerprint(key);
 
         let existing = {
@@ -187,16 +200,15 @@ impl ChatRoute {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             match slot.as_ref() {
-                Some(active)
-                    if !active.is_finished()
-                        && active.credential_change_count == change_count
-                        && active.key_sha256 == key_sha256 =>
-                {
+                Some(active) if !active.is_finished() && active.key_sha256 == key_sha256 => {
                     return Ok(ActiveChatRoute {
                         port: active.port,
                         attestor: active.attestor.clone(),
                         home: self.home.clone(),
                     });
+                }
+                Some(active) if !active.is_finished() && streams_active => {
+                    return Err(ChatRouteError::Busy);
                 }
                 Some(_) => slot.take(),
                 None => None,
@@ -232,7 +244,6 @@ impl ChatRoute {
                     &key_for_spawn,
                     &base_for_spawn,
                     pins_for_spawn,
-                    change_count,
                     key_hash_for_spawn,
                 )
                 .await;
@@ -242,16 +253,7 @@ impl ChatRoute {
             if spawned.is_some() {
                 rx.await.map_err(|_| ChatRouteError::StartFailed)?
             } else {
-                start_proxy_instance(
-                    &store,
-                    &home,
-                    &key_owned,
-                    &base_url,
-                    pins,
-                    change_count,
-                    key_sha256,
-                )
-                .await
+                start_proxy_instance(&store, &home, &key_owned, &base_url, pins, key_sha256).await
             }
         }?;
 
@@ -269,6 +271,15 @@ impl ChatRoute {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(proxy);
 
         Ok(active)
+    }
+
+    /// Whether a proxy is held (running, or exited and not yet reaped).
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        self.running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
     }
 
     /// Non-blocking shutdown signal for synchronous teardown paths such as
@@ -305,7 +316,6 @@ async fn start_proxy_instance(
     key: &str,
     base_url: &str,
     pins: Arc<crate::routing::proof_attestor::PinProvider>,
-    credential_change_count: u64,
     key_sha256: String,
 ) -> Result<(RunningProxy, Arc<IronWireLedger>), ChatRouteError> {
     prepare_chat_route_home(home)?;
@@ -354,7 +364,6 @@ async fn start_proxy_instance(
 
     let running = RunningProxy {
         port,
-        credential_change_count,
         key_sha256,
         attestor,
         shutdown_tx: Some(shutdown_tx),
@@ -488,6 +497,9 @@ fn offset_row(mut row: RoutedExchange) -> RoutedExchange {
 /// read-only SQLite fallback on `<state_dir>/chat-route/ledger.sqlite`.
 pub struct ChatLedger {
     home: PathBuf,
+    /// Off until Gateway Chat is enabled and first used in this daemon run;
+    /// while off, `refresh` reads nothing and every accessor is empty.
+    active: std::sync::atomic::AtomicBool,
     live: RwLock<Option<Arc<IronWireLedger>>>,
     /// Raw (un-offset) exchanges snapshot, sorted by `(started_at, id)`.
     snapshot: RwLock<Vec<RoutedExchange>>,
@@ -501,27 +513,53 @@ impl std::fmt::Debug for ChatLedger {
 }
 
 impl ChatLedger {
-    /// Construct a `ChatLedger` pointing at `<state_dir>/chat-route/` and load
-    /// any existing `ledger.sqlite` read-only snapshot if present.
+    /// Construct an inactive `ChatLedger` pointing at `<state_dir>/chat-route/`.
+    /// Nothing is read from disk until [`ChatLedger::activate`].
     #[must_use]
     pub fn new(store: &ConfigStore) -> Self {
         Self::new_at_home(store.dir().join(DAEMON_CHAT_ROUTE_DIR))
     }
 
-    /// Construct a `ChatLedger` for an explicit `chat-route` directory.
+    /// Construct an inactive `ChatLedger` for an explicit `chat-route`
+    /// directory.
     #[must_use]
     pub fn new_at_home(home: PathBuf) -> Self {
-        let initial = load_sqlite_fallback(&home).ok().flatten();
-        let (rows, refreshed) = match initial {
-            Some(rows) => (rows, Some(Utc::now())),
-            None => (Vec::new(), None),
-        };
         Self {
             home,
+            active: std::sync::atomic::AtomicBool::new(false),
             live: RwLock::new(None),
-            snapshot: RwLock::new(rows),
-            last_refresh_at: RwLock::new(refreshed),
+            snapshot: RwLock::new(Vec::new()),
+            last_refresh_at: RwLock::new(None),
         }
+    }
+
+    /// Arm the ledger once Gateway Chat is enabled and used. The next
+    /// [`ChatLedger::refresh`] loads the SQLite fallback off the async thread.
+    pub(crate) fn activate(&self) {
+        self.active
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Arm the ledger for a background reader (Monitor, Menu Bar, Insights)
+    /// without waiting for a `chat_*` call, and load the SQLite fallback once
+    /// so the reader sees history already on disk. Idempotent: only the call
+    /// that flips the ledger on reads the file.
+    pub(crate) fn activate_and_load(&self) {
+        if self.active.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            return;
+        }
+        if let Ok(Some(rows)) = load_sqlite_fallback(&self.home) {
+            if let Ok(mut snap) = self.snapshot.write() {
+                *snap = rows;
+            }
+            if let Ok(mut at) = self.last_refresh_at.write() {
+                *at = Some(Utc::now());
+            }
+        }
+    }
+
+    fn is_active(&self) -> bool {
+        self.active.load(std::sync::atomic::Ordering::Acquire)
     }
 
     #[must_use]
@@ -545,13 +583,19 @@ impl ChatLedger {
     /// `ChatRoute` is running, or from `<state_dir>/chat-route/ledger.sqlite`
     /// read-only when idle.
     pub async fn refresh(&self) {
+        if !self.is_active() {
+            return;
+        }
         let live = self.live.read().ok().and_then(|g| g.clone());
         if let Some(live) = live {
             live.refresh().await;
             if live.last_refresh_at().is_some() {
+                // The live ledger only answers its own recent window; merge
+                // it over the snapshot so older rows loaded from the SQLite
+                // fallback survive.
                 let rows = live.exchanges_since(DateTime::UNIX_EPOCH);
                 if let Ok(mut snap) = self.snapshot.write() {
-                    *snap = rows;
+                    merge_live_rows(&mut snap, rows);
                 }
                 if let Ok(mut at) = self.last_refresh_at.write() {
                     *at = Some(Utc::now());
@@ -713,6 +757,35 @@ impl ChatLedger {
         summary.groups = groups.into_values().collect();
         summary.valid(since).then_some(summary)
     }
+}
+
+/// Merge `live` rows over `snapshot` by row id (live wins), keep rows only
+/// the snapshot holds, re-sort by `(started_at, id)` and keep the newest
+/// [`MAX_ROWS`]. Rows without an id cannot be matched and are taken from
+/// `live` alone.
+fn merge_live_rows(snapshot: &mut Vec<RoutedExchange>, live: Vec<RoutedExchange>) {
+    let mut by_id: BTreeMap<i64, RoutedExchange> = BTreeMap::new();
+    for row in snapshot.drain(..) {
+        if let Some(id) = row.id {
+            by_id.insert(id, row);
+        }
+    }
+    let mut unkeyed = Vec::new();
+    for row in live {
+        match row.id {
+            Some(id) => {
+                by_id.insert(id, row);
+            }
+            None => unkeyed.push(row),
+        }
+    }
+    let mut merged: Vec<RoutedExchange> = by_id.into_values().chain(unkeyed).collect();
+    merged.sort_by_key(|row| (row.started_at, row.id));
+    if merged.len() > MAX_ROWS {
+        let excess = merged.len() - MAX_ROWS;
+        merged.drain(..excess);
+    }
+    *snapshot = merged;
 }
 
 fn empty_total() -> SummaryTotal {
@@ -998,6 +1071,11 @@ mod tests {
         seed_ledger_fixture(&home);
 
         let ledger = ChatLedger::new_at_home(home);
+        // Inactive (chat never enabled): nothing is read.
+        ledger.refresh().await;
+        assert!(ledger.rows().is_empty());
+        assert!(ledger.last_refresh_at().is_none());
+        ledger.activate();
         ledger.refresh().await;
 
         let rows = ledger.rows();
@@ -1016,6 +1094,41 @@ mod tests {
         let summary = ledger.summary(DateTime::UNIX_EPOCH).unwrap();
         assert_eq!(summary.routed.calls, 1);
         assert_eq!(summary.routed.proof.verified, 1);
+    }
+
+    /// The live ledger answers only its recent window; merging it must keep
+    /// older rows loaded from the SQLite fallback, let live rows win by id,
+    /// and stay sorted for `lookup_by_upstream_id`'s newest-first scan.
+    #[test]
+    fn live_refresh_merges_over_fallback_rows_by_id() {
+        let at = |secs: i64| DateTime::<Utc>::from_timestamp(1_764_800_000 + secs, 0).unwrap();
+        let row = |id: i64, secs: i64, proof: ProofStatus| RoutedExchange {
+            id: Some(id),
+            started_at: at(secs),
+            upstream_id: Some(format!("chatcmpl-{id}")),
+            proof: Some(proof),
+            ..Default::default()
+        };
+        let mut snapshot = vec![
+            row(1, 0, ProofStatus::Verified),
+            row(2, 10, ProofStatus::Pending),
+        ];
+        merge_live_rows(
+            &mut snapshot,
+            vec![
+                row(2, 10, ProofStatus::Verified),
+                row(3, 20, ProofStatus::Pending),
+            ],
+        );
+        let ids: Vec<_> = snapshot.iter().map(|r| (r.id, r.proof)).collect();
+        assert_eq!(
+            ids,
+            vec![
+                (Some(1), Some(ProofStatus::Verified)),
+                (Some(2), Some(ProofStatus::Verified)),
+                (Some(3), Some(ProofStatus::Pending)),
+            ]
+        );
     }
 
     #[test]

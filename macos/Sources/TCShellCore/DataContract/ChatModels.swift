@@ -50,17 +50,21 @@ extension DaemonData {
         public let defaultModelId: String?
         public let tierOrder: [String]
         public let favorites: [String]
+        /// Latest verification time for deployment evidence present in the daemon cache.
+        public let deploymentVerifiedAtUnix: [String: UInt64]
 
         public init(
             models: [ChatModel],
             defaultModelId: String?,
             tierOrder: [String],
-            favorites: [String] = []
+            favorites: [String] = [],
+            deploymentVerifiedAtUnix: [String: UInt64] = [:]
         ) {
             self.models = models
             self.defaultModelId = defaultModelId
             self.tierOrder = tierOrder
             self.favorites = favorites
+            self.deploymentVerifiedAtUnix = deploymentVerifiedAtUnix
         }
 
         public enum CodingKeys: String, CodingKey {
@@ -68,6 +72,7 @@ extension DaemonData {
             case defaultModelId = "default"
             case tierOrder = "tier_order"
             case favorites
+            case deploymentVerifiedAtUnix = "deployment_verified_at_unix"
         }
 
         public init(from decoder: Decoder) throws {
@@ -76,6 +81,8 @@ extension DaemonData {
             defaultModelId = try container.decodeIfPresent(String.self, forKey: .defaultModelId)
             tierOrder = try container.decodeIfPresent([String].self, forKey: .tierOrder) ?? []
             favorites = try container.decodeIfPresent([String].self, forKey: .favorites) ?? []
+            deploymentVerifiedAtUnix = try container.decodeIfPresent(
+                [String: UInt64].self, forKey: .deploymentVerifiedAtUnix) ?? [:]
         }
     }
 

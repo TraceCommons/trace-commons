@@ -26,6 +26,7 @@ pub(crate) async fn handle_summary(shared: &DaemonShared, req: &Request) -> Resp
     };
     let ledger = shared.routing_ledger();
     super::managed_history::refresh(shared).await;
+    shared.chat.arm_ledger_if_enabled(shared);
     shared.chat.ledger().refresh().await;
     let primary = match ledger.as_ref() {
         Some(ledger) => ledger.read_summary(since).await,

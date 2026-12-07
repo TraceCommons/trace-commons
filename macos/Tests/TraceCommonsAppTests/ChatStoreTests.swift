@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import TCDesign
 @testable import TCShellCore
 import XCTest
@@ -80,7 +82,62 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertEqual(ChatTierTone.tagTone(tier: "incognito", proof: .verified), .ask)
     }
 
+    func test_transcriptFollowsGrowthUntilReaderScrollsAway() {
+        var follow = ChatScrollFollow()
+        func scroll(top: CGFloat, height: CGFloat, viewport: CGFloat = 400) {
+            follow.update(frame: CGRect(x: 0, y: top, width: 600, height: height), viewportHeight: viewport)
+        }
+        scroll(top: -100, height: 500)
+        scroll(top: -100, height: 580)
+        XCTAssertTrue(follow.isFollowing)
+
+        scroll(top: -55, height: 580)
+        XCTAssertFalse(follow.isFollowing)
+        scroll(top: -55, height: 650)
+        scroll(top: -55, height: 650, viewport: 570)
+        XCTAssertFalse(follow.isFollowing)
+
+        scroll(top: -71, height: 650, viewport: 570)
+        XCTAssertTrue(follow.isFollowing)
+    }
+
     #if DEBUG
+    func test_composerDraftsAndAttachmentsStayWithTheirConversation() async throws {
+        let client = SampleDaemonClient(.normalDay)
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        let thread = try XCTUnwrap(store.threads.first)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).txt")
+        try Data("draft attachment".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        store.draftText = "New chat draft"
+        let newComposerID = store.composerID
+        await store.openThread(thread.id)
+        XCTAssertNotEqual(store.composerID, newComposerID)
+        XCTAssertTrue(store.draftText.isEmpty)
+        store.draftText = "Saved conversation draft"
+        store.addAttachment(from: file)
+        XCTAssertEqual(store.pendingAttachments.count, 1)
+
+        store.startNewChat()
+        XCTAssertEqual(store.draftText, "New chat draft")
+        XCTAssertTrue(store.pendingAttachments.isEmpty)
+        let regularComposerID = store.composerID
+        store.setTemporaryChat(true)
+        XCTAssertNotEqual(store.composerID, regularComposerID)
+        XCTAssertTrue(store.draftText.isEmpty)
+        store.draftText = "Temporary draft"
+        store.addAttachment(from: file)
+
+        await store.openThread(thread.id)
+        XCTAssertEqual(store.draftText, "Saved conversation draft")
+        XCTAssertEqual(store.pendingAttachments.map(\.displayName), [file.lastPathComponent])
+        store.startNewChat(temporary: true)
+        XCTAssertTrue(store.draftText.isEmpty)
+        XCTAssertTrue(store.pendingAttachments.isEmpty)
+    }
+
     func test_sampleStreamingLifecycleAndReceiptSettlement() async throws {
         let defaults = isolatedDefaults()
         let client = SampleDaemonClient(.normalDay)
@@ -131,17 +188,239 @@ final class ChatStoreTests: XCTestCase {
     }
 
     func test_stopStreamingCancelsActiveTurn() async throws {
-        let client = SampleDaemonClient(.normalDay)
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let client = SampleDaemonClient(.normalDay) { previousChunks in
+            if previousChunks == 1 {
+                for await _ in gate.stream {}
+            }
+        }
         let store = ChatStore(client: client, defaults: isolatedDefaults())
         store.attach(client)
+        let runner = Task { await store.run() }
+        defer { runner.cancel() }
+        try await waitForChat { store.phase == .loaded }
+
+        let window = hostChatWindow(store)
+        defer { window.close() }
+        try submitThroughComposer("Cancel me", in: window)
+        try await waitForChat { !(store.latestAssistantMessage?.content.isEmpty ?? true) }
+        XCTAssertTrue(store.isStreaming)
+        await store.stopStreaming()
+        gate.continuation.finish()
+        try await waitForChat { !store.isStreaming }
+        XCTAssertEqual(store.latestAssistantMessage?.status, .cancelled)
+        XCTAssertFalse(try XCTUnwrap(store.latestAssistantMessage).content.isEmpty)
+
+        try submitThroughComposer("Follow up", in: window)
+        try await waitForChat { store.latestAssistantMessage?.status == .complete }
+        XCTAssertTrue(store.messages.contains { $0.content == "Follow up" })
+    }
+
+    func test_temporaryTurnStaysOutOfReopenedChatHistory() async throws {
+        let client = SampleDaemonClient(.normalDay)
+        let defaults = isolatedDefaults()
+        let store = ChatStore(client: client, defaults: defaults)
+        let runner = Task { await store.run() }
+        defer { runner.cancel() }
+        try await waitForChat { store.phase == .loaded }
+
+        store.setTemporaryChat(true)
+        let window = hostChatWindow(store)
+        try submitThroughComposer("Temporary turn", in: window)
+        try await waitForChat { store.latestAssistantMessage?.status == .complete }
+        let temporaryID = try XCTUnwrap(store.activeThread?.id)
+        store.draftText = "Temporary unsent text"
+        window.contentView = nil
+        window.close()
+        try await waitForChat { !store.isTemporaryActive }
+        XCTAssertTrue(store.draftText.isEmpty)
+
         await store.load()
+        let reopenedWindow = hostChatWindow(store)
+        defer { reopenedWindow.close() }
+        XCTAssertNil(store.activeThread)
+        XCTAssertTrue(store.messages.isEmpty)
+        XCTAssertFalse(store.threads.contains { $0.id == temporaryID })
+    }
+
+    func test_stopRecoversWhenCompletionEventWasMissed() async throws {
+        let client = SampleDaemonClient(.normalDay) { _ in }
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        await store.send(promptOverride: "Complete while disconnected from events")
+        let threadID = try XCTUnwrap(store.activeThread?.id)
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while clock.now < deadline {
+            let thread = try await client.chatGetThread(threadId: threadID)
+            if thread.messages.last?.status == .complete { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(store.isStreaming)
+        await store.stopStreaming()
+        XCTAssertFalse(store.isStreaming)
+        XCTAssertFalse(store.isStopping)
+        XCTAssertEqual(store.latestAssistantMessage?.status, .complete)
+    }
+
+    /// Leaving a temporary chat deletes it from the daemon, whose RAM-only
+    /// store would otherwise keep its prompt and reply until the daemon exits.
+    func test_leavingATemporaryChatDeletesItFromTheDaemon() async throws {
+        let client = SampleDaemonClient(.normalDay) { _ in }
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        store.setTemporaryChat(true)
+        await store.send(promptOverride: "Temporary prompt")
+        let temporaryID = try XCTUnwrap(store.activeThread?.id)
+        _ = try await client.chatGetThread(threadId: temporaryID)
 
         store.startNewChat()
-        await store.send(promptOverride: "Cancel me")
+
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        var deleted = false
+        while !deleted, clock.now < deadline {
+            do {
+                _ = try await client.chatGetThread(threadId: temporaryID)
+                try await Task.sleep(for: .milliseconds(10))
+            } catch {
+                deleted = true
+            }
+        }
+        XCTAssertTrue(deleted, "the temporary thread must be deleted from the daemon")
+    }
+
+    /// Opening a thread shows its model for that thread only: a new chat
+    /// goes back to the default, never to the Incognito model just viewed.
+    func test_openingAnIncognitoThreadLeavesTheNewChatDefault() async throws {
+        let client = SampleDaemonClient(.normalDay)
+        let defaults = isolatedDefaults()
+        let store = ChatStore(client: client, defaults: defaults)
+        await store.load()
+        XCTAssertEqual(store.activeModelId, "Qwen/Qwen3.8-27B")
+
+        await store.openThread(SampleDaemonData.sampleChatThreadIncognitoId)
+        XCTAssertEqual(store.activeModelId, "openai/gpt-6-sol")
+
+        store.startNewChat()
+        XCTAssertEqual(store.activeModelId, "Qwen/Qwen3.8-27B")
+        XCTAssertEqual(defaults.string(forKey: ChatStore.selectedModelKey), "Qwen/Qwen3.8-27B")
+    }
+
+    /// A resync takes the reply the daemon finished while events were lost,
+    /// and a delta from a stream the store no longer owns is not appended.
+    func test_resyncRefetchesTheTurnAndStaleDeltasAreDropped() async throws {
+        let client = SampleDaemonClient(.normalDay) { _ in }
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.load()
+        // No `run()`: every stream event is lost.
+        await store.send(promptOverride: "Finish while events are dropped")
+        let threadID = try XCTUnwrap(store.activeThread?.id)
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        var finished: DaemonData.ChatMessage?
+        while finished == nil, clock.now < deadline {
+            let thread = try await client.chatGetThread(threadId: threadID)
+            if let last = thread.messages.last, last.status == .complete { finished = last }
+            else { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        let reply = try XCTUnwrap(finished)
         XCTAssertTrue(store.isStreaming)
-        store.stopStreaming()
+
+        await store.handleEvent(.resyncRequired)
         XCTAssertFalse(store.isStreaming)
-        XCTAssertEqual(store.latestAssistantMessage?.status, .cancelled)
+        XCTAssertEqual(store.latestAssistantMessage?.id, reply.id)
+        XCTAssertEqual(store.latestAssistantMessage?.content, reply.content)
+        XCTAssertEqual(store.latestAssistantMessage?.status, .complete)
+
+        await store.handleEvent(.chatStreamDelta(DaemonData.ChatStreamDelta(
+            streamId: "abandoned-stream", threadId: threadID, messageId: reply.id, seq: 99, delta: " again")))
+        XCTAssertEqual(store.latestAssistantMessage?.content, reply.content)
+    }
+
+    /// A cancel the daemon accepted whose `done` never arrives does not
+    /// leave the turn stopping forever.
+    func test_stopSettlesWhenTheDoneEventNeverArrives() async throws {
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        let client = SampleDaemonClient(.normalDay) { previousChunks in
+            if previousChunks == 1 {
+                for await _ in gate.stream {}
+            }
+        }
+        let store = ChatStore(client: client, defaults: isolatedDefaults(), stopTimeout: .milliseconds(100))
+        await store.load()
+        // No `run()`: the `done` event never reaches the store.
+        await store.send(promptOverride: "Never reports done")
+        XCTAssertTrue(store.isStreaming)
+        await store.stopStreaming()
+        XCTAssertTrue(store.isStopping)
+
+        try await waitForChat { !store.isStopping }
+        XCTAssertFalse(store.isStreaming)
+        XCTAssertNotEqual(store.latestAssistantMessage?.status, .streaming)
+    }
+
+    /// Every failed action shows a label: the daemon's own, or the generic
+    /// one for a failure without one.
+    func test_everyFailedActionShowsAnErrorLabel() {
+        XCTAssertEqual(
+            ChatStore.extractChatErrorLabel(DaemonDataError.daemon(code: "busy", message: "chat-stream-already-active")),
+            "chat-stream-already-active")
+        let unlabelled: [Error] = [
+            DaemonDataError.unreachable,
+            DaemonDataError.daemon(code: "internal", message: ""),
+            DaemonDataError.undecodable(method: "chat_send_message"),
+            CancellationError(),
+        ]
+        for error in unlabelled {
+            XCTAssertEqual(ChatStore.extractChatErrorLabel(error), ChatStore.genericErrorLabel, "\(error)")
+        }
+        XCTAssertNil(ChatStore.extractChatErrorLabel(DaemonDataError.notAvailableYet(method: "chat_list_models")))
+    }
+
+    private func hostChatWindow(_ store: ChatStore) -> NSWindow {
+        _ = NSApplication.shared
+        let model = AppModel()
+        model.setStartupForTesting(.running)
+        let bounds = NSRect(x: 0, y: 0, width: 1000, height: 720)
+        let view = ChatWindowView(capture: .init(store: store), navigation: MainWindowNavigation())
+            .environmentObject(model)
+            .frame(width: bounds.width, height: bounds.height)
+        let window = NSWindow(contentRect: bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let hosting = NSHostingView(rootView: view)
+        window.contentView = hosting
+        hosting.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        return window
+    }
+
+    private func submitThroughComposer(_ text: String, in window: NSWindow) throws {
+        let content = try XCTUnwrap(window.contentView)
+        content.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(editableTextView(in: content))
+        editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+        let enter = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: "\r",
+            charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        editor.keyDown(with: enter)
+    }
+
+    private func editableTextView(in view: NSView) -> NSTextView? {
+        if let editor = view as? NSTextView, editor.isEditable { return editor }
+        return view.subviews.lazy.compactMap { self.editableTextView(in: $0) }.first
+    }
+
+    private func waitForChat(_ condition: () -> Bool) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while !condition(), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertTrue(condition(), "Chat did not reach the expected state")
     }
 
     func test_pendingSendAcknowledgementBlocksConcurrentSend() async throws {
@@ -180,6 +459,8 @@ final class ChatStoreTests: XCTestCase {
         }
         XCTAssertEqual(transport.sendCalls, 1)
         XCTAssertTrue(store.isStreaming, "pending send ack must count as streaming")
+        store.startNewChat()
+        XCTAssertTrue(store.isStreaming)
 
         await store.send(promptOverride: "Second concurrent prompt")
         XCTAssertEqual(transport.sendCalls, 1, "concurrent send while awaiting ack must be rejected")

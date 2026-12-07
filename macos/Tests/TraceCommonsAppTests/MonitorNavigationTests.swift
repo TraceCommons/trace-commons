@@ -423,22 +423,26 @@ final class MonitorNavigationTests: XCTestCase {
                     dismissWindow(id: WindowID.chat)
                     dismissWindow(id: WindowID.monitor)
                     OpenMonitor.request()
-                case .chat:
-                    OpenMonitor.request(activate: false)
                 case .monitor:
-                    if !chatPrimary { dismissWindow(id: WindowID.chat) }
                     OpenMonitor.request(activate: false)
-                case .focusedChat:
+                case .focusedMonitor:
+        """), "first run must open alone, and a refused daemon's Monitor quietly")
+        XCTAssertTrue(main.contains("""
                     guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
                     OpenMonitor.request()
-                case .focusedMonitor:
-        """), "first run must open alone, and a refused daemon's primary window quietly")
+                case .focusedChat:
+        """), "a launch the person started opens the Monitor in front unless a window is up")
         XCTAssertTrue(main.contains("""
-                    OpenMonitor.request()
-                case .nothing, .wait:
-                    if !chatPrimary { dismissWindow(id: WindowID.chat) }
+                    if chatPrimary, dismissAutoOpenedMonitor() {
+                        OpenMonitor.request(activate: false)
+                    }
+                case .wait:
+                    break
                 }
-        """), "a launch the person started opens the primary window in front unless a window is up; a quiet one opens nothing")
+        """), "a quiet launch opens nothing; with Chat off the Monitor macOS 14 opened stays, as before Chat")
+        XCTAssertTrue(main.contains("""
+                if #available(macOS 15, *) { return false }
+        """), "only the Monitor macOS 14 opens by itself gives way to Chat")
         XCTAssertFalse(main.contains("launchActivates"), "the launch no longer opens a quiet window for an onboarded install")
     }
 
@@ -457,11 +461,22 @@ final class MonitorNavigationTests: XCTestCase {
         """))
         XCTAssertTrue(main.contains("chat.defaultLaunchBehavior(.suppressed)"))
         XCTAssertTrue(main.contains("monitor.defaultLaunchBehavior(.suppressed)"))
-        XCTAssertTrue(main.contains("PrimaryLaunch.launch(ChatScene("))
-        XCTAssertTrue(main.contains("PrimaryLaunch.launchMonitor(MonitorScene("))
+        XCTAssertEqual(main.components(separatedBy: "defaultLaunchBehavior(.suppressed)").count - 1, 2,
+                       "only Chat and the Monitor are suppressed; first run, Settings and About keep their modifiers")
+        // macOS 14 opens the first window scene by itself: the Monitor, so a
+        // launch with Chat off is the launch from before Chat.
+        let monitorScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchMonitor(MonitorScene("))
+        let chatScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchChat(ChatScene("))
+        XCTAssertLessThan(monitorScene.lowerBound, chatScene.lowerBound, "the Monitor is declared before Chat")
         XCTAssertEqual(main.components(separatedBy: "Window(\"Monitor\", id: WindowID.monitor)").count - 1, 1,
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)
+        // New Chat and Chat exist only with `chat_main_experience` on; off,
+        // File > New is the system's own.
+        XCTAssertTrue(main.contains("""
+                if chatMenu.enabled {
+                    CommandGroup(replacing: .newItem) {
+        """))
     }
 
     /// The Launcher holds a request made before the core has said, and
@@ -469,7 +484,10 @@ final class MonitorNavigationTests: XCTestCase {
     func test_theLauncherHoldsARequestUntilTheCoreAnswers() throws {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
-                if LaunchRouting.holdsForCore(destination, onboardingKnown: model.onboardingKnown) {
+                if LaunchRouting.holdsForCore(
+                    destination, onboardingKnown: model.onboardingKnown,
+                    chatPrimaryKnown: model.launchChatPrimary != nil)
+                {
                     recordDestination(destination)
                     heldDestination = destination
                     holdForCore()
@@ -477,10 +495,10 @@ final class MonitorNavigationTests: XCTestCase {
                 }
         """), "a request before the core answers must wait, keeping its destination")
         XCTAssertTrue(main.contains("""
-                    .onChange(of: snap.onboardingKnown) { _, known in
+                    .onChange(of: snap.onboardingKnown && snap.chatPrimaryKnown) { _, known in
                         if known { releaseHeldRequest() }
                     }
-        """), "the core's answer must release a held request")
+        """), "the core's answer, and the flags', must release a held request")
         XCTAssertTrue(main.contains("""
                     try? await Task.sleep(for: LaunchRouting.coreAnswerDeadline)
                     guard heldForCore else { return }
