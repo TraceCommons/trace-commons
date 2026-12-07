@@ -432,6 +432,12 @@ pub(crate) mod tests {
         let (_dir, shared) = enrolled(true);
         assert!(finish(&shared, None).error.is_none());
         assert!(crate::config::ENROLLMENT_FILES.contains(&DAEMON_SETUP_COMPLETION_FILE));
+        assert!(
+            !shared
+                .store
+                .daemon_path(crate::config::DAEMON_CHAT_DB_FILE)
+                .exists()
+        );
         shared.store.wipe().unwrap();
         assert!(
             !shared
