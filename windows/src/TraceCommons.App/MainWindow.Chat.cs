@@ -694,13 +694,6 @@ public sealed partial class MainWindow
 
         public void OpenLedger() => OpenMonitor(MonitorTab.Inference);
 
-        /// <summary>
-        /// The Mac sets <c>pendingManagedLaunch</c> and opens Private AI; this
-        /// shell's Private AI tab has no launch request to set from outside,
-        /// so the tab opens and the tool is started there (Not ported, listed).
-        /// </summary>
-        public void LaunchTool(string slug) => OpenMonitor(MonitorTab.Inference);
-
         /// <summary>Sign-in lives on the Private AI tab in this shell; Chat opens it there (Not ported, listed).</summary>
         public void StartNearAiSignIn() => OpenMonitor(MonitorTab.Inference);
 

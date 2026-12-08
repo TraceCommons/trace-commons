@@ -106,8 +106,6 @@ enum ChatWords {
     static var composerAccessibility: String { table?.composerAccessibility ?? "" }
     static var attach: String { table?.attach ?? "" }
     static var attachAccessibility: String { table?.attachAccessibility ?? "" }
-    static var tools: String { table?.tools ?? "" }
-    static var toolsAccessibility: String { table?.toolsAccessibility ?? "" }
     static var collectTrace: String { table?.collectTrace ?? "" }
     static var collectTraceAccessibility: String { table?.collectTraceAccessibility ?? "" }
     static var collectTraceHint: String { table?.collectTraceHint ?? "" }
@@ -179,10 +177,6 @@ enum ChatWords {
 
     static func inspectReceiptLabel(proof: String, model: String) -> String {
         table?.inspectReceiptLabel(proof: proof, model: model) ?? ""
-    }
-
-    static func launchToolLabel(tool: String) -> String {
-        table?.launchToolLabel(tool: tool) ?? ""
     }
 
     static func errorMessage(for label: String?) -> String {

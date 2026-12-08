@@ -121,9 +121,6 @@ public interface IChatHost
     /// <summary>Opens the Monitor's Private AI tab, where the ledger is (AttestationReceiptDrawer onOpenLedger).</summary>
     void OpenLedger();
 
-    /// <summary><c>model.pendingManagedLaunch = slug</c> and the Monitor's Private AI tab (ChatWindowView.swift:308-311).</summary>
-    void LaunchTool(string slug);
-
     void StartNearAiSignIn();
 
     void AddFunds();

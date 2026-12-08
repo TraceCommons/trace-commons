@@ -7,16 +7,13 @@ import UniformTypeIdentifiers
 
 /// Floating 720pt bottom composer with auto-growing `NSTextView` (`Return` sends,
 /// `Shift+Return` newline), local UTF-8 attachment picker (`NSOpenPanel`),
-/// `Tools` launcher menu, opt-in `Collect trace` toggle (off by default,
+/// opt-in `Collect trace` toggle (off by default,
 /// disabled in Temporary / pre-onboarding), inline sign-in / add-funds recovery,
 /// and the 1-line Rust tier disclosure beneath.
 struct ChatComposerView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var store: ChatStore
     let isDisabledByCore: Bool
-    let onLaunchTool: (String) -> Void
-
-    private static let toolSlugs = ["claude", "codex", "opencode"]
 
     private var balanceOffersSignIn: Bool {
         NearAiSignInOffer.balanceOffers(
@@ -193,34 +190,6 @@ struct ChatComposerView: View {
             .buttonStyle(GlassButtonStyle(.glass, size: .inline))
             .disabled(isInputDisabled || store.isStreaming)
             .accessibilityLabel(ChatWords.attachAccessibility)
-
-            Menu {
-                ForEach(Self.toolSlugs, id: \.self) { slug in
-                    let toolTitle = model.managedText(slug)
-                    Button(toolTitle) {
-                        onLaunchTool(slug)
-                    }
-                    .accessibilityLabel(ChatWords.launchToolLabel(tool: toolTitle))
-                }
-            } label: {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: "terminal")
-                        .glassGlyph(11, weight: .medium)
-                        .accessibilityHidden(true)
-                    Text(ChatWords.tools)
-                        .lineLimit(1)
-                }
-                .glassType(GlassTokens.TypeScale.label.weight(.semibold))
-                .foregroundStyle(GlassColor.textPrimary)
-                .padding(.horizontal, GlassTokens.Space.s5)
-                .frame(minHeight: GlassTokens.Size.controlLarge)
-                .glassSurface(.control, hover: GlassTokens.Color.controlHover)
-            }
-            .menuStyle(.button)
-            .buttonStyle(GlassPressStyle())
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(ChatWords.toolsAccessibility)
 
             Toggle(
                 ChatWords.collectTrace,

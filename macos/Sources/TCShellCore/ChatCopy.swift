@@ -6,21 +6,18 @@ public struct ChatStarterCopy: Decodable, Equatable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let subtitle: String
-    public let prompt: String?
-    public let launchTool: String?
+    public let prompt: String
 
     public init(
         id: String,
         title: String,
         subtitle: String,
-        prompt: String? = nil,
-        launchTool: String? = nil
+        prompt: String
     ) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
         self.prompt = prompt
-        self.launchTool = launchTool
     }
 
     enum CodingKeys: String, CodingKey {
@@ -28,7 +25,6 @@ public struct ChatStarterCopy: Decodable, Equatable, Sendable, Identifiable {
         case title
         case subtitle
         case prompt
-        case launchTool = "launch_tool"
     }
 
     /// The wire fields this shell decodes on each starter entry.
@@ -37,11 +33,10 @@ public struct ChatStarterCopy: Decodable, Equatable, Sendable, Identifiable {
         "title",
         "subtitle",
         "prompt",
-        "launch_tool",
     ]
 
     public var isWhole: Bool {
-        !id.isEmpty && !title.isEmpty && !subtitle.isEmpty
+        !id.isEmpty && !title.isEmpty && !subtitle.isEmpty && !prompt.isEmpty
     }
 }
 
@@ -161,9 +156,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let composerAccessibility: String
     public let attach: String
     public let attachAccessibility: String
-    public let tools: String
-    public let toolsAccessibility: String
-    public let launchToolAccessibility: String
     public let collectTrace: String
     public let collectTraceAccessibility: String
     public let collectTraceHint: String
@@ -284,9 +276,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case composerAccessibility = "composer_accessibility"
         case attach
         case attachAccessibility = "attach_accessibility"
-        case tools
-        case toolsAccessibility = "tools_accessibility"
-        case launchToolAccessibility = "launch_tool_accessibility"
         case collectTrace = "collect_trace"
         case collectTraceAccessibility = "collect_trace_accessibility"
         case collectTraceHint = "collect_trace_hint"
@@ -411,9 +400,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "composer_accessibility",
         "attach",
         "attach_accessibility",
-        "tools",
-        "tools_accessibility",
-        "launch_tool_accessibility",
         "collect_trace",
         "collect_trace_accessibility",
         "collect_trace_hint",
@@ -478,8 +464,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.receiptCopyPromptHashAccessibility, copy.receiptCopyResponseHashAccessibility,
             copy.receiptOpenLedger, copy.receiptOpenLedgerAccessibility,
             copy.composerPlaceholder, copy.composerAccessibility,
-            copy.attach, copy.attachAccessibility, copy.tools, copy.toolsAccessibility,
-            copy.launchToolAccessibility, copy.collectTrace, copy.collectTraceAccessibility,
+            copy.attach, copy.attachAccessibility, copy.collectTrace, copy.collectTraceAccessibility,
             copy.collectTraceHint, copy.collectTraceDisabledTemporaryHint,
             copy.send, copy.sendAccessibility, copy.stop, copy.stopAccessibility,
             copy.tierDisclosureNearAi, copy.tierDisclosureExternal,
@@ -583,9 +568,5 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
 
     public func inspectReceiptLabel(proof: String, model: String) -> String {
         format(inspectReceiptAccessibility, values: ["proof": proof, "model": model])
-    }
-
-    public func launchToolLabel(tool: String) -> String {
-        format(launchToolAccessibility, values: ["tool": tool])
     }
 }

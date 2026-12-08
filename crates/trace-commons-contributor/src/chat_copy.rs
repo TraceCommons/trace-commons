@@ -21,7 +21,6 @@ use crate::managed::models::ModelTier;
 pub const CHAT_PLACEHOLDERS: &[&str] = &[
     "model",
     "count",
-    "tool",
     "tier",
     "title",
     "language",
@@ -72,13 +71,8 @@ pub struct ChatStarterCopy {
     pub title: String,
     /// Short card subtitle. DRAFT, NEEDS APPROVAL.
     pub subtitle: String,
-    /// Prompt text inserted/sent for prompt starters; `None` for tool launchers.
-    /// DRAFT, NEEDS APPROVAL.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
-    /// Coding tool identifier (`"claude"`) when clicking launches Monitor -> Private AI.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub launch_tool: Option<String>,
+    /// Prompt text inserted/sent when the card is chosen. DRAFT, NEEDS APPROVAL.
+    pub prompt: String,
 }
 
 /// Complete Gateway Chat UI copy table exported across the C ABI.
@@ -178,7 +172,7 @@ pub struct ChatCopy {
     /// Active model and tier summary while Temporary is on (`{model}`, `{tier}`).
     /// DRAFT, NEEDS APPROVAL.
     pub empty_subtitle_temporary: String,
-    /// Four starter cards (3 prompts + 1 coding tool launcher). DRAFT, NEEDS APPROVAL.
+    /// Three prompt starter cards. DRAFT, NEEDS APPROVAL.
     pub starters: Vec<ChatStarterCopy>,
 
     // -- Thread actions & Rule 5 accessible names ---------------------------
@@ -282,12 +276,6 @@ pub struct ChatCopy {
     pub attach: String,
     /// Accessible name for [`Self::attach`]. DRAFT, NEEDS APPROVAL.
     pub attach_accessibility: String,
-    /// Visible Tools dropdown label. DRAFT, NEEDS APPROVAL.
-    pub tools: String,
-    /// Accessible name for [`Self::tools`]. DRAFT, NEEDS APPROVAL.
-    pub tools_accessibility: String,
-    /// Accessible name for a coding tool item (`{tool}`). DRAFT, NEEDS APPROVAL.
-    pub launch_tool_accessibility: String,
     /// Visible Collect trace toggle label (off by default). DRAFT, NEEDS APPROVAL.
     pub collect_trace: String,
     /// Accessible name for [`Self::collect_trace`]. DRAFT, NEEDS APPROVAL.
@@ -494,38 +482,22 @@ pub fn chat_copy() -> ChatCopy {
                 id: "audit".to_owned(),
                 title: "Audit webhook handler".to_owned(),
                 subtitle: "Check Rust code for idempotency races".to_owned(),
-                prompt: Some(
-                    "Review webhook_handler.rs for idempotency race conditions and missing signature verification."
-                        .to_owned(),
-                ),
-                launch_tool: None,
+                prompt: "Review webhook_handler.rs for idempotency race conditions and missing signature verification."
+                    .to_owned(),
             },
             ChatStarterCopy {
                 id: "tdx".to_owned(),
                 title: "Explain TDX attestation".to_owned(),
                 subtitle: "How MRTD and quote hashes verify enclaves".to_owned(),
-                prompt: Some(
-                    "How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?"
-                        .to_owned(),
-                ),
-                launch_tool: None,
+                prompt: "How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?"
+                    .to_owned(),
             },
             ChatStarterCopy {
                 id: "sqlite".to_owned(),
                 title: "Write SQLite WAL test".to_owned(),
                 subtitle: "Generate an isolated Rust integration test".to_owned(),
-                prompt: Some(
-                    "Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers."
-                        .to_owned(),
-                ),
-                launch_tool: None,
-            },
-            ChatStarterCopy {
-                id: "claude-code".to_owned(),
-                title: "Launch Claude Code in Private AI".to_owned(),
-                subtitle: "Open coding session in Gateway Monitor".to_owned(),
-                prompt: None,
-                launch_tool: Some("claude".to_owned()),
+                prompt: "Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers."
+                    .to_owned(),
             },
         ],
 
@@ -625,12 +597,6 @@ pub fn chat_copy() -> ChatCopy {
         attach: "Attach".to_owned(),
         // DRAFT, NEEDS APPROVAL
         attach_accessibility: "Attach local file".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        tools: "Tools".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        tools_accessibility: "Launch coding tool in Private AI".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        launch_tool_accessibility: "Launch {tool} in Private AI".to_owned(),
         // DRAFT, NEEDS APPROVAL
         collect_trace: "Collect trace".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -810,20 +776,9 @@ mod tests {
     }
 
     #[test]
-    fn chat_copy_includes_four_starters_with_three_prompts_and_one_tool_launcher() {
+    fn chat_copy_has_three_prompt_starters() {
         let copy = chat_copy();
-        assert_eq!(copy.starters.len(), 4);
-        let prompts = copy.starters.iter().filter(|s| s.prompt.is_some()).count();
-        let launchers = copy
-            .starters
-            .iter()
-            .filter(|s| s.launch_tool.is_some())
-            .count();
-        assert_eq!(prompts, 3);
-        assert_eq!(launchers, 1);
-        assert_eq!(
-            copy.starters.iter().find_map(|s| s.launch_tool.as_deref()),
-            Some("claude")
-        );
+        assert_eq!(copy.starters.len(), 3);
+        assert!(copy.starters.iter().all(|s| !s.prompt.is_empty()));
     }
 }

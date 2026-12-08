@@ -233,8 +233,7 @@ struct ChatWindowView: View {
                             disabled: isCoreUnavailable,
                             onSelectPrompt: { prompt in
                                 Task { await store.send(promptOverride: prompt) }
-                            },
-                            onLaunchTool: launchTool)
+                            })
                     } else {
                         ChatThreadView(
                             messages: store.messages,
@@ -253,8 +252,7 @@ struct ChatWindowView: View {
 
                 ChatComposerView(
                     store: store,
-                    isDisabledByCore: isCoreUnavailable,
-                    onLaunchTool: launchTool)
+                    isDisabledByCore: isCoreUnavailable)
             }
         }
     }
@@ -305,11 +303,6 @@ struct ChatWindowView: View {
                 store.closeReceiptDrawer()
             }
         }
-    }
-
-    private func launchTool(_ slug: String) {
-        model.pendingManagedLaunch = slug
-        OpenMonitor.request(.inference)
     }
 
     private func openSettingsWindow() {

@@ -254,7 +254,7 @@ internal sealed class ChatComposer
     }
 
     /// <summary>
-    /// The toolbar (:180-266), spaced s3: Attach, Tools, Collect trace, a
+    /// The toolbar (:180-266), spaced s3: Attach, Collect trace, a
     /// spacer, the tier's dot, then Stop while a reply streams or Send.
     /// </summary>
     private void RefreshToolbar()
@@ -278,33 +278,6 @@ internal sealed class ChatComposer
             () => _ = PickAttachmentsAsync());
         attach.IsEnabled = !_context.IsInputDisabled && !store.IsStreaming;
         Add(attach);
-
-        // Tools: terminal at 11 and the word, padded s5, at least 28 high,
-        // on the control fill; a menu of the three tools by their managed titles.
-        var tools = new Button
-        {
-            Content = ChatLook.Label(
-                ChatLook.Glyph("terminal", 11, "TcInkPrimaryBrush"),
-                ChatLook.Text(Words.Word("tools"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600)),
-            Padding = new Thickness(GlassTokens.Space.S5, 0, GlassTokens.Space.S5, 0),
-            MinHeight = GlassTokens.Size.ControlLarge,
-            CornerRadius = new CornerRadius(GlassTokens.Radius.Control),
-            Background = ThemeBrushes.Get("TcGlassControlBrush"),
-            BorderThickness = new Thickness(0),
-        };
-        AutomationProperties.SetName(tools, Words.Word("tools_accessibility"));
-        var menu = new MenuFlyout();
-        foreach (string slug in ChatPresentation.ToolSlugs)
-        {
-            string title = _context.Host.ManagedText(slug);
-            var item = new MenuFlyoutItem { Text = title };
-            AutomationProperties.SetName(item, Words.LaunchToolLabel(title));
-            item.Click += (_, _) => _context.Host.LaunchTool(slug);
-            menu.Items.Add(item);
-        }
-
-        tools.Flyout = menu;
-        Add(tools);
 
         // Collect trace: the word in secondary caption and the glass switch;
         // off while the core is out, a temporary chat, or onboarding (:39-43).

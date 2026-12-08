@@ -83,9 +83,6 @@ public static class ChatPresentation
     /// <summary>How long Copy reads Copied (ChatThreadView.swift:223, AttestationReceiptDrawer.swift:232).</summary>
     public static readonly TimeSpan CopiedFor = TimeSpan.FromSeconds(1.5);
 
-    /// <summary>The tools the composer's menu launches, in order (ChatComposerView.swift:19).</summary>
-    public static readonly IReadOnlyList<string> ToolSlugs = new[] { "claude", "codex", "opencode" };
-
     /// <summary>The tier order when the catalog gives none (ChatModelPickerView.swift:24).</summary>
     public static readonly IReadOnlyList<string> DefaultTierOrder = new[] { "near_ai", "external", "incognito" };
 
@@ -172,21 +169,12 @@ public static class ChatPresentation
     public static string CollectTraceHelpKey(bool temporary) =>
         temporary ? "collect_trace_disabled_temporary_hint" : "collect_trace_hint";
 
-    /// <summary>
-    /// A starter card is disabled only when it sends a prompt and the core is
-    /// unavailable; a tool launcher stays enabled (ChatEmptyStateView.swift:96).
-    /// </summary>
+    /// <summary>A starter card sends a prompt, so it is disabled while the core is unavailable (ChatEmptyStateView.swift).</summary>
     public static bool StarterEnabled(ChatStarter starter, bool coreUnavailable) =>
-        starter.LaunchTool is not null || !coreUnavailable;
+        !coreUnavailable;
 
     public static bool StarterEnabled(ChatStarter starter, ChatHostSnapshot host, bool storeAwaiting = false, bool storeCoreDown = false) =>
         StarterEnabled(starter, CoreUnavailable(host, storeAwaiting, storeCoreDown));
-
-    /// <summary>What a starter does: a tool to launch, else a prompt to send, else nothing (:63-69).</summary>
-    public static (string? LaunchTool, string? Prompt) StarterAction(ChatStarter starter) =>
-        starter.LaunchTool is { Length: > 0 } tool ? (tool, null)
-        : starter.Prompt is { Length: > 0 } prompt ? (null, prompt)
-        : (null, null);
 
     /// <summary>
     /// A tier's pill tone, and a proof's when there is one
