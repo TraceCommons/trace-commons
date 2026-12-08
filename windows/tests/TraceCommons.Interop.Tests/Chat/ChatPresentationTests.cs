@@ -56,12 +56,9 @@ public sealed class ChatPresentationTests
         Assert.Equal(ChatRecovery.Plain, ChatPresentation.Recovery("chat-upstream-failed"));
         Assert.Equal(ChatRecovery.None, ChatPresentation.Recovery(null));
 
-        var prompt = new ChatStarter("s", "T", "S", "do it", null);
-        var tool = new ChatStarter("t", "T", "S", null, "claude");
+        var prompt = new ChatStarter("s", "T", "S", "do it");
         Assert.False(ChatPresentation.StarterEnabled(prompt, coreUnavailable: true));
-        Assert.True(ChatPresentation.StarterEnabled(tool, coreUnavailable: true));
-        Assert.Equal(("claude", (string?)null), ChatPresentation.StarterAction(tool));
-        Assert.Equal(((string?)null, "do it"), ChatPresentation.StarterAction(prompt));
+        Assert.True(ChatPresentation.StarterEnabled(prompt, coreUnavailable: false));
     }
 
     /// <summary>The picker's groups (ChatModelPickerView.swift:22-41) and the receipt's usage line (AttestationReceiptDrawer.swift:186-209).</summary>

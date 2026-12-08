@@ -7,10 +7,10 @@ using System.Text.Json;
 namespace TraceCommons.Interop.Chat;
 
 /// <summary>
-/// One empty-state starter (<c>ChatStarterCopy</c>, ChatCopy.swift:5-46): a
-/// prompt to send, or a tool to launch when <see cref="LaunchTool"/> is set.
+/// One empty-state starter (<c>ChatStarterCopy</c>, ChatCopy.swift): a
+/// prompt to send.
 /// </summary>
-public sealed record ChatStarter(string Id, string Title, string Subtitle, string? Prompt, string? LaunchTool);
+public sealed record ChatStarter(string Id, string Title, string Subtitle, string Prompt);
 
 /// <summary>
 /// The Chat words, decoded all or nothing from <c>tc_chat_copy_json</c> as
@@ -53,8 +53,7 @@ public sealed class ChatWords
         "receipt_copy_prompt_hash_accessibility", "receipt_copy_response_hash_accessibility",
         "receipt_open_ledger", "receipt_open_ledger_accessibility",
         "composer_placeholder", "composer_accessibility",
-        "attach", "attach_accessibility", "tools", "tools_accessibility",
-        "launch_tool_accessibility", "collect_trace", "collect_trace_accessibility",
+        "attach", "attach_accessibility", "collect_trace", "collect_trace_accessibility",
         "collect_trace_hint", "collect_trace_disabled_temporary_hint",
         "send", "send_accessibility", "stop", "stop_accessibility",
         "tier_disclosure_near_ai", "tier_disclosure_external",
@@ -179,7 +178,7 @@ public sealed class ChatWords
         }
     }
 
-    /// <summary>One starter: id, title and subtitle required and non-empty; prompt and tool optional (ChatCopy.swift:43-45).</summary>
+    /// <summary>One starter: id, title, subtitle and prompt, each required and non-empty (ChatCopy.swift).</summary>
     private static ChatStarter? Starter(JsonElement item)
     {
         if (item.ValueKind != JsonValueKind.Object)
@@ -190,34 +189,13 @@ public sealed class ChatWords
         string? Req(string key) =>
             item.TryGetProperty(key, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-        bool OptOk(string key, out string? value)
-        {
-            value = null;
-            if (!item.TryGetProperty(key, out JsonElement v) || v.ValueKind == JsonValueKind.Null)
-            {
-                return true;
-            }
-
-            if (v.ValueKind != JsonValueKind.String)
-            {
-                return false;
-            }
-
-            value = v.GetString();
-            return true;
-        }
-
-        if (Req("id") is not { Length: > 0 } id || Req("title") is not { Length: > 0 } title || Req("subtitle") is not { Length: > 0 } subtitle)
+        if (Req("id") is not { Length: > 0 } id || Req("title") is not { Length: > 0 } title || Req("subtitle") is not { Length: > 0 } subtitle
+            || Req("prompt") is not { Length: > 0 } prompt)
         {
             return null;
         }
 
-        if (!OptOk("prompt", out string? prompt) || !OptOk("launch_tool", out string? tool))
-        {
-            return null;
-        }
-
-        return new ChatStarter(id, title, subtitle, prompt, tool);
+        return new ChatStarter(id, title, subtitle, prompt);
     }
 
     /// <summary>The core's table, read once across the C ABI; null when it is unreadable.</summary>
@@ -313,5 +291,4 @@ public sealed class ChatWords
     public string InspectReceiptLabel(string proof, string model) =>
         Format(Word("inspect_receipt_accessibility"), ("proof", proof), ("model", model));
 
-    public string LaunchToolLabel(string tool) => Format(Word("launch_tool_accessibility"), ("tool", tool));
 }
