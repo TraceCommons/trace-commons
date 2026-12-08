@@ -127,7 +127,4 @@ public interface IChatHost
     void StartNearAiSignIn();
 
     void AddFunds();
-
-    /// <summary>Chat on the left half of its monitor's work area, the Monitor on the right (ChatWindowView.swift:327-344).</summary>
-    void SplitView();
 }

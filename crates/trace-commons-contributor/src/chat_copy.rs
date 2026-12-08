@@ -98,10 +98,6 @@ pub struct ChatCopy {
     pub open_monitor: String,
     /// Accessible name for [`Self::open_monitor`]. DRAFT, NEEDS APPROVAL.
     pub open_monitor_accessibility: String,
-    /// Top-bar button tiling Chat and Monitor side by side. DRAFT, NEEDS APPROVAL.
-    pub split_view: String,
-    /// Accessible name for [`Self::split_view`]. DRAFT, NEEDS APPROVAL.
-    pub split_view_accessibility: String,
 
     // -- Sidebar: actions, search, groups, Monitor launcher, account --------
     /// Button starting a new chat thread. DRAFT, NEEDS APPROVAL.
@@ -421,10 +417,6 @@ pub fn chat_copy() -> ChatCopy {
         open_monitor: "Monitor".to_owned(),
         // DRAFT, NEEDS APPROVAL
         open_monitor_accessibility: "Open Gateway Monitor".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        split_view: "Split view".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        split_view_accessibility: "Tile Chat and Monitor side by side".to_owned(),
 
         // DRAFT, NEEDS APPROVAL
         new_chat: "New chat".to_owned(),

@@ -25,7 +25,7 @@ public sealed class ChatWords
     public static readonly IReadOnlyList<string> RequiredWords = new[]
     {
         "window_title", "return_to_chat", "return_to_chat_accessibility",
-        "open_monitor", "open_monitor_accessibility", "split_view", "split_view_accessibility",
+        "open_monitor", "open_monitor_accessibility",
         "new_chat", "new_chat_accessibility", "collapse_sidebar_accessibility",
         "expand_sidebar_accessibility", "search_placeholder", "search_accessibility",
         "group_pinned", "group_today", "group_yesterday", "group_previous_7_days",

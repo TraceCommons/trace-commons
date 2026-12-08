@@ -5,7 +5,7 @@ import TCShellCore
 
 /// Top toolbar of the Chat main pane: sidebar expand (when collapsed), 3-tier
 /// model picker, clickable TEE / Privacy proof pill, Temporary toggle,
-/// persistent Monitor launcher pill, and Split View tiling button.
+/// and persistent Monitor launcher pill.
 struct ChatTopBarView: View {
     let showsSidebar: Bool
     let catalog: DaemonData.ChatModelCatalog?
@@ -25,7 +25,6 @@ struct ChatTopBarView: View {
     let onInspectReceipt: () -> Void
     let onToggleTemporary: () -> Void
     let onOpenMonitor: () -> Void
-    let onSplitView: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
@@ -96,12 +95,6 @@ struct ChatTopBarView: View {
                 }
                 .buttonStyle(GlassButtonStyle(.glass, size: .inline))
                 .accessibilityLabel(ChatWords.openMonitorAccessibility)
-
-                GlassRoundButton(
-                    ChatWords.splitViewAccessibility,
-                    systemImage: "rectangle.split.2x1",
-                    small: true,
-                    action: onSplitView)
             }
             .padding(.horizontal, GlassTokens.Space.s6)
             .padding(.top, GlassTokens.Space.s4)

@@ -58,8 +58,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let returnToChatAccessibility: String
     public let openMonitor: String
     public let openMonitorAccessibility: String
-    public let splitView: String
-    public let splitViewAccessibility: String
 
     // MARK: Sidebar
 
@@ -198,8 +196,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case returnToChatAccessibility = "return_to_chat_accessibility"
         case openMonitor = "open_monitor"
         case openMonitorAccessibility = "open_monitor_accessibility"
-        case splitView = "split_view"
-        case splitViewAccessibility = "split_view_accessibility"
 
         case newChat = "new_chat"
         case newChatAccessibility = "new_chat_accessibility"
@@ -333,8 +329,6 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "return_to_chat_accessibility",
         "open_monitor",
         "open_monitor_accessibility",
-        "split_view",
-        "split_view_accessibility",
         "new_chat",
         "new_chat_accessibility",
         "collapse_sidebar_accessibility",
@@ -456,7 +450,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         }
         let words: [String] = [
             copy.windowTitle, copy.returnToChat, copy.returnToChatAccessibility,
-            copy.openMonitor, copy.openMonitorAccessibility, copy.splitView, copy.splitViewAccessibility,
+            copy.openMonitor, copy.openMonitorAccessibility,
             copy.newChat, copy.newChatAccessibility, copy.collapseSidebarAccessibility,
             copy.expandSidebarAccessibility, copy.searchPlaceholder, copy.searchAccessibility,
             copy.groupPinned, copy.groupToday, copy.groupYesterday, copy.groupPrevious7Days,

@@ -18,8 +18,6 @@ enum ChatWords {
     static var returnToChatAccessibility: String { table?.returnToChatAccessibility ?? "" }
     static var openMonitor: String { table?.openMonitor ?? "" }
     static var openMonitorAccessibility: String { table?.openMonitorAccessibility ?? "" }
-    static var splitView: String { table?.splitView ?? "" }
-    static var splitViewAccessibility: String { table?.splitViewAccessibility ?? "" }
 
     // MARK: Sidebar
 
