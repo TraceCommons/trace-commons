@@ -11,7 +11,7 @@ namespace TraceCommons.App.Chat;
 /// The top bar of the Chat pane (ChatTopBarView.swift): the expand button
 /// while the sidebar is collapsed, the model picker, a spacer of at least
 /// s4, the proof pill of the latest complete reply (opens the receipt),
-/// Temporary, the Monitor button with its badge, and Split View; padded s6
+/// Temporary, and the Monitor button with its badge; padded s6
 /// across, s4 above and s4 below (s1 while temporary, when the temporary
 /// hint follows padded s6 across and s3 below); then a rule.
 /// </summary>
@@ -145,7 +145,6 @@ internal sealed class ChatTopBar
         }
 
         _trailing.Children.Add(ChatLook.InlineButton(monitorLabel, Words.Word("open_monitor_accessibility"), () => _context.Host.OpenMonitor(MonitorTab.Home)));
-        _trailing.Children.Add(ChatLook.RoundButton(Words.Word("split_view_accessibility"), "rectangle.split.2x1", small: true, _context.Host.SplitView));
 
         // The temporary hint under the row, padded s6 across and s3 below.
         _hint.Text = hint;

@@ -431,7 +431,7 @@ failures on Windows.
 | Chat delete and rename modals | Views/Chat/ChatWindowView.swift:126-173 (GlassModal) | fade 0.22 s (existing modal row; ContentDialog on Windows) | Chat |
 | Chat model picker popover | Views/Chat/ChatModelPickerView.swift | system popover (Flyout on Windows) | n/a |
 | Edge rail Chat peek | Views/EdgeRail/EdgeRailChat.swift:166-278; EdgeRailView.swift:54-82 | slides with the rail (existing row); rows' rowHover wash fast 0.15 s; no other motion | Chat |
-| Chat split view and focus return after the Monitor closes | Views/Chat/ChatWindowView.swift:327-344; MonitorWindowView.swift:1306-1358 | instant | Chat |
+| Focus return to Chat after the Monitor closes | MonitorWindowView.swift:1306-1358 | instant | Chat |
 
 ## Test machines
 

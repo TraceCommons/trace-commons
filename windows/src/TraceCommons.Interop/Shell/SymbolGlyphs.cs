@@ -84,7 +84,7 @@ public static class SymbolGlyphs
         ["pin.slash"] = new(0xE77A),
         ["plus"] = new(0xE710),
         ["power"] = new(0xE7E8),
-        // TwoPage: two panes side by side, Split view.
+        // TwoPage: two panes side by side.
         ["rectangle.split.2x1"] = new(0xE89A, Nearest: true),
         ["shield.lefthalf.filled"] = new(0xEA18),
         // DockLeft: a window with its left pane marked.

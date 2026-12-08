@@ -213,8 +213,7 @@ struct ChatWindowView: View {
                     onOpenModelPicker: { Task { await store.loadModels(cacheOnly: true) } },
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
-                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
-                    onSplitView: tileWithMonitor)
+                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) })
 
                 statusBannerLayer
 
@@ -322,24 +321,5 @@ struct ChatWindowView: View {
         guard let threadId = navigation.pendingChatThreadId, !threadId.isEmpty else { return }
         navigation.pendingChatThreadId = nil
         Task { await store.openThread(threadId) }
-    }
-
-    private func tileWithMonitor() {
-        OpenMonitor.request(.home(.overview))
-        GlassWindowFrame.onNextTurn {
-            guard let screen = NSScreen.main?.visibleFrame else { return }
-            let gap = GlassTokens.Space.paneGap
-            let halfWidth = floor((screen.width - gap) / 2)
-            let chatFrame = NSRect(x: screen.minX, y: screen.minY, width: halfWidth, height: screen.height)
-            let monitorFrame = NSRect(x: screen.minX + halfWidth + gap, y: screen.minY, width: halfWidth, height: screen.height)
-            for window in NSApp.windows {
-                guard let id = window.identifier?.rawValue else { continue }
-                if id == WindowID.chat || id.hasPrefix("\(WindowID.chat)-") {
-                    window.setFrame(chatFrame, display: true)
-                } else if id == WindowID.monitor || id.hasPrefix("\(WindowID.monitor)-") {
-                    window.setFrame(monitorFrame, display: true)
-                }
-            }
-        }
     }
 }
