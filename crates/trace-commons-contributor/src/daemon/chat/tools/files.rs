@@ -379,7 +379,7 @@ pub fn preview(
             check_relative_path(rel_raw)?;
             let rel = normalize_rel_slashes(rel_raw);
             let content = req_str(args, "content")?;
-            if content.as_bytes().len() > MAX_FILE_READ_BYTES as usize {
+            if content.len() > MAX_FILE_READ_BYTES as usize {
                 return Err(FileToolError::FileTooLarge { rel_path: rel });
             }
             match read_utf8_capped(&dir, &rel) {
@@ -723,7 +723,7 @@ fn run_write_file(
     check_relative_path(rel_raw)?;
     let rel = normalize_rel_slashes(rel_raw);
     let content = req_str(args, "content")?;
-    if content.as_bytes().len() > MAX_FILE_READ_BYTES as usize {
+    if content.len() > MAX_FILE_READ_BYTES as usize {
         return Err(FileToolError::FileTooLarge { rel_path: rel });
     }
 

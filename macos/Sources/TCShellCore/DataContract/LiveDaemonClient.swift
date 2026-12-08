@@ -581,8 +581,12 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
 
     public func setChatToolFolders(add: [String], remove: [String]) async throws -> DaemonData.Settings {
         var patch: [String: Any] = [:]
-        if !add.isEmpty { patch["add"] = add }
-        if !remove.isEmpty { patch["remove"] = remove }
+        if let path = add.first {
+            patch["add"] = ["path": path]
+        }
+        if let id = remove.first {
+            patch["remove"] = id
+        }
         return try await call("set_settings", params: ["chat_tool_folders": patch], as: DaemonData.Settings.self)
     }
 

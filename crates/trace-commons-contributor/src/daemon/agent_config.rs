@@ -199,6 +199,24 @@ pub(crate) fn schema() -> Value {
         "examples":[[{"tool":"codex","cwd":std::env::temp_dir(),"cli_options":"--sandbox workspace-write"}]],
         "description":"Upsert launch choices separately by canonical folder and agent; omitted entries are preserved. Each entry replaces that pair's model, trace-collection and CLI options, never an account. reset:true removes one pair so it inherits global CLI options. Saved choices apply to newly prepared coding sessions."
     }));
+    properties.insert("chat_tool_folders".into(), json!({
+        "type":"object",
+        "additionalProperties":false,
+        "properties":{
+            "add":{
+                "type":"object",
+                "required":["path"],
+                "additionalProperties":false,
+                "properties":{
+                    "path":{"type":"string","description":"Existing absolute folder path to allow for Gateway Chat file tools."},
+                    "display_name":{"type":"string","description":"Optional short display name for the folder."}
+                }
+            },
+            "remove":{"type":"string","description":"UUID of a configured chat tool folder to remove."}
+        },
+        "examples":[{"remove":"00000000-0000-0000-0000-000000000000"}],
+        "description":"Add or remove a local folder allowed for Gateway Chat file tools. Refuses root, home, and Trace Commons state directories."
+    }));
     properties.insert("managed_cli_options".into(), json!({
         "type":"object",
         "properties":{

@@ -177,8 +177,16 @@ public static class ChatRequests
     public static string SetChatToolFolders(IReadOnlyList<string>? add = null, IReadOnlyList<string>? remove = null)
     {
         var patch = new SortedDictionary<string, object?>(StringComparer.Ordinal);
-        if (add is { Count: > 0 }) patch["add"] = add.Cast<object?>().ToList();
-        if (remove is { Count: > 0 }) patch["remove"] = remove.Cast<object?>().ToList();
+        if (add is { Count: > 0 })
+        {
+            patch["add"] = new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["path"] = add[0] };
+        }
+
+        if (remove is { Count: > 0 })
+        {
+            patch["remove"] = remove[0];
+        }
+
         return Encode(new() { ["chat_tool_folders"] = patch });
     }
 

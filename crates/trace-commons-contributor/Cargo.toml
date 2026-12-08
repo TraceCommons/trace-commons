@@ -91,7 +91,7 @@ base64 = "0.22"
 # Gateway Chat (`daemon::chat::tools::files`).
 # Measured cost, `cargo tree -p trace-commons-contributor -e normal | wc -l`:
 # 1062 before, 1077 after (+10 packages).
-cap-std = "4"
+cap-std = "4.0.3"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"

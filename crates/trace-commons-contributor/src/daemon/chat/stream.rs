@@ -1066,6 +1066,7 @@ pub(crate) async fn run_round_trip(
 
 /// Bind a receipt for an intermediate (tool-calling) assistant round trip in a
 /// detached background task so its ledger row is never lost.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn spawn_round_receipt_binding(
     shared: Arc<DaemonShared>,
     thread_id: Uuid,
