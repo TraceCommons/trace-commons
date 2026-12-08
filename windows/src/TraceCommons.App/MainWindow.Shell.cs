@@ -482,6 +482,7 @@ public sealed partial class MainWindow
                 break;
             case nameof(MainViewModel.IsInQueueFolder):
                 ApplyPaneAvailability();
+                ApplyInspectorContent();
                 break;
             case nameof(MainViewModel.PrivateInferenceDot):
             case nameof(MainViewModel.PrivateInferenceDotDescription):

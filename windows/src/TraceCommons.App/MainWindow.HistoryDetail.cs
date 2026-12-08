@@ -66,22 +66,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The inspector gets a host for the detail over its existing content,
-    /// once. The existing content keeps its own bindings and visibility.
+    /// The inspector gets a host for the detail over its other layers
+    /// (<see cref="InspectorLayers"/>), once. The existing content keeps its
+    /// own bindings and visibility.
     /// </summary>
     private void EnsureHistoryInspectorHost()
     {
         if (_historyInspectorHost is not null)
         {
             return;
-        }
-
-        UIElement? existing = InspectorPane.Child;
-        InspectorPane.Child = null;
-        var layers = new Grid();
-        if (existing is not null)
-        {
-            layers.Children.Add(existing);
         }
 
         _historyInspectorHost = new ContentControl
@@ -91,8 +84,7 @@ public sealed partial class MainWindow
             IsTabStop = false,
             Visibility = Visibility.Collapsed,
         };
-        layers.Children.Add(_historyInspectorHost);
-        InspectorPane.Child = layers;
+        InspectorLayers().Children.Add(_historyInspectorHost);
     }
 
     private void ShowHistoryDetail()
@@ -104,6 +96,7 @@ public sealed partial class MainWindow
 
         bool shown = ViewModel.ShowingHistory && _historyDetail is not null;
         _historyInspectorHost.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        ApplyInspectorContent();
     }
 
     private void OnHistoryShellChanged(object? sender, PropertyChangedEventArgs e)
