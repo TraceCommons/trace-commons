@@ -135,6 +135,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let receiptGatewayOnlySummary: String
     public let receiptPendingSummary: String
     public let receiptUnverifiedSummary: String
+    public let receiptFailedSummary: String
+    public let receiptSectionResponse: String
+    public let receiptSectionHardware: String
+    public let receiptTechnicalDetails: String
+    public let receiptFieldScope: String
+    public let receiptScopeModelTee: String
+    public let receiptScopeGateway: String
+    public let receiptFieldCompletionId: String
+    public let receiptFieldSigningAlgo: String
+    public let receiptFieldSigningAddress: String
+    public let receiptCopySigningAddressAccessibility: String
+    public let receiptFieldVerifiedAt: String
+    public let receiptEarlierRounds: String
+    public let receiptVerifyAgain: String
+    public let receiptVerifyAgainAccessibility: String
     public let receiptFieldStatus: String
     public let receiptFieldModel: String
     public let receiptFieldTier: String
@@ -279,6 +294,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case receiptGatewayOnlySummary = "receipt_gateway_only_summary"
         case receiptPendingSummary = "receipt_pending_summary"
         case receiptUnverifiedSummary = "receipt_unverified_summary"
+        case receiptFailedSummary = "receipt_failed_summary"
+        case receiptSectionResponse = "receipt_section_response"
+        case receiptSectionHardware = "receipt_section_hardware"
+        case receiptTechnicalDetails = "receipt_technical_details"
+        case receiptFieldScope = "receipt_field_scope"
+        case receiptScopeModelTee = "receipt_scope_model_tee"
+        case receiptScopeGateway = "receipt_scope_gateway"
+        case receiptFieldCompletionId = "receipt_field_completion_id"
+        case receiptFieldSigningAlgo = "receipt_field_signing_algo"
+        case receiptFieldSigningAddress = "receipt_field_signing_address"
+        case receiptCopySigningAddressAccessibility = "receipt_copy_signing_address_accessibility"
+        case receiptFieldVerifiedAt = "receipt_field_verified_at"
+        case receiptEarlierRounds = "receipt_earlier_rounds"
+        case receiptVerifyAgain = "receipt_verify_again"
+        case receiptVerifyAgainAccessibility = "receipt_verify_again_accessibility"
         case receiptFieldStatus = "receipt_field_status"
         case receiptFieldModel = "receipt_field_model"
         case receiptFieldTier = "receipt_field_tier"
@@ -425,6 +455,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "receipt_gateway_only_summary",
         "receipt_pending_summary",
         "receipt_unverified_summary",
+        "receipt_failed_summary",
+        "receipt_section_response",
+        "receipt_section_hardware",
+        "receipt_technical_details",
+        "receipt_field_scope",
+        "receipt_scope_model_tee",
+        "receipt_scope_gateway",
+        "receipt_field_completion_id",
+        "receipt_field_signing_algo",
+        "receipt_field_signing_address",
+        "receipt_copy_signing_address_accessibility",
+        "receipt_field_verified_at",
+        "receipt_earlier_rounds",
+        "receipt_verify_again",
+        "receipt_verify_again_accessibility",
         "receipt_field_status",
         "receipt_field_model",
         "receipt_field_tier",
@@ -519,6 +564,13 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.receiptTitle, copy.receiptCloseAccessibility, copy.receiptNoProviderTee,
             copy.receiptVerifiedSummary, copy.receiptGatewayOnlySummary,
             copy.receiptPendingSummary, copy.receiptUnverifiedSummary,
+            copy.receiptFailedSummary, copy.receiptSectionResponse,
+            copy.receiptSectionHardware, copy.receiptTechnicalDetails,
+            copy.receiptFieldScope, copy.receiptScopeModelTee, copy.receiptScopeGateway,
+            copy.receiptFieldCompletionId, copy.receiptFieldSigningAlgo,
+            copy.receiptFieldSigningAddress, copy.receiptCopySigningAddressAccessibility,
+            copy.receiptFieldVerifiedAt, copy.receiptEarlierRounds,
+            copy.receiptVerifyAgain, copy.receiptVerifyAgainAccessibility,
             copy.receiptFieldStatus, copy.receiptFieldModel, copy.receiptFieldTier,
             copy.receiptFieldQuoteHash, copy.receiptFieldMrtd, copy.receiptFieldPromptHash,
             copy.receiptFieldResponseHash, copy.receiptFieldUsage,
@@ -669,5 +721,17 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public func approvalTitleText(tool: String, target: String?) -> String {
         format(approvalTitle, values: ["tool": tool, "target": target ?? ""])
             .trimmingCharacters(in: .whitespaces)
+    }
+
+    public func signatureScopeLabel(for signatureKind: String?) -> String? {
+        switch signatureKind {
+        case "provider_tee": return receiptScopeModelTee
+        case "gateway": return receiptScopeGateway
+        default: return nil
+        }
+    }
+
+    public func earlierRoundsHeading(count: Int) -> String {
+        format(receiptEarlierRounds, values: ["count": String(count)])
     }
 }

@@ -237,9 +237,39 @@ pub struct ChatCopy {
     pub receipt_gateway_only_summary: String,
     /// Summary sentence while receipt verification is pending. DRAFT, NEEDS APPROVAL.
     pub receipt_pending_summary: String,
-    /// Summary sentence when a receipt is unattested, unavailable, failed, or unrecorded.
+    /// Summary sentence when a receipt is unattested, unavailable, or unrecorded.
     /// DRAFT, NEEDS APPROVAL.
     pub receipt_unverified_summary: String,
+    /// Summary sentence when a verification check actively failed. DRAFT, NEEDS APPROVAL.
+    pub receipt_failed_summary: String,
+    /// Response card section heading. DRAFT, NEEDS APPROVAL.
+    pub receipt_section_response: String,
+    /// Hardware attestation collapsible section heading. DRAFT, NEEDS APPROVAL.
+    pub receipt_section_hardware: String,
+    /// Technical details collapsible section heading. DRAFT, NEEDS APPROVAL.
+    pub receipt_technical_details: String,
+    /// Receipt field label: signature scope. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_scope: String,
+    /// Signature scope value for provider TEE. DRAFT, NEEDS APPROVAL.
+    pub receipt_scope_model_tee: String,
+    /// Signature scope value for NEAR AI gateway. DRAFT, NEEDS APPROVAL.
+    pub receipt_scope_gateway: String,
+    /// Receipt field label: completion ID. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_completion_id: String,
+    /// Receipt field label: signing algorithm. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_signing_algo: String,
+    /// Receipt field label: signing address. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_signing_address: String,
+    /// Accessible name for copying signing address. DRAFT, NEEDS APPROVAL.
+    pub receipt_copy_signing_address_accessibility: String,
+    /// Receipt field label: verification timestamp. DRAFT, NEEDS APPROVAL.
+    pub receipt_field_verified_at: String,
+    /// Earlier tool rounds section heading (`{count}`). DRAFT, NEEDS APPROVAL.
+    pub receipt_earlier_rounds: String,
+    /// Re-verify receipt button label. DRAFT, NEEDS APPROVAL.
+    pub receipt_verify_again: String,
+    /// Accessible name for [`Self::receipt_verify_again`]. DRAFT, NEEDS APPROVAL.
+    pub receipt_verify_again_accessibility: String,
     /// Receipt field label: proof status. DRAFT, NEEDS APPROVAL.
     pub receipt_field_status: String,
     /// Receipt field label: model. DRAFT, NEEDS APPROVAL.
@@ -614,6 +644,37 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         receipt_unverified_summary:
             "This response does not have a verified provider TEE quote.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_failed_summary:
+            "A verification check failed. Treat this response as unverified.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_section_response: "Response".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_section_hardware: "TDX Attestation (Intel)".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_technical_details: "Technical details".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_scope: "Signature scope".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_scope_model_tee: "Model TEE".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_scope_gateway: "Cloud gateway".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_completion_id: "Completion ID".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_signing_algo: "Signing algorithm".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_signing_address: "Signing address".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_copy_signing_address_accessibility: "Copy signing address".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_field_verified_at: "Verified".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_earlier_rounds: "Earlier rounds ({count})".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_verify_again: "Verify again".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        receipt_verify_again_accessibility: "Verify receipt again".to_owned(),
         // DRAFT, NEEDS APPROVAL
         receipt_field_status: "Proof".to_owned(),
         // DRAFT, NEEDS APPROVAL

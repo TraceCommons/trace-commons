@@ -107,6 +107,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private string? _inlineErrorLabel;
     private string? _inspectedReceiptMessageId;
     private ChatReceipt? _inspectedReceipt;
+    private IReadOnlyList<ChatReceipt> _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
     private bool _receiptLoading;
     private ChatToolList? _toolList;
     private readonly HashSet<string> _pendingEnabledTools = new(StringComparer.Ordinal);
@@ -252,6 +253,8 @@ public sealed class ChatStore : INotifyPropertyChanged
     public string? ReceiptMessageId => _inspectedReceiptMessageId;
 
     public ChatReceipt? Receipt => _inspectedReceipt;
+
+    public IReadOnlyList<ChatReceipt> EarlierRounds => _inspectedEarlierRounds;
 
     public bool ReceiptLoading => _receiptLoading;
 
@@ -1261,6 +1264,9 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
 
             _inspectedReceipt = lookup.Found ? lookup.Receipt : null;
+            _inspectedEarlierRounds = lookup.Found && lookup.EarlierRounds is not null
+                ? lookup.EarlierRounds
+                : Array.Empty<ChatReceipt>();
             _receiptLoading = false;
         }
         catch (ChatCallException)
@@ -1271,16 +1277,21 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
 
             _inspectedReceipt = null;
+            _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
             _receiptLoading = false;
         }
 
         Publish();
     }
 
+    public Task VerifyReceiptAgainAsync() =>
+        _inspectedReceiptMessageId is { } id ? InspectReceiptAsync(id) : Task.CompletedTask;
+
     public void CloseReceipt()
     {
         _inspectedReceiptMessageId = null;
         _inspectedReceipt = null;
+        _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
         _receiptLoading = false;
         Publish();
     }
@@ -2036,7 +2047,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Draft), nameof(PendingAttachments),
         nameof(ComposerId), nameof(Temporary), nameof(CollectTrace), nameof(IsStreaming), nameof(IsStopping),
         nameof(SendPending), nameof(ErrorLabel), nameof(IsSignInRequiredError), nameof(IsBalanceTooLow),
-        nameof(ReceiptMessageId), nameof(Receipt), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
+        nameof(ReceiptMessageId), nameof(Receipt), nameof(EarlierRounds), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
         nameof(CanToggleCollectTrace), nameof(ActiveModelId), nameof(ActiveModelDisplayName), nameof(ActiveTier),
         nameof(LatestAssistantMessage), nameof(ToolList), nameof(ActiveEnabledTools),
         nameof(ActiveRunningToolCalls), nameof(ActivePendingApprovals),
@@ -2072,6 +2083,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(IsBalanceTooLow)] = IsBalanceTooLow;
         values[nameof(ReceiptMessageId)] = ReceiptMessageId;
         values[nameof(Receipt)] = Receipt;
+        values[nameof(EarlierRounds)] = EarlierRounds;
         values[nameof(ReceiptLoading)] = ReceiptLoading;
         values[nameof(CanSend)] = CanSend;
         values[nameof(CanToggleTemporary)] = CanToggleTemporary;

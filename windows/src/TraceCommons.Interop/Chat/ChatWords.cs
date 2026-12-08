@@ -46,6 +46,13 @@ public sealed class ChatWords
         "receipt_title", "receipt_close_accessibility", "receipt_no_provider_tee",
         "receipt_verified_summary", "receipt_gateway_only_summary",
         "receipt_pending_summary", "receipt_unverified_summary",
+        "receipt_failed_summary", "receipt_section_response",
+        "receipt_section_hardware", "receipt_technical_details",
+        "receipt_field_scope", "receipt_scope_model_tee", "receipt_scope_gateway",
+        "receipt_field_completion_id", "receipt_field_signing_algo",
+        "receipt_field_signing_address", "receipt_copy_signing_address_accessibility",
+        "receipt_field_verified_at", "receipt_earlier_rounds",
+        "receipt_verify_again", "receipt_verify_again_accessibility",
         "receipt_field_status", "receipt_field_model", "receipt_field_tier",
         "receipt_field_quote_hash", "receipt_field_mrtd", "receipt_field_prompt_hash",
         "receipt_field_response_hash", "receipt_field_usage",
@@ -324,5 +331,15 @@ public sealed class ChatWords
 
     public string ApprovalTitleText(string tool, string? target) =>
         Format(Word("approval_title"), ("tool", tool), ("target", target ?? string.Empty)).Trim();
+
+    public string? SignatureScopeLabel(string? signatureKind) => signatureKind switch
+    {
+        "provider_tee" => Word("receipt_scope_model_tee"),
+        "gateway" => Word("receipt_scope_gateway"),
+        _ => null,
+    };
+
+    public string EarlierRoundsHeading(int count) =>
+        Format(Word("receipt_earlier_rounds"), ("count", count.ToString(CultureInfo.InvariantCulture)));
 
 }

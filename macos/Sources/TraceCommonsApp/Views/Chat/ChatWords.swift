@@ -85,6 +85,20 @@ enum ChatWords {
     static var receiptGatewayOnlySummary: String { table?.receiptGatewayOnlySummary ?? "" }
     static var receiptPendingSummary: String { table?.receiptPendingSummary ?? "" }
     static var receiptUnverifiedSummary: String { table?.receiptUnverifiedSummary ?? "" }
+    static var receiptFailedSummary: String { table?.receiptFailedSummary ?? "" }
+    static var receiptSectionResponse: String { table?.receiptSectionResponse ?? "" }
+    static var receiptSectionHardware: String { table?.receiptSectionHardware ?? "" }
+    static var receiptTechnicalDetails: String { table?.receiptTechnicalDetails ?? "" }
+    static var receiptFieldScope: String { table?.receiptFieldScope ?? "" }
+    static var receiptScopeModelTee: String { table?.receiptScopeModelTee ?? "" }
+    static var receiptScopeGateway: String { table?.receiptScopeGateway ?? "" }
+    static var receiptFieldCompletionId: String { table?.receiptFieldCompletionId ?? "" }
+    static var receiptFieldSigningAlgo: String { table?.receiptFieldSigningAlgo ?? "" }
+    static var receiptFieldSigningAddress: String { table?.receiptFieldSigningAddress ?? "" }
+    static var receiptCopySigningAddressAccessibility: String { table?.receiptCopySigningAddressAccessibility ?? "" }
+    static var receiptFieldVerifiedAt: String { table?.receiptFieldVerifiedAt ?? "" }
+    static var receiptVerifyAgain: String { table?.receiptVerifyAgain ?? "" }
+    static var receiptVerifyAgainAccessibility: String { table?.receiptVerifyAgainAccessibility ?? "" }
     static var receiptFieldStatus: String { table?.receiptFieldStatus ?? "" }
     static var receiptFieldModel: String { table?.receiptFieldModel ?? "" }
     static var receiptFieldTier: String { table?.receiptFieldTier ?? "" }
@@ -214,6 +228,14 @@ enum ChatWords {
 
     static func approvalTitleText(tool: String, target: String?) -> String {
         table?.approvalTitleText(tool: tool, target: target) ?? ""
+    }
+
+    static func signatureScopeLabel(for signatureKind: String?) -> String? {
+        table?.signatureScopeLabel(for: signatureKind)
+    }
+
+    static func earlierRoundsHeading(count: Int) -> String {
+        table?.earlierRoundsHeading(count: count) ?? ""
     }
 }
 

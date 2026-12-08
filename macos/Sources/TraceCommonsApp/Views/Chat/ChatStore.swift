@@ -117,6 +117,7 @@ final class ChatStore {
     /// Slide-over Attestation Receipt drawer state.
     private(set) var inspectedReceiptMessageId: String?
     private(set) var inspectedReceipt: DaemonData.ChatReceipt?
+    private(set) var inspectedEarlierRounds: [DaemonData.ChatReceipt] = []
     private(set) var receiptLoading = false
 
     /// Chat tools state.
@@ -980,17 +981,25 @@ final class ChatStore {
             let lookup = try await client.chatGetReceipt(messageId: messageId)
             guard mine == generation, inspectedReceiptMessageId == messageId else { return }
             inspectedReceipt = lookup.found ? lookup.receipt : nil
+            inspectedEarlierRounds = lookup.found ? (lookup.earlierRounds ?? []) : []
             receiptLoading = false
         } catch {
             guard mine == generation, inspectedReceiptMessageId == messageId else { return }
             inspectedReceipt = nil
+            inspectedEarlierRounds = []
             receiptLoading = false
         }
+    }
+
+    func verifyInspectedReceiptAgain() async {
+        guard let messageId = inspectedReceiptMessageId else { return }
+        await inspectReceipt(for: messageId)
     }
 
     func closeReceiptDrawer() {
         inspectedReceiptMessageId = nil
         inspectedReceipt = nil
+        inspectedEarlierRounds = []
         receiptLoading = false
     }
 

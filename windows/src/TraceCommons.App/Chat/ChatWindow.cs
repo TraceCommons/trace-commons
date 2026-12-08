@@ -286,6 +286,7 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Receipt):
+            case nameof(ChatStore.EarlierRounds):
             case nameof(ChatStore.ReceiptLoading):
                 _drawer.Refresh();
                 break;

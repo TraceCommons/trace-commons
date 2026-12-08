@@ -108,9 +108,11 @@ struct ChatWindowView: View {
             if store.inspectedReceiptMessageId != nil {
                 AttestationReceiptDrawer(
                     receipt: store.inspectedReceipt,
+                    earlierRounds: store.inspectedEarlierRounds,
                     fallbackSummary: inspectedFallbackSummary,
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
+                    onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
                     onOpenLedger: { OpenMonitor.request(.inference) })
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
