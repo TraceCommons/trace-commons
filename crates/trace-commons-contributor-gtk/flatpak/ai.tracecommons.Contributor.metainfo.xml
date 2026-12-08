@@ -62,7 +62,7 @@
   </provides>
 
   <releases>
-    <release version="1.0.32" date="2026-12-07">
+    <release version="1.0.33" date="2026-12-07">
       <description>
         <p>Maintenance release for Linux: the version number follows the macOS app.</p>
       </description>
