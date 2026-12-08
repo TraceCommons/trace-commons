@@ -10,6 +10,18 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-07-chat-tools-design.md`, approved by the owner on 2026-12-08. Read it before any task. This plan argues from it and does not repeat its rationale.
 
+## Borrowed from opencode
+
+Seven ideas come from opencode (`anomalyco/opencode`, commit 4940003e, MIT). They are ported as behaviour, not copied as code. Where a port follows its logic closely, add a one-line comment naming the source file and its MIT notice. Each one is folded into a task below:
+
+- edit matching tolerance and the miss hint (`tool/plugin/edit.ts`): Task 4;
+- paged reads with a `next` position (`tool/plugin/read.ts`): Task 4;
+- Deny with a reason returned to the model (`permission.ts`, `CorrectedError`): Tasks 5, 6, 11 and 15;
+- an `Accept` header that prefers markdown (`tool/plugin/webfetch.ts`): Task 7;
+- the userinfo trap `https://a.com@evil.com` (`permission.ts`): Task 7;
+- case-insensitive path comparison on macOS and Windows (`permission/policy.ts`): Task 3;
+- MCP `isError` and structured results (`tool/mcp.ts`): Task 9.
+
 ## Global Constraints
 
 - **Licence:** all new code is in `trace-commons-contributor` (MIT OR Apache-2.0). Never add an AGPL crate to it.
@@ -160,7 +172,9 @@ pub fn short_id(id: Uuid) -> String;                 // first 8 hex chars: what 
 pub fn resolve(folders: &[ChatToolFolder], short: &str) -> Option<&ChatToolFolder>;
 pub fn validate_new_folder(path: &Path, forbidden: &[PathBuf]) -> Result<PathBuf, FolderError>;
 //   canonicalizes; refuses: not absolute, not a dir, filesystem root, and any path that
-//   is, contains, or lies inside one of `forbidden` (daemon state dir, app support dir)
+//   is, contains, or lies inside one of `forbidden` (daemon state dir, app support dir).
+//   The comparison ignores case on macOS and Windows, whose file systems do (from opencode's
+//   permission/policy.ts), and is exact elsewhere.
 ```
 The settings merge accepts `{"chat_tool_folders": {"add": {"path": "..."}}}` and `{"chat_tool_folders": {"remove": "<uuid>"}}`. Adding sets `display_name` from the last path component and a new `Uuid`. The shell never sends an id for an add.
 
@@ -170,6 +184,7 @@ The settings merge accepts `{"chat_tool_folders": {"add": {"path": "..."}}}` and
   - A sibling folder is accepted.
   - A symlink to the state dir is refused once canonicalized.
   - A relative path is refused.
+  - On macOS and Windows only, the state dir spelled in different letter case is refused.
 - [ ] **Step 2:** Implement and wire the merge. The forbidden list is `ConfigStore::dir()` and its parent app-support dir, read from where `ChatStore::open` gets its dir.
 - [ ] **Step 3:** `cargo check`. Commit: `Let the user pick folders for Chat file tools`.
 
@@ -193,11 +208,16 @@ pub struct FilePreview { pub rel_path: String, pub kind: PreviewKind /* NewFile{
     pub base_sha256: Option<[u8; 32]> }
 // diff.rs
 pub fn single_hunk_unified(rel_path: &str, old: &str, new: &str) -> String; // trims common prefix/suffix lines, 3 lines of context
-pub fn apply_exact_edits(content: &str, edits: &[(String, String)]) -> Result<String, EditError>; // each old_text must occur exactly once
+pub fn apply_edits(content: &str, edits: &[(String, String)]) -> Result<String, EditError>;
+    // each old_text must match exactly once; see "Edit matching" below
+pub enum EditError { NotFound { hint: Option<String> }, Ambiguous { count: usize }, NoChange }
+pub fn miss_hint(content: &str, old_text: &str, new_text: &str) -> Option<String>;
+pub const MAX_READ_LINES: usize = 2000;     // per read_file page
+pub const MAX_LIST_ENTRIES: usize = 500;    // per list_directory page
 ```
 Arguments, as JSON objects (the `parameters` schema goes in `tool_definitions`):
-- `list_directory {folder, path}`
-- `read_file {folder, path, start_line?, end_line?}`
+- `list_directory {folder, path, offset?}`: pages of `MAX_LIST_ENTRIES`, sorted by name, ending with `[next: offset N]` when more remain.
+- `read_file {folder, path, offset?, limit?}`: `offset` is the 1-based first line, and `limit` defaults to and is capped at `MAX_READ_LINES`. Output lines are numbered `N: text`. When more remains, the result ends with `[next: offset N]`. The whole page must also fit the 64 KiB result cap: stop at the last whole line that fits, and give `next` from there.
 - `search_files {folder, path, pattern}`: `*` and `?` only, depth 8, 200 results, 10,000 entries visited, no following symlinked dirs
 - `get_file_info {folder, path}`: size, kind, modified, link count
 - `write_file {folder, path, content}`
@@ -223,6 +243,15 @@ Rules (from the spec):
 - When `approved` is `Some` and has `base_sha256`, re-read the file and refuse with `FileToolError::ChangedSincePreview` on a mismatch (Review Focus 2).
 - Error text is one of a fixed set of labels plus the relative path. It never contains the absolute folder path.
 
+Edit matching (from opencode's `edit.ts`), applied per edit, in order, using the first pass that finds anything:
+1. **Line endings:** match `old_text` (with CRLF turned into LF) against an LF-only view of the file. Map the match back to the original byte offsets. Write the replacement with the line ending of the region it replaces.
+2. **Look-alike characters:** when pass 1 finds nothing, compare after a one-for-one swap: ‘ ’ ‚ ‛ to `'`, “ ” „ ‟ to `"`, ‐ ‑ ‒ – — ― − to `-`, and U+00A0, U+2002-U+200A, U+202F, U+205F and U+3000 to a space. Each swap is one character for one character, so offsets stay valid.
+3. **Trailing whitespace:** when pass 2 finds nothing, match whole lines with trailing whitespace ignored.
+
+Whichever pass matches, it must match exactly once, or the edit fails with `Ambiguous`. The approval diff is built from the real result, so a looser match cannot hide a change. When nothing matches, `miss_hint` returns, in this order:
+- "new_text is already in the file, so this edit may already be applied", when `new_text` (at least 20 non-space characters) is found after the pass 2 swap;
+- otherwise the closest lines, numbered like `read_file`. Each line of `old_text` that holds a letter or digit votes for a start position, by matching file lines with all whitespace ignored. The position with the most votes wins, and at least half the voting lines must agree. Show only the span from the first to the last matching line, at most 12 lines of at most 200 characters each.
+
 - [ ] **Step 1: Write the failing tests** (unix-only cases marked `#[cfg(unix)]`):
   - `path_checks_refuse_escape_and_windows_names` (table): reject `../x`, `a/../../x`, `/etc/passwd`, `C:\x`, `\\?\C:\x`, `a:b`, `CON`, `con.txt`, `COM¹`, `name.`, `name `, `a\0b`, `""`. Accept `a/b.txt`, `.hidden`, `dir-evil/x`.
   - `prefix_sibling_is_not_inside` (from the reference server): with folder `dir` and a sibling `dir-evil`, reading `../dir-evil/secret` is refused.
@@ -232,7 +261,15 @@ Rules (from the spec):
     - After `run(write_file)` on an existing file, no `.tc-tmp-` file remains.
     - A create on an existing path errors.
     - A preview `base_sha256` mismatch errors with `ChangedSincePreview` and leaves the file unchanged.
-  - `edit_requires_exactly_one_match`: zero matches and two matches both error, and the file stays unchanged.
+  - `edit_matching_passes_and_hints` (table):
+    - A CRLF file edited with an LF `old_text` keeps CRLF on every line, the edited ones included.
+    - A curly-quote `old_text` matches a straight-quote file.
+    - Trailing spaces in the file do not block a match.
+    - Two matches in the winning pass give `Ambiguous`, and the file stays unchanged.
+    - A miss whose `new_text` is already present gives the "already applied" hint.
+    - A miss with one changed line gives the numbered closest lines, at most 12.
+    - A miss sharing no lines gives no hint.
+  - `read_pages_with_next`: a 2,500-line file returns lines 1-2000 and `[next: offset 2001]`. `offset 2001` returns the rest with no `next`. A file of 10 lines of 10 KiB stops before 64 KiB on a line boundary and gives `next`.
   - `refuses_binary_and_oversized_reads`: a NUL byte, invalid UTF-8, and 1 MiB plus 1 byte each give an error.
   - `junction_leaving_the_folder_is_refused` (`#[cfg(windows)]`, run by the `windows contributor crate tests` CI job): a junction to an outside dir is refused for read and list.
 - [ ] **Step 2:** `cargo check`. Expected: compile errors (fail state).
@@ -249,7 +286,8 @@ Rules (from the spec):
 **Interfaces (Produces):**
 ```rust
 pub struct GrantKey { pub tool: String, pub action: Option<String>, pub target: String }
-pub enum Decision { Allow, AllowForChat, Deny }          // serde: "allow" | "allow_for_chat" | "deny"
+pub enum Decision { Allow, AllowForChat, Deny { feedback: Option<String> } }
+    // wire: {"decision": "allow" | "allow_for_chat" | "deny", "feedback"?: string (max 2 KiB, deny only)}
 pub enum Gate { RunNow, Ask { offer_allow_for_chat: bool } }
 pub struct ToolSessions { /* Mutex<HashMap<Uuid /*thread*/, ThreadToolState>> + pending approvals */ }
 impl ToolSessions {
@@ -319,7 +357,7 @@ New IPC methods: `CHAT_METHODS` goes from 9 to 13, and the dry-run list gains th
 |---|---|---|
 | `chat_list_tools` | `{thread_id?, model_id?}` | `{groups:[{group, enabled, ready, needs: null\|"folder"\|"brave_key"\|"github_token", tools:[name]}], model_supports_tools: bool, folders:[{id: short_id, display_name}]}` |
 | `chat_set_tool_enabled` | `{thread_id, group, enabled}` | `{enabled_tools:[group]}` |
-| `chat_resolve_tool_call` | `{call_id, decision}` | `{resolved: bool}` |
+| `chat_resolve_tool_call` | `{call_id, decision, feedback?}` | `{resolved: bool}` |
 | `chat_set_tool_credential` | `{kind: "brave"\|"github", value: string\|null}` | `{stored: bool}` (wired to storage in Tasks 7 and 9; in this task it returns `chat-tool-credential-unavailable`) |
 | `chat_send_message`, `chat_create_thread` | gain optional `enabled_tools:[group]`, used only when the thread is new | |
 
@@ -343,7 +381,7 @@ The loop (`run_turn`):
   - For each call, in order:
     1. Parse the arguments. Invalid JSON gives an `Error` result.
     2. Classify.
-    3. `Ask` publishes the approval event and waits on the receiver, `APPROVAL_WAIT`, or cancel. Cancel or timeout counts as `Declined`.
+    3. `Ask` publishes the approval event and waits on the receiver, `APPROVAL_WAIT`, or cancel. Cancel or timeout counts as `Declined`. A `Declined` result's text is "The user declined this call." With feedback (from opencode's `CorrectedError`), it is "The user declined this call and said: <feedback>". The feedback is the user's own words, so it is not outside content and does not end an allowance. It is stored in the tool row like any result.
     4. Run under the per-group timeout.
     5. Persist with `append_tool_result`.
     6. Publish `finished`.
@@ -371,7 +409,7 @@ The loop (`run_turn`):
     - The events were `started` then `finished`.
   - `turn_loop_write_waits_for_approval_and_deny_continues`: round 1 calls `write_file`. Assert:
     - The approval event carries a `file_new` preview.
-    - `resolve_pending(Deny)` produces a `declined` tool row, and the file does not exist.
+    - `resolve_pending(Deny { feedback: Some("use notes.md") })` produces a `declined` tool row whose content carries the feedback, and the file does not exist.
     - Round 2 is sent.
   - `cancel_mid_round_leaves_replayable_history`: round 1 has 2 calls, and the cancel arrives while the first waits for approval. Assert both calls have `cancelled` rows, and `build_openai_messages` on the thread yields a valid pairing (every call id answered).
   - `tools_rejected_marks_model`: the upstream returns 400 with a body mentioning `tools`. Assert the error label is `chat-model-no-tools` and `chat_list_tools` reports `model_supports_tools: false`.
@@ -414,7 +452,9 @@ Rules:
   - Each hop must be http or https, have a public host, and be either the same host as the previous hop or in `allowed`.
   - A custom `reqwest::dns::Resolve` drops non-public addresses and errors when none remain.
   - An IP-literal host is checked with `is_public_ip` before the request (Review Focus 4).
-- Body handling: stop reading at 2 MiB. Accept `text/html`, `text/plain` and `application/xhtml+xml`; refuse everything else.
+- Refuse any URL that carries userinfo (`user@` or `user:pass@` before the host), in the allowed set or not. `https://example.com@evil.com/` goes to evil.com (opencode's `permission.ts` warns of the same).
+- Send `Accept: text/markdown;q=1.0, text/plain;q=0.9, text/html;q=0.8, application/xhtml+xml;q=0.7` (from opencode's `webfetch.ts`). Some sites, Cloudflare-fronted ones among them, then send markdown, which passes through unconverted.
+- Body handling: stop reading at 2 MiB. Accept `text/markdown`, `text/x-markdown`, `text/html`, `text/plain` and `application/xhtml+xml`; refuse everything else.
 - Every `web_search` and `fetch_page` result sets `outside_content: true`.
 - Confirm the Brave endpoint, the auth header name and the response fields against Brave's current API documentation before writing the fixture. Do not rely on this plan's memory of them (global CLAUDE.md).
 - `tool_definitions` offers `web_search` and `fetch_page` only when the Brave key is present. `chat_list_tools` reports `needs: "brave_key"` otherwise.
@@ -425,6 +465,7 @@ Rules:
     - A URL not in the set is refused before any connect. Use a local listener that fails the test if it accepts.
     - `http://127.0.0.1:<port>/` in the set is still refused.
     - `file:///etc/passwd` is refused.
+    - `https://example.com@evil.com/` is refused even when that exact string is in the allowed set.
     - Normalisation matches `HTTPS://Example.COM/a#x` with `https://example.com/a`.
   - `redirects_are_checked_per_hop`. Unit-test the policy closure directly with `reqwest::redirect::Attempt` built from the previous URLs if the API allows it. Otherwise extract `fn redirect_allowed(prev: &Url, next: &Url, hops: usize, allowed: &HashSet<NormalizedUrl>) -> bool` and test that. Assert that a same-host hop is allowed, a cross-host hop outside the set is refused, the 4th hop is refused, and an `http` to `ftp` hop is refused.
   - `allowed_urls_come_from_search_results_and_user_messages_only`: a URL that appears only in an assistant message or a `read_file` result is not allowed.
@@ -467,9 +508,13 @@ pub struct McpSession { endpoint: Url, token: Zeroizing-like String (never Debug
 impl McpSession {
     pub async fn connect(endpoint: &str, token: &str, extra_headers: &[(&str, &str)]) -> Result<Self, McpError>; // initialize + notifications/initialized
     pub async fn list_tools(&mut self) -> Result<Vec<McpTool>, McpError>;   // follows nextCursor, max 10 pages
-    pub async fn call_tool(&mut self, name: &str, args: &Value) -> Result<String, McpError>; // joins text content items
+    pub async fn call_tool(&mut self, name: &str, args: &Value) -> Result<McpCallResult, McpError>;
 }
 pub struct McpTool { pub name: String, pub description: String, pub input_schema: Value }
+pub struct McpCallResult { pub is_error: bool, pub text: String }
+    // from tools/call (as in opencode's tool/mcp.ts): `structuredContent`, when present, serialized
+    // compactly; otherwise the text content parts joined by newlines. Non-text parts are dropped,
+    // with a one-line note. is_error mirrors `isError`.
 pub fn parse_rpc_response(content_type: &str, body: &[u8], id: u64) -> Result<Value, McpError>; // application/json or text/event-stream
 // github.rs
 pub const GITHUB_MCP_ENDPOINT: &str = "https://api.githubcopilot.com/mcp/";
@@ -486,6 +531,7 @@ The class table is the spec's "Initial class table", copied exactly.
   - `pull_request_review_write.method`: `create`, `submit_pending`, `delete_pending`
 
   An action value absent from the table is `NotOffered`, refused at call time with a tool error.
+- `is_error: true` becomes a tool result with outcome `Error` and the server's text (capped as usual). It still counts as outside content when the tool's row says so, because error text can echo issue or file content.
 - A call with `NotOffered` at run time (the model invented it) gets an `Error` result and is never forwarded.
 - Approval preview: `{kind:"fields"}`, rendered from the arguments: every top-level string or number argument, `owner/repo` first, each value capped at 16 KiB.
 - The token goes only in the `Authorization` header to `GITHUB_MCP_ENDPOINT`. `McpError` labels never contain response bodies.
@@ -503,7 +549,7 @@ The class table is the spec's "Initial class table", copied exactly.
     - `offered()` never includes `delete_file`, `delete_repository`, `create_repository` or `fork_repository`.
     - `merge_pull_request` and `update_pull_request_branch` classify as `AlwaysAsk`.
     - Every action-keyed tool's enum values in the fixture are either in the table or `NotOffered`.
-  - `rpc_response_parses_json_and_sse_and_refuses_mismatched_ids` (table): a plain JSON result; an SSE stream with one notification and then the result; a wrong `id` (error); a JSON-RPC `error` object (error with a fixed label); a body over 4 MiB (error).
+  - `rpc_response_parses_json_and_sse_and_refuses_mismatched_ids` (table): a plain JSON result; an SSE stream with one notification and then the result; a wrong `id` (error); a JSON-RPC `error` object (error with a fixed label); a body over 4 MiB (error); a `tools/call` result with `isError: true` (parsed as `is_error`, not a transport error); a result with both `structuredContent` and text (the structured form wins).
   - `target_requires_well_formed_owner_and_repo` (table): `a/b` passes; `a/../b`, a missing repo, and `a b` give `None`.
 - [ ] **Step 3:** Implement. In `run_turn`, connect lazily per turn when the GitHub group is on and a token exists. Cache `McpSession` on `ToolSessions` per thread, and drop it on a 401 or 404 session error.
 - [ ] **Step 4:** `cargo check`. Commit: `Add a GitHub connector to Chat over GitHub's MCP server`.
@@ -547,12 +593,13 @@ This part is one PR, stacked on Part B (it can start after Part A, since `chat_l
 - Create: `macos/Sources/TraceCommonsApp/Views/Chat/ChatToolApprovalCard.swift`:
   - Shows the tool, the target, and the preview: a monospaced diff with +/- colouring, new-file content, or a fields list.
   - Buttons: Allow, Allow for this chat (only when `offer_allow_for_chat`), Deny.
+  - Deny opens an optional one-line reason field before it sends ("Tell the model what to do instead"). An empty reason sends a plain deny.
 - Modify: `ChatWords.swift` (read the new copy keys)
 - Test: `macos/Tests/TraceCommonsAppTests/ChatStoreTests.swift`
 
 - [ ] **Step 1: Write the failing test** `approvalLifecycleFollowsEvents` against the existing fake daemon:
   - The `approval_requested` event adds a pending approval.
-  - `resolve(.deny)` calls `chatResolveToolCall` with `deny` and removes it.
+  - `resolve(.deny(feedback: "use notes.md"))` calls `chatResolveToolCall` with `deny` and that feedback, and removes it.
   - `chat_tool_call_finished` for that call removes it even with no resolve, which covers a cancel.
   - A thread switch keeps another thread's approval.
 - [ ] **Step 2:** Implement. Follow the glass design rules already used in `ChatThreadView`. Commit: `Show Chat tools, tool calls and write approvals on macOS`.
@@ -610,7 +657,7 @@ Commit: `Show Chat tools and write approvals on Windows`.
   - `tool_group_files`, `tool_group_web`, `tool_group_github`
   - `tools_needs_folder`, `tools_needs_brave_key`, `tools_needs_github_token`, `tools_model_unsupported`
   - `tool_line_running`, `tool_line_done`, `tool_line_declined`, `tool_line_error` (placeholder `{tool}`)
-  - `approval_title` (`{tool}`, `{target}`), `approval_allow`, `approval_allow_for_chat`, `approval_deny`
+  - `approval_title` (`{tool}`, `{target}`), `approval_allow`, `approval_allow_for_chat`, `approval_deny`, `approval_deny_reason_placeholder`
   - `tools_privacy_note`: tool results go to NEAR AI with the conversation, and into traces when Collect trace is on
 - Add `tool` and `target` to `CHAT_PLACEHOLDERS`.
 - Add `error_message` entries for `chat-model-no-tools`, `chat-tool-rounds-exceeded` and `chat-tool-credential-unavailable`.
@@ -638,6 +685,7 @@ Expected: the same failure count as a baseline taken on `origin/main` before Tas
 
 ## Handoff: owner approvals needed before merge
 
+- **Deny with a reason** (from opencode) adds a field to the approval card and one string, `approval_deny_reason_placeholder`.
 - **Wording:** every string in Task 15 and the Settings strings in Task 12, as a list in the PR body. Parts C and D cannot merge until it is approved.
 - **Live GitHub fixture:** Task 9 Step 1 needs the owner's fine-grained token, entered by the owner.
 - **My calls in this plan,** open to correction:
