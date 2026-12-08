@@ -32,8 +32,8 @@ public class GlassGlyphTests
     /// <summary>
     /// Every SF Symbol the Mac names, outside its gallery: the 46 literal
     /// names (<c>grep -rhoE '(systemName|systemImage): *"[a-z0-9.]+"'</c> over
-    /// macos/Sources less Gallery, at d7b011e83), the four it names through a
-    /// constant, and the six the Chat slice chooses in a ternary or through
+    /// macos/Sources less Gallery, at d7b011e83), the five it names through a
+    /// constant (the fifth, hourglass, is SummaryInspector.swift:113), and the six the Chat slice chooses in a ternary or through
     /// <c>.symbol(...)</c>: ChatThreadView.swift:228 and
     /// AttestationReceiptDrawer.swift:237 (doc.on.doc), ChatTopBarView.swift:72
     /// (eye.slash, eye.slash.fill), ChatSidebarView.swift:302 (pin, pin.slash),
@@ -52,7 +52,7 @@ public class GlassGlyphTests
             "power", "rectangle.split.2x1", "shield.lefthalf.filled", "sidebar.left", "sparkles", "star.fill",
             "stop.fill", "terminal", "testtube.2", "trash", "tray", "tray.and.arrow.down", "xmark",
         };
-        string[] named = { "chevron.up", "exclamationmark.triangle.fill", "magnifyingglass", "line.3.horizontal.decrease" };
+        string[] named = { "chevron.up", "exclamationmark.triangle.fill", "magnifyingglass", "line.3.horizontal.decrease", "hourglass" };
         string[] chosen = { "doc.on.doc", "eye.slash", "eye.slash.fill", "pin", "pin.slash", "bubble.left.and.bubble.right" };
         Assert.Equal(46, literal.Length);
         Assert.Equal(

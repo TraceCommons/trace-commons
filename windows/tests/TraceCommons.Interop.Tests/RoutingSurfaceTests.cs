@@ -1297,7 +1297,7 @@ public class RoutingSurfaceTests
             "token_path", "tools", "id", "installed", "wired",
             // The daemon's routing states, and the status block they arrive in.
             "not_declared", "awaiting_rows", "rows_seen",
-            "state", "last_refresh_at", "derived",
+            "state", "last_refresh_at", "derived", "unreadable_rows",
             // IronWire's own stable tool ids.
             "claude", "codex", "gemini", "cline",
             // Punctuation, not wording.

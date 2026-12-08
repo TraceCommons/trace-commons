@@ -15,8 +15,8 @@ namespace TraceCommons.Interop.Shell;
 /// The names are every literal <c>systemName:</c> and <c>systemImage:</c> in
 /// macos/Sources outside the Gallery at d7b011e83 (46), the symbols the Mac
 /// names through a constant: <c>chevron.up</c>,
-/// <c>exclamationmark.triangle.fill</c>, <c>magnifyingglass</c> and
-/// <c>line.3.horizontal.decrease</c>, and the Chat slice's names chosen in a
+/// <c>exclamationmark.triangle.fill</c>, <c>magnifyingglass</c>,
+/// <c>line.3.horizontal.decrease</c> and <c>hourglass</c>, and the Chat slice's names chosen in a
 /// ternary or through <c>.symbol(...)</c>: <c>doc.on.doc</c>,
 /// <c>eye.slash</c>, <c>eye.slash.fill</c>, <c>pin</c>, <c>pin.slash</c> and
 /// <c>bubble.left.and.bubble.right</c>.
@@ -69,6 +69,9 @@ public static class SymbolGlyphs
         ["gearshape"] = new(0xE713),
         ["hand.thumbsup"] = new(0xE8E1),
         ["hand.thumbsup.fill"] = new(0xE8E1),
+        // The Summary's pending line (SummaryInspector.swift:113, a
+        // constant): the clock stands in, nearest in meaning.
+        ["hourglass"] = new(0xE823, Nearest: true),
         ["info.circle"] = new(0xE946),
         ["lightbulb"] = new(0xEA80),
         ["line.3.horizontal.decrease"] = new(0xE71C),
