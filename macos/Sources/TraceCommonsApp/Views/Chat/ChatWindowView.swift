@@ -239,11 +239,16 @@ struct ChatWindowView: View {
                             messages: store.messages,
                             isStreaming: store.isStreaming,
                             inspectedMessageId: store.inspectedReceiptMessageId,
+                            runningToolCalls: store.activeRunningToolCalls,
+                            pendingApprovals: store.activePendingApprovals,
                             onRegenerate: { messageId in
                                 Task { await store.regenerate(messageId: messageId) }
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
+                            },
+                            onResolveToolCall: { callId, decision in
+                                Task { await store.resolveToolCall(callId: callId, decision: decision) }
                             })
                         .id(store.activeThread?.id)
                     }
@@ -252,7 +257,8 @@ struct ChatWindowView: View {
 
                 ChatComposerView(
                     store: store,
-                    isDisabledByCore: isCoreUnavailable)
+                    isDisabledByCore: isCoreUnavailable,
+                    onOpenSettings: openSettingsWindow)
             }
         }
     }

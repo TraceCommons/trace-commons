@@ -9,7 +9,9 @@
 pub mod route;
 pub mod store;
 pub mod stream;
+pub mod tools;
 pub mod trace_export;
+pub mod turn;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,17 +49,23 @@ pub const EVENT_CHAT_STREAM_DONE: &str = "chat_stream_done";
 pub const EVENT_CHAT_STREAM_ERROR: &str = "chat_stream_error";
 pub const EVENT_CHAT_RECEIPT_UPDATED: &str = "chat_receipt_updated";
 pub const EVENT_CHAT_THREADS_CHANGED: &str = "chat_threads_changed";
+pub const EVENT_CHAT_TOOL_CALL_STARTED: &str = "chat_tool_call_started";
+pub const EVENT_CHAT_TOOL_APPROVAL_REQUESTED: &str = "chat_tool_approval_requested";
+pub const EVENT_CHAT_TOOL_CALL_FINISHED: &str = "chat_tool_call_finished";
 
-/// All 5 opt-in chat events registered in `ipc::OPT_IN_EVENTS`.
+/// All 8 opt-in chat events registered in `ipc::OPT_IN_EVENTS`.
 pub const CHAT_OPT_IN_EVENTS: &[&str] = &[
     EVENT_CHAT_STREAM_DELTA,
     EVENT_CHAT_STREAM_DONE,
     EVENT_CHAT_STREAM_ERROR,
     EVENT_CHAT_RECEIPT_UPDATED,
     EVENT_CHAT_THREADS_CHANGED,
+    EVENT_CHAT_TOOL_CALL_STARTED,
+    EVENT_CHAT_TOOL_APPROVAL_REQUESTED,
+    EVENT_CHAT_TOOL_CALL_FINISHED,
 ];
 
-/// All 9 canonical chat IPC methods (§2.3).
+/// All 13 canonical chat IPC methods (§2.3 + Chat tools).
 pub const CHAT_METHODS: &[&str] = &[
     "chat_list_models",
     "chat_list_threads",
@@ -68,9 +76,13 @@ pub const CHAT_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_list_tools",
+    "chat_set_tool_enabled",
+    "chat_resolve_tool_call",
+    "chat_set_tool_credential",
 ];
 
-/// The 8 chat IPC methods safe under `TC_DEV_DRY_RUN` (`chat_send_message`
+/// The 12 chat IPC methods safe under `TC_DEV_DRY_RUN` (`chat_send_message`
 /// reaches NEAR AI over the network and is intentionally excluded).
 pub const CHAT_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_list_models",
@@ -81,6 +93,10 @@ pub const CHAT_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_list_tools",
+    "chat_set_tool_enabled",
+    "chat_resolve_tool_call",
+    "chat_set_tool_credential",
 ];
 
 /// Minimum known NEAR AI balance ($0.10 in nano-dollars) before refusing a
@@ -127,6 +143,8 @@ pub struct ChatService {
     route: ChatRoute,
     ledger: Arc<ChatLedger>,
     pub(crate) streams: stream::ActiveStreams,
+    pub(crate) tool_sessions: tools::policy::ToolSessions,
+    no_tool_models: std::sync::Mutex<std::collections::HashSet<String>>,
     /// Serializes trajectory staging against thread deletion and
     /// `collect_trace` turning off, so a staged transcript can never appear
     /// after its thread was deleted or collection was switched off. Held
@@ -159,8 +177,43 @@ impl ChatService {
             route,
             ledger,
             streams: stream::ActiveStreams::new(),
+            tool_sessions: tools::policy::ToolSessions::new(),
+            no_tool_models: std::sync::Mutex::new(std::collections::HashSet::new()),
             trace_export_lock: tokio::sync::Mutex::new(()),
         }
+    }
+
+    pub fn mark_model_no_tools(&self, model_id: &str) {
+        if let Ok(mut set) = self.no_tool_models.lock() {
+            set.insert(model_id.to_string());
+        }
+    }
+
+    #[must_use]
+    pub fn is_model_no_tools(&self, model_id: &str) -> bool {
+        self.no_tool_models
+            .lock()
+            .is_ok_and(|set| set.contains(model_id))
+    }
+
+    pub(crate) fn read_brave_key(&self) -> Option<String> {
+        let backend =
+            crate::daemon::os_secret_store::OsSecretBackend::new(&crate::channel::KEYCHAIN).ok()?;
+        let bytes = backend.read_chat_tools_brave_key().ok()?;
+        String::from_utf8(bytes)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    }
+
+    pub(crate) fn read_github_token(&self) -> Option<String> {
+        let backend =
+            crate::daemon::os_secret_store::OsSecretBackend::new(&crate::channel::KEYCHAIN).ok()?;
+        let bytes = backend.read_chat_tools_github_token().ok()?;
+        String::from_utf8(bytes)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
     }
 
     /// Enable Gateway Chat for this daemon run: arms the ledger (its first
@@ -421,6 +474,10 @@ pub async fn handle_async(
         "chat_cancel_stream" => handle_cancel_stream(shared, params),
         "chat_delete_thread" => handle_delete_thread(shared, params).await,
         "chat_get_receipt" => handle_get_receipt(shared, params),
+        "chat_list_tools" => handle_list_tools(shared, params),
+        "chat_set_tool_enabled" => handle_set_tool_enabled(shared, params),
+        "chat_resolve_tool_call" => handle_resolve_tool_call(shared, params),
+        "chat_set_tool_credential" => handle_set_tool_credential(params),
         _ => Err(ipc_err(ERR_UNKNOWN_METHOD, "unknown-method")),
     }
 }
@@ -686,6 +743,8 @@ async fn handle_create_thread(shared: &DaemonShared, params: Value) -> Result<Va
         temporary: bool,
         #[serde(default)]
         collect_trace: bool,
+        #[serde(default)]
+        enabled_tools: Option<Vec<tools::ToolGroup>>,
     }
     let p: Params = parse_params(params)?;
     if p.temporary && p.collect_trace {
@@ -694,7 +753,7 @@ async fn handle_create_thread(shared: &DaemonShared, params: Value) -> Result<Va
 
     let (model_id, tier) = resolve_chat_model(shared, p.model_id.as_deref()).await?;
 
-    let thread = if p.temporary {
+    let mut thread = if p.temporary {
         shared
             .chat
             .ephemeral
@@ -708,6 +767,23 @@ async fn handle_create_thread(shared: &DaemonShared, params: Value) -> Result<Va
             .create_thread(&model_id, &tier, p.collect_trace)
             .map_err(map_store_error)?
     };
+
+    if let Some(groups) = p.enabled_tools {
+        if !groups.is_empty() {
+            if p.temporary {
+                shared
+                    .chat
+                    .ephemeral
+                    .set_enabled_tools(thread.id, &groups)
+                    .map_err(map_store_error)?;
+            } else if let Ok(store) = shared.chat.persistent_store() {
+                store
+                    .set_enabled_tools(thread.id, &groups)
+                    .map_err(map_store_error)?;
+            }
+            thread.enabled_tools = groups;
+        }
+    }
 
     publish_threads_changed(shared, thread.id, "created");
     Ok(json!({ "thread": thread }))
@@ -897,6 +973,8 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
         attachments: Vec<ChatAttachmentInput>,
         #[serde(default)]
         regenerate_message_id: Option<Uuid>,
+        #[serde(default)]
+        enabled_tools: Option<Vec<tools::ToolGroup>>,
     }
     let p: Params = parse_params(params)?;
 
@@ -1051,21 +1129,23 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
         }
     };
 
+    let turn_id = Uuid::new_v4();
     let turn_res = if let Some(regen_id) = p.regenerate_message_id {
         if temporary {
             shared
                 .chat
                 .ephemeral
-                .prepare_regenerate(thread_id, regen_id, &model_id, &tier)
+                .prepare_regenerate(thread_id, turn_id, regen_id, &model_id, &tier)
         } else {
             shared
                 .chat
                 .persistent_store()
-                .and_then(|s| s.prepare_regenerate(thread_id, regen_id, &model_id, &tier))
+                .and_then(|s| s.prepare_regenerate(thread_id, turn_id, regen_id, &model_id, &tier))
         }
     } else if temporary {
         shared.chat.ephemeral.append_turn(
             thread_id,
+            turn_id,
             &p.content,
             &validated_attachments,
             &model_id,
@@ -1075,6 +1155,7 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
         shared.chat.persistent_store().and_then(|s| {
             s.append_turn(
                 thread_id,
+                turn_id,
                 &p.content,
                 &validated_attachments,
                 &model_id,
@@ -1105,21 +1186,50 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
 
     let history = history_res.map_err(map_store_error)?;
 
+    if created_new {
+        if let Some(groups) = p.enabled_tools.as_ref().filter(|g| !g.is_empty()) {
+            if temporary {
+                let _ = shared.chat.ephemeral.set_enabled_tools(thread_id, groups);
+            } else if let Ok(store) = shared.chat.persistent_store() {
+                let _ = store.set_enabled_tools(thread_id, groups);
+            }
+        }
+    }
+
+    let enabled_tools = if temporary {
+        shared
+            .chat
+            .ephemeral
+            .get_thread_summary(thread_id)
+            .map(|t| t.enabled_tools)
+            .unwrap_or_default()
+    } else {
+        shared
+            .chat
+            .persistent_store()
+            .ok()
+            .and_then(|s| s.get_thread_summary(thread_id, &tier_fn).ok().flatten())
+            .map(|t| t.enabled_tools)
+            .unwrap_or_default()
+    };
+
     let openai_messages = stream::build_openai_messages(&history, assistant_message_id);
     let job = stream::StreamJob {
         stream_id,
         thread_id,
+        turn_id,
         assistant_message_id,
         temporary,
         model_id: model_id.clone(),
         tier: tier.clone(),
+        enabled_tools,
         route: active_route,
         messages: openai_messages,
         cancel_rx,
     };
 
     if shared
-        .spawn_detached(move |owned| stream::run_stream(owned, job))
+        .spawn_detached(move |owned| turn::run_turn(owned, job))
         .is_none()
     {
         drop(slot);
@@ -1169,7 +1279,11 @@ fn handle_cancel_stream(shared: &DaemonShared, params: Value) -> Result<Value, I
         stream_id: Uuid,
     }
     let p: Params = parse_params(params)?;
+    let cancelled_thread = shared.chat.streams.thread_for_stream(p.stream_id);
     let cancelled = shared.chat.streams.cancel_stream(p.stream_id);
+    if let Some(tid) = cancelled_thread {
+        shared.chat.tool_sessions.decline_all_pending_for(tid);
+    }
     Ok(json!({ "cancelled": cancelled }))
 }
 
@@ -1181,6 +1295,7 @@ async fn handle_delete_thread(shared: &DaemonShared, params: Value) -> Result<Va
     }
     let p: Params = parse_params(params)?;
     let _ = shared.chat.streams.cancel_thread(p.thread_id);
+    shared.chat.tool_sessions.forget_thread(p.thread_id);
 
     if shared.chat.ephemeral.delete_thread(p.thread_id) {
         publish_threads_changed(shared, p.thread_id, "deleted");
@@ -1212,17 +1327,275 @@ fn handle_get_receipt(shared: &DaemonShared, params: Value) -> Result<Value, Ipc
     }
     let p: Params = parse_params(params)?;
     if let Some(receipt) = shared.chat.ephemeral.get_receipt(p.message_id) {
+        let earlier = shared
+            .chat
+            .ephemeral
+            .get_turn_earlier_receipts(p.message_id);
         return Ok(json!({
             "found": true,
             "receipt": receipt,
+            "earlier_rounds": earlier,
         }));
     }
     let store = shared.chat.persistent_store().map_err(map_store_error)?;
     let receipt = store.get_receipt(p.message_id).map_err(map_store_error)?;
+    let earlier = if receipt.is_some() {
+        store
+            .get_turn_earlier_receipts(p.message_id)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     Ok(json!({
         "found": receipt.is_some(),
         "receipt": receipt,
+        "earlier_rounds": earlier,
     }))
+}
+
+fn handle_list_tools(shared: &DaemonShared, params: Value) -> Result<Value, IpcError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Params {
+        #[serde(default)]
+        thread_id: Option<Uuid>,
+        #[serde(default)]
+        model_id: Option<String>,
+    }
+    let p: Params = parse_params(params)?;
+    let tier_fn = |m: &str| shared.chat.tier_label_for_model(shared, m);
+
+    let (enabled_tools, thread_model) = match p.thread_id {
+        Some(tid) => {
+            if let Some(t) = shared.chat.ephemeral.get_thread_summary(tid) {
+                (t.enabled_tools, Some(t.model_id))
+            } else {
+                let store = shared.chat.persistent_store().map_err(map_store_error)?;
+                let t = store
+                    .get_thread_summary(tid, &tier_fn)
+                    .map_err(map_store_error)?
+                    .ok_or_else(|| ipc_err(ERR_BAD_PARAMS, ERR_CHAT_THREAD_NOT_FOUND))?;
+                (t.enabled_tools, Some(t.model_id))
+            }
+        }
+        None => (Vec::new(), None),
+    };
+
+    let model_to_check = p.model_id.as_deref().or(thread_model.as_deref());
+    let model_supports_tools = model_to_check.is_none_or(|m| !shared.chat.is_model_no_tools(m));
+
+    let folders = shared
+        .settings
+        .lock()
+        .map(|s| s.chat_tool_folders.clone())
+        .unwrap_or_default();
+    let has_folders = !folders.is_empty();
+    let has_brave = shared.chat.read_brave_key().is_some();
+    let has_github = shared.chat.read_github_token().is_some();
+
+    let file_tools: Vec<&str> = tools::files::FILE_READ_TOOLS
+        .iter()
+        .chain(tools::files::FILE_WRITE_TOOLS.iter())
+        .copied()
+        .collect();
+    let web_tools = vec!["web_search", "fetch_page"];
+    let github_tools = vec![
+        "get_me",
+        "get_file_contents",
+        "get_repository_tree",
+        "list_branches",
+        "list_commits",
+        "get_commit",
+        "search_code",
+        "search_repositories",
+        "issue_read",
+        "list_issues",
+        "search_issues",
+        "pull_request_read",
+        "list_pull_requests",
+        "search_pull_requests",
+        "create_branch",
+        "create_or_update_file",
+        "push_files",
+        "issue_write",
+        "add_issue_comment",
+        "create_pull_request",
+        "update_pull_request",
+        "pull_request_review_write",
+        "add_comment_to_pending_review",
+        "merge_pull_request",
+        "update_pull_request_branch",
+    ];
+
+    let groups = vec![
+        json!({
+            "group": "files",
+            "enabled": enabled_tools.contains(&tools::ToolGroup::Files),
+            "ready": has_folders,
+            "needs": if has_folders { Value::Null } else { json!("folder") },
+            "tools": file_tools,
+        }),
+        json!({
+            "group": "web",
+            "enabled": enabled_tools.contains(&tools::ToolGroup::Web),
+            "ready": has_brave,
+            "needs": if has_brave { Value::Null } else { json!("brave_key") },
+            "tools": web_tools,
+        }),
+        json!({
+            "group": "github",
+            "enabled": enabled_tools.contains(&tools::ToolGroup::GitHub),
+            "ready": has_github,
+            "needs": if has_github { Value::Null } else { json!("github_token") },
+            "tools": github_tools,
+        }),
+    ];
+
+    let folder_views: Vec<Value> = folders
+        .iter()
+        .map(|f| {
+            json!({
+                "id": tools::folders::short_id(f.id),
+                "display_name": f.display_name,
+            })
+        })
+        .collect();
+
+    Ok(json!({
+        "groups": groups,
+        "model_supports_tools": model_supports_tools,
+        "folders": folder_views,
+    }))
+}
+
+fn handle_set_tool_enabled(shared: &DaemonShared, params: Value) -> Result<Value, IpcError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Params {
+        thread_id: Uuid,
+        group: tools::ToolGroup,
+        enabled: bool,
+    }
+    let p: Params = parse_params(params)?;
+    let tier_fn = |m: &str| shared.chat.tier_label_for_model(shared, m);
+
+    if let Some(summary) = shared.chat.ephemeral.get_thread_summary(p.thread_id) {
+        let mut groups = summary.enabled_tools;
+        if p.enabled {
+            if !groups.contains(&p.group) {
+                groups.push(p.group);
+            }
+        } else {
+            groups.retain(|g| *g != p.group);
+        }
+        shared
+            .chat
+            .ephemeral
+            .set_enabled_tools(p.thread_id, &groups)
+            .map_err(map_store_error)?;
+        publish_threads_changed(shared, p.thread_id, "updated");
+        return Ok(json!({ "enabled_tools": groups }));
+    }
+
+    let store = shared.chat.persistent_store().map_err(map_store_error)?;
+    let summary = store
+        .get_thread_summary(p.thread_id, &tier_fn)
+        .map_err(map_store_error)?
+        .ok_or_else(|| ipc_err(ERR_BAD_PARAMS, ERR_CHAT_THREAD_NOT_FOUND))?;
+    let mut groups = summary.enabled_tools;
+    if p.enabled {
+        if !groups.contains(&p.group) {
+            groups.push(p.group);
+        }
+    } else {
+        groups.retain(|g| *g != p.group);
+    }
+    store
+        .set_enabled_tools(p.thread_id, &groups)
+        .map_err(map_store_error)?;
+    publish_threads_changed(shared, p.thread_id, "updated");
+    Ok(json!({ "enabled_tools": groups }))
+}
+
+fn handle_resolve_tool_call(shared: &DaemonShared, params: Value) -> Result<Value, IpcError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Params {
+        call_id: Uuid,
+        decision: String,
+        #[serde(default)]
+        feedback: Option<String>,
+    }
+    let p: Params = parse_params(params)?;
+    let decision = match p.decision.as_str() {
+        "allow" => tools::policy::Decision::Allow,
+        "allow_for_chat" => tools::policy::Decision::AllowForChat,
+        "deny" => {
+            let fb = p.feedback.map(|s| {
+                if s.len() > tools::policy::MAX_DENY_FEEDBACK_BYTES {
+                    let cut =
+                        stream::utf8_floor_boundary(&s, tools::policy::MAX_DENY_FEEDBACK_BYTES);
+                    s[..cut].to_string()
+                } else {
+                    s
+                }
+            });
+            tools::policy::Decision::Deny { feedback: fb }
+        }
+        _ => return Err(ipc_err(ERR_BAD_PARAMS, "chat-params-invalid")),
+    };
+    let resolved = shared
+        .chat
+        .tool_sessions
+        .resolve_pending(p.call_id, decision);
+    Ok(json!({ "resolved": resolved }))
+}
+
+fn handle_set_tool_credential(params: Value) -> Result<Value, IpcError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Params {
+        kind: String,
+        #[serde(default)]
+        value: Option<String>,
+    }
+    let p: Params = parse_params(params)?;
+    if !matches!(p.kind.as_str(), "brave" | "github") {
+        return Err(ipc_err(ERR_BAD_PARAMS, "chat-params-invalid"));
+    }
+    let backend =
+        crate::daemon::os_secret_store::OsSecretBackend::new(&crate::channel::KEYCHAIN)
+            .map_err(|_| ipc_err(ERR_UNAVAILABLE, turn::ERR_CHAT_TOOL_CREDENTIAL_UNAVAILABLE))?;
+
+    let trimmed = p.value.as_deref().map(str::trim).filter(|s| !s.is_empty());
+
+    match (p.kind.as_str(), trimmed) {
+        ("brave", Some(val)) => {
+            backend
+                .write_chat_tools_brave_key(val.as_bytes())
+                .map_err(|_| {
+                    ipc_err(ERR_UNAVAILABLE, turn::ERR_CHAT_TOOL_CREDENTIAL_UNAVAILABLE)
+                })?;
+            Ok(json!({ "stored": true }))
+        }
+        ("brave", None) => {
+            let _ = backend.delete_chat_tools_brave_key();
+            Ok(json!({ "stored": false }))
+        }
+        ("github", Some(val)) => {
+            backend
+                .write_chat_tools_github_token(val.as_bytes())
+                .map_err(|_| {
+                    ipc_err(ERR_UNAVAILABLE, turn::ERR_CHAT_TOOL_CREDENTIAL_UNAVAILABLE)
+                })?;
+            Ok(json!({ "stored": true }))
+        }
+        ("github", None) => {
+            let _ = backend.delete_chat_tools_github_token();
+            Ok(json!({ "stored": false }))
+        }
+        _ => unreachable!(),
+    }
 }
 
 #[cfg(test)]
@@ -1243,7 +1616,9 @@ mod tests {
         let t = db.create_thread("m", "near_ai", false).unwrap();
         let big = "x".repeat(300 * 1024);
         for _ in 0..4 {
-            let (_u, a) = db.append_turn(t.id, "q", &[], "m", "near_ai").unwrap();
+            let (_u, a) = db
+                .append_turn(t.id, Uuid::new_v4(), "q", &[], "m", "near_ai")
+                .unwrap();
             db.finalize_assistant_message(t.id, a, &big, ChatMessageStatus::Complete, None)
                 .unwrap();
         }
@@ -1298,7 +1673,9 @@ mod tests {
         let tier = |_: &str| "near_ai".to_string();
         let db = s.chat.persistent_store().unwrap();
         let t = db.create_thread("m", "near_ai", true).unwrap();
-        let (_u, a) = db.append_turn(t.id, "hello", &[], "m", "near_ai").unwrap();
+        let (_u, a) = db
+            .append_turn(t.id, Uuid::new_v4(), "hello", &[], "m", "near_ai")
+            .unwrap();
         db.finalize_assistant_message(t.id, a, "reply", ChatMessageStatus::Complete, None)
             .unwrap();
         let staged = trace_export::staged_path_for(&s.store, t.id);
@@ -1333,6 +1710,9 @@ mod tests {
             created_at: "2026-12-06T00:00:00Z".to_string(),
             attachments: Vec::new(),
             receipt_summary: None,
+            turn_id: None,
+            tool_calls: None,
+            tool: None,
         }
     }
 

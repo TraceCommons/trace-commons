@@ -86,10 +86,48 @@ internal sealed class ChatTranscript
         RefreshJump();
     }
 
+    private UIElement BuildToolResultLine(ChatMessage message)
+    {
+        string toolName = message.Tool?.Name ?? string.Empty;
+        string outcome = message.Tool?.Outcome ?? "ok";
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
+        header.Children.Add(ChatLook.Text(_context.Words.ToolLineText(toolName, outcome), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
+        if (!string.IsNullOrEmpty(message.Tool?.Target))
+        {
+            header.Children.Add(ChatLook.Text(message.Tool!.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
+        }
+
+        if (string.IsNullOrEmpty(message.Content))
+        {
+            return header;
+        }
+
+        TextBlock body = ChatLook.Text(message.Content, GlassTokens.Type.Mono, "TcInkPrimaryBrush", wrap: false);
+        body.IsTextSelectionEnabled = true;
+        return new Expander
+        {
+            Header = header,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new ScrollViewer
+            {
+                Content = body,
+                MaxHeight = 220,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
+    }
+
     public FrameworkElement Root => _root;
 
-    /// <summary>Brings the transcript up to the store's messages.</summary>
-    public void Refresh(IReadOnlyList<ChatMessage> messages, bool streaming, string? inspectedId)
+    /// <summary>Brings the transcript up to the store's messages, running tool lines, and pending approvals.</summary>
+    public void Refresh(
+        IReadOnlyList<ChatMessage> messages,
+        bool streaming,
+        string? inspectedId,
+        IReadOnlyList<ChatToolCallStarted>? runningToolCalls = null,
+        IReadOnlyList<ChatToolApprovalRequest>? pendingApprovals = null)
     {
         var keep = new HashSet<string>(messages.Select(m => m.Id));
         foreach (string gone in _rows.Keys.Where(id => !keep.Contains(id)).ToList())
@@ -97,9 +135,23 @@ internal sealed class ChatTranscript
             _rows.Remove(gone);
         }
 
-        var order = new List<UIElement>(messages.Count);
+        var order = new List<UIElement>(messages.Count + (runningToolCalls?.Count ?? 0) + (pendingApprovals?.Count ?? 0));
         foreach (ChatMessage message in messages)
         {
+            if (message.Role == "tool")
+            {
+                order.Add(BuildToolResultLine(message));
+                continue;
+            }
+
+            if (message.Role == "assistant"
+                && message.Content.Length == 0
+                && message.ToolCalls is { Count: > 0 }
+                && message.Status == ChatMessageStatus.Complete)
+            {
+                continue;
+            }
+
             if (!_rows.TryGetValue(message.Id, out TurnRow? row))
             {
                 row = new TurnRow(_context, message.Role == "user");
@@ -108,6 +160,33 @@ internal sealed class ChatTranscript
 
             row.Update(message, streaming, inspectedId == message.Id);
             order.Add(row.Root);
+        }
+
+        if (runningToolCalls is not null)
+        {
+            foreach (ChatToolCallStarted call in runningToolCalls)
+            {
+                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
+                line.Children.Add(ChatLook.Text(_context.Words.ToolLineText(call.Tool, null), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
+                if (!string.IsNullOrEmpty(call.Target))
+                {
+                    line.Children.Add(ChatLook.Text(call.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
+                }
+
+                order.Add(line);
+            }
+        }
+
+        if (pendingApprovals is not null)
+        {
+            foreach (ChatToolApprovalRequest req in pendingApprovals)
+            {
+                string callId = req.CallId;
+                order.Add(new ChatToolApprovalCard(
+                    _context.Words,
+                    req,
+                    decision => _ = _context.Store.ResolveToolCallAsync(callId, decision)).Root);
+            }
         }
 
         // The column's children change only when the turns themselves do:
@@ -152,6 +231,39 @@ internal sealed class ChatTranscript
         }
 
         RefreshJump();
+    }
+
+    private UIElement BuildToolResultLine(ChatMessage message)
+    {
+        string toolName = message.Tool?.Name ?? string.Empty;
+        string outcome = message.Tool?.Outcome ?? "ok";
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
+        header.Children.Add(ChatLook.Text(_context.Words.ToolLineText(toolName, outcome), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
+        if (!string.IsNullOrEmpty(message.Tool?.Target))
+        {
+            header.Children.Add(ChatLook.Text(message.Tool!.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
+        }
+
+        if (string.IsNullOrEmpty(message.Content))
+        {
+            return header;
+        }
+
+        TextBlock body = ChatLook.Text(message.Content, GlassTokens.Type.Mono, "TcInkPrimaryBrush", wrap: false);
+        body.IsTextSelectionEnabled = true;
+        return new Expander
+        {
+            Header = header,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new ScrollViewer
+            {
+                Content = body,
+                MaxHeight = 220,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            },
+        };
     }
 
     private void RefreshJump()

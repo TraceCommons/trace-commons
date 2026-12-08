@@ -10,7 +10,7 @@
 //! - `quote_sha256` and `mrtd` are attached to `ChatReceipt` and
 //!   `chat_receipt_updated` STRICTLY when `proof == ProofStatus::Verified`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -161,6 +161,11 @@ impl ActiveStreams {
         self.lock().by_stream.is_empty()
     }
 
+    /// Look up the thread owning `stream_id`, if active.
+    pub fn thread_for_stream(&self, stream_id: Uuid) -> Option<Uuid> {
+        self.lock().by_stream.get(&stream_id).map(|(tid, _)| *tid)
+    }
+
     /// Remove a finished stream from the active registry.
     pub fn unregister(&self, stream_id: Uuid) {
         let mut guard = self.lock();
@@ -172,14 +177,16 @@ impl ActiveStreams {
     }
 }
 
-/// Context passed into the spawned streaming task.
+/// Context passed into the spawned streaming / turn task.
 pub(crate) struct StreamJob {
     pub stream_id: Uuid,
     pub thread_id: Uuid,
+    pub turn_id: Uuid,
     pub assistant_message_id: Uuid,
     pub temporary: bool,
     pub model_id: String,
     pub tier: String,
+    pub enabled_tools: Vec<super::tools::ToolGroup>,
     pub route: ActiveChatRoute,
     pub messages: Vec<Value>,
     pub cancel_rx: watch::Receiver<bool>,
@@ -187,41 +194,147 @@ pub(crate) struct StreamJob {
 
 /// Build the OpenAI `messages` array from thread history up to the current
 /// user turn (excluding the empty `'streaming'` assistant placeholder).
+///
+/// Drops any assistant tool-call message whose calls do not all have matching
+/// `role: "tool"` result rows, along with any partial tool rows for those call
+/// IDs, so replay never sends an orphaned tool-call sequence to upstream.
 #[must_use]
 pub fn build_openai_messages(
     history: &[ChatMessageWithAttachments],
     exclude_message_id: Uuid,
 ) -> Vec<Value> {
+    use std::collections::{HashMap, HashSet};
+
+    // Index all tool result rows by `tool_call_id` (excluding `exclude_message_id`).
+    let mut answered_call_ids: HashSet<&str> = HashSet::new();
+    for entry in history {
+        if entry.message.id == exclude_message_id {
+            continue;
+        }
+        if entry.message.role == "tool" {
+            if let Some(tool) = entry.message.tool.as_ref() {
+                answered_call_ids.insert(tool.tool_call_id.as_str());
+            }
+        }
+    }
+
+    // Track which assistant tool-call IDs are kept so orphaned tool rows are
+    // also dropped.
+    let mut kept_call_ids: HashSet<&str> = HashSet::new();
+    let mut assistant_keep: HashMap<Uuid, bool> = HashMap::new();
+    for entry in history {
+        if entry.message.id == exclude_message_id || entry.message.role != "assistant" {
+            continue;
+        }
+        if let Some(calls) = entry.message.tool_calls.as_ref().filter(|c| !c.is_empty()) {
+            let status_ok = matches!(
+                entry.message.status,
+                ChatMessageStatus::Complete | ChatMessageStatus::Cancelled
+            );
+            let all_answered = calls
+                .iter()
+                .all(|c| answered_call_ids.contains(c.id.as_str()));
+            let keep = status_ok && all_answered;
+            assistant_keep.insert(entry.message.id, keep);
+            if keep {
+                for call in calls {
+                    kept_call_ids.insert(call.id.as_str());
+                }
+            }
+        }
+    }
+
     let mut out = Vec::new();
     for entry in history {
         if entry.message.id == exclude_message_id {
             continue;
         }
-        let include = match entry.message.status {
-            ChatMessageStatus::Complete => true,
-            ChatMessageStatus::Cancelled => !entry.message.content.is_empty(),
-            ChatMessageStatus::Streaming | ChatMessageStatus::Error => false,
-        };
-        if !include {
-            continue;
-        }
         if entry.message.role == "user" {
+            if !matches!(entry.message.status, ChatMessageStatus::Complete) {
+                continue;
+            }
             let content = format_user_content_with_attachments(
                 &entry.message.content,
                 &entry.attachment_contents,
             );
             out.push(json!({ "role": "user", "content": content }));
         } else if entry.message.role == "assistant" {
-            out.push(json!({ "role": "assistant", "content": entry.message.content }));
+            if let Some(calls) = entry.message.tool_calls.as_ref().filter(|c| !c.is_empty()) {
+                if !assistant_keep
+                    .get(&entry.message.id)
+                    .copied()
+                    .unwrap_or(false)
+                {
+                    continue;
+                }
+                let wire_calls: Vec<Value> = calls
+                    .iter()
+                    .map(|c| {
+                        json!({
+                            "id": c.id,
+                            "type": "function",
+                            "function": {
+                                "name": c.name,
+                                "arguments": c.arguments,
+                            }
+                        })
+                    })
+                    .collect();
+                let mut msg = serde_json::Map::new();
+                msg.insert("role".to_string(), json!("assistant"));
+                if entry.message.content.is_empty() {
+                    msg.insert("content".to_string(), Value::Null);
+                } else {
+                    msg.insert("content".to_string(), json!(entry.message.content));
+                }
+                msg.insert("tool_calls".to_string(), Value::Array(wire_calls));
+                if let Some(reasoning) =
+                    entry.reasoning_content.as_deref().filter(|r| !r.is_empty())
+                {
+                    msg.insert("reasoning_content".to_string(), json!(reasoning));
+                }
+                out.push(Value::Object(msg));
+            } else {
+                let include = match entry.message.status {
+                    ChatMessageStatus::Complete => true,
+                    ChatMessageStatus::Cancelled => !entry.message.content.is_empty(),
+                    ChatMessageStatus::Streaming | ChatMessageStatus::Error => false,
+                };
+                if !include {
+                    continue;
+                }
+                out.push(json!({ "role": "assistant", "content": entry.message.content }));
+            }
+        } else if entry.message.role == "tool" {
+            let Some(tool) = entry.message.tool.as_ref() else {
+                continue;
+            };
+            if !kept_call_ids.contains(tool.tool_call_id.as_str()) {
+                continue;
+            }
+            out.push(json!({
+                "role": "tool",
+                "tool_call_id": tool.tool_call_id,
+                "content": entry.message.content,
+            }));
         }
     }
     out
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct SseUsage {
-    input_tokens: Option<i64>,
-    output_tokens: Option<i64>,
+pub(crate) struct SseUsage {
+    pub input_tokens: Option<i64>,
+    pub output_tokens: Option<i64>,
+}
+
+/// One incremental tool-call fragment from an OpenAI SSE delta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ToolCallDelta {
+    pub index: u32,
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub arguments: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -233,6 +346,9 @@ enum SseEvent {
     Chunk {
         chat_id: Option<String>,
         delta: Option<String>,
+        reasoning: Option<String>,
+        tool_calls: Vec<ToolCallDelta>,
+        finish_reason: Option<String>,
         usage: Option<SseUsage>,
     },
 }
@@ -300,12 +416,56 @@ fn parse_sse_line(line: &str) -> Option<SseEvent> {
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
-    let delta = val
+    let choice0 = val
         .get("choices")
         .and_then(Value::as_array)
-        .and_then(|arr| arr.first())
-        .and_then(|choice| choice.get("delta"))
-        .and_then(|delta| delta.get("content"))
+        .and_then(|arr| arr.first());
+    let delta_obj = choice0.and_then(|choice| choice.get("delta"));
+    let delta = delta_obj
+        .and_then(|d| d.get("content"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let reasoning = delta_obj
+        .and_then(|d| d.get("reasoning_content"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let mut tool_calls = Vec::new();
+    if let Some(arr) = delta_obj
+        .and_then(|d| d.get("tool_calls"))
+        .and_then(Value::as_array)
+    {
+        for item in arr {
+            let index = item.get("index").and_then(Value::as_u64).unwrap_or(0) as u32;
+            let id = item
+                .get("id")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let func = item.get("function");
+            let name = func
+                .and_then(|f| f.get("name"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            let arguments = func
+                .and_then(|f| f.get("arguments"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string);
+            if id.is_some() || name.is_some() || arguments.is_some() {
+                tool_calls.push(ToolCallDelta {
+                    index,
+                    id,
+                    name,
+                    arguments,
+                });
+            }
+        }
+    }
+    let finish_reason = choice0
+        .and_then(|c| c.get("finish_reason"))
         .and_then(Value::as_str)
         .filter(|s| !s.is_empty())
         .map(str::to_string);
@@ -324,10 +484,19 @@ fn parse_sse_line(line: &str) -> Option<SseEvent> {
             None
         }
     });
-    if chat_id.is_some() || delta.is_some() || usage.is_some() {
+    if chat_id.is_some()
+        || delta.is_some()
+        || reasoning.is_some()
+        || !tool_calls.is_empty()
+        || finish_reason.is_some()
+        || usage.is_some()
+    {
         Some(SseEvent::Chunk {
             chat_id,
             delta,
+            reasoning,
+            tool_calls,
+            finish_reason,
             usage,
         })
     } else {
@@ -338,7 +507,7 @@ fn parse_sse_line(line: &str) -> Option<SseEvent> {
 /// Find the largest byte index `<= max_bytes` that falls on a UTF-8 char
 /// boundary of `s`.
 #[must_use]
-fn utf8_floor_boundary(s: &str, max_bytes: usize) -> usize {
+pub(super) fn utf8_floor_boundary(s: &str, max_bytes: usize) -> usize {
     if max_bytes >= s.len() {
         return s.len();
     }
@@ -371,7 +540,7 @@ fn hash_id(id: Uuid) -> String {
     digest[..16].to_string()
 }
 
-fn publish_chat_event(shared: &DaemonShared, event: &str, data: Value) {
+pub(crate) fn publish_chat_event(shared: &DaemonShared, event: &str, data: Value) {
     let _ = shared.chat_events.send(Event {
         event: event.to_string(),
         data,
@@ -481,9 +650,9 @@ pub(crate) fn build_receipt(input: ReceiptBuildInput<'_>) -> ChatReceipt {
     .sanitized()
 }
 
-struct StreamGuard {
-    shared: Arc<DaemonShared>,
-    stream_id: Uuid,
+pub(crate) struct StreamGuard {
+    pub(crate) shared: Arc<DaemonShared>,
+    pub(crate) stream_id: Uuid,
 }
 
 impl Drop for StreamGuard {
@@ -592,15 +761,41 @@ fn publish_ledger_notifications(
     shared.publish(EVENT_STATUS_CHANGED, json!({}));
 }
 
-/// Execute one OpenAI Chat Completions SSE stream, finalize persistence,
-/// optionally stage the opt-in trajectory, bind the post-turn attestation
-/// receipt, and notify both chat and Monitor/Menu Bar/Insights event buses.
-pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
-    let guard = StreamGuard {
-        shared: Arc::clone(&shared),
-        stream_id: job.stream_id,
-    };
+/// Outcome of a single OpenAI Chat Completions SSE round trip.
+pub(crate) enum RoundOutcome {
+    Final {
+        content: String,
+        #[allow(dead_code)]
+        reasoning: String,
+        chat_id: Option<String>,
+        usage: SseUsage,
+    },
+    ToolCalls {
+        content: String,
+        calls: Vec<super::tools::ToolCallRequest>,
+        reasoning: String,
+        chat_id: Option<String>,
+        usage: SseUsage,
+    },
+    Cancelled {
+        partial_content: String,
+    },
+    Failed {
+        partial_content: String,
+        label: &'static str,
+    },
+}
 
+/// Execute one OpenAI Chat Completions SSE round trip against `job.route`.
+///
+/// Streams content deltas to the isolated chat event bus and collects tool
+/// calls and reasoning content. Does not finalize persistence or release
+/// `StreamGuard` — `turn::run_turn` owns the multi-round lifecycle.
+pub(crate) async fn run_round_trip(
+    shared: &DaemonShared,
+    job: &mut StreamJob,
+    tools: &[Value],
+) -> RoundOutcome {
     let started = Instant::now();
     let thread_hash = hash_id(job.thread_id);
     let msg_hash = hash_id(job.assistant_message_id);
@@ -613,8 +808,10 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
     {
         Ok(c) => c,
         Err(_) => {
-            finish_with_error(&shared, &job, "", ERR_CHAT_UPSTREAM_FAILED);
-            return;
+            return RoundOutcome::Failed {
+                partial_content: String::new(),
+                label: ERR_CHAT_UPSTREAM_FAILED,
+            };
         }
     };
 
@@ -622,24 +819,30 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         "http://127.0.0.1:{}/openai/v1/chat/completions",
         job.route.port
     );
-    let body = json!({
+    let mut body = json!({
         "model": job.model_id,
         "messages": job.messages,
         "stream": true,
         "stream_options": { "include_usage": true },
     });
+    if !tools.is_empty() {
+        if let Some(obj) = body.as_object_mut() {
+            obj.insert("tools".to_string(), Value::Array(tools.to_vec()));
+            obj.insert("tool_choice".to_string(), json!("auto"));
+        }
+    }
 
     if *job.cancel_rx.borrow() {
-        finish_cancelled(&shared, &job, "");
-        return;
+        return RoundOutcome::Cancelled {
+            partial_content: String::new(),
+        };
     }
 
     let send_fut = client.post(&url).json(&body).send();
     let response = tokio::select! {
         biased;
         _ = job.cancel_rx.changed() => {
-            finish_cancelled(&shared, &job, "");
-            return;
+            return RoundOutcome::Cancelled { partial_content: String::new() };
         }
         res = tokio::time::timeout(STREAM_CONNECT_TIMEOUT, send_fut) => {
             match res {
@@ -656,8 +859,7 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
                         reason = label,
                         "chat stream request failed"
                     );
-                    finish_with_error(&shared, &job, "", label);
-                    return;
+                    return RoundOutcome::Failed { partial_content: String::new(), label };
                 }
                 Err(_) => {
                     tracing::warn!(
@@ -666,8 +868,10 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
                         reason = ERR_CHAT_UPSTREAM_TIMEOUT,
                         "chat stream request timed out"
                     );
-                    finish_with_error(&shared, &job, "", ERR_CHAT_UPSTREAM_TIMEOUT);
-                    return;
+                    return RoundOutcome::Failed {
+                        partial_content: String::new(),
+                        label: ERR_CHAT_UPSTREAM_TIMEOUT,
+                    };
                 }
             }
         }
@@ -675,7 +879,30 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
 
     let status = response.status();
     if !status.is_success() {
-        let label = map_http_status_to_error(status);
+        let mut label = map_http_status_to_error(status);
+        // If we sent `tools` and upstream rejected with 400 or 422, inspect at
+        // most 4 KiB in memory (never logged or stored) to detect models that
+        // do not support tools.
+        if !tools.is_empty() && matches!(status.as_u16(), 400 | 422) {
+            let mut resp = response;
+            let mut snippet = Vec::new();
+            while snippet.len() < 4096 {
+                match tokio::time::timeout(Duration::from_secs(2), resp.chunk()).await {
+                    Ok(Ok(Some(chunk))) => {
+                        let take = (4096 - snippet.len()).min(chunk.len());
+                        snippet.extend_from_slice(&chunk[..take]);
+                    }
+                    _ => break,
+                }
+            }
+            if String::from_utf8_lossy(&snippet)
+                .to_ascii_lowercase()
+                .contains("tool")
+            {
+                shared.chat.mark_model_no_tools(&job.model_id);
+                label = super::turn::ERR_CHAT_MODEL_NO_TOOLS;
+            }
+        }
         tracing::warn!(
             thread = %thread_hash,
             message = %msg_hash,
@@ -683,8 +910,10 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
             reason = label,
             "chat upstream returned error status"
         );
-        finish_with_error(&shared, &job, "", label);
-        return;
+        return RoundOutcome::Failed {
+            partial_content: String::new(),
+            label,
+        };
     }
 
     let mut response = response;
@@ -718,7 +947,7 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
                 }
             }
             _ = sleep_fut => {
-                emit_pending_delta(&shared, &job, &mut pending_delta, &mut delta_seq);
+                emit_pending_delta(shared, job, &mut pending_delta, &mut delta_seq);
                 flush_deadline = None;
             }
             chunk_res = tokio::time::timeout(STREAM_CHUNK_TIMEOUT, response.chunk()) => {
@@ -729,8 +958,8 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
                                 pending_delta.push_str(&text);
                                 if pending_delta.len() >= DELTA_COALESCE_BYTES {
                                     emit_pending_delta(
-                                        &shared,
-                                        &job,
+                                        shared,
+                                        job,
                                         &mut pending_delta,
                                         &mut delta_seq,
                                     );
@@ -774,17 +1003,17 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         }
     }
 
-    // Release the proxy connection now: receipt settlement below can run for
-    // minutes, and a proxy shutdown (sign-out, key change) drains every
-    // accepted connection.
     drop(response);
-    emit_pending_delta(&shared, &job, &mut pending_delta, &mut delta_seq);
+    emit_pending_delta(shared, job, &mut pending_delta, &mut delta_seq);
     let StreamAccum {
         accumulated,
         chat_id,
         usage,
         done_seen,
         upstream_error,
+        calls,
+        reasoning,
+        finish_reason: _,
     } = acc;
 
     if cancelled {
@@ -794,14 +1023,11 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
             latency_ms = started.elapsed().as_millis() as u64,
             "chat stream cancelled"
         );
-        finish_cancelled(&shared, &job, &accumulated);
-        return;
+        return RoundOutcome::Cancelled {
+            partial_content: accumulated,
+        };
     }
 
-    // An in-band error frame, or a body that ended without `[DONE]` (the
-    // proxy restarted, the connection was cut), is not a finished answer:
-    // keep the partial text but never record it as `Complete` history, never
-    // stage it, and never bind a receipt to it.
     let stream_error =
         stream_error.or_else(|| (upstream_error || !done_seen).then_some(ERR_CHAT_UPSTREAM_FAILED));
     if let Some(label) = stream_error {
@@ -814,11 +1040,99 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
             done_seen,
             "chat stream interrupted"
         );
-        finish_with_error(&shared, &job, &accumulated, label);
-        return;
+        return RoundOutcome::Failed {
+            partial_content: accumulated,
+            label,
+        };
     }
 
-    // Stream completed normally: finalize assistant message first.
+    if !calls.is_empty() {
+        RoundOutcome::ToolCalls {
+            content: accumulated,
+            calls: calls.into_values().collect(),
+            reasoning,
+            chat_id,
+            usage,
+        }
+    } else {
+        RoundOutcome::Final {
+            content: accumulated,
+            reasoning,
+            chat_id,
+            usage,
+        }
+    }
+}
+
+/// Bind a receipt for an intermediate (tool-calling) assistant round trip in a
+/// detached background task so its ledger row is never lost.
+pub(crate) fn spawn_round_receipt_binding(
+    shared: Arc<DaemonShared>,
+    thread_id: Uuid,
+    assistant_message_id: Uuid,
+    temporary: bool,
+    model_id: String,
+    tier: String,
+    route: ActiveChatRoute,
+    chat_id: Option<String>,
+    usage: SseUsage,
+) {
+    tokio::spawn(async move {
+        let Some(cid) = chat_id.as_deref() else {
+            return;
+        };
+        let ledger: &Arc<ChatLedger> = shared.chat.ledger();
+        ledger.refresh().await;
+        let mut matched_row = ledger.lookup_by_upstream_id(cid);
+        let settle_deadline = tokio::time::Instant::now() + RECEIPT_SETTLE_TIMEOUT;
+        while receipt_unsettled(matched_row.as_ref()) {
+            if tokio::time::Instant::now() >= settle_deadline {
+                break;
+            }
+            tokio::time::sleep(RECEIPT_SETTLE_POLL_INTERVAL).await;
+            ledger.refresh().await;
+            matched_row = ledger.lookup_by_upstream_id(cid);
+        }
+        let dummy_rx = watch::channel(false).1;
+        let snapshot_job = StreamJob {
+            stream_id: Uuid::nil(),
+            thread_id,
+            turn_id: Uuid::nil(),
+            assistant_message_id,
+            temporary,
+            model_id,
+            tier,
+            enabled_tools: Vec::new(),
+            route,
+            messages: Vec::new(),
+            cancel_rx: dummy_rx,
+        };
+        let mut published_call_id = None;
+        let _ = bind_and_publish_receipt(
+            &shared,
+            &snapshot_job,
+            Some(cid),
+            matched_row.as_ref(),
+            (usage.input_tokens, usage.output_tokens),
+            &mut published_call_id,
+        );
+    });
+}
+
+/// Finalize the final assistant round trip, release `guard`, emit
+/// `chat_stream_done`, stage opt-in trace, and settle its receipt.
+pub(crate) async fn settle_final_round(
+    shared: Arc<DaemonShared>,
+    job: StreamJob,
+    guard: StreamGuard,
+    accumulated: String,
+    chat_id: Option<String>,
+    usage: SseUsage,
+    started: Instant,
+) {
+    let thread_hash = hash_id(job.thread_id);
+    let msg_hash = hash_id(job.assistant_message_id);
+
     finalize_message(
         &shared,
         &job,
@@ -827,7 +1141,6 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         None,
     );
 
-    // Refresh ChatLedger immediately to grab initial proof / usage / cost.
     let ledger: &Arc<ChatLedger> = shared.chat.ledger();
     ledger.refresh().await;
     let mut matched_row = chat_id
@@ -848,9 +1161,6 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         .or(usage.output_tokens);
     let initial_cost = matched_row.as_ref().and_then(priced_micros);
 
-    // Release the thread's active-stream reservation before announcing
-    // completion so an immediate follow-up turn is never rejected while
-    // post-turn receipt settlement runs asynchronously.
     drop(guard);
 
     publish_chat_event(
@@ -873,15 +1183,10 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
     let mut published_call_id = None;
     publish_ledger_notifications(&shared, matched_row.as_ref(), &mut published_call_id);
 
-    // Stage the opt-in trajectory. `stage_thread_if_collecting` re-checks,
-    // under the lock delete and collect-off take, that the thread still
-    // exists and still collects.
     if !job.temporary {
         super::stage_thread_if_collecting(&shared, job.thread_id).await;
     }
 
-    // Wait briefly for IronWire's background proof worker to settle off
-    // `pending` (or record the exchange row) before writing the receipt.
     if let Some(cid) = chat_id.as_deref() {
         let settle_deadline = tokio::time::Instant::now() + RECEIPT_SETTLE_TIMEOUT;
         while receipt_unsettled(matched_row.as_ref()) {
@@ -903,7 +1208,6 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         fallback_usage,
         &mut published_call_id,
     ) else {
-        // The thread was deleted (or the temporary thread evicted) meanwhile.
         return;
     };
 
@@ -918,8 +1222,6 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
         "chat turn complete"
     );
 
-    // Still pending (or no ledger row yet): keep settling in this detached
-    // task, bounded, and re-announce whenever the ledger's proof moves.
     let Some(cid) = chat_id.as_deref() else {
         return;
     };
@@ -955,6 +1257,19 @@ pub(crate) async fn run_stream(shared: Arc<DaemonShared>, mut job: StreamJob) {
     }
 }
 
+pub(crate) fn finish_cancelled_round(shared: &DaemonShared, job: &StreamJob, partial: &str) {
+    finish_cancelled(shared, job, partial);
+}
+
+pub(crate) fn finish_error_round(
+    shared: &DaemonShared,
+    job: &StreamJob,
+    partial: &str,
+    label: &'static str,
+) {
+    finish_with_error(shared, job, partial, label);
+}
+
 /// Accumulated state of one SSE body.
 #[derive(Default)]
 struct StreamAccum {
@@ -963,6 +1278,9 @@ struct StreamAccum {
     usage: SseUsage,
     done_seen: bool,
     upstream_error: bool,
+    calls: BTreeMap<u32, super::tools::ToolCallRequest>,
+    reasoning: String,
+    finish_reason: Option<String>,
 }
 
 impl StreamAccum {
@@ -980,6 +1298,9 @@ impl StreamAccum {
             SseEvent::Chunk {
                 chat_id,
                 delta,
+                reasoning,
+                tool_calls,
+                finish_reason,
                 usage,
             } => {
                 if self.chat_id.is_none() && chat_id.is_some() {
@@ -991,6 +1312,34 @@ impl StreamAccum {
                     }
                     if u.output_tokens.is_some() {
                         self.usage.output_tokens = u.output_tokens;
+                    }
+                }
+                if let Some(r) = reasoning {
+                    self.reasoning.push_str(&r);
+                }
+                if let Some(fr) = finish_reason {
+                    self.finish_reason = Some(fr);
+                }
+                for tc in tool_calls {
+                    let entry = self.calls.entry(tc.index).or_insert_with(|| {
+                        super::tools::ToolCallRequest {
+                            id: String::new(),
+                            name: String::new(),
+                            arguments: String::new(),
+                        }
+                    });
+                    if let Some(id) = tc.id {
+                        if entry.id.is_empty() {
+                            entry.id = id;
+                        }
+                    }
+                    if let Some(name) = tc.name {
+                        if entry.name.is_empty() {
+                            entry.name = name;
+                        }
+                    }
+                    if let Some(args) = tc.arguments {
+                        entry.arguments.push_str(&args);
                     }
                 }
                 let text = delta?;
@@ -1157,6 +1506,9 @@ mod tests {
             SseEvent::Chunk {
                 chat_id: Some("chatcmpl-123".to_string()),
                 delta: Some("Hello 🦀".to_string()),
+                reasoning: None,
+                tool_calls: vec![],
+                finish_reason: None,
                 usage: None,
             }
         );
@@ -1165,6 +1517,9 @@ mod tests {
             SseEvent::Chunk {
                 chat_id: Some("chatcmpl-123".to_string()),
                 delta: Some(" world".to_string()),
+                reasoning: None,
+                tool_calls: vec![],
+                finish_reason: None,
                 usage: Some(SseUsage {
                     input_tokens: Some(12),
                     output_tokens: Some(4),
@@ -1278,5 +1633,56 @@ mod tests {
         streams.unregister(s1);
         assert!(!streams.cancel_stream(s1));
         assert!(streams.try_register(t1, s2).is_ok());
+    }
+
+    #[test]
+    fn sse_collects_tool_calls_reasoning_and_finish_reason() {
+        let mut decoder = SseDecoder::default();
+        let mut acc = StreamAccum::default();
+
+        // Single tool call with reasoning_content, arguments split across
+        // UTF-8 boundaries, and finish_reason = "tool_calls".
+        let payload = concat!(
+            "data: {\"id\":\"chatcmpl-t1\",\"choices\":[{\"delta\":{\"reasoning_content\":\"Think \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"carefully.\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_abc\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\\\"\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":null,\"arguments\":\"café\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\".txt\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        // Feed byte-by-byte to stress arbitrary UTF-8 chunk boundaries.
+        let mut forwarded = String::new();
+        for chunk in payload.as_bytes().chunks(7) {
+            for ev in decoder.push(chunk) {
+                if let Some(d) = acc.apply(ev) {
+                    forwarded.push_str(&d);
+                }
+            }
+        }
+        assert!(forwarded.is_empty());
+        assert_eq!(acc.reasoning, "Think carefully.");
+        assert_eq!(acc.finish_reason.as_deref(), Some("tool_calls"));
+        assert_eq!(acc.calls.len(), 1);
+        let c0 = acc.calls.get(&0).unwrap();
+        assert_eq!(c0.id, "call_abc");
+        assert_eq!(c0.name, "read_file");
+        assert_eq!(c0.arguments, "{\"path\":\"café.txt\"}");
+
+        // Interleaved indices 0 and 1.
+        let mut dec2 = SseDecoder::default();
+        let mut acc2 = StreamAccum::default();
+        let interleaved = concat!(
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c0\",\"function\":{\"name\":\"a\",\"arguments\":\"{\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1,\"id\":\"c1\",\"function\":{\"name\":\"b\",\"arguments\":\"{\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"}\"}}]}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":1,\"function\":{\"arguments\":\"}\"}}]}}]}\n\n",
+            "data: [DONE]\n\n"
+        );
+        for ev in dec2.push(interleaved.as_bytes()) {
+            acc2.apply(ev);
+        }
+        assert_eq!(acc2.calls.len(), 2);
+        assert_eq!(acc2.calls[&0].arguments, "{}");
+        assert_eq!(acc2.calls[&1].arguments, "{}");
     }
 }

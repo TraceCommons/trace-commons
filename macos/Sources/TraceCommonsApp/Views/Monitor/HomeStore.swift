@@ -131,7 +131,8 @@ final class HomeStore {
                 await load()
             case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged,
                  .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
-                 .chatThreadsChanged, .unknown:
+                 .chatThreadsChanged, .chatToolCallStarted, .chatToolApprovalRequested,
+                 .chatToolCallFinished, .unknown:
                 break
             }
         }

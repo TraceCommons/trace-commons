@@ -798,6 +798,10 @@ pub struct DaemonSettings {
     #[serde(default)]
     pub managed_folder_settings: Vec<crate::managed::folder::FolderSettings>,
 
+    /// Folders the user picked for Gateway Chat local file tools.
+    #[serde(default)]
+    pub chat_tool_folders: Vec<crate::daemon::chat::tools::folders::ChatToolFolder>,
+
     /// How many times each source declaration has been written through
     /// [`apply_settings_object`], by its settings key (`claude_source` for
     /// `claude_root` too). A shell compares two reads to tell that a
@@ -1465,6 +1469,7 @@ impl Default for DaemonSettings {
             managed_favorite_models: Vec::new(),
             managed_cli_options: Default::default(),
             managed_folder_settings: Default::default(),
+            chat_tool_folders: Vec::new(),
             source_revisions: BTreeMap::new(),
             notify: NotifyKinds::default(),
             verdicts_offer_pending: false,
@@ -2261,6 +2266,14 @@ pub fn apply_settings_object(
             }
             "managed_folder_settings" => {
                 crate::managed::folder::apply_patch(settings, value)?;
+            }
+            "chat_tool_folders" => {
+                let forbidden = crate::daemon::chat::tools::folders::default_forbidden_dirs();
+                crate::daemon::chat::tools::folders::apply_patch(
+                    &mut settings.chat_tool_folders,
+                    value,
+                    &forbidden,
+                )?;
             }
             "managed_cli_options" => {
                 let options = value.as_object().ok_or(ERR_SETTINGS_INVALID_VALUE)?;

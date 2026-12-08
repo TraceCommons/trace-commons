@@ -1048,6 +1048,8 @@ extension DaemonData {
         /// Decode-only (Settings draws no switch for it yet): whether usage
         /// data is shared; on by default. `nil` from a daemon that predates it.
         public let shareUsageData: Bool?
+        /// Folders allowed for Gateway Chat file tools. `nil` from a daemon that predates it.
+        public let chatToolFolders: [ChatToolFolder]?
 
         public enum CodingKeys: String, CodingKey, CaseIterable {
             case managedCLIOptions = "managed_cli_options"
@@ -1090,6 +1092,7 @@ extension DaemonData {
             case settlementEstimateEnabled = "settlement_estimate_enabled"
             case missionsEnabled = "missions_enabled"
             case shareUsageData = "share_usage_data"
+            case chatToolFolders = "chat_tool_folders"
         }
 
         public var scrubCheckMode: ScrubCheckMode? { scrubCheck.flatMap(ScrubCheckMode.init(rawValue:)) }

@@ -265,6 +265,8 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Messages):
+            case nameof(ChatStore.ActiveRunningToolCalls):
+            case nameof(ChatStore.ActivePendingApprovals):
                 // Every streamed delta: only the transcript's changed rows,
                 // the receipt fallback, and the pill when it changes (O2, O3).
                 RefreshBody();
@@ -317,6 +319,8 @@ public sealed class ChatWindow : Window
             case nameof(ChatStore.ErrorLabel):
             case nameof(ChatStore.IsSignInRequiredError):
             case nameof(ChatStore.IsBalanceTooLow):
+            case nameof(ChatStore.ToolList):
+            case nameof(ChatStore.ActiveEnabledTools):
                 _composer.Refresh();
                 break;
             default:
@@ -448,7 +452,12 @@ public sealed class ChatWindow : Window
             _body.Child = _thread.Root;
         }
 
-        _thread.Refresh(_store.Messages, _store.IsStreaming, _store.ReceiptMessageId);
+        _thread.Refresh(
+            _store.Messages,
+            _store.IsStreaming,
+            _store.ReceiptMessageId,
+            _store.ActiveRunningToolCalls,
+            _store.ActivePendingApprovals);
     }
 
     private void RefreshDrawer()

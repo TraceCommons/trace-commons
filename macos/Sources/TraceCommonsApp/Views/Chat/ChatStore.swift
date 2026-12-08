@@ -119,6 +119,12 @@ final class ChatStore {
     private(set) var inspectedReceipt: DaemonData.ChatReceipt?
     private(set) var receiptLoading = false
 
+    /// Chat tools state.
+    private(set) var toolList: DaemonData.ChatToolList?
+    private(set) var pendingEnabledTools: Set<String> = []
+    private(set) var runningToolCalls: [DaemonData.ChatToolCallStarted] = []
+    private(set) var pendingApprovalsByThread: [String: [DaemonData.ChatToolApprovalRequest]] = [:]
+
     /// Per-method daemon failures; cleared when the method next succeeds.
     private(set) var failures: [String: DaemonDataError] = [:]
 
@@ -175,6 +181,23 @@ final class ChatStore {
 
     var isTemporaryActive: Bool {
         activeThread?.temporary ?? temporaryChat
+    }
+
+    var activeEnabledTools: Set<String> {
+        if let thread = activeThread {
+            return Set(thread.enabledTools)
+        }
+        return pendingEnabledTools
+    }
+
+    var activePendingApprovals: [DaemonData.ChatToolApprovalRequest] {
+        guard let threadId = activeThread?.id else { return [] }
+        return pendingApprovalsByThread[threadId] ?? []
+    }
+
+    var activeRunningToolCalls: [DaemonData.ChatToolCallStarted] {
+        guard let threadId = activeThread?.id else { return [] }
+        return runningToolCalls.filter { $0.threadId == threadId }
     }
 
     var isCollectTraceOn: Bool {
@@ -288,7 +311,8 @@ final class ChatStore {
         }
         async let modelsTask: Void = loadModels(cacheOnly: false)
         async let threadsTask: Void = loadThreads()
-        _ = await (modelsTask, threadsTask)
+        async let toolsTask: Void = loadTools()
+        _ = await (modelsTask, threadsTask, toolsTask)
         if failures["chat_list_threads"] == .unreachable && failures["chat_list_models"] == .unreachable {
             phase = .failed(.unreachable)
         } else if let error = failures["chat_list_threads"], threads.isEmpty && catalog == nil {
@@ -378,15 +402,78 @@ final class ChatStore {
         }
     }
 
+    func loadTools() async {
+        guard let client else { return }
+        let mine = generation
+        do {
+            let loaded = try await client.chatListTools(
+                threadId: activeThread?.id,
+                modelId: activeModelId)
+            guard mine == generation else { return }
+            toolList = loaded
+        } catch {
+            // Older daemons without chat_list_tools leave toolList nil.
+        }
+    }
+
+    func setToolEnabled(group: String, enabled: Bool) async {
+        guard let client else { return }
+        if let thread = activeThread {
+            let mine = generation
+            do {
+                let res = try await client.chatSetToolEnabled(
+                    threadId: thread.id, group: group, enabled: enabled)
+                guard mine == generation else { return }
+                activeThread?.enabledTools = res.enabledTools
+                if let idx = threads.firstIndex(where: { $0.id == thread.id }) {
+                    threads[idx].enabledTools = res.enabledTools
+                }
+                await loadTools()
+            } catch {
+                guard mine == generation else { return }
+                inlineErrorLabel = Self.extractChatErrorLabel(error)
+            }
+        } else {
+            if enabled {
+                pendingEnabledTools.insert(group)
+            } else {
+                pendingEnabledTools.remove(group)
+            }
+            if let current = toolList {
+                let updatedGroups = current.groups.map { g in
+                    g.group == group
+                        ? DaemonData.ChatToolGroupStatus(
+                            group: g.group, enabled: enabled, ready: g.ready, needs: g.needs, tools: g.tools)
+                        : g
+                }
+                toolList = DaemonData.ChatToolList(
+                    groups: updatedGroups,
+                    modelSupportsTools: current.modelSupportsTools,
+                    folders: current.folders)
+            }
+        }
+    }
+
+    func resolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async {
+        guard let client else { return }
+        removePendingApproval(callId: callId)
+        do {
+            _ = try await client.chatResolveToolCall(callId: callId, decision: decision)
+        } catch {
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
+        }
+    }
+
     // MARK: User actions
 
     func selectModel(_ modelId: String) {
         selectedModelId = modelId
         defaultModelId = modelId
         defaults.set(modelId, forKey: Self.selectedModelKey)
-        if inlineErrorLabel == "chat-model-unavailable" {
+        if inlineErrorLabel == "chat-model-unavailable" || inlineErrorLabel == "chat-model-no-tools" {
             inlineErrorLabel = nil
         }
+        Task { [weak self] in await self?.loadTools() }
         guard let thread = activeThread, let client else { return }
         let mine = generation
         Task { [weak self] in
@@ -421,6 +508,8 @@ final class ChatStore {
         receiptLoading = false
         inlineErrorLabel = nil
         collectTrace = false
+        pendingEnabledTools = []
+        Task { [weak self] in await self?.loadTools() }
         if let temporary {
             temporaryChat = temporary
         } else {
@@ -517,6 +606,7 @@ final class ChatStore {
             inspectedReceipt = nil
             receiptLoading = false
             inlineErrorLabel = nil
+            await loadTools()
         } catch let error as DaemonDataError {
             guard mine == generation, requestID == threadLoadID else { return }
             failures["chat_get_thread"] = error
@@ -598,11 +688,15 @@ final class ChatStore {
         activeStreamMessageId = provisionalAssistantId
 
         do {
+            let initialTools: [String]? = existingThreadId == nil && !pendingEnabledTools.isEmpty
+                ? Array(pendingEnabledTools).sorted()
+                : nil
             let ack = try await client.chatSendMessage(
                 threadId: existingThreadId,
                 modelId: modelIdToSend,
                 temporary: tempFlag,
                 collectTrace: collectFlag,
+                enabledTools: initialTools,
                 content: trimmed,
                 attachments: attachmentsToSend.map(\.wireInput),
                 regenerateMessageId: nil)
@@ -980,8 +1074,23 @@ final class ChatStore {
                     startNewChat()
                 }
                 savedDrafts.removeValue(forKey: changed.threadId)
+                pendingApprovalsByThread.removeValue(forKey: changed.threadId)
             }
             await loadThreads()
+        case .chatToolCallStarted(let started):
+            runningToolCalls.removeAll { $0.callId == started.callId }
+            runningToolCalls.append(started)
+        case .chatToolApprovalRequested(let req):
+            var list = pendingApprovalsByThread[req.threadId] ?? []
+            list.removeAll { $0.callId == req.callId }
+            list.append(req)
+            pendingApprovalsByThread[req.threadId] = list
+        case .chatToolCallFinished(let finished):
+            runningToolCalls.removeAll { $0.callId == finished.callId }
+            removePendingApproval(callId: finished.callId)
+            if activeThread?.id == finished.threadId {
+                await refetchActiveThread()
+            }
         case .snapshot, .resyncRequired:
             // Events may have been dropped: the active stream's deltas are
             // taken from the daemon once the turn finishes.
@@ -1117,15 +1226,37 @@ final class ChatStore {
             }
             lastAppliedDeltaSeq = delta.seq
             messages[idx].content += delta.delta
+        } else if delta.streamId == activeStreamId, activeStreamId != nil {
+            // Multi-round tool turn: a follow-up assistant message began streaming.
+            let nextSeq = (messages.last?.seq ?? 0) + 1
+            messages.append(DaemonData.ChatMessage(
+                id: delta.messageId,
+                seq: nextSeq,
+                role: "assistant",
+                content: delta.delta,
+                modelId: activeModelId,
+                tier: activeTier,
+                status: .streaming,
+                errorLabel: nil,
+                createdAt: Date(),
+                attachments: [],
+                receiptSummary: nil))
+            activeStreamMessageId = delta.messageId
+            lastAppliedDeltaSeq = delta.seq
         } else if activeStreamMessageId?.hasPrefix("pending-") == true {
             bufferedDeltas[delta.messageId, default: []].append(delta)
         }
     }
 
     private func applyStreamDone(_ done: DaemonData.ChatStreamDone) {
+        runningToolCalls.removeAll { $0.streamId == done.streamId }
+        clearPendingApprovals(streamId: done.streamId)
         guard let idx = messages.firstIndex(where: { $0.id == done.messageId }) else {
             if activeStreamMessageId?.hasPrefix("pending-") == true {
                 bufferedDone[done.messageId] = done
+            } else if activeStreamId == done.streamId {
+                clearStreamState()
+                Task { [weak self] in await self?.refetchActiveThread() }
             }
             return
         }
@@ -1158,9 +1289,18 @@ final class ChatStore {
     }
 
     private func applyStreamError(_ err: DaemonData.ChatStreamError) {
+        runningToolCalls.removeAll { $0.streamId == err.streamId }
+        clearPendingApprovals(streamId: err.streamId)
+        if err.errorLabel == "chat-model-no-tools" {
+            Task { [weak self] in await self?.loadTools() }
+        }
         guard let idx = messages.firstIndex(where: { $0.id == err.messageId }) else {
             if activeStreamMessageId?.hasPrefix("pending-") == true {
                 bufferedError[err.messageId] = err
+            } else if activeStreamId == err.streamId {
+                inlineErrorLabel = err.errorLabel
+                clearStreamState()
+                Task { [weak self] in await self?.refetchActiveThread() }
             }
             return
         }
@@ -1169,6 +1309,28 @@ final class ChatStore {
         inlineErrorLabel = err.errorLabel
         if activeStreamId == err.streamId || activeStreamMessageId == err.messageId {
             clearStreamState()
+        }
+    }
+
+    private func removePendingApproval(callId: String) {
+        for (threadId, list) in pendingApprovalsByThread {
+            let filtered = list.filter { $0.callId != callId }
+            if filtered.isEmpty {
+                pendingApprovalsByThread.removeValue(forKey: threadId)
+            } else if filtered.count != list.count {
+                pendingApprovalsByThread[threadId] = filtered
+            }
+        }
+    }
+
+    private func clearPendingApprovals(streamId: String) {
+        for (threadId, list) in pendingApprovalsByThread {
+            let filtered = list.filter { $0.streamId != streamId }
+            if filtered.isEmpty {
+                pendingApprovalsByThread.removeValue(forKey: threadId)
+            } else if filtered.count != list.count {
+                pendingApprovalsByThread[threadId] = filtered
+            }
         }
     }
 

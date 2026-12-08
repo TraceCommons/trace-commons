@@ -177,6 +177,28 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let deleteConfirmAction: String
     public let deleteConfirmCancel: String
 
+    // MARK: Chat tools (menu, call lines, approval card, privacy note)
+
+    public let toolsMenuTitle: String
+    public let toolsMenuAccessibility: String
+    public let toolGroupFiles: String
+    public let toolGroupWeb: String
+    public let toolGroupGithub: String
+    public let toolsNeedsFolder: String
+    public let toolsNeedsBraveKey: String
+    public let toolsNeedsGithubToken: String
+    public let toolsModelUnsupported: String
+    public let toolLineRunning: String
+    public let toolLineDone: String
+    public let toolLineDeclined: String
+    public let toolLineError: String
+    public let approvalTitle: String
+    public let approvalAllow: String
+    public let approvalAllowForChat: String
+    public let approvalDeny: String
+    public let approvalDenyReasonPlaceholder: String
+    public let toolsPrivacyNote: String
+
     // MARK: Fixed error labels
 
     public let errors: [String: String]
@@ -295,6 +317,26 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case deleteConfirmAction = "delete_confirm_action"
         case deleteConfirmCancel = "delete_confirm_cancel"
 
+        case toolsMenuTitle = "tools_menu_title"
+        case toolsMenuAccessibility = "tools_menu_accessibility"
+        case toolGroupFiles = "tool_group_files"
+        case toolGroupWeb = "tool_group_web"
+        case toolGroupGithub = "tool_group_github"
+        case toolsNeedsFolder = "tools_needs_folder"
+        case toolsNeedsBraveKey = "tools_needs_brave_key"
+        case toolsNeedsGithubToken = "tools_needs_github_token"
+        case toolsModelUnsupported = "tools_model_unsupported"
+        case toolLineRunning = "tool_line_running"
+        case toolLineDone = "tool_line_done"
+        case toolLineDeclined = "tool_line_declined"
+        case toolLineError = "tool_line_error"
+        case approvalTitle = "approval_title"
+        case approvalAllow = "approval_allow"
+        case approvalAllowForChat = "approval_allow_for_chat"
+        case approvalDeny = "approval_deny"
+        case approvalDenyReasonPlaceholder = "approval_deny_reason_placeholder"
+        case toolsPrivacyNote = "tools_privacy_note"
+
         case errors
         case errorGeneric = "error_generic"
     }
@@ -304,6 +346,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "model",
         "count",
         "tool",
+        "target",
         "tier",
         "title",
         "language",
@@ -417,6 +460,25 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "delete_confirm_temporary_body",
         "delete_confirm_action",
         "delete_confirm_cancel",
+        "tools_menu_title",
+        "tools_menu_accessibility",
+        "tool_group_files",
+        "tool_group_web",
+        "tool_group_github",
+        "tools_needs_folder",
+        "tools_needs_brave_key",
+        "tools_needs_github_token",
+        "tools_model_unsupported",
+        "tool_line_running",
+        "tool_line_done",
+        "tool_line_declined",
+        "tool_line_error",
+        "approval_title",
+        "approval_allow",
+        "approval_allow_for_chat",
+        "approval_deny",
+        "approval_deny_reason_placeholder",
+        "tools_privacy_note",
         "errors",
         "error_generic",
     ]
@@ -471,6 +533,13 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.tierDisclosureIncognito, copy.tierDisclosureTemporary,
             copy.deleteConfirmTitle, copy.deleteConfirmBody, copy.deleteConfirmTemporaryBody,
             copy.deleteConfirmAction, copy.deleteConfirmCancel,
+            copy.toolsMenuTitle, copy.toolsMenuAccessibility,
+            copy.toolGroupFiles, copy.toolGroupWeb, copy.toolGroupGithub,
+            copy.toolsNeedsFolder, copy.toolsNeedsBraveKey, copy.toolsNeedsGithubToken,
+            copy.toolsModelUnsupported,
+            copy.toolLineRunning, copy.toolLineDone, copy.toolLineDeclined, copy.toolLineError,
+            copy.approvalTitle, copy.approvalAllow, copy.approvalAllowForChat,
+            copy.approvalDeny, copy.approvalDenyReasonPlaceholder, copy.toolsPrivacyNote,
             copy.errorGeneric,
         ]
         guard !words.contains(where: \.isEmpty),
@@ -568,5 +637,37 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
 
     public func inspectReceiptLabel(proof: String, model: String) -> String {
         format(inspectReceiptAccessibility, values: ["proof": proof, "model": model])
+    }
+
+    public func toolGroupLabel(for group: String) -> String {
+        switch group {
+        case "files": return toolGroupFiles
+        case "web": return toolGroupWeb
+        case "github": return toolGroupGithub
+        default: return group
+        }
+    }
+
+    public func toolNeedsHint(for needs: String?) -> String? {
+        switch needs {
+        case "folder": return toolsNeedsFolder
+        case "brave_key": return toolsNeedsBraveKey
+        case "github_token": return toolsNeedsGithubToken
+        default: return nil
+        }
+    }
+
+    public func toolLineText(tool: String, outcome: String?) -> String {
+        switch outcome {
+        case nil: return format(toolLineRunning, values: ["tool": tool])
+        case "ok": return format(toolLineDone, values: ["tool": tool])
+        case "denied", "cancelled": return format(toolLineDeclined, values: ["tool": tool])
+        default: return format(toolLineError, values: ["tool": tool])
+        }
+    }
+
+    public func approvalTitleText(tool: String, target: String?) -> String {
+        format(approvalTitle, values: ["tool": tool, "target": target ?? ""])
+            .trimmingCharacters(in: .whitespaces)
     }
 }

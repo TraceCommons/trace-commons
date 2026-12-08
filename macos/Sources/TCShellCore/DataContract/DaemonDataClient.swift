@@ -354,6 +354,32 @@ public protocol DaemonDataClient: Sendable {
     func chatDeleteThread(threadId: String) async throws -> DaemonData.ChatDeleteResult
     /// `chat_get_receipt`: reads the attestation receipt for an assistant message.
     func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup
+    /// `chat_list_tools`: returns tool group availability, enabled state, and allowed folders.
+    func chatListTools(threadId: String?, modelId: String?) async throws -> DaemonData.ChatToolList
+    /// `chat_set_tool_enabled`: toggles one tool group for an existing thread.
+    func chatSetToolEnabled(threadId: String, group: String, enabled: Bool) async throws
+        -> DaemonData.ChatToolSetEnabledResult
+    /// `chat_resolve_tool_call`: resolves a pending write-tool approval card.
+    func chatResolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async throws
+        -> DaemonData.ChatToolResolveResult
+    /// `chat_set_tool_credential`: stores or removes a tool credential in the OS secret store.
+    func chatSetToolCredential(kind: String, value: String?) async throws -> DaemonData.ChatToolCredentialResult
+    /// `set_settings { chat_tool_folders }`: adds or removes allowed local chat tool folders.
+    func setChatToolFolders(add: [String], remove: [String]) async throws -> DaemonData.Settings
+    /// `chat_create_thread` with initial enabled tool groups.
+    func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool, enabledTools: [String]?) async throws
+        -> DaemonData.ChatThreadSummary
+    /// `chat_send_message` with initial enabled tool groups when creating a new thread.
+    func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        enabledTools: [String]?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck
 
     // MARK: PROVISIONAL shapes the screens still read
 
@@ -517,6 +543,59 @@ extension DaemonDataClient {
     public func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup {
         throw DaemonDataError.notAvailableYet(method: "chat_get_receipt")
     }
+
+    public func chatListTools(threadId: String? = nil, modelId: String? = nil) async throws -> DaemonData.ChatToolList {
+        throw DaemonDataError.notAvailableYet(method: "chat_list_tools")
+    }
+
+    public func chatSetToolEnabled(threadId: String, group: String, enabled: Bool) async throws
+        -> DaemonData.ChatToolSetEnabledResult
+    {
+        throw DaemonDataError.notAvailableYet(method: "chat_set_tool_enabled")
+    }
+
+    public func chatResolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async throws
+        -> DaemonData.ChatToolResolveResult
+    {
+        throw DaemonDataError.notAvailableYet(method: "chat_resolve_tool_call")
+    }
+
+    public func chatSetToolCredential(kind: String, value: String?) async throws -> DaemonData.ChatToolCredentialResult {
+        throw DaemonDataError.notAvailableYet(method: "chat_set_tool_credential")
+    }
+
+    public func setChatToolFolders(add: [String] = [], remove: [String] = []) async throws -> DaemonData.Settings {
+        throw DaemonDataError.notAvailableYet(method: "set_settings")
+    }
+
+    public func chatCreateThread(
+        modelId: String?,
+        temporary: Bool,
+        collectTrace: Bool,
+        enabledTools: [String]?
+    ) async throws -> DaemonData.ChatThreadSummary {
+        try await chatCreateThread(modelId: modelId, temporary: temporary, collectTrace: collectTrace)
+    }
+
+    public func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        enabledTools: [String]?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck {
+        try await chatSendMessage(
+            threadId: threadId,
+            modelId: modelId,
+            temporary: temporary,
+            collectTrace: collectTrace,
+            content: content,
+            attachments: attachments,
+            regenerateMessageId: regenerateMessageId)
+    }
 }
 
 /// What the event stream carries: the contract's events, plus a
@@ -529,6 +608,9 @@ public enum DaemonDataEvent: Equatable, Sendable {
         "chat_stream_error",
         "chat_receipt_updated",
         "chat_threads_changed",
+        "chat_tool_call_started",
+        "chat_tool_approval_requested",
+        "chat_tool_call_finished",
     ]
 
     /// Sent first on subscribe: the whole queue and status.
@@ -564,6 +646,12 @@ public enum DaemonDataEvent: Equatable, Sendable {
     case chatReceiptUpdated(DaemonData.ChatReceiptUpdated)
     /// `chat_threads_changed`: thread created, updated, or deleted.
     case chatThreadsChanged(DaemonData.ChatThreadsChanged)
+    /// `chat_tool_call_started`: a chat tool call began executing.
+    case chatToolCallStarted(DaemonData.ChatToolCallStarted)
+    /// `chat_tool_approval_requested`: a write tool requires user approval.
+    case chatToolApprovalRequested(DaemonData.ChatToolApprovalRequest)
+    /// `chat_tool_call_finished`: a chat tool call finished and persisted its result.
+    case chatToolCallFinished(DaemonData.ChatToolCallFinished)
     case unknown(String)
 }
 
@@ -638,6 +726,21 @@ public enum DaemonDataEventParser {
                 return .unknown(name)
             }
             return .chatThreadsChanged(changed)
+        case "chat_tool_call_started":
+            guard let started = try? decoder.decode(DaemonData.ChatToolCallStarted.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatToolCallStarted(started)
+        case "chat_tool_approval_requested":
+            guard let req = try? decoder.decode(DaemonData.ChatToolApprovalRequest.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatToolApprovalRequested(req)
+        case "chat_tool_call_finished":
+            guard let finished = try? decoder.decode(DaemonData.ChatToolCallFinished.self, from: payloadData) else {
+                return .unknown(name)
+            }
+            return .chatToolCallFinished(finished)
         default: return .unknown(name)
         }
     }

@@ -74,18 +74,19 @@ public sealed class ChatDaemonClient
     public Task<ChatThread> GetThreadAsync(string threadId) =>
         Call(ChatMethods.GetThread, ChatRequests.GetThread(threadId), ChatThread.Decode);
 
-    public Task<ChatThreadSummary> CreateThreadAsync(string? modelId, bool temporary, bool collectTrace) =>
-        Call(ChatMethods.CreateThread, ChatRequests.CreateThread(modelId, temporary, collectTrace), ChatThread.DecodeEnvelope);
+    public Task<ChatThreadSummary> CreateThreadAsync(string? modelId, bool temporary, bool collectTrace, IReadOnlyList<string>? enabledTools = null) =>
+        Call(ChatMethods.CreateThread, ChatRequests.CreateThread(modelId, temporary, collectTrace, enabledTools), ChatThread.DecodeEnvelope);
 
     public Task<ChatThreadSummary> UpdateThreadAsync(string threadId, string? title, string? modelId, bool? pinned, bool? collectTrace) =>
         Call(ChatMethods.UpdateThread, ChatRequests.UpdateThread(threadId, title, modelId, pinned, collectTrace), ChatThread.DecodeEnvelope);
 
     public Task<ChatSendAck> SendMessageAsync(
         string? threadId, string? modelId, bool? temporary, bool? collectTrace, string content,
-        IReadOnlyList<ChatAttachmentInput> attachments, string? regenerateMessageId) =>
+        IReadOnlyList<ChatAttachmentInput> attachments, string? regenerateMessageId,
+        IReadOnlyList<string>? enabledTools = null) =>
         Call(
             ChatMethods.SendMessage,
-            ChatRequests.SendMessage(threadId, modelId, temporary, collectTrace, content, attachments, regenerateMessageId),
+            ChatRequests.SendMessage(threadId, modelId, temporary, collectTrace, content, attachments, regenerateMessageId, enabledTools),
             ChatSendAck.Decode);
 
     public Task<bool> CancelStreamAsync(string streamId) =>
@@ -96,6 +97,33 @@ public sealed class ChatDaemonClient
 
     public Task<ChatReceiptLookup> GetReceiptAsync(string messageId) =>
         Call(ChatMethods.GetReceipt, ChatRequests.GetReceipt(messageId), ChatReceiptLookup.Decode);
+
+    public Task<ChatToolList> ListToolsAsync(string? threadId = null, string? modelId = null) =>
+        Call(ChatMethods.ListTools, ChatRequests.ListTools(threadId, modelId), ChatToolList.Decode);
+
+    public Task<IReadOnlyList<string>> SetToolEnabledAsync(string threadId, string group, bool enabled) =>
+        Call(
+            ChatMethods.SetToolEnabled,
+            ChatRequests.SetToolEnabled(threadId, group, enabled),
+            e => ChatJson.Checked(e, "set_tool_enabled", () => ChatJson.OptStrings(e, "enabled_tools", "set_tool_enabled") ?? Array.Empty<string>()));
+
+    public Task<bool> ResolveToolCallAsync(string callId, ChatToolDecision decision) =>
+        Call(
+            ChatMethods.ResolveToolCall,
+            ChatRequests.ResolveToolCall(callId, decision),
+            e => ChatJson.Checked(e, "resolve_tool_call", () => ChatJson.Bool(e, "resolved", "resolve_tool_call")));
+
+    public Task<bool> SetToolCredentialAsync(string kind, string? value) =>
+        Call(
+            ChatMethods.SetToolCredential,
+            ChatRequests.SetToolCredential(kind, value),
+            e => ChatJson.Checked(e, "set_tool_credential", () => ChatJson.Bool(e, "stored", "set_tool_credential")));
+
+    public Task<IReadOnlyList<ChatToolFolder>> SetChatToolFoldersAsync(IReadOnlyList<string>? add = null, IReadOnlyList<string>? remove = null) =>
+        Call(
+            "set_settings",
+            ChatRequests.SetChatToolFolders(add, remove),
+            e => ChatJson.Checked(e, "set_settings", () => ChatJson.OptArray(e, "chat_tool_folders", "set_settings", ChatToolFolder.Decode) ?? Array.Empty<ChatToolFolder>()));
 
     private async Task<T> Call<T>(string method, string paramsJson, Func<JsonElement, T> decode)
     {

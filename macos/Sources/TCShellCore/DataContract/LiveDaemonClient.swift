@@ -456,11 +456,21 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
     public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
         -> DaemonData.ChatThreadSummary
     {
+        try await chatCreateThread(modelId: modelId, temporary: temporary, collectTrace: collectTrace, enabledTools: nil)
+    }
+
+    public func chatCreateThread(
+        modelId: String?,
+        temporary: Bool,
+        collectTrace: Bool,
+        enabledTools: [String]?
+    ) async throws -> DaemonData.ChatThreadSummary {
         var params: [String: Any] = [
             "temporary": temporary,
             "collect_trace": collectTrace,
         ]
         if let modelId { params["model_id"] = modelId }
+        if let enabledTools, !enabledTools.isEmpty { params["enabled_tools"] = enabledTools }
         return try await call("chat_create_thread", params: params, as: DaemonData.ChatThreadEnvelope.self).thread
     }
 
@@ -488,11 +498,33 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
         attachments: [DaemonData.ChatAttachmentInput],
         regenerateMessageId: String?
     ) async throws -> DaemonData.ChatSendAck {
+        try await chatSendMessage(
+            threadId: threadId,
+            modelId: modelId,
+            temporary: temporary,
+            collectTrace: collectTrace,
+            enabledTools: nil,
+            content: content,
+            attachments: attachments,
+            regenerateMessageId: regenerateMessageId)
+    }
+
+    public func chatSendMessage(
+        threadId: String?,
+        modelId: String?,
+        temporary: Bool?,
+        collectTrace: Bool?,
+        enabledTools: [String]?,
+        content: String,
+        attachments: [DaemonData.ChatAttachmentInput],
+        regenerateMessageId: String?
+    ) async throws -> DaemonData.ChatSendAck {
         var params: [String: Any] = ["content": content]
         if let threadId { params["thread_id"] = threadId }
         if let modelId { params["model_id"] = modelId }
         if let temporary { params["temporary"] = temporary }
         if let collectTrace { params["collect_trace"] = collectTrace }
+        if let enabledTools, !enabledTools.isEmpty { params["enabled_tools"] = enabledTools }
         if !attachments.isEmpty {
             params["attachments"] = attachments.map { $0.toJSONObject() }
         }
@@ -510,6 +542,48 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
 
     public func chatGetReceipt(messageId: String) async throws -> DaemonData.ChatReceiptLookup {
         try await call("chat_get_receipt", params: ["message_id": messageId], as: DaemonData.ChatReceiptLookup.self)
+    }
+
+    public func chatListTools(threadId: String?, modelId: String?) async throws -> DaemonData.ChatToolList {
+        var params: [String: Any] = [:]
+        if let threadId { params["thread_id"] = threadId }
+        if let modelId { params["model_id"] = modelId }
+        return try await call("chat_list_tools", params: params, as: DaemonData.ChatToolList.self)
+    }
+
+    public func chatSetToolEnabled(threadId: String, group: String, enabled: Bool) async throws
+        -> DaemonData.ChatToolSetEnabledResult
+    {
+        try await call(
+            "chat_set_tool_enabled",
+            params: ["thread_id": threadId, "group": group, "enabled": enabled],
+            as: DaemonData.ChatToolSetEnabledResult.self)
+    }
+
+    public func chatResolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async throws
+        -> DaemonData.ChatToolResolveResult
+    {
+        var params: [String: Any] = [
+            "call_id": callId,
+            "decision": decision.wireValue,
+        ]
+        if let fb = decision.feedback, !fb.isEmpty {
+            params["feedback"] = fb
+        }
+        return try await call("chat_resolve_tool_call", params: params, as: DaemonData.ChatToolResolveResult.self)
+    }
+
+    public func chatSetToolCredential(kind: String, value: String?) async throws -> DaemonData.ChatToolCredentialResult {
+        var params: [String: Any] = ["kind": kind]
+        if let value { params["value"] = value }
+        return try await call("chat_set_tool_credential", params: params, as: DaemonData.ChatToolCredentialResult.self)
+    }
+
+    public func setChatToolFolders(add: [String], remove: [String]) async throws -> DaemonData.Settings {
+        var patch: [String: Any] = [:]
+        if !add.isEmpty { patch["add"] = add }
+        if !remove.isEmpty { patch["remove"] = remove }
+        return try await call("set_settings", params: ["chat_tool_folders": patch], as: DaemonData.Settings.self)
     }
 
     // MARK: PROVISIONAL shapes the screens still read

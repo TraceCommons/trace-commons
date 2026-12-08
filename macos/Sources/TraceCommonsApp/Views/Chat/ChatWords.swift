@@ -123,6 +123,23 @@ enum ChatWords {
     static var deleteConfirmAction: String { table?.deleteConfirmAction ?? "" }
     static var deleteConfirmCancel: String { table?.deleteConfirmCancel ?? "" }
 
+    // MARK: Chat tools
+
+    static var toolsMenuTitle: String { table?.toolsMenuTitle ?? "" }
+    static var toolsMenuAccessibility: String { table?.toolsMenuAccessibility ?? "" }
+    static var toolGroupFiles: String { table?.toolGroupFiles ?? "" }
+    static var toolGroupWeb: String { table?.toolGroupWeb ?? "" }
+    static var toolGroupGithub: String { table?.toolGroupGithub ?? "" }
+    static var toolsNeedsFolder: String { table?.toolsNeedsFolder ?? "" }
+    static var toolsNeedsBraveKey: String { table?.toolsNeedsBraveKey ?? "" }
+    static var toolsNeedsGithubToken: String { table?.toolsNeedsGithubToken ?? "" }
+    static var toolsModelUnsupported: String { table?.toolsModelUnsupported ?? "" }
+    static var approvalAllow: String { table?.approvalAllow ?? "" }
+    static var approvalAllowForChat: String { table?.approvalAllowForChat ?? "" }
+    static var approvalDeny: String { table?.approvalDeny ?? "" }
+    static var approvalDenyReasonPlaceholder: String { table?.approvalDenyReasonPlaceholder ?? "" }
+    static var toolsPrivacyNote: String { table?.toolsPrivacyNote ?? "" }
+
     // MARK: Parameterized helpers
 
     static func tierBadge(for tier: String?) -> String {
@@ -181,6 +198,22 @@ enum ChatWords {
 
     static func errorMessage(for label: String?) -> String {
         table?.errorMessage(for: label) ?? ""
+    }
+
+    static func toolGroupLabel(for group: String) -> String {
+        table?.toolGroupLabel(for: group) ?? ""
+    }
+
+    static func toolNeedsHint(for needs: String?) -> String? {
+        table?.toolNeedsHint(for: needs)
+    }
+
+    static func toolLineText(tool: String, outcome: String?) -> String {
+        table?.toolLineText(tool: tool, outcome: outcome) ?? ""
+    }
+
+    static func approvalTitleText(tool: String, target: String?) -> String {
+        table?.approvalTitleText(tool: tool, target: target) ?? ""
     }
 }
 

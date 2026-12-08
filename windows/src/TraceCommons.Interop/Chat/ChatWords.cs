@@ -60,6 +60,13 @@ public sealed class ChatWords
         "tier_disclosure_incognito", "tier_disclosure_temporary",
         "delete_confirm_title", "delete_confirm_body", "delete_confirm_temporary_body",
         "delete_confirm_action", "delete_confirm_cancel",
+        "tools_menu_title", "tools_menu_accessibility",
+        "tool_group_files", "tool_group_web", "tool_group_github",
+        "tools_needs_folder", "tools_needs_brave_key", "tools_needs_github_token",
+        "tools_model_unsupported",
+        "tool_line_running", "tool_line_done", "tool_line_declined", "tool_line_error",
+        "approval_title", "approval_allow", "approval_allow_for_chat",
+        "approval_deny", "approval_deny_reason_placeholder", "tools_privacy_note",
         "error_generic",
     };
 
@@ -290,5 +297,32 @@ public sealed class ChatWords
 
     public string InspectReceiptLabel(string proof, string model) =>
         Format(Word("inspect_receipt_accessibility"), ("proof", proof), ("model", model));
+
+    public string ToolGroupLabel(string group) => group switch
+    {
+        "files" => Word("tool_group_files"),
+        "web" => Word("tool_group_web"),
+        "github" => Word("tool_group_github"),
+        _ => group,
+    };
+
+    public string? ToolNeedsHint(string? needs) => needs switch
+    {
+        "folder" => Word("tools_needs_folder"),
+        "brave_key" => Word("tools_needs_brave_key"),
+        "github_token" => Word("tools_needs_github_token"),
+        _ => null,
+    };
+
+    public string ToolLineText(string tool, string? outcome) => outcome switch
+    {
+        null => Format(Word("tool_line_running"), ("tool", tool)),
+        "ok" => Format(Word("tool_line_done"), ("tool", tool)),
+        "denied" or "cancelled" => Format(Word("tool_line_declined"), ("tool", tool)),
+        _ => Format(Word("tool_line_error"), ("tool", tool)),
+    };
+
+    public string ApprovalTitleText(string tool, string? target) =>
+        Format(Word("approval_title"), ("tool", tool), ("target", target ?? string.Empty)).Trim();
 
 }
