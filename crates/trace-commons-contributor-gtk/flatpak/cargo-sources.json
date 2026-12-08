@@ -59,6 +59,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/ambient-authority/ambient-authority-0.0.2.crate",
+        "sha256": "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b",
+        "dest": "cargo/vendor/ambient-authority-0.0.2"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b\", \"files\": {}}",
+        "dest": "cargo/vendor/ambient-authority-0.0.2",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/android_system_properties/android_system_properties-0.1.6.crate",
         "sha256": "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc",
         "dest": "cargo/vendor/android_system_properties-0.1.6"
@@ -527,14 +540,14 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/bitflags/bitflags-2.13.1.crate",
-        "sha256": "b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da",
-        "dest": "cargo/vendor/bitflags-2.13.1"
+        "url": "https://static.crates.io/crates/bitflags/bitflags-2.13.2.crate",
+        "sha256": "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06",
+        "dest": "cargo/vendor/bitflags-2.13.2"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"b588b76d00fde79687d7646a9b5bdf3cc0f655e0bbd080335a95d7e96f3587da\", \"files\": {}}",
-        "dest": "cargo/vendor/bitflags-2.13.1",
+        "contents": "{\"package\": \"3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06\", \"files\": {}}",
+        "dest": "cargo/vendor/bitflags-2.13.2",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -730,6 +743,32 @@
         "type": "inline",
         "contents": "{\"package\": \"059cc746549898cbfd9a47754288e5a958756650ef4652bbb6c5f71a6bda4f8b\", \"files\": {}}",
         "dest": "cargo/vendor/cairo-sys-rs-0.20.10",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/cap-primitives/cap-primitives-4.0.3.crate",
+        "sha256": "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18",
+        "dest": "cargo/vendor/cap-primitives-4.0.3"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18\", \"files\": {}}",
+        "dest": "cargo/vendor/cap-primitives-4.0.3",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/cap-std/cap-std-4.0.3.crate",
+        "sha256": "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8",
+        "dest": "cargo/vendor/cap-std-4.0.3"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8\", \"files\": {}}",
+        "dest": "cargo/vendor/cap-std-4.0.3",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -969,19 +1008,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/const-oid/const-oid-0.9.6.crate",
-        "sha256": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8",
-        "dest": "cargo/vendor/const-oid-0.9.6"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8\", \"files\": {}}",
-        "dest": "cargo/vendor/const-oid-0.9.6",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/const-oid/const-oid-0.10.2.crate",
         "sha256": "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c",
         "dest": "cargo/vendor/const-oid-0.10.2"
@@ -990,6 +1016,19 @@
         "type": "inline",
         "contents": "{\"package\": \"a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c\", \"files\": {}}",
         "dest": "cargo/vendor/const-oid-0.10.2",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/const-oid/const-oid-0.9.6.crate",
+        "sha256": "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8",
+        "dest": "cargo/vendor/const-oid-0.9.6"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8\", \"files\": {}}",
+        "dest": "cargo/vendor/const-oid-0.9.6",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -1034,19 +1073,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/core-foundation/core-foundation-0.9.4.crate",
-        "sha256": "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f",
-        "dest": "cargo/vendor/core-foundation-0.9.4"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f\", \"files\": {}}",
-        "dest": "cargo/vendor/core-foundation-0.9.4",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/core-foundation/core-foundation-0.10.1.crate",
         "sha256": "b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6",
         "dest": "cargo/vendor/core-foundation-0.10.1"
@@ -1055,6 +1081,19 @@
         "type": "inline",
         "contents": "{\"package\": \"b2a6cd9ae233e7f62ba4e9353e81a88df7fc8a5987b8d445b4d90c879bd156f6\", \"files\": {}}",
         "dest": "cargo/vendor/core-foundation-0.10.1",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/core-foundation/core-foundation-0.9.4.crate",
+        "sha256": "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f",
+        "dest": "cargo/vendor/core-foundation-0.9.4"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f\", \"files\": {}}",
+        "dest": "cargo/vendor/core-foundation-0.9.4",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -1237,24 +1276,6 @@
         "type": "inline",
         "contents": "{\"package\": \"975e00ca7c287451d12647856125e3fdea386681f19bfbb5c0c56cdc88cbb61d\", \"files\": {}}",
         "dest": "cargo/vendor/dcap-qvl-0.6.6",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/nearai-red-sandbox-db70466/vendor/dcap-qvl-0.7.0\" \"cargo/vendor/dcap-qvl\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nedition = \"2021\"\nname = \"dcap-qvl\"\nversion = \"0.7.0\"\nauthors = [\"Kevin Wang <wy721@qq.com>\"]\nbuild = false\nautolib = false\nautobins = false\nautoexamples = false\nautotests = false\nautobenches = false\ndescription = \"This crate implements the quote verification logic for DCAP (Data Center Attestation Primitives) in pure Rust.\"\nreadme = \"README.md\"\nlicense = \"MIT\"\nrepository = \"https://github.com/Phala-Network/dcap-qvl\"\n\n[features]\n_anycrypto = []\nborsh = [\"dep:borsh\"]\nborsh_schema = [\"borsh\", \"borsh/unstable__schema\"]\ncontract = [\"getrandom\"]\ndanger-allow-tcb-override = []\ndefault = [\"std\", \"report\", \"ring\", \"rustcrypto\", \"default-x509\"]\ndefault-x509 = [\"dep:der\", \"dep:x509-cert\"]\ngo = [\"std\", \"ring\", \"serde_json\", \"default-x509\"]\njs = [\"getrandom/js\", \"serde-wasm-bindgen\", \"wasm-bindgen\", \"wasm-bindgen-futures\", \"rustcrypto\", \"default-x509\"]\njson-core = [\"dep:serde-json-core\"]\npython = [\"pyo3\", \"pyo3-async-runtimes\", \"tokio\", \"std\", \"report\", \"ring\"]\nreport = [\"std\", \"tracing\", \"futures\", \"reqwest\", \"default-x509\"]\nring = [\"dep:ring\", \"dcap-qvl-webpki/ring\", \"_anycrypto\"]\nrustcrypto = [\"dep:sha2\", \"dep:p256\", \"dep:signature\", \"dcap-qvl-webpki/rustcrypto\", \"_anycrypto\"]\nserde_json = []\nstd = [\"serde/std\", \"scale/std\", \"scale-info/std\", \"pem/std\", \"asn1_der/std\", \"der?/std\", \"serde_json/std\", \"serde_json/preserve_order\", \"serde_bytes/std\", \"dcap-qvl-webpki/std\", \"derive_more/std\", \"urlencoding\", \"borsh?/std\"]\n\n[lib]\nname = \"dcap_qvl\"\ncrate-type = [\"cdylib\", \"staticlib\", \"rlib\"]\npath = \"src/lib.rs\"\n\n[[test]]\nname = \"config_conformance\"\npath = \"tests/config_conformance.rs\"\n\n[[test]]\nname = \"quote_parsing\"\npath = \"tests/quote_parsing.rs\"\n\n[[test]]\nname = \"verify_quote\"\npath = \"tests/verify_quote.rs\"\n\n[[test]]\nname = \"verify_tcb_override\"\npath = \"tests/verify_tcb_override.rs\"\n\n[dependencies.anyhow]\nversion = \"1.0.102\"\ndefault-features = false\n\n[dependencies.asn1_der]\nversion = \"0.7\"\nfeatures = [\"native_types\"]\ndefault-features = false\n\n[dependencies.base64]\nversion = \"0.23.1\"\nfeatures = [\"alloc\"]\ndefault-features = false\n\n[dependencies.borsh]\nversion = \"1.6.1\"\nfeatures = [\"derive\"]\noptional = true\ndefault-features = false\n\n[dependencies.byteorder]\nversion = \"1.5.0\"\ndefault-features = false\n\n[dependencies.chrono]\nversion = \"0.4.44\"\nfeatures = [\"alloc\", \"serde\"]\ndefault-features = false\n\n[dependencies.const-oid]\nversion = \"0.10.2\"\ndefault-features = false\n\n[dependencies.dcap-qvl-webpki]\nversion = \"=0.103.15\"\nfeatures = [\"alloc\"]\ndefault-features = false\n\n[dependencies.der]\nversion = \"0.8.1\"\nfeatures = [\"alloc\"]\noptional = true\ndefault-features = false\n\n[dependencies.derive_more]\nversion = \"2.1.1\"\nfeatures = [\"display\"]\ndefault-features = false\n\n[dependencies.futures]\nversion = \"0.3\"\noptional = true\n\n[dependencies.getrandom]\nversion = \"0.2\"\noptional = true\n\n[dependencies.hex]\nversion = \"0.4\"\nfeatures = [\"alloc\"]\ndefault-features = false\n\n[dependencies.log]\nversion = \"0.4.29\"\ndefault-features = false\n\n[dependencies.p256]\nversion = \"0.14\"\nfeatures = [\"ecdsa\"]\noptional = true\ndefault-features = false\n\n[dependencies.pem]\nversion = \"4\"\ndefault-features = false\n\n[dependencies.pyo3]\nversion = \"0.29.0\"\nfeatures = [\"extension-module\", \"abi3-py38\", \"generate-import-lib\"]\noptional = true\n\n[dependencies.pyo3-async-runtimes]\nversion = \"0.29.0\"\nfeatures = [\"tokio-runtime\"]\noptional = true\n\n[dependencies.reqwest]\nversion = \"0.13.2\"\nfeatures = [\"rustls\", \"hickory-dns\"]\noptional = true\ndefault-features = false\n\n[dependencies.ring]\nversion = \"0.17\"\nfeatures = [\"alloc\"]\noptional = true\ndefault-features = false\n\n[dependencies.rustls-pki-types]\nversion = \"1.14\"\ndefault-features = false\n\n[dependencies.scale]\nversion = \"3.7.5\"\nfeatures = [\"derive\"]\ndefault-features = false\npackage = \"parity-scale-codec\"\n\n[dependencies.scale-info]\nversion = \"2.11.6\"\nfeatures = [\"derive\"]\ndefault-features = false\n\n[dependencies.serde]\nversion = \"1.0.228\"\nfeatures = [\"derive\"]\ndefault-features = false\n\n[dependencies.serde-json-core]\nversion = \"0.6\"\noptional = true\ndefault-features = false\n\n[dependencies.serde-wasm-bindgen]\nversion = \"0.6.5\"\noptional = true\n\n[dependencies.serde_bytes]\nversion = \"0.1\"\ndefault-features = false\npackage = \"serde-human-bytes\"\n\n[dependencies.serde_json]\nversion = \"1.0.149\"\nfeatures = [\"alloc\"]\ndefault-features = false\n\n[dependencies.sha2]\nversion = \"0.11\"\noptional = true\ndefault-features = false\n\n[dependencies.signature]\nversion = \"3.0\"\noptional = true\ndefault-features = false\n\n[dependencies.tokio]\nversion = \"1.52.1\"\nfeatures = [\"full\"]\noptional = true\n\n[dependencies.tracing]\nversion = \"0.1\"\noptional = true\n\n[dependencies.urlencoding]\nversion = \"2\"\noptional = true\n\n[dependencies.wasm-bindgen]\nversion = \"0.2.118\"\noptional = true\n\n[dependencies.wasm-bindgen-futures]\nversion = \"0.4.68\"\noptional = true\n\n[dependencies.x509-cert]\nversion = \"0.3.0\"\noptional = true\ndefault-features = false\n\n[dev-dependencies.hex-literal]\nversion = \"1.1.0\"\n\n[dev-dependencies.insta]\nversion = \"1.47.2\"\n\n[dev-dependencies.reqwest]\nversion = \"0.13.2\"\n\n[dev-dependencies.serde_json]\nversion = \"1.0.149\"\n\n[dev-dependencies.tokio]\nversion = \"1.52.1\"\nfeatures = [\"full\"]\n\n[lints.clippy]\narithmetic_side_effects = \"deny\"\nexpect_used = \"deny\"\nindexing_slicing = \"deny\"\nunwrap_used = \"deny\"\n\n[profile.release]\nopt-level = \"z\"\ncodegen-units = 1\npanic = \"abort\"\nstrip = \"symbols\"\n",
-        "dest": "cargo/vendor/dcap-qvl",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/dcap-qvl",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -1840,6 +1861,19 @@
         "type": "inline",
         "contents": "{\"package\": \"afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e\", \"files\": {}}",
         "dest": "cargo/vendor/form_urlencoded-1.2.3",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/fs-set-times/fs-set-times-0.20.3.crate",
+        "sha256": "94e7099f6313ecacbe1256e8ff9d617b75d1bcb16a6fddef94866d225a01a14a",
+        "dest": "cargo/vendor/fs-set-times-0.20.3"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"94e7099f6313ecacbe1256e8ff9d617b75d1bcb16a6fddef94866d225a01a14a\", \"files\": {}}",
+        "dest": "cargo/vendor/fs-set-times-0.20.3",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -2885,284 +2919,53 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/ipnet/ipnet-2.12.1.crate",
-        "sha256": "6a756c3fac73139e83f14c2d742155dd2b78d3ee56597b419a0579b7bdd6dd78",
-        "dest": "cargo/vendor/ipnet-2.12.1"
+        "url": "https://static.crates.io/crates/io-extras/io-extras-0.19.0.crate",
+        "sha256": "20fd6de4ccfcc187e38bc21cfa543cb5a302cb86a8b114eb7f0bf0dc9f8ac00f",
+        "dest": "cargo/vendor/io-extras-0.19.0"
     },
     {
         "type": "inline",
-        "contents": "{\"package\": \"6a756c3fac73139e83f14c2d742155dd2b78d3ee56597b419a0579b7bdd6dd78\", \"files\": {}}",
-        "dest": "cargo/vendor/ipnet-2.12.1",
+        "contents": "{\"package\": \"20fd6de4ccfcc187e38bc21cfa543cb5a302cb86a8b114eb7f0bf0dc9f8ac00f\", \"files\": {}}",
+        "dest": "cargo/vendor/io-extras-0.19.0",
         "dest-filename": ".cargo-checksum.json"
     },
     {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironclaw-b0b999d/crates/contracts/ironclaw_common\" \"cargo/vendor/ironclaw_common\""
-        ]
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/io-lifetimes/io-lifetimes-2.0.4.crate",
+        "sha256": "06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983",
+        "dest": "cargo/vendor/io-lifetimes-2.0.4"
     },
     {
         "type": "inline",
-        "contents": "[package]\nname = \"ironclaw_common\"\nversion = \"0.4.2\"\nedition = \"2024\"\nrust-version = \"1.96\"\ndescription = \"Shared types, paths, and platform helpers used across the IronClaw workspace\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nlicense = \"MIT OR Apache-2.0\"\nhomepage = \"https://github.com/nearai/ironclaw\"\nrepository = \"https://github.com/nearai/ironclaw\"\npublish = false\n\n[package.metadata.ironclaw]\nlayer = \"contracts\"\n\n[package.metadata.dist]\ndist = false\n\n[dependencies]\nbase64 = \"0.23\"\nchrono-tz = \"0.10\"\ndirs = \"6\"\nhex = \"0.4\"\nrand = \"0.10\"\nrust_decimal_macros = \"1\"\nsha2 = \"0.11\"\nserde_json = \"1\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.rust_decimal]\nversion = \"1\"\nfeatures = [\"serde\", \"serde-with-str\", \"maths\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n",
-        "dest": "cargo/vendor/ironclaw_common",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironclaw_common",
+        "contents": "{\"package\": \"06432fb54d3be7964ecd3649233cddf80db2832f47fec34c01f65b3d9d774983\", \"files\": {}}",
+        "dest": "cargo/vendor/io-lifetimes-2.0.4",
         "dest-filename": ".cargo-checksum.json"
     },
     {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironclaw-b0b999d/crates/contracts/ironclaw_host_api\" \"cargo/vendor/ironclaw_host_api\""
-        ]
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/io-lifetimes/io-lifetimes-3.0.1.crate",
+        "sha256": "2f0fb0570afe1fed943c5c3d4102d5358592d8625fda6a0007fdbe65a92fba96",
+        "dest": "cargo/vendor/io-lifetimes-3.0.1"
     },
     {
         "type": "inline",
-        "contents": "[package]\nname = \"ironclaw_host_api\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\ndescription = \"Shared host API contracts for IronClaw Reborn\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nlicense = \"MIT OR Apache-2.0\"\nhomepage = \"https://github.com/nearai/ironclaw\"\nrepository = \"https://github.com/nearai/ironclaw\"\npublish = false\n\n[package.metadata.ironclaw]\nlayer = \"contracts\"\n\n[features]\ntest-support = [\"dep:jsonschema\"]\n\n[dependencies]\nasync-trait = \"0.1\"\nserde_json = \"1\"\nsha2 = \"0.11\"\nthiserror = \"2\"\ntracing = \"0.1\"\nzeroize = \"1\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.jsonschema]\nversion = \"0.46\"\ndefault-features = false\noptional = true\n\n[dependencies.rust_decimal]\nversion = \"1\"\nfeatures = [\"serde\", \"serde-with-str\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.uuid]\nversion = \"1\"\nfeatures = [\"v4\", \"v5\", \"serde\"]\n\n[dev-dependencies]\nrust_decimal_macros = \"1\"\nstatic_assertions = \"1\"\ntoml = \"1.1\"\n\n[dev-dependencies.jsonschema]\nversion = \"0.46\"\ndefault-features = false\n\n[dev-dependencies.tokio]\nversion = \"1\"\nfeatures = [\"macros\", \"rt\"]\n",
-        "dest": "cargo/vendor/ironclaw_host_api",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironclaw_host_api",
+        "contents": "{\"package\": \"2f0fb0570afe1fed943c5c3d4102d5358592d8625fda6a0007fdbe65a92fba96\", \"files\": {}}",
+        "dest": "cargo/vendor/io-lifetimes-3.0.1",
         "dest-filename": ".cargo-checksum.json"
     },
     {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironclaw-b0b999d/crates/domains/ironclaw_llm\" \"cargo/vendor/ironclaw_llm\""
-        ]
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/ipnet/ipnet-2.12.3.crate",
+        "sha256": "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433",
+        "dest": "cargo/vendor/ipnet-2.12.3"
     },
     {
         "type": "inline",
-        "contents": "[package]\nname = \"ironclaw_llm\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\ndescription = \"Multi-provider LLM integration with retry, failover, circuit breaker, and response caching\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nlicense = \"MIT OR Apache-2.0\"\nhomepage = \"https://github.com/nearai/ironclaw\"\nrepository = \"https://github.com/nearai/ironclaw\"\npublish = false\n\n[package.metadata.ironclaw]\nlayer = \"substrates\"\n\n[package.metadata.dist]\ndist = false\n\n[features]\nbedrock = [\"dep:aws-config\", \"dep:aws-sdk-bedrockruntime\", \"dep:aws-smithy-types\"]\nregistry-provider-factory = []\ntest-support = []\n\n[dependencies]\nasync-trait = \"0.1\"\nanyhow = \"1\"\nbase64 = \"0.23.0\"\nbytes = \"1\"\ndirs = \"6\"\neventsource-stream = \"0.2\"\nfutures = \"0.3\"\nhex = \"0.4\"\nopen = \"5\"\nrand = \"0.10\"\nurlencoding = \"2\"\nregex = \"1\"\nrust_decimal_macros = \"1\"\nserde_json = \"1\"\nsha2 = \"0.11\"\nthiserror = \"2\"\ntracing = \"0.1\"\nurl = \"2\"\n\n[dependencies.ironclaw_common]\npath = \"../../contracts/ironclaw_common\"\nversion = \"0.4.2\"\n\n[dependencies.ironclaw_host_api]\npath = \"../../contracts/ironclaw_host_api\"\nversion = \"0.1.0\"\n\n[dependencies.ironclaw_safety]\npath = \"../../substrates/ironclaw_safety\"\nversion = \"0.2.2\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.reqwest]\nversion = \"0.13\"\ndefault-features = false\nfeatures = [\"form\", \"json\", \"multipart\", \"rustls\", \"stream\", \"system-proxy\"]\n\n[dependencies.rig-core]\nversion = \"0.36\"\ndefault-features = false\nfeatures = [\"reqwest\", \"rustls\"]\n\n[dependencies.rust_decimal]\nversion = \"1\"\nfeatures = [\"serde\", \"serde-with-str\", \"maths\"]\n\n[dependencies.secrecy]\nversion = \"0.10\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.tokio]\nversion = \"1\"\nfeatures = [\"sync\", \"io-util\", \"io-std\", \"time\", \"macros\", \"rt\", \"fs\", \"process\", \"net\"]\n\n[dependencies.uuid]\nversion = \"1\"\nfeatures = [\"v4\", \"serde\"]\n\n[dependencies.aws-config]\nversion = \"1\"\nfeatures = [\"behavior-version-latest\"]\noptional = true\n\n[dependencies.aws-sdk-bedrockruntime]\nversion = \"1\"\ndefault-features = false\nfeatures = [\"default-https-client\", \"rt-tokio\", \"behavior-version-latest\"]\noptional = true\n\n[dependencies.aws-smithy-types]\nversion = \"1\"\noptional = true\n\n[dev-dependencies]\nproptest = \"1\"\ntempfile = \"3\"\ntracing-test = \"0.2\"\n\n[dev-dependencies.insta]\nversion = \"1.46.3\"\nfeatures = [\"yaml\"]\n\n[dev-dependencies.tokio]\nversion = \"1\"\nfeatures = [\"full\", \"test-util\"]\n",
-        "dest": "cargo/vendor/ironclaw_llm",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironclaw_llm",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironclaw-b0b999d/crates/substrates/ironclaw_safety\" \"cargo/vendor/ironclaw_safety\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironclaw_safety\"\nversion = \"0.2.2\"\nedition = \"2024\"\nrust-version = \"1.96\"\ndescription = \"Prompt injection defense, input validation, secret leak detection, and safety policy enforcement\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nlicense = \"MIT OR Apache-2.0\"\nhomepage = \"https://github.com/nearai/ironclaw\"\nrepository = \"https://github.com/nearai/ironclaw\"\npublish = false\n\n[package.metadata.ironclaw]\nlayer = \"substrates\"\n\n[package.metadata.dist]\ndist = false\n\n[dependencies]\naho-corasick = \"1\"\nregex = \"1\"\nserde_json = \"1\"\nthiserror = \"2\"\ntracing = \"0.1\"\nurl = \"2\"\nurlencoding = \"2\"\n\n[dev-dependencies]\ncriterion = \"0.8\"\n\n[dev-dependencies.ironclaw_secrets]\npath = \"../ironclaw_secrets\"\n\n[[bench]]\nname = \"safety_check\"\nharness = false\n\n[[bench]]\nname = \"safety_pipeline\"\nharness = false\n",
-        "dest": "cargo/vendor/ironclaw_safety",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironclaw_safety",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_agents\" \"cargo/vendor/ironwire_agents\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_agents\"\ndescription = \"Pointing a coding agent's own config file at IronWire, without taking it over\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\ndirs = \"6\"\nsha2 = \"0.10\"\ntoml = \"0.9\"\n\n[dependencies.ironwire_catalog]\npath = \"crates/ironwire_catalog\"\nversion = \"0.1.0\"\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_agents",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_agents",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_catalog\" \"cargo/vendor/ironwire_catalog\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_catalog\"\ndescription = \"Signed provider-catalog channel: the values that change when a provider changes\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nhex = \"0.4\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.ed25519-dalek]\nversion = \"2\"\ndefault-features = false\nfeatures = [\"std\", \"pkcs8\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dev-dependencies]\nrand = \"0.8\"\ntempfile = \"3\"\n\n[dev-dependencies.ed25519-dalek]\nversion = \"2\"\nfeatures = [\"std\", \"rand_core\"]\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_catalog",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_catalog",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_core\" \"cargo/vendor/ironwire_core\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_core\"\ndescription = \"IronWire core types: protocols, capabilities, routing policy, quota ledger\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\ndirs = \"6\"\nthiserror = \"2\"\ntoml = \"0.9\"\ntracing = \"0.1\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n\n[dev-dependencies]\ntempfile = \"3\"\n",
-        "dest": "cargo/vendor/ironwire_core",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_core",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_creds\" \"cargo/vendor/ironwire_creds\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_creds\"\ndescription = \"Credential discovery and refresh for IronWire backends\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nbase64 = \"0.22\"\ndirs = \"6\"\nsha2 = \"0.10\"\nunicode-normalization = \"0.1\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.ironclaw_llm]\ngit = \"https://github.com/nearai/ironclaw\"\nbranch = \"main\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.secrecy]\nversion = \"0.10\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dependencies.tokio]\nversion = \"1\"\nfeatures = [\"rt-multi-thread\", \"macros\", \"net\", \"signal\", \"sync\", \"time\", \"fs\", \"process\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_creds",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_creds",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_ledger\" \"cargo/vendor/ironwire_ledger\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_ledger\"\ndescription = \"IronWire's local trace ledger\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nsha2 = \"0.10\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.ironclaw_common]\ngit = \"https://github.com/nearai/ironclaw\"\nbranch = \"main\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.rusqlite]\nversion = \"0.41\"\nfeatures = [\"bundled\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_ledger",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_ledger",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_privacy\" \"cargo/vendor/ironwire_privacy\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_privacy\"\ndescription = \"Reversible substitution of sensitive values on the request path\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nhmac = \"0.12\"\nsha2 = \"0.10\"\ngetrandom = \"0.4\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.ironclaw_safety]\ngit = \"https://github.com/nearai/ironclaw\"\nbranch = \"main\"\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_privacy",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_privacy",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_proxy\" \"cargo/vendor/ironwire_proxy\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_proxy\"\ndescription = \"IronWire loopback proxy: fa\u00e7ades, router wiring, control API\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nanyhow = \"1\"\ngetrandom = \"0.2\"\nasync-stream = \"0.3\"\nasync-trait = \"0.1\"\nhex = \"0.4\"\nbytes = \"1\"\nfutures-util = \"0.3\"\nhttp = \"1\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.reqwest]\nversion = \"0.12\"\ndefault-features = false\nfeatures = [\"json\", \"rustls-tls-native-roots\", \"stream\"]\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_privacy]\npath = \"crates/ironwire_privacy\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_creds]\npath = \"crates/ironwire_creds\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_ledger]\npath = \"crates/ironwire_ledger\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_usage]\npath = \"crates/ironwire_usage\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_agents]\npath = \"crates/ironwire_agents\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_catalog]\npath = \"crates/ironwire_catalog\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_update]\npath = \"crates/ironwire_update\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_translate]\npath = \"crates/ironwire_translate\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_upstream]\npath = \"crates/ironwire_upstream\"\nversion = \"0.1.0\"\n\n[dependencies.ed25519-dalek]\nversion = \"2\"\ndefault-features = false\nfeatures = [\"std\"]\n\n[dependencies.axum]\nversion = \"0.8\"\ndefault-features = false\nfeatures = [\"http1\", \"json\", \"tokio\", \"query\"]\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.secrecy]\nversion = \"0.10\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dependencies.tokio]\nversion = \"1\"\nfeatures = [\"rt-multi-thread\", \"macros\", \"net\", \"signal\", \"sync\", \"time\", \"fs\", \"process\"]\n\n[target.\"cfg(unix)\".dependencies.rustix]\nversion = \"1.1.4\"\nfeatures = [\"process\"]\n\n[dev-dependencies]\nbase64 = \"0.22\"\ntempfile = \"3\"\nhex = \"0.4\"\nhttp-body-util = \"0.1\"\nfutures-util = \"0.3\"\n\n[dev-dependencies.tower]\nversion = \"0.5\"\nfeatures = [\"util\"]\n\n[dev-dependencies.ed25519-dalek]\nversion = \"2\"\nfeatures = [\"std\"]\n\n[dev-dependencies.secrecy]\nversion = \"0.10\"\nfeatures = [\"serde\"]\n\n[dev-dependencies.ironwire_ledger]\npath = \"crates/ironwire_ledger\"\nversion = \"0.1.0\"\n\n[dev-dependencies.ironwire_agents]\npath = \"crates/ironwire_agents\"\nversion = \"0.1.0\"\n\n[dev-dependencies.ironwire_catalog]\npath = \"crates/ironwire_catalog\"\nversion = \"0.1.0\"\n\n[dev-dependencies.ironwire_update]\npath = \"crates/ironwire_update\"\nversion = \"0.1.0\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_proxy",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_proxy",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_translate\" \"cargo/vendor/ironwire_translate\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_translate\"\ndescription = \"Cross-family protocol translation for IronWire's fallback lane\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_translate",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_translate",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_update\" \"cargo/vendor/ironwire_update\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_update\"\ndescription = \"Notify-only update checking and install-method detection\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\nsemver = \"1\"\nthiserror = \"2\"\ntracing = \"0.1\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dev-dependencies]\ntempfile = \"3\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_update",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_update",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_upstream\" \"cargo/vendor/ironwire_upstream\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_upstream\"\ndescription = \"IronWire upstream backends: native-lane passthrough and observation\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies]\ndirs = \"6\"\nasync-trait = \"0.1\"\nbytes = \"1\"\nfutures-util = \"0.3\"\nhttp = \"1\"\nsha2 = \"0.10\"\nthiserror = \"2\"\ntracing = \"0.1\"\nurl = \"2\"\n\n[dependencies.ironwire_core]\npath = \"crates/ironwire_core\"\nversion = \"0.1.0\"\n\n[dependencies.ironwire_creds]\npath = \"crates/ironwire_creds\"\nversion = \"0.1.0\"\n\n[dependencies.ironclaw_llm]\ngit = \"https://github.com/nearai/ironclaw\"\nbranch = \"main\"\n\n[dependencies.ironwire_catalog]\npath = \"crates/ironwire_catalog\"\nversion = \"0.1.0\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.reqwest]\nversion = \"0.12\"\ndefault-features = false\nfeatures = [\"json\", \"rustls-tls-native-roots\", \"stream\"]\n\n[dependencies.secrecy]\nversion = \"0.10\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1\"\nfeatures = [\"preserve_order\"]\n\n[dependencies.tokio]\nversion = \"1\"\nfeatures = [\"rt-multi-thread\", \"macros\", \"net\", \"signal\", \"sync\", \"time\", \"fs\", \"process\"]\n\n[dev-dependencies]\nbase64 = \"0.22\"\ntempfile = \"3\"\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_upstream",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_upstream",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/ironwire-5351834/crates/ironwire_usage\" \"cargo/vendor/ironwire_usage\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"ironwire_usage\"\ndescription = \"Session blocks, burn rate and projections, measured from the local ledger\"\nversion = \"0.1.0\"\nedition = \"2024\"\nrust-version = \"1.96\"\nlicense = \"MIT OR Apache-2.0\"\nauthors = [\"NEAR AI <support@near.ai>\"]\nhomepage = \"https://github.com/nearai/ironwire\"\nrepository = \"https://github.com/nearai/ironwire\"\npublish = false\n\n[dependencies.ironwire_ledger]\npath = \"crates/ironwire_ledger\"\nversion = \"0.1.0\"\n\n[dependencies.chrono]\nversion = \"0.4\"\nfeatures = [\"serde\"]\n\n[dependencies.serde]\nversion = \"1\"\nfeatures = [\"derive\"]\n\n[lints.rust]\nunsafe_code = \"forbid\"\nunreachable_pub = \"warn\"\n\n[lints.clippy]\ntodo = \"warn\"\ndbg_macro = \"warn\"\n",
-        "dest": "cargo/vendor/ironwire_usage",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/ironwire_usage",
+        "contents": "{\"package\": \"007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433\", \"files\": {}}",
+        "dest": "cargo/vendor/ipnet-2.12.3",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -3566,6 +3369,19 @@
         "type": "inline",
         "contents": "{\"package\": \"47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3\", \"files\": {}}",
         "dest": "cargo/vendor/matchit-0.8.4",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/maybe-owned/maybe-owned-0.3.4.crate",
+        "sha256": "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4",
+        "dest": "cargo/vendor/maybe-owned-0.3.4"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4\", \"files\": {}}",
+        "dest": "cargo/vendor/maybe-owned-0.3.4",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -4377,6 +4193,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/rand/rand-0.10.2.crate",
+        "sha256": "c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80",
+        "dest": "cargo/vendor/rand-0.10.2"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80\", \"files\": {}}",
+        "dest": "cargo/vendor/rand-0.10.2",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/rand/rand-0.8.7.crate",
         "sha256": "22f6172bdec972074665ed81ed53b71da00bfc44b65a753cfde883ec4c702a1a",
         "dest": "cargo/vendor/rand-0.8.7"
@@ -4398,19 +4227,6 @@
         "type": "inline",
         "contents": "{\"package\": \"b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41\", \"files\": {}}",
         "dest": "cargo/vendor/rand-0.9.5",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/rand/rand-0.10.2.crate",
-        "sha256": "c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80",
-        "dest": "cargo/vendor/rand-0.10.2"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"c7f5fa3a058cd35567ef9bfa5e75732bee0f9e4c55fa90477bef2dfcdbc4be80\", \"files\": {}}",
-        "dest": "cargo/vendor/rand-0.10.2",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -4442,6 +4258,19 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/rand_core/rand_core-0.10.1.crate",
+        "sha256": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69",
+        "dest": "cargo/vendor/rand_core-0.10.1"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69\", \"files\": {}}",
+        "dest": "cargo/vendor/rand_core-0.10.1",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/rand_core/rand_core-0.6.4.crate",
         "sha256": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c",
         "dest": "cargo/vendor/rand_core-0.6.4"
@@ -4463,19 +4292,6 @@
         "type": "inline",
         "contents": "{\"package\": \"76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c\", \"files\": {}}",
         "dest": "cargo/vendor/rand_core-0.9.5",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/rand_core/rand_core-0.10.1.crate",
-        "sha256": "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69",
-        "dest": "cargo/vendor/rand_core-0.10.1"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69\", \"files\": {}}",
-        "dest": "cargo/vendor/rand_core-0.10.1",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -4648,24 +4464,6 @@
         "dest-filename": ".cargo-checksum.json"
     },
     {
-        "type": "shell",
-        "commands": [
-            "cp -r --reflink=auto \"flatpak-cargo/git/nearai-red-sandbox-db70466/.\" \"cargo/vendor/rts\""
-        ]
-    },
-    {
-        "type": "inline",
-        "contents": "[package]\nname = \"rts\"\nversion = \"0.1.10\"\nedition = \"2024\"\nrust-version = \"1.89\"\ndescription = \"Sandboxed opencode sessions on mvm\"\nlicense = \"Apache-2.0\"\npublish = false\n\n[lib]\npath = \"src/lib.rs\"\n\n[[bin]]\nname = \"rts\"\npath = \"src/main.rs\"\n\n[[bin]]\nname = \"rts-egress\"\npath = \"src/bin/rts-egress.rs\"\n\n[dependencies]\nbase64 = \"0.23.1\"\nhex = \"0.4.3\"\nring = \"0.17.14\"\nrustls-native-certs = \"0.8.5\"\nhttp-body-util = \"0.1.5\"\nbytes = \"1.12.1\"\nsha2 = \"0.11.1\"\ned25519-dalek = \"2.2.0\"\nurl = \"2\"\ntempfile = \"3\"\nsecrecy = \"0.10\"\nzeroize = \"1\"\nkeyring-core = \"=1.0.0\"\nlibc = \"0.2\"\n\n[dependencies.serde]\nversion = \"1.0.229\"\nfeatures = [\"derive\"]\n\n[dependencies.serde_json]\nversion = \"1.0.154\"\nfeatures = [\"raw_value\"]\n\n[dependencies.dcap-qvl]\npath = \"vendor/dcap-qvl-0.7.0\"\nversion = \"=0.7.0\"\ndefault-features = false\nfeatures = [\"std\", \"ring\", \"default-x509\"]\n\n[dependencies.rustls]\nversion = \"0.23.46\"\ndefault-features = false\nfeatures = [\"ring\", \"std\", \"tls12\"]\n\n[dependencies.rustls-webpki]\nversion = \"0.103.16\"\ndefault-features = false\nfeatures = [\"alloc\"]\n\n[dependencies.hyper]\nversion = \"1.12.0\"\nfeatures = [\"server\", \"http1\"]\n\n[dependencies.hyper-util]\nversion = \"0.1.21\"\nfeatures = [\"tokio\"]\n\n[dependencies.ironwire_proxy]\ngit = \"https://github.com/nearai/ironwire\"\nrev = \"53518343781063b3c39bad9c4876488800ada89e\"\n\n[dependencies.ironwire_upstream]\ngit = \"https://github.com/nearai/ironwire\"\nrev = \"53518343781063b3c39bad9c4876488800ada89e\"\n\n[dependencies.ironwire_update]\ngit = \"https://github.com/nearai/ironwire\"\nrev = \"53518343781063b3c39bad9c4876488800ada89e\"\n\n[dependencies.chrono]\nversion = \"0.4.45\"\nfeatures = [\"serde\"]\n\n[dependencies.reqwest]\nversion = \"0.12\"\ndefault-features = false\nfeatures = [\"blocking\", \"json\", \"rustls-tls-native-roots\"]\n\n[dependencies.tokio]\nversion = \"1\"\nfeatures = [\"rt-multi-thread\", \"time\", \"net\", \"sync\", \"macros\"]\n\n[target.\"cfg(target_os = \\\"macos\\\")\".dependencies.apple-native-keyring-store]\nversion = \"=1.0.2\"\nfeatures = [\"keychain\"]\n\n[target.\"cfg(target_os = \\\"linux\\\")\".dependencies.zbus-secret-service-keyring-store]\nversion = \"=1.0.1\"\ndefault-features = false\nfeatures = [\"rt-tokio-crypto-rust\"]\n\n[target.\"cfg(windows)\".dependencies.windows-sys]\nversion = \"=0.61.2\"\nfeatures = [\"Win32_Foundation\", \"Win32_Networking_WinSock\", \"Win32_Security\", \"Win32_Security_Authorization\", \"Win32_Security_Isolation\", \"Win32_Storage_FileSystem\", \"Win32_System_Console\", \"Win32_System_HostComputeSystem\", \"Win32_System_Hypervisor\", \"Win32_System_JobObjects\", \"Win32_System_LibraryLoader\", \"Win32_System_Pipes\", \"Win32_System_SystemInformation\", \"Win32_System_Threading\"]\n\n[profile.release]\npanic = \"abort\"\n\n[profile.egress]\ninherits = \"release\"\nlto = \"fat\"\ncodegen-units = 1\n",
-        "dest": "cargo/vendor/rts",
-        "dest-filename": "Cargo.toml"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": null, \"files\": {}}",
-        "dest": "cargo/vendor/rts",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
         "type": "archive",
         "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/rusqlite/rusqlite-0.41.1.crate",
@@ -4741,6 +4539,19 @@
         "type": "inline",
         "contents": "{\"package\": \"e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa\", \"files\": {}}",
         "dest": "cargo/vendor/rustix-1.1.6",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/rustix-linux-procfs/rustix-linux-procfs-0.1.1.crate",
+        "sha256": "2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056",
+        "dest": "cargo/vendor/rustix-linux-procfs-0.1.1"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"2fc84bf7e9aa16c4f2c758f27412dc9841341e16aa682d9c7ac308fe3ee12056\", \"files\": {}}",
+        "dest": "cargo/vendor/rustix-linux-procfs-0.1.1",
         "dest-filename": ".cargo-checksum.json"
     },
     {
@@ -7094,6 +6905,19 @@
         "type": "inline",
         "contents": "{\"package\": \"23b97319f7b8343df12cc98938e5c3eb436064524c8d2b4e30a1d3a36eecdf81\", \"files\": {}}",
         "dest": "cargo/vendor/winnow-1.0.4",
+        "dest-filename": ".cargo-checksum.json"
+    },
+    {
+        "type": "archive",
+        "archive-type": "tar-gzip",
+        "url": "https://static.crates.io/crates/winx/winx-0.36.5.crate",
+        "sha256": "18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774",
+        "dest": "cargo/vendor/winx-0.36.5"
+    },
+    {
+        "type": "inline",
+        "contents": "{\"package\": \"18e241e21bf0690cf99541caedf959c02c24f36f0bafec8f142ed4e6505ba774\", \"files\": {}}",
+        "dest": "cargo/vendor/winx-0.36.5",
         "dest-filename": ".cargo-checksum.json"
     },
     {

@@ -215,7 +215,7 @@ pub(crate) fn schema() -> Value {
             "remove":{"type":"string","description":"UUID of a configured chat tool folder to remove."}
         },
         "examples":[{"remove":"00000000-0000-0000-0000-000000000000"}],
-        "description":"Add or remove a local folder allowed for Gateway Chat file tools. Refuses root, home, and Trace Commons state directories."
+        "description":"Add or remove a local folder allowed for Gateway Chat file tools. Refuses root, home, and this app's state directories."
     }));
     properties.insert("managed_cli_options".into(), json!({
         "type":"object",
