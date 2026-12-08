@@ -176,7 +176,11 @@ fn symlink_swap_race_never_reads_outside() {
         let mut i = 0usize;
         while !stop_bg.load(Ordering::Relaxed) && i < 2000 {
             let tmp = link_bg.with_extension(format!("swap-{i}"));
-            let target = if i % 2 == 0 { &outside_bg } else { &inside_bg };
+            let target = if i.is_multiple_of(2) {
+                &outside_bg
+            } else {
+                &inside_bg
+            };
             let _ = symlink(target, &tmp);
             let _ = fs::rename(&tmp, &link_bg);
             i += 1;
