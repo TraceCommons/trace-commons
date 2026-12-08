@@ -628,8 +628,6 @@ public sealed partial class MainWindow
     private ChatHostSnapshot ChatSnapshot()
     {
         bool running = _host.IsRunning;
-        string? login = _chatStatus?.AccountLogin;
-        string? destination = PrivateInferenceSurface.Copy()?.Destination;
         return new ChatHostSnapshot(
             CoreAvailable: running,
             StartupRefusedLine: _host.StartRefused ? ViewModel.StatusText : null,
@@ -638,7 +636,6 @@ public sealed partial class MainWindow
             Paused: _chatStatus?.Paused ?? false,
             DecisionsLoading: running && !_chatStatusRead,
             DecisionsOwed: _chatStatus?.DecisionsOwed,
-            AccountLine: !string.IsNullOrEmpty(login) ? login : !string.IsNullOrEmpty(destination) ? destination : null,
             BalanceLine: _chatBalance.RemainingNanos is null ? null : NearAiBalanceSurface.Amount(_chatBalance.RemainingNanos, _chatBalance.Scale),
             OffersNearAiSignIn: HomeFacts.BalanceOffersSignIn(_chatBalance.State),
             SigningIn: false,

@@ -31,7 +31,7 @@ public sealed class ChatWords
         "group_pinned", "group_today", "group_yesterday", "group_previous_7_days",
         "group_older", "no_matching_chats", "no_chats_yet", "monitor_launcher_title",
         "monitor_waiting_one", "monitor_waiting_many", "monitor_paused",
-        "account_sign_in", "account_settings_accessibility", "unknown_value",
+        "account_sign_in", "account_settings_accessibility", "account_balance_title", "unknown_value",
         "rail_chat", "rail_open_chat",
         "model_picker_accessibility", "tier_badge_near_ai", "tier_badge_external",
         "tier_badge_incognito", "tier_badge_unknown", "temporary_toggle",
