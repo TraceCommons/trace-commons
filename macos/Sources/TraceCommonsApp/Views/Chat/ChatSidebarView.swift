@@ -38,15 +38,10 @@ struct ChatSidebarView: View {
         return HomeFormat.balance(model.balanceStatus, copy: copy, calls: model.balanceCalls).value
     }
 
-    private var accountTitleText: String {
-        if let login = model.status.accountLogin, !login.isEmpty {
-            return login
-        }
-        if let destination = model.privateInferenceCopy?.destination, !destination.isEmpty {
-            return destination
-        }
-        return ChatWords.unknownValue
-    }
+    /// The footer's title line (owner, 2026-12-07): always the core's "NEAR AI
+    /// balance" word, never the sign-in method tag. The unknown value shows
+    /// only when the table has not decoded.
+    private var accountTitleText: String { ChatWords.accountFooterTitle }
 
     var body: some View {
         GlassPane(padding: GlassTokens.Space.s5) {

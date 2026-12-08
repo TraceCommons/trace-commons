@@ -35,7 +35,15 @@ enum ChatWords {
     static var monitorPaused: String { table?.monitorPaused ?? "" }
     static var accountSignIn: String { table?.accountSignIn ?? "" }
     static var accountSettingsAccessibility: String { table?.accountSettingsAccessibility ?? "" }
+    static var accountBalanceTitle: String { table?.accountBalanceTitle ?? "" }
     static var unknownValue: String { table?.unknownValue ?? "" }
+
+    /// The account footer's title line: the core's balance title, or the unknown
+    /// value when the table has not decoded.
+    static var accountFooterTitle: String {
+        guard let title = table?.accountBalanceTitle, !title.isEmpty else { return unknownValue }
+        return title
+    }
 
     // MARK: Edge rail Chat peek
 

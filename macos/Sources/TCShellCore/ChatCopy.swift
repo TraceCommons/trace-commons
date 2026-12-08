@@ -82,6 +82,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let monitorPaused: String
     public let accountSignIn: String
     public let accountSettingsAccessibility: String
+    public let accountBalanceTitle: String
     public let unknownValue: String
 
     // MARK: macOS edge rail: Chat peek
@@ -221,6 +222,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case railChat = "rail_chat"
         case railOpenChat = "rail_open_chat"
         case accountSettingsAccessibility = "account_settings_accessibility"
+        case accountBalanceTitle = "account_balance_title"
         case unknownValue = "unknown_value"
 
         case modelPickerAccessibility = "model_picker_accessibility"
@@ -352,6 +354,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "monitor_paused",
         "account_sign_in",
         "account_settings_accessibility",
+        "account_balance_title",
         "unknown_value",
         "rail_chat",
         "rail_open_chat",
@@ -459,7 +462,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.groupPinned, copy.groupToday, copy.groupYesterday, copy.groupPrevious7Days,
             copy.groupOlder, copy.noMatchingChats, copy.noChatsYet, copy.monitorLauncherTitle,
             copy.monitorWaitingOne, copy.monitorWaitingMany, copy.monitorPaused,
-            copy.accountSignIn, copy.accountSettingsAccessibility, copy.unknownValue,
+            copy.accountSignIn, copy.accountSettingsAccessibility, copy.accountBalanceTitle, copy.unknownValue,
             copy.railChat, copy.railOpenChat,
             copy.modelPickerAccessibility, copy.tierBadgeNearAi, copy.tierBadgeExternal,
             copy.tierBadgeIncognito, copy.tierBadgeUnknown, copy.temporaryToggle,

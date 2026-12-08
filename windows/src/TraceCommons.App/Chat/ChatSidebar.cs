@@ -408,7 +408,8 @@ internal sealed class ChatSidebar
         else
         {
             var lines = new StackPanel { Spacing = 1 };
-            TextBlock login = ChatLook.Text(snapshot.AccountLine ?? Words.Word("unknown_value"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600);
+            // The title is the core's "NEAR AI balance" word, never the sign-in method tag (owner, 2026-12-07).
+            TextBlock login = ChatLook.Text(Words.Word("account_balance_title"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600);
             // .truncationMode(.middle) (:247): WinUI trims only the tail;
             // listed as not ported.
             lines.Children.Add(login);

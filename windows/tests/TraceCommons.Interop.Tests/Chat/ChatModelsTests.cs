@@ -296,4 +296,17 @@ public sealed class ChatModelsTests
         JsonObject table = JsonNode.Parse(core)!.AsObject();
         Assert.All(ChatWords.RequiredWords, key => Assert.True(table.ContainsKey(key), key));
     }
+
+    /// <summary>
+    /// Owner, 2026-12-07: the sidebar footer's title is the core's "NEAR AI
+    /// balance" word; the snapshot no longer carries the sign-in method tag
+    /// (<c>account_login</c>, "google") for it.
+    /// </summary>
+    [Fact]
+    public void SidebarFooterTitleIsTheBalanceWordNotTheSignInMethod()
+    {
+        ChatWords words = Assert.IsType<ChatWords>(ChatWords.Load());
+        Assert.Equal("NEAR AI balance", words.Word("account_balance_title"));
+        Assert.Null(typeof(ChatHostSnapshot).GetProperty("AccountLine"));
+    }
 }

@@ -142,6 +142,8 @@ pub struct ChatCopy {
     pub account_sign_in: String,
     /// Account footer settings gear accessible name. DRAFT, NEEDS APPROVAL.
     pub account_settings_accessibility: String,
+    /// Chat sidebar account footer title, above the NEAR AI balance. Approved by the owner 2026-12-07.
+    pub account_balance_title: String,
     /// Placeholder dash when a count or balance is unknown. DRAFT, NEEDS APPROVAL.
     pub unknown_value: String,
 
@@ -462,6 +464,8 @@ pub fn chat_copy() -> ChatCopy {
         account_sign_in: "Sign in".to_owned(),
         // DRAFT, NEEDS APPROVAL
         account_settings_accessibility: "Open Settings".to_owned(),
+        // Approved by the owner 2026-12-07.
+        account_balance_title: "NEAR AI balance".to_owned(),
         // DRAFT, NEEDS APPROVAL
         unknown_value: "\u{2014}".to_owned(),
 
