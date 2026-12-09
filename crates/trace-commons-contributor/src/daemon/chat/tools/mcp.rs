@@ -31,6 +31,8 @@ pub enum McpError {
     InvalidResponse,
     RpcError,
     Network,
+    /// The tool was not in the set this session was restricted to.
+    ToolNotOffered,
 }
 
 impl McpError {
@@ -46,6 +48,7 @@ impl McpError {
             Self::InvalidResponse => "mcp-invalid-response".to_string(),
             Self::RpcError => "mcp-rpc-error".to_string(),
             Self::Network => "mcp-network-error".to_string(),
+            Self::ToolNotOffered => "mcp-tool-not-offered".to_string(),
         }
     }
 }
@@ -56,6 +59,10 @@ pub struct McpTool {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    /// The server's `annotations.readOnlyHint`, when it sent a boolean.
+    /// Never used to grant a class; only to refuse a tool our own table
+    /// calls a read when the server says it changes something.
+    pub read_only_hint: Option<bool>,
 }
 
 /// Parsed output of `tools/call`.
@@ -76,6 +83,8 @@ pub struct McpSession {
     protocol_version: String,
     next_id: u64,
     client: reqwest::Client,
+    /// When set, `call_tool` refuses every name outside it.
+    allowed_tools: Option<std::collections::HashSet<String>>,
 }
 
 impl std::fmt::Debug for McpSession {
@@ -122,6 +131,7 @@ impl McpSession {
             protocol_version: MCP_PROTOCOL_VERSION.to_string(),
             next_id: 1,
             client,
+            allowed_tools: None,
         };
 
         let init_result = session
@@ -171,10 +181,15 @@ impl McpSession {
                         .get("inputSchema")
                         .cloned()
                         .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+                    let read_only_hint = item
+                        .get("annotations")
+                        .and_then(|a| a.get("readOnlyHint"))
+                        .and_then(Value::as_bool);
                     all.push(McpTool {
                         name: name.to_string(),
                         description,
                         input_schema,
+                        read_only_hint,
                     });
                 }
             }
@@ -190,8 +205,21 @@ impl McpSession {
         Ok(all)
     }
 
+    /// Restrict `call_tool` to these names. A call naming any other tool
+    /// fails with [`McpError::ToolNotOffered`] before anything is sent.
+    pub fn restrict_tools(&mut self, names: impl IntoIterator<Item = String>) {
+        self.allowed_tools = Some(names.into_iter().collect());
+    }
+
     /// Invoke one tool via `tools/call`.
     pub async fn call_tool(&mut self, name: &str, args: &Value) -> Result<McpCallResult, McpError> {
+        if self
+            .allowed_tools
+            .as_ref()
+            .is_some_and(|allowed| !allowed.contains(name))
+        {
+            return Err(McpError::ToolNotOffered);
+        }
         let res = self
             .rpc(
                 "tools/call",
@@ -410,5 +438,34 @@ pub fn parse_call_result(result: &Value) -> McpCallResult {
     McpCallResult {
         is_error,
         text: parts.join("\n"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_restricted_session_refuses_other_tools_before_sending() {
+        // Port 9 on loopback: any request that went out would fail as Network.
+        let mut session = McpSession {
+            endpoint: Url::parse("http://127.0.0.1:9/mcp/").unwrap(),
+            token: "t".to_string(),
+            extra_headers: Vec::new(),
+            session_id: None,
+            protocol_version: MCP_PROTOCOL_VERSION.to_string(),
+            next_id: 1,
+            client: reqwest::Client::new(),
+            allowed_tools: None,
+        };
+        session.restrict_tools(["get_me".to_string()]);
+        assert_eq!(
+            session.call_tool("get_file_contents", &json!({})).await,
+            Err(McpError::ToolNotOffered)
+        );
+        assert_eq!(
+            session.call_tool("get_me", &json!({})).await,
+            Err(McpError::Network)
+        );
     }
 }

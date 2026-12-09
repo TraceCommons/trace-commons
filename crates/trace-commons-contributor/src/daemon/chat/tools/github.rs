@@ -1,7 +1,8 @@
 //! GitHub hosted MCP connector classification table and helpers.
 //!
 //! Tool classes are owned strictly by this table — never taken from remote MCP
-//! server annotations.
+//! server annotations. The one use of an annotation is to refuse: a tool this
+//! table calls a read is dropped unless the server also marks it read-only.
 
 use serde_json::{Value, json};
 
@@ -107,11 +108,27 @@ pub fn is_offered_name(tool: &str) -> bool {
 }
 
 /// Filter `tools/list` to the intersection with our class table (`!= NotOffered`).
+///
+/// A tool on our read list runs without asking, so it is offered only when
+/// the server's own definition says `readOnlyHint: true`. If GitHub ever
+/// changes a tool under the same name into one that writes, or stops saying
+/// it is read-only, the tool disappears instead of running unasked.
 #[must_use]
 pub fn offered(tools: &[McpTool]) -> Vec<McpTool> {
     tools
         .iter()
         .filter(|t| is_offered_name(&t.name))
+        .filter(|t| {
+            let keep =
+                !GITHUB_READ_TOOLS.contains(&t.name.as_str()) || t.read_only_hint == Some(true);
+            if !keep {
+                tracing::warn!(
+                    tool = %t.name,
+                    "GitHub tool not offered: listed as a read but the server does not mark it read-only"
+                );
+            }
+            keep
+        })
         .cloned()
         .collect()
 }
@@ -205,8 +222,29 @@ mod tests {
                 name: v["name"].as_str().unwrap().to_string(),
                 description: String::new(),
                 input_schema: v["inputSchema"].clone(),
+                read_only_hint: v["annotations"]["readOnlyHint"].as_bool(),
             })
             .collect();
+
+        // Our class table agrees with GitHub's own read-only flag: every read
+        // is read-only on the server, and every other offered tool is not.
+        for tool in &tools {
+            if !is_offered_name(&tool.name) {
+                continue;
+            }
+            let ours_is_read = GITHUB_READ_TOOLS.contains(&tool.name.as_str());
+            assert_eq!(
+                tool.read_only_hint,
+                Some(ours_is_read),
+                "`{}`: our table and GitHub's readOnlyHint disagree",
+                tool.name
+            );
+        }
+        // With GitHub's real definitions, every tool in our table is offered.
+        assert_eq!(
+            offered(&tools).len(),
+            GITHUB_READ_TOOLS.len() + GITHUB_WRITE_TOOLS.len() + GITHUB_ALWAYS_ASK_TOOLS.len() + 2
+        );
 
         // Every spec-named read/write/always-ask tool exists in the fixture.
         let fixture_names: std::collections::HashSet<&str> =
@@ -266,6 +304,32 @@ mod tests {
                     ToolClass::NotOffered
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_read_tool_the_server_does_not_mark_read_only_is_not_offered() {
+        let tool = |name: &str, hint: Option<bool>| McpTool {
+            name: name.to_string(),
+            description: String::new(),
+            input_schema: json!({}),
+            read_only_hint: hint,
+        };
+        for (name, hint, kept) in [
+            ("get_file_contents", Some(true), true),
+            ("get_file_contents", Some(false), false),
+            ("get_file_contents", None, false),
+            // Writes are asked about anyway, so the flag does not drop them.
+            ("create_branch", Some(false), true),
+            ("create_branch", None, true),
+            ("merge_pull_request", Some(true), true),
+            ("delete_repository", Some(true), false),
+        ] {
+            assert_eq!(
+                offered(&[tool(name, hint)]).len() == 1,
+                kept,
+                "{name} with readOnlyHint {hint:?}"
+            );
         }
     }
 
