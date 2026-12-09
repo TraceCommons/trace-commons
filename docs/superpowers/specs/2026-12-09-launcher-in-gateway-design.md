@@ -91,13 +91,13 @@ over the C ABI as `tc_apps_manager_copy()` (both header copies), decoded in
 - No new notices (copy guide rule 9): the launcher adds a window, a menu item
   and panel rows, no banner or notification.
 - `chat_main_experience` is read by the Windows app as well. Its default
-  turning true turns Chat on in the Windows 1.0.36 too (open question below).
+  turning true turns Chat on in the Windows 1.0.36 too (decided below).
 
-## Open question for the owner
+## Windows
 
-- Should Chat also be on by default on Windows in 1.0.36? Default: yes, the
-  registry has one default for every platform; the alternative is a Windows
-  profile-level hold, which the registry does not support today.
+Chat is on by default on Windows in 1.0.36 too (owner, 2026-12-09): the
+registry has one default for every platform, and that is what the owner
+chose.
 
 ## Left to the builder
 

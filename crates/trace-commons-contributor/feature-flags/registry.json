@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "registry_version": 9,
+  "registry_version": 10,
   "flags": {
     "chat_main_experience": {
       "description": "Make Near AI Gateway Chat the primary launch window while keeping Gateway Monitor launchable on demand.",
       "owner": "private-ai",
       "class": "product",
-      "default": false,
+      "default": true,
       "required_capabilities": [
         "chat_main_experience_v1"
       ],
@@ -16,7 +16,7 @@
       "description": "Show the NEAR AI proof seal, header verification popover, checklist, and public verifier link in Chat.",
       "owner": "private-ai",
       "class": "product",
-      "default": false,
+      "default": true,
       "required_capabilities": [
         "chat_proof_seal_v1"
       ],
@@ -53,10 +53,10 @@
       "timing": "live"
     },
     "near_ai_apps_suite": {
-      "description": "Enable the multi-bundle NEAR AI Apps Manager and standalone Chat suite integration, shared menu bar and edge rail handoff, and rail mini chat.",
+      "description": "Enable the NEAR AI launcher: the Gateway's Apps window, the apps in its menu-bar panel and the rail mini chat, and the multi-bundle Apps Manager and standalone Chat handoff.",
       "owner": "private-ai",
       "class": "product",
-      "default": false,
+      "default": true,
       "required_capabilities": [
         "near_ai_apps_suite_v1"
       ],

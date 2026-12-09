@@ -1,15 +1,16 @@
 {
   "schema_version": 1,
-  "registry_version": 9,
+  "registry_version": 10,
   "environment": "production",
   "capabilities": [
     "chat_main_experience_v1",
+    "chat_proof_seal_v1",
     "claude_desktop_private_ai_v1",
     "hermes_integration_v1",
+    "near_ai_apps_suite_v1",
     "skills_server_catalog_v1"
   ],
   "remote_enable": [
-    "chat_main_experience",
     "claude_desktop_private_ai",
     "hermes_integration",
     "skills_server_catalog"

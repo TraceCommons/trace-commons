@@ -105,8 +105,9 @@ const MIN_CHAT_BALANCE_NANOS: i64 = 100_000_000;
 const FUNDS_CHECK_WITHIN: Duration = Duration::from_secs(5);
 const CATALOGUE_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Registry id of the rollout flag gating every `chat_*` IPC method. Off
-/// (the registry default), the methods refuse with
+/// Registry id of the rollout flag gating every `chat_*` IPC method. On by
+/// default since registry 10 (owner, 2026-12-09); off (a local override),
+/// the methods refuse with
 /// [`ERR_CHAT_FEATURE_DISABLED`] and `chat.sqlite` is never opened.
 pub const CHAT_MAIN_EXPERIENCE_FLAG: &str = "chat_main_experience";
 /// Fixed refusal label for a `chat_*` method while
@@ -1649,11 +1650,17 @@ mod tests {
         );
     }
 
-    /// With `chat_main_experience` off (the registry default) every chat
-    /// method refuses with a fixed label and `chat.sqlite` is never created.
+    /// With `chat_main_experience` turned off every chat method refuses with
+    /// a fixed label and `chat.sqlite` is never created.
     #[tokio::test]
     async fn chat_methods_refuse_and_touch_no_disk_while_the_flag_is_off() {
-        let (_dir, s) = shared();
+        // The flag is latched at daemon start: persist the choice, then load.
+        let (_dir, store) = crate::config::tests_support::temp_store();
+        crate::feature_flags::Runtime::for_store(&store)
+            .unwrap()
+            .set_local_override(CHAT_MAIN_EXPERIENCE_FLAG, Some(false), chrono::Utc::now())
+            .unwrap();
+        let s = DaemonShared::load(store).unwrap();
         assert!(!chat_enabled(&s));
         for method in CHAT_METHODS {
             let err = handle_async(&s, method, json!({})).await.unwrap_err();

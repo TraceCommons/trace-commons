@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_version": 9,
+  "registry_version": 10,
   "environment": "testing",
   "capabilities": [
     "chat_main_experience_v1",
@@ -13,12 +13,9 @@
     "skills_server_catalog_v1"
   ],
   "remote_enable": [
-    "chat_main_experience",
-    "chat_proof_seal",
     "claude_desktop_private_ai",
     "hermes_integration",
     "insights_skills",
-    "near_ai_apps_suite",
     "skills_catalog_suggestions",
     "skills_server_catalog"
   ],
