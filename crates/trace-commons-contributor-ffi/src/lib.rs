@@ -738,7 +738,13 @@ pub unsafe extern "C" fn tc_daemon_attach(
         let store = {
             let opened: anyhow::Result<ConfigStore> = (|| {
                 let dir = unsafe { borrow_str(config_dir) }?;
+                // The same store the start calls pick: under a debug
+                // build's dev dry run the daemon holding the lock is in the
+                // dry-run store, so that is where its socket is. Without
+                // this an attach looked in the real directory, found
+                // nothing (or the real daemon) and failed.
                 ConfigStore::open(std::path::PathBuf::from(dir))
+                    .and_then(trace_commons_contributor::daemon::dev_dry_run_store)
             })();
             match opened {
                 Ok(store) => store,

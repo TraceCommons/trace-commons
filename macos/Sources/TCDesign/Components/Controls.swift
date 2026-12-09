@@ -258,6 +258,9 @@ private struct GlassButtonBody: View {
 public enum GlassIcon: Sendable, Equatable {
     case symbol(String)
     case glyph(GlassGlyph)
+    /// A chat bubble drawn with a dashed outline: a temporary chat (fork;
+    /// Ron, 2026-12-08). No SF Symbol draws one.
+    case temporaryChat
 }
 
 /// The icon inside an icon-only control: an SF Symbol at `symbolSize`, or a
@@ -271,6 +274,7 @@ private struct GlassIconView: View {
         switch icon {
         case let .symbol(name): Image(systemName: name).glassGlyph(symbolSize, weight: weight)
         case let .glyph(glyph): GlassGlyphView(glyph)
+        case .temporaryChat: GlassTemporaryChatGlyph(side: symbolSize + 2)
         }
     }
 }
@@ -1357,5 +1361,43 @@ public extension View {
                     shape.strokeBorder(ring.color, lineWidth: 1)
                 }
             }
+    }
+}
+
+/// A speech bubble whose outline is dashed, the mark of a chat that is not
+/// kept. Its shape, stroke and dash are artwork, on a 16 grid; it takes the
+/// foreground style like the other glyphs.
+struct GlassTemporaryChatGlyph: View {
+    let side: CGFloat
+
+    var body: some View {
+        let unit = side / 16
+        Bubble()
+            .stroke(style: StrokeStyle(
+                lineWidth: 1.4 * unit, lineCap: .round, lineJoin: .round,
+                dash: [1.9 * unit, 1.7 * unit]))
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+
+    /// A rounded body with a tail at its lower left.
+    private struct Bubble: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = rect.width / 16
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit)
+            }
+            let (left, right, top, bottom, radius): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (1.5, 14.5, 2, 12, 4.5)
+            var path = Path()
+            path.move(to: p(left + radius, top))
+            path.addArc(tangent1End: p(right, top), tangent2End: p(right, bottom), radius: radius * unit)
+            path.addArc(tangent1End: p(right, bottom), tangent2End: p(left, bottom), radius: radius * unit)
+            path.addLine(to: p(7, bottom))
+            path.addLine(to: p(3, 14.8))
+            path.addQuadCurve(to: p(left, bottom - radius + 1), control: p(left + 0.4, bottom))
+            path.addArc(tangent1End: p(left, top), tangent2End: p(right, top), radius: radius * unit)
+            path.closeSubpath()
+            return path
+        }
     }
 }

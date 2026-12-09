@@ -4,6 +4,7 @@
     "Button size (owner ruling, 2026-10-08): size.cta is the action-bar height for every button kind, not only the primary: in a window's action bar (the footer row holding the primary CTA, in a window, a sheet or a modal) every button is the CTA's size (GlassButtonSize.bar). size.controlLarge is the inline size: glass and destructive buttons inside cards, rows, fields, popovers and toolbars (GlassButtonSize.inline, the default).",
     "Window tier: #1146's window-level tokens (--tc-blur-window, --tc-blur-popover, --tc-blur-scrim, --tc-rim-window, --tc-rim-width, --tc-shadow-window and the three --tc-scene-glow colours) have no entry here. On macOS the native material does that work: panes are Liquid Glass on macOS 26 and the HUD vibrancy material before it, the window has no rim of ours, and the scene is the desktop. A shell with no native material would need them back.",
     "Edge rail (Run 1 OS-level Explorations, 1b): size.edgeRail* and space.edgeRail* are the rail's measures. Closed, the rail is a zone edgeRailZoneWidth by edgeRailZoneHeight on the screen's right edge holding the edgeRailHandle bar; open, a pane edgeRailWidth wide of edgeRailTile tiles, edgeRailInset in from the edge, with an edgeRailPeekWidth pane edgeRailGap to its left. Both are panes on the desktop (radius.pane); a tile takes radius.cardQuiet and the control tiers: controlHover under the pointer, controlSelected with textOnSelected when its peek is shown.",
+    "Chat pane ridge (Ron, 2026-12-08, fork): shadow.chatPaneRidge is the sunken edge of the Chat app's chat pane, which is set into the surface the sidebar is part of and so casts no shadow of its own. Its walls are in shade: wellEdge's soft inner shade under the classic paneEdge's dark line, moved to the top and the sides, so the sidebar meets a dark edge that fades into the pane. No lit line: an inset line lights three sides at once, and one at the foot ran up the seam. It is tight (Ron, later that day: a lip a router would cut, not a gradient that falls over the pane's content): nothing in it is wider than wellEdge's 2pt shade. The cut's wall is a soft band of shade all round (wellEdge's shade with no offset), about 3pt wide, which draws the four round corners; the top and sides carry wellEdge's shade as well (and no hard line: Ron, the same day, \"soften a bit more\"), being the walls in shade under a light from above. No lit line (Ron, the same day, on a MacBook's milled keyboard well: the lit edge was too bright; the wall is a quiet change of tone, not a line of light). The pane stands space.s4 in from the window's edge on the backing the sidebar lies on, so the rim has a frame to read against. No values of its own. The flat theme names it in neither appearance, so both keep these.",
     "Opacity: disabled (0.45) is the one disabled dimming for every control, #1146's --tc-cta-disabled-opacity; the submit pill and the checkbox, which #1146 dims to .55 and .7, use it too. The submit pill keeps its statusOff ink when disabled. rowOff (0.6) is a list row that is off, #1146's .tc-list-row[data-off]. At 0.6 a faded textTertiary sub-line is about 3.9:1 on the pane, so an off row sets its sub-line in textSecondary, which faded clears 4.5:1 (TextContrastTests). chartSeriesReduced (0.75) is a chart series drawn as a lighter step of accentText beside the full-strength one (Insights' cache-write series and the Patterns weekly bars); at 0.75 it clears 3:1 against the flat pane, a card and a quiet card over the worst desktop, out of focus too, in Light and Dark (ChartSeriesContrastTests)."
   ],
   "version": 1,
@@ -152,7 +153,13 @@
     "toolRedTeam": { "hex": "#eb1924", "light": { "hex": "#c8141e" } },
     "tileFolder": { "hex": "#2a2a2c", "light": { "hex": "#e6e6ea" } },
     "tileFolderInk": { "hex": "#8be28b", "light": { "hex": "#2c8a37" } },
-    "ink": { "hex": "#ffffff", "note": "Overlay strokes and fills over a surface: white on dark, black on light. Used at an alpha.", "light": { "hex": "#000000" } }
+    "ink": { "hex": "#ffffff", "note": "Overlay strokes and fills over a surface: white on dark, black on light. Used at an alpha.", "light": { "hex": "#000000" } },
+    "chatGlow": { "hex": "#0091fd", "alpha": 0.55, "note": "The Chat app's glow behind the composer on a new chat: how strong its light is (nearai-app design/tokens.json, welcomeGlow, scene-glow-brand). Not drawn under Increase Contrast. Never under body text without a card.", "light": { "hex": "#0070c6", "alpha": 0.24 } },
+    "chatGlowLight": { "hex": "#83dcff", "note": "The glow's bright areas as its light turns (nearai-app design/tokens.json, welcomeGlowLight, brand sky)." },
+    "chatGlowBody": { "hex": "#0091fd", "note": "The glow's middle hue (nearai-app design/tokens.json, welcomeGlowBody, brand blue)." },
+    "chatGlowShade": { "hex": "#2385c7", "note": "The glow's dim areas as its light turns (nearai-app design/tokens.json, welcomeGlowShade, brand deep blue)." },
+    "proofText": { "hex": "#85c9a1", "note": "A passed proof's word and glyph, and the proof seal's badge (nearai-app design/tokens.json, proofText). Only for a check that ran; never the success green.", "light": { "hex": "#1a6b48" } },
+    "proofTint": { "hex": "#183124", "note": "A passed proof's ground, and the check on the seal's badge (nearai-app design/tokens.json, proofTint).", "light": { "hex": "#d2f1df" } }
   },
   "gradient": {
     "heroCampaign": {
@@ -282,6 +289,10 @@
     ],
     "consentEdge": [
       { "y": 1, "hex": "#ffffff", "alpha": 0.1, "inset": true, "light": { "hex": "#ffffff", "alpha": 0.2 } }
+    ],
+    "chatPaneRidge": [
+      { "blur": 2, "hex": "#000000", "alpha": 0.25, "inset": true, "light": { "hex": "#000000", "alpha": 0.113 } },
+      { "y": 1, "blur": 2, "hex": "#000000", "alpha": 0.25, "inset": true, "light": { "hex": "#000000", "alpha": 0.113 } }
     ]
   },
   "radius": {
@@ -383,7 +394,15 @@
     "chatWindowWidth": 1160,
     "chatWindowHeight": 760,
     "chatWindowMinWidth": 760,
-    "chatWindowMinHeight": 560
+    "chatWindowMinHeight": 560,
+    "chatGlowHeight": 288,
+    "chatGlowBlur": 16,
+    "chatGlowHaloAspect": 2.5,
+    "chatGlowCoreAspect": 7,
+    "chatGlowHaloMidStop": 0.45,
+    "chatGlowClearStop": 0.7,
+    "proofSeal": 20,
+    "proofSealLarge": 56
   },
   "opacity": {
     "disabled": 0.45,
@@ -391,7 +410,10 @@
     "disabledCheck": 0.7,
     "rowOff": 0.6,
     "skeletonDim": 0.5,
-    "chartSeriesReduced": 0.75
+    "chartSeriesReduced": 0.75,
+    "chatGlowHaloCenter": 0.7,
+    "chatGlowHaloMid": 0.4,
+    "thinkingDim": 0.24
   },
   "type": {
     "micro": { "textStyle": "caption2", "size": 10, "weight": "bold", "lineHeight": 13 },
@@ -417,7 +439,13 @@
     "easeX2": 0.2,
     "easeY2": 1,
     "spin": 0.8,
-    "pulse": 1.6
+    "pulse": 1.6,
+    "chatGlowDelay": 0.2,
+    "chatGlowFade": 2.0,
+    "chatGlowDim": 2.0,
+    "chatGlowHue": 3.0,
+    "thinkingTurn": 2.0,
+    "thinkingChase": 1.1
   },
   "themes": {
     "$comment": "Exploration (design/visual-theme-exploration): the flat glass theme, from getone.one's glass components. flatDark is its dark appearance: white text on navy-tinted glass. flatLight is its light appearance: dark text on white frosted glass (owner choice, 2026-10-09, over a tinted Light). Settings > General > Appearance picks Light, Dark or System. Each names only what it changes; a colour it leaves alone keeps its classic value for that appearance. Gradients and shadows are named by both or neither. Panes sit on clear Liquid Glass, lightly tinted with the veil, for the system's refraction, with the veil painted over it; Increase Contrast deepens the veil; Reduce Transparency is left to the system (R14). The map is on the same glass under a light field. Controls, cards, tags and frames are flat: a faint rim, a soft frame shadow, no highlight, shade or glow (owner feedback, 2026-10-09). Cards, panes, wells, controls, pills, menus, popovers and node cards drop the rim and are told apart by fill (and, where they float, a soft shadow) alone; a checkbox keeps its rim, which is the unchecked box; dark cards are the pane's navy, darker than the pane, rather than white over it (owner, 2026-10-10). Selected states are the accent, with textOnSelected on them. Every text colour clears 4.5:1 on the pane, a card, a quiet card and a field over the worst desktop -- a near-black #333333 for Light, which light Liquid Glass frosts no darker than, and white for Dark (FlatThemeContrastTests). Light is a cool grey (owner, 2026-10-12): a #e3e6ec veil at 66%, the lightest that holds the floors, under white cards (35%), quiet cards (29%) and controls (44%) and cool slate pills (wellFill #8a93a5 at 28%, lightened from 43% by the owner on 2026-10-12, with the tab count badge and an off map node in the same light slate), each standing off the pane by the same contrast as Dark's do, with a blue accent in place of the brand purple, from the owner's reference painting (2026-10-12; purple read muddy on grey and orange was set aside): #1f7aa8 fills and tints, a #2a8fc4 tab ember, #15608a selections, toggles and buttons under white text, #0c3f5c accent text, and a #6cb6d6 far stop on the Missions promotion (the blues since replaced by the NEAR AI accent, below); dark text; Dark's is 68%, the lightest that holds the floors (owner, 2026-10-12: a little more translucent). Panes are frosted Liquid Glass (regularTint) under the veil; out of focus inactiveDim darkens a window, as the system does; and the menu-bar popover, the edge rail and the main window share the one pane spec. The theme is chosen at launch with TC_GLASS_THEME (flat, the default on this branch, or classic). Since 2026-10-20 (owner) the accent in both appearances is the NEAR AI design system's (near-ai-os-design-system tokens), replacing the purple in Dark and the painting's blues in Light: accent #7ebcff / #035ca3 for selections, toggles, buttons and menus under its text-on-accent ink (#071a2e / white), accent-pressed #6aa8eb / #00488f for the secondary button, accent-soft #0091fd / #0070c6 for tints, icons and the tab ember, accent-text #c6e1ff / #024175 for accent text and links, as the parent's link button. Purple stays for the data series (Shared, Kept, the charts), the Trace mark and tool colours. Since 2026-11-12 (owner: more contrast and a more saturated accent in Light) Light's accent family is the NEAR AI blue turned to hue 257, macOS's system-blue hue, at the same luminance, so every contrast ratio is unchanged and each takes about 22% more chroma, the most sRGB holds there (the hue-251 blues were already at sRGB's edge): #0558b6 fills, #03459c pressed, #056bdc soft and the tab ember, #023e83 accent text and links. Cards are white at 60% and quiet cards 50% (from 35% and 29%), controls 70% (from 44%) with a 92% white hover, so each stands off the pane; a control on a card takes controlOnCard's slate rather than a white that vanished on the card; settingsGround is #e9ebef, so Settings' white cards read on it, while paneOpaque keeps #f2f3f6 for Reduce Transparency and other opaque backings; the tab ember halo rises from 22% to 28% in Light for a more visible glow (still below Dark's 31%); the switch's off track is 24%. The status tints are left at 14% and 12%: each is already at the 4.5:1 floor for its text over the worst desktop.",

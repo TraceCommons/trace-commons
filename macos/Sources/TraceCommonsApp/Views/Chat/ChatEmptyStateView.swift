@@ -24,12 +24,14 @@ struct ChatEmptyStateView: View {
                 GlassNearMark()
                     .frame(width: 36, height: 36)
 
-                Text(ChatWords.emptyHeading)
+                Text(AppRole.current == .chat ? ChatAppWords.emptyHeading : ChatWords.emptyHeading)
                     .glassType(GlassTokens.TypeScale.display)
                     .foregroundStyle(GlassColor.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
 
+                // The Chat app shows no tier line here (Ron, 2026-12-08).
+                if AppRole.current != .chat {
                 HStack(spacing: GlassTokens.Space.s3) {
                     GlassTag(
                         ChatWords.tierBadge(for: activeTier),
@@ -43,10 +45,12 @@ struct ChatEmptyStateView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                }
             }
 
             LazyVGrid(columns: Self.columns, spacing: GlassTokens.Space.s4) {
-                ForEach(ChatWords.starters) { starter in
+                // The Chat app has no starter prompts (Private Chat reference).
+                ForEach(AppRole.current == .chat ? [] : ChatWords.starters) { starter in
                     starterCard(starter)
                 }
             }

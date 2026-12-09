@@ -42,6 +42,8 @@ struct MenuBarGlassPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
+            // In the Apps Manager, the NEAR AI apps come first (fork).
+            if AppRole.current == .appsManager { SuiteMenuApps() }
             privateAI
             termsHoldRow
             nudgeRow
@@ -263,7 +265,7 @@ struct MenuBarGlassPanel: View {
             // 2026-10-11): closing it left no way back but the Dock.
             // Settings and Quit are icon buttons in the top row, and
             // Manage rules is gone (owner, 2026-10-19).
-            Button(MenuWords.openApp) { open(nil) }
+            Button(AppRole.current == .appsManager ? AppsManagerWords.open : MenuWords.openApp) { open(nil) }
             // Only where Sparkle runs; Homebrew-managed and other modes have
             // no updater (owner, 2026-10-29). Sparkle's window belongs to a
             // menu-bar app that is not frontmost, so raise the app first.

@@ -122,6 +122,8 @@ struct AttestationReceiptDrawer: View {
 
                 GlassHairline(GlassTokens.Color.rule.color)
 
+                ChatProofVerifyLink()
+
                 Button(action: onOpenLedger) {
                     HStack(spacing: GlassTokens.Space.s2) {
                         Text(ChatWords.receiptOpenLedger)
@@ -140,33 +142,17 @@ struct AttestationReceiptDrawer: View {
         .onExitCommand(perform: onClose)
     }
 
+    /// The seal, what it says and the checks behind it (fork; Ron,
+    /// 2026-12-08, Private Chat reference).
     @ViewBuilder
     private func receiptHeader(proof: DaemonData.ProofLabel, tier: String, isVerifiedTEE: Bool) -> some View {
-        VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-            HStack(spacing: GlassTokens.Space.s2) {
-                GlassTag(
-                    InferenceWords.proof(proof),
-                    tone: ChatTierTone.tagTone(tier: tier, proof: proof))
-                if proof == .gatewayOnly || tier == "incognito" {
-                    GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
-                }
+        let state = ChatProof(label: proof, tier: tier)
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+            ChatProofHeader(proof: state)
+            if proof == .gatewayOnly || tier == "incognito" {
+                GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
             }
-            Text(summaryText(proof: proof, isVerifiedTEE: isVerifiedTEE))
-                .glassType(GlassTokens.TypeScale.caption)
-                .foregroundStyle(GlassColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func summaryText(proof: DaemonData.ProofLabel, isVerifiedTEE: Bool) -> String {
-        if isVerifiedTEE {
-            return ChatWords.receiptVerifiedSummary
-        }
-        switch proof {
-        case .gatewayOnly: return ChatWords.receiptGatewayOnlySummary
-        case .pending: return ChatWords.receiptPendingSummary
-        case .verified, .unattested, .unavailable, .failed, .outside, .unrecorded:
-            return ChatWords.receiptUnverifiedSummary
+            ChatProofChecklist(proof: state)
         }
     }
 

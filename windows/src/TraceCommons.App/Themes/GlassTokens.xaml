@@ -356,6 +356,14 @@
     <x:Double x:Key="TcGlassSizeChatWindowHeight">760</x:Double>
     <x:Double x:Key="TcGlassSizeChatWindowMinWidth">760</x:Double>
     <x:Double x:Key="TcGlassSizeChatWindowMinHeight">560</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowHeight">288</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowBlur">16</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowHaloAspect">2.5</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowCoreAspect">7</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowHaloMidStop">0.45</x:Double>
+    <x:Double x:Key="TcGlassSizeChatGlowClearStop">0.7</x:Double>
+    <x:Double x:Key="TcGlassSizeProofSeal">20</x:Double>
+    <x:Double x:Key="TcGlassSizeProofSealLarge">56</x:Double>
 
     <!-- Opacities. -->
     <x:Double x:Key="TcGlassOpacityDisabled">0.45</x:Double>
@@ -364,6 +372,9 @@
     <x:Double x:Key="TcGlassOpacityRowOff">0.6</x:Double>
     <x:Double x:Key="TcGlassOpacitySkeletonDim">0.5</x:Double>
     <x:Double x:Key="TcGlassOpacityChartSeriesReduced">0.75</x:Double>
+    <x:Double x:Key="TcGlassOpacityChatGlowHaloCenter">0.7</x:Double>
+    <x:Double x:Key="TcGlassOpacityChatGlowHaloMid">0.4</x:Double>
+    <x:Double x:Key="TcGlassOpacityThinkingDim">0.24</x:Double>
 
     <!-- Motion: durations in seconds and the one curve's control points.
          Animations are built from code (GlassMotion), never from WinUI's
@@ -379,6 +390,12 @@
     <x:Double x:Key="TcGlassMotionEaseY2">1</x:Double>
     <x:Double x:Key="TcGlassMotionSpin">0.8</x:Double>
     <x:Double x:Key="TcGlassMotionPulse">1.6</x:Double>
+    <x:Double x:Key="TcGlassMotionChatGlowDelay">0.2</x:Double>
+    <x:Double x:Key="TcGlassMotionChatGlowFade">2</x:Double>
+    <x:Double x:Key="TcGlassMotionChatGlowDim">2</x:Double>
+    <x:Double x:Key="TcGlassMotionChatGlowHue">3</x:Double>
+    <x:Double x:Key="TcGlassMotionThinkingTurn">2</x:Double>
+    <x:Double x:Key="TcGlassMotionThinkingChase">1.1</x:Double>
 
     <!-- Type: one style per role. Tracking is in the thousandths of an em
          that CharacterSpacing takes. -->

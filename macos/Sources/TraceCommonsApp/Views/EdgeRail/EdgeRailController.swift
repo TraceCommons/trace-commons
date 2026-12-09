@@ -34,6 +34,26 @@ final class EdgeRailController {
         self.model = model
         self.navigation = navigation
         apply(EdgeRailPreference.isEnabled())
+        #if DEBUG
+        // Review hook: TC_REVIEW_EDGE_RAIL=chat (or any other value, for
+        // Private AI) opens the rail at that peek and holds it open, for a
+        // capture without the pointer.
+        if let name = Self.reviewPeek {
+            state.peek = name == "chat" ? .chat : .privateAI
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                self?.opening.set(true, animation: nil)
+            }
+        }
+        #endif
+    }
+
+    /// The peek a review launch holds open, if any. Nil in a release build.
+    static var reviewPeek: String? {
+        #if DEBUG
+        ProcessInfo.processInfo.environment["TC_REVIEW_EDGE_RAIL"]
+        #else
+        nil
+        #endif
     }
 
     /// The Settings switch: remembers the choice and shows or removes the
@@ -180,6 +200,9 @@ final class EdgeRailOpening {
 final class EdgeRailState {
     var open = false
     var peek: EdgeRailPeek = .privateAI
+    /// Held open whatever the pointer does: the mini chat is being typed
+    /// in or answered (fork).
+    var pinned = false
 }
 
 /// The rail's icons, top to bottom (owner, 2026-10-11): one per tab of
@@ -194,7 +217,10 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
     /// The peeks the rail draws: Chat's only with the flag on, so with it
     /// off the rail is the rail it was.
     static func shown(chat: Bool) -> [EdgeRailPeek] {
-        chat ? allCases : allCases.filter { $0 != .chat }
+        // In the Apps Manager Chat comes first, above Private AI (Ron,
+        // 2026-12-08).
+        if AppRole.current == .appsManager { return [.chat, .privateAI, .traces, .insights] }
+        return chat ? allCases : allCases.filter { $0 != .chat }
     }
 
     /// The peek to draw for `selected`: Private AI's when the selected one
@@ -251,7 +277,10 @@ final class EdgeRailPanel: NSPanel {
         isMovable = false
     }
 
-    override var canBecomeKey: Bool { false }
+    /// In the Apps Manager the rail's mini chat is typed in, so its field
+    /// may take the keyboard (`becomesKeyOnlyIfNeeded`); the app in front
+    /// stays in front.
+    override var canBecomeKey: Bool { AppRole.current == .appsManager }
     override var canBecomeMain: Bool { false }
 
     /// Set only inside `place(_:)`.

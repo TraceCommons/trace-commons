@@ -89,7 +89,9 @@ struct GeneralSection: View {
     /// The edge rail and its discovery tutorial.
     @ViewBuilder
     private var edgeRailCard: some View {
-        if let rail = MonitorWords.table?.edgeRail {
+        // Only in the app that draws the rail (fork: the Apps Manager
+        // when it is installed).
+        if NearAISuite.drawsSharedSurfaces, let rail = MonitorWords.table?.edgeRail {
             GlassEyebrowCard(SettingsLegacyWords.desktopEyebrow, title: rail.railLabel) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
                     Toggle(rail.settingToggle, isOn: Binding(

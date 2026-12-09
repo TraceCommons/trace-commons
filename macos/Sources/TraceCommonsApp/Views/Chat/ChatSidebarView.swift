@@ -44,8 +44,41 @@ struct ChatSidebarView: View {
     private var accountTitleText: String { ChatWords.accountFooterTitle }
 
     var body: some View {
-        GlassPane(padding: GlassTokens.Space.s5) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
+        if AppRole.current == .chat {
+            // Ron, 2026-12-08: in the Chat app the sidebar is one piece with
+            // the chat pane. It has no pane of its own: it sits on the
+            // window's darker backing (`ChatWindowBacking`), which the chat
+            // pane is set into.
+            sidebarColumn
+                .padding(GlassTokens.Space.s5)
+                .frame(width: GlassTokens.Size.chatSidebarWidth)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            GlassPane(padding: GlassTokens.Space.s5) {
+                sidebarColumn
+            }
+            .frame(width: GlassTokens.Size.chatSidebarWidth)
+        }
+    }
+
+    private var sidebarColumn: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
+            if AppRole.current == .chat {
+                // The Chat app (fork; Ron, 2026-12-08): the sidebar button
+                // sits level with the window's buttons, search leads its
+                // row with a round New chat button after it, and no rule
+                // stands over the footer.
+                chatHeader
+                HStack(spacing: GlassTokens.Space.s3) {
+                    searchField
+                    GlassRoundButton(
+                        ChatWords.newChatAccessibility,
+                        systemImage: "plus",
+                        action: onNewChat)
+                }
+                threadList
+                accountFooter
+            } else {
                 headerRow
                 newChatButton
                 searchField
@@ -54,9 +87,31 @@ struct ChatSidebarView: View {
                 GlassHairline(GlassTokens.Color.rule.color)
                 accountFooter
             }
-            .padding(.top, max(0, GlassTokens.Space.windowControlsInset - GlassTokens.Space.s5))
         }
-        .frame(width: GlassTokens.Size.chatSidebarWidth)
+        .padding(
+            .top,
+            AppRole.current == .chat ? 0 : max(0, GlassTokens.Space.windowControlsInset - GlassTokens.Space.s5))
+    }
+
+    /// The Chat app's header: the sidebar button on the window buttons'
+    /// row, then the wordmark clear of them.
+    private var chatHeader: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s9) {
+            HStack {
+                Spacer(minLength: 0)
+                GlassRoundButton(
+                    ChatWords.collapseSidebarAccessibility,
+                    systemImage: "sidebar.left",
+                    small: true,
+                    action: onCollapse)
+            }
+            .padding(.top, GlassTokens.Space.s1)
+            // On the same edge as the section headings and chat titles
+            // below it (Ron, 2026-12-08).
+            GlassNearWordmark()
+                .frame(height: Self.wordmarkHeight)
+                .padding(.leading, GlassTokens.Space.s3)
+        }
     }
 
     // MARK: Header & search
@@ -233,6 +288,12 @@ struct ChatSidebarView: View {
                 }
                 .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
                 Spacer(minLength: GlassTokens.Space.s2)
+            } else if AppRole.current == .chat {
+                // The Chat app shows the account as a round avatar: its
+                // initials, or a placeholder without a name (Ron,
+                // 2026-12-08).
+                ChatAccountAvatar(name: model.status.accountLogin)
+                Spacer(minLength: GlassTokens.Space.s2)
             } else {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: accountTitleText)
@@ -332,5 +393,108 @@ private struct ChatThreadRow: View {
             Button(ChatWords.delete, role: .destructive, action: onDelete)
                 .accessibilityLabel(ChatWords.deleteChatLabel(title: thread.title))
         }
+    }
+}
+
+/// The Chat app's window backing (Ron, 2026-12-08): the surface the sidebar
+/// lies on and the chat pane is set into, so it shows as the sidebar and as
+/// a narrow frame round the pane.
+///
+/// It is a pane, darkened with the well fill so it reads as recessed.
+/// Everything the chat pane covers is cut away, and so is whatever lies
+/// past the pane's trailing edge when another pane stands there: no glass
+/// ever samples a second glass under it (never glass on glass).
+struct ChatWindowBacking: View {
+    /// From the window's leading edge to the chat pane's.
+    let paneLeading: CGFloat
+    /// The frame's width on the pane's other three sides.
+    let inset: CGFloat
+    /// From the chat pane's trailing edge to the window's when a pane
+    /// stands beside it; nil when the chat pane is the last.
+    let besidePane: CGFloat?
+
+    var body: some View {
+        GlassPane(padding: 0) {
+            Rectangle().fill(GlassTokens.Color.wellFill.color)
+        }
+        .mask(
+            AroundChatPaneMask(
+                paneLeading: paneLeading, inset: inset, besidePane: besidePane ?? 0,
+                radius: GlassTokens.Radius.pane))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The backing's own rect less the chat pane's rounded rect, and less the
+/// room of a pane beside it.
+private struct AroundChatPaneMask: Shape {
+    var paneLeading: CGFloat
+    let inset: CGFloat
+    var besidePane: CGFloat
+    let radius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(paneLeading, besidePane) }
+        set {
+            paneLeading = newValue.first
+            besidePane = newValue.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let trailing = besidePane > 0 ? besidePane : inset
+        let paneRect = CGRect(
+            x: rect.minX + paneLeading, y: rect.minY + inset,
+            width: max(0, rect.width - paneLeading - trailing),
+            height: max(0, rect.height - inset * 2))
+        var cut = Path(roundedRect: paneRect, cornerRadius: radius, style: .continuous)
+        if besidePane > 0 {
+            // From the middle of the chat pane's trailing corners on.
+            cut.addRect(CGRect(
+                x: paneRect.maxX - radius, y: rect.minY,
+                width: rect.maxX - paneRect.maxX + radius, height: rect.height))
+        }
+        return Path(rect).subtracting(cut)
+    }
+}
+
+/// The account as a round avatar (Ron, 2026-12-08): up to two initials
+/// taken from the account name, or a person placeholder when there is no
+/// name. Its name is the account name; with none it says nothing.
+struct ChatAccountAvatar: View {
+    let name: String?
+
+    var body: some View {
+        let initials = Self.initials(of: name)
+        ZStack {
+            Circle().fill(GlassTokens.Color.tintNeutral.color)
+            if let initials {
+                Text(verbatim: initials)
+                    .glassType(GlassTokens.TypeScale.label)
+                    .foregroundStyle(GlassColor.textSecondary)
+            } else {
+                Image(systemName: "person.fill")
+                    .glassGlyph(12, weight: .regular)
+                    .foregroundStyle(GlassColor.textSecondary)
+            }
+        }
+        .frame(width: GlassTokens.Size.controlLarge, height: GlassTokens.Size.controlLarge)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: name ?? ""))
+        .accessibilityHidden(initials == nil)
+    }
+
+    /// The first letters of the name's first two words. An email keeps
+    /// only what comes before its @, and a NEAR account drops its `.near`.
+    static func initials(of name: String?) -> String? {
+        guard var base = name?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty else {
+            return nil
+        }
+        if let at = base.firstIndex(of: "@") { base = String(base[..<at]) }
+        if base.lowercased().hasSuffix(".near") { base = String(base.dropLast(5)) }
+        let words = base.split(whereSeparator: { " ._-".contains($0) })
+        let letters = words.prefix(2).compactMap { $0.first(where: \.isLetter) }
+        return letters.isEmpty ? nil : String(letters).uppercased()
     }
 }
