@@ -47,8 +47,10 @@ enum TraceCommonsEntry {
 protocol PrimaryWindowLaunchPolicy {
     associatedtype LaunchedMonitor: Scene
     associatedtype LaunchedChat: Scene
+    associatedtype LaunchedApps: Scene
     @MainActor static func launchMonitor(_ monitor: MonitorScene) -> LaunchedMonitor
     @MainActor static func launchChat(_ chat: ChatScene) -> LaunchedChat
+    @MainActor static func launchApps(_ apps: GatewayAppsScene) -> LaunchedApps
 }
 
 /// macOS 14: SwiftUI's own launch window, which cannot be suppressed there.
@@ -58,6 +60,8 @@ protocol PrimaryWindowLaunchPolicy {
 enum PrimaryLaunchAutomatic: PrimaryWindowLaunchPolicy {
     static func launchMonitor(_ monitor: MonitorScene) -> MonitorScene { monitor }
     static func launchChat(_ chat: ChatScene) -> ChatScene { chat }
+    /// Not the first window scene, so never the one opened at launch.
+    static func launchApps(_ apps: GatewayAppsScene) -> GatewayAppsScene { apps }
 }
 
 /// macOS 15 and later: no Monitor or Chat unless something asks for it.
@@ -65,6 +69,10 @@ enum PrimaryLaunchAutomatic: PrimaryWindowLaunchPolicy {
 enum PrimaryLaunchSuppressed: PrimaryWindowLaunchPolicy {
     static func launchMonitor(_ monitor: MonitorScene) -> some Scene { monitor.defaultLaunchBehavior(.suppressed) }
     static func launchChat(_ chat: ChatScene) -> some Scene { chat.defaultLaunchBehavior(.suppressed) }
+    /// Nor does an Apps window left open at the last quit come back.
+    static func launchApps(_ apps: GatewayAppsScene) -> some Scene {
+        apps.defaultLaunchBehavior(.suppressed).restorationBehavior(.disabled)
+    }
 }
 
 struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
@@ -139,6 +147,12 @@ struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
         // Near AI Gateway Chat: the main window when `chat_main_experience`
         // is enabled.
         PrimaryLaunch.launchChat(ChatScene(model: model, navigation: navigation))
+
+        // The NEAR AI launcher's Apps window, while this Gateway hosts the
+        // launcher (`NearAISuite.hostsLauncher`; owner, 2026-12-09). Only
+        // ever opened on request: File > Open Apps, the Monitor's Apps
+        // button, the menu-bar panel.
+        PrimaryLaunch.launchApps(GatewayAppsScene(model: model))
 
         #if DEBUG
         // The menu-bar item and popover in a window (R13 of #1173), for

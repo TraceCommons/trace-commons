@@ -35,6 +35,25 @@ enum AppsManagerWords {
     static func version(_ line: String) -> String { table?.version(line) ?? "" }
 }
 
+/// Which cards the Apps window lists under "On this Mac": only apps this
+/// Mac can open from here.
+enum AppsManagerCards {
+    enum Card: Hashable {
+        case chat, menuBar, gateway
+    }
+
+    /// `installed` says which NEAR AI bundles are on this Mac;
+    /// `chatInProcess` whether this app has a Chat window of its own (a
+    /// Gateway with Chat on).
+    static func onThisMac(role: AppRole, installed: [AppRole: Bool], chatInProcess: Bool) -> [Card] {
+        var cards: [Card] = []
+        if installed[.chat] == true || (role == .gateway && chatInProcess) { cards.append(.chat) }
+        cards.append(.menuBar)
+        if role == .gateway || installed[.gateway] == true { cards.append(.gateway) }
+        return cards
+    }
+}
+
 /// One card under "More apps": an app or site outside this install.
 struct AppsManagerEntry: Identifiable, Equatable {
     enum Action: Equatable {

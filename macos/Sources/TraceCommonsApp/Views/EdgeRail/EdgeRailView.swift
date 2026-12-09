@@ -299,7 +299,8 @@ private struct EdgeRailPeekCard: View {
         case .privateAI: privateAI
         case .traces: traces
         case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
-        case .chat where AppRole.current == .appsManager:
+        case .chat where NearAISuite.hostsLauncher(
+                suiteEnabled: model.nearAiAppsSuiteEnabled, appsManagerInstalled: OpenAppsManagerMenuItem.available):
             EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, close: close)
         case .chat:
             EdgeRailChatPeek(list: data.chat) { $0.perform(navigation: navigation, close: close) }

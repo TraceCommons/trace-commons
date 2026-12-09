@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 import TCBridge
 
@@ -124,6 +125,27 @@ enum NearAISuite {
         }
     }
 
+    /// Whether this app hosts the NEAR AI launcher: the Apps window, the
+    /// apps in its menu-bar panel and the rail's mini chat. The Apps Manager
+    /// always does; a Gateway does while `near_ai_apps_suite` is on and no
+    /// Apps Manager is installed to take the shared surfaces from it (owner,
+    /// 2026-12-09: the launcher integrated into the Gateway). Chat never.
+    static func hostsLauncher(
+        role: AppRole = AppRole.current,
+        suiteEnabled: Bool,
+        appsManagerInstalled: Bool? = nil
+    ) -> Bool {
+        switch role {
+        case .appsManager:
+            return true
+        case .chat:
+            return false
+        case .gateway:
+            return suiteEnabled
+                && drawsSharedSurfaces(role: role, suiteEnabled: suiteEnabled, appsManagerInstalled: appsManagerInstalled)
+        }
+    }
+
     /// Starts the Apps Manager behind this app when it is installed and
     /// not running, so the menu-bar item and the rail are there whichever
     /// NEAR AI app was opened first.
@@ -151,6 +173,18 @@ enum NearAISuite {
         #else
         [:]
         #endif
+    }
+
+    /// Opens the launcher: the Apps window in this app when it hosts the
+    /// launcher, the Apps Manager when that is installed. `openWindow` is
+    /// the caller's, since a window opens from a view's environment.
+    static func openLauncher(_ openWindow: OpenWindowAction) {
+        if AppRole.current == .appsManager || !isInstalled(.appsManager) {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: SuiteWindowID.appsManager)
+        } else {
+            open(.appsManager)
+        }
     }
 
     /// Opens the app, or brings it forward when it is running. Returns
