@@ -8712,7 +8712,7 @@ dependencies = [
 
 [[package]]
 name = "trace-commons-contributor"
-version = "1.0.34"
+version = "1.0.35"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -8765,7 +8765,7 @@ dependencies = [
 
 [[package]]
 name = "trace-commons-contributor-ffi"
-version = "1.0.34"
+version = "1.0.35"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -8778,7 +8778,7 @@ dependencies = [
 
 [[package]]
 name = "trace-commons-contributor-insights"
-version = "1.0.34"
+version = "1.0.35"
 dependencies = [
  "anyhow",
  "chrono",
@@ -8800,7 +8800,7 @@ dependencies = [
 
 [[package]]
 name = "trace-commons-contributor-platform"
-version = "1.0.34"
+version = "1.0.35"
 dependencies = [
  "anyhow",
  "apple-native-keyring-store",
@@ -8817,7 +8817,7 @@ dependencies = [
 
 [[package]]
 name = "trace-commons-contributor-sources"
-version = "1.0.34"
+version = "1.0.35"
 dependencies = [
  "anyhow",
  "chrono",
