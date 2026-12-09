@@ -97,7 +97,8 @@ internal sealed class ChatTranscript
     private UIElement BuildToolResultLine(ChatMessage message)
     {
         string toolName = message.Tool?.Name ?? string.Empty;
-        string outcome = message.Tool?.Outcome ?? "ok";
+        // No tool metadata means no known outcome; "" never reads as success.
+        string outcome = message.Tool?.Outcome ?? string.Empty;
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
         header.Children.Add(ChatLook.Text(_context.Words.ToolLineText(toolName, outcome), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
         if (!string.IsNullOrEmpty(message.Tool?.Target))

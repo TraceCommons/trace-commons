@@ -422,7 +422,8 @@ private struct ChatToolCallLine: View {
     @State private var expanded = false
 
     private var toolName: String { message.tool?.name ?? "" }
-    private var outcome: String { message.tool?.outcome ?? "ok" }
+    /// A tool message without tool metadata has no known outcome; "" never reads as success.
+    private var outcome: String { message.tool?.outcome ?? "" }
     private var target: String? { message.tool?.target }
 
     var body: some View {

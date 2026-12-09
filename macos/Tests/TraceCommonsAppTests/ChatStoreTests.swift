@@ -524,13 +524,19 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertNil(store.inlineErrorLabel)
     }
 
-    func test_resolveToolCallFailureKeepsCard() async {
+    /// A failed resolve keeps the card and shows the error; a successful
+    /// retry takes the card down and clears that error.
+    func test_resolveToolCallFailureKeepsCardAndRetryClearsTheError() async {
         final class FailResolve: DaemonTransport, @unchecked Sendable {
+            var fail = true
             func call(_ method: String, params _: String) -> String {
-                #"{"ok":false,"error":{"code":"unreachable","message":"chat-daemon-unreachable"}}"#
+                fail
+                    ? #"{"ok":false,"error":{"code":"unreachable","message":"chat-daemon-unreachable"}}"#
+                    : #"{"ok":true,"result":{"resolved":true}}"#
             }
         }
-        let client = LiveDaemonClient(transport: FailResolve())
+        let transport = FailResolve()
+        let client = LiveDaemonClient(transport: transport)
         let store = ChatStore(client: client, defaults: isolatedDefaults())
         store.attach(client)
         let approval = DaemonData.ChatToolApprovalRequest(
@@ -541,6 +547,27 @@ final class ChatStoreTests: XCTestCase {
         await store.resolveToolCall(callId: "c-1", decision: .allow)
         XCTAssertEqual(store.pendingApprovalsByThread["t-1"]?.map(\.callId), ["c-1"])
         XCTAssertNotNil(store.inlineErrorLabel)
+
+        transport.fail = false
+        await store.resolveToolCall(callId: "c-1", decision: .allow)
+        XCTAssertEqual(store.pendingApprovalsByThread["t-1"]?.map(\.callId) ?? [], [])
+        XCTAssertNil(store.inlineErrorLabel)
+    }
+
+    /// The tool line follows the daemon's `ToolOutcome` values (`ran`,
+    /// `declined`, `error`, `cancelled`); an unknown or missing outcome
+    /// never reads as success.
+    func test_toolLineFollowsTheDaemonsOutcomes() {
+        let done = ChatWords.toolLineText(tool: "read_file", outcome: "ran")
+        let declined = ChatWords.toolLineText(tool: "read_file", outcome: "declined")
+        let failed = ChatWords.toolLineText(tool: "read_file", outcome: "error")
+        XCTAssertFalse(done.isEmpty)
+        XCTAssertNotEqual(done, failed)
+        XCTAssertNotEqual(declined, failed)
+        XCTAssertEqual(ChatWords.toolLineText(tool: "read_file", outcome: "cancelled"), declined)
+        for unknown in ["", "ok", "something-new"] {
+            XCTAssertEqual(ChatWords.toolLineText(tool: "read_file", outcome: unknown), failed, unknown)
+        }
     }
 
     func test_approvalLifecycleFollowsEvents() async throws {
@@ -583,7 +610,7 @@ final class ChatStoreTests: XCTestCase {
             threadId: thread.id,
             callId: "c-1",
             tool: "edit_file",
-            outcome: "ok",
+            outcome: "ran",
             toolMessageId: "m-tool-1")
         await store.handleEvent(.chatToolCallFinished(finished))
         XCTAssertTrue(store.activeRunningToolCalls.isEmpty)

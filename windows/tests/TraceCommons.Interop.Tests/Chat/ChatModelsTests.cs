@@ -173,8 +173,8 @@ public sealed class ChatModelsTests
         Assert.Equal(new ChatToolApprovalPreview.Unsupported("future_kind"), unknownPreview.Value.Preview);
 
         var finished = Assert.IsType<ChatEvent.ToolCallFinished>(ChatEvent.Parse(
-            """{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ok","tool_message_id":"m2"}}"""));
-        Assert.Equal("ok", finished.Value.Outcome);
+            """{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ran","tool_message_id":"m2"}}"""));
+        Assert.Equal("ran", finished.Value.Outcome);
     }
 
     private static ChatThreadSummary Thread(string id, string title, string model, string tier, DateTimeOffset updated, bool pinned = false) =>
@@ -325,6 +325,26 @@ public sealed class ChatModelsTests
     /// balance" word; the snapshot no longer carries the sign-in method tag
     /// (<c>account_login</c>, "google") for it.
     /// </summary>
+    /// <summary>
+    /// The tool line follows the daemon's ToolOutcome values (ran, declined,
+    /// error, cancelled); an unknown or missing outcome never reads as success.
+    /// </summary>
+    [Fact]
+    public void ToolLineFollowsTheDaemonsOutcomes()
+    {
+        ChatWords words = Assert.IsType<ChatWords>(ChatWords.Load());
+        string done = words.ToolLineText("read_file", "ran");
+        string declined = words.ToolLineText("read_file", "declined");
+        string failed = words.ToolLineText("read_file", "error");
+        Assert.NotEqual(done, failed);
+        Assert.NotEqual(declined, failed);
+        Assert.Equal(declined, words.ToolLineText("read_file", "cancelled"));
+        foreach (string unknown in new[] { "", "ok", "something-new" })
+        {
+            Assert.Equal(failed, words.ToolLineText("read_file", unknown));
+        }
+    }
+
     [Fact]
     public void SidebarFooterTitleIsTheBalanceWordNotTheSignInMethod()
     {

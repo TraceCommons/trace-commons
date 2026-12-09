@@ -125,6 +125,9 @@ final class ChatStore {
     private(set) var pendingEnabledTools: Set<String> = []
     /// Calls whose approval decision is awaiting the daemon: a second tap is ignored.
     private var resolvingCallIds: Set<String> = []
+    /// The error label a failed resolve set, so a later successful resolve
+    /// clears that error and no other.
+    private var resolveErrorLabel: String?
     private(set) var runningToolCalls: [DaemonData.ChatToolCallStarted] = []
     private(set) var pendingApprovalsByThread: [String: [DaemonData.ChatToolApprovalRequest]] = [:]
 
@@ -463,8 +466,14 @@ final class ChatStore {
         do {
             _ = try await client.chatResolveToolCall(callId: callId, decision: decision)
             removePendingApproval(callId: callId)
+            if let label = resolveErrorLabel, inlineErrorLabel == label {
+                inlineErrorLabel = nil
+            }
+            resolveErrorLabel = nil
         } catch {
-            inlineErrorLabel = Self.extractChatErrorLabel(error)
+            let label = Self.extractChatErrorLabel(error)
+            inlineErrorLabel = label
+            resolveErrorLabel = label
         }
     }
 

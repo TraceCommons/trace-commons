@@ -27,6 +27,7 @@ pub enum FolderError {
     NotAbsolute,
     NotFoundOrNotDir,
     FilesystemRoot,
+    HomeFolder,
     ForbiddenOverlap,
     TooManyFolders,
     InvalidPatch,
@@ -39,6 +40,7 @@ impl FolderError {
             Self::NotAbsolute => "chat-folder-not-absolute",
             Self::NotFoundOrNotDir => "chat-folder-not-directory",
             Self::FilesystemRoot => "chat-folder-root-refused",
+            Self::HomeFolder => "chat-folder-home-refused",
             Self::ForbiddenOverlap => "chat-folder-forbidden-overlap",
             Self::TooManyFolders => "chat-folder-limit-reached",
             Self::InvalidPatch => "chat-folder-invalid",
@@ -70,6 +72,7 @@ pub fn resolve<'a>(folders: &'a [ChatToolFolder], short: &str) -> Option<&'a Cha
 /// - must be absolute;
 /// - must exist and be a directory;
 /// - must not be a filesystem root (`/` or `C:\`);
+/// - must not be the home folder itself (a folder inside it is fine);
 /// - must not equal, contain, or lie inside any path in `forbidden`.
 pub fn validate_new_folder(path: &Path, forbidden: &[PathBuf]) -> Result<PathBuf, FolderError> {
     if !path.is_absolute() {
@@ -82,6 +85,14 @@ pub fn validate_new_folder(path: &Path, forbidden: &[PathBuf]) -> Result<PathBuf
     }
     if is_filesystem_root(&canon) {
         return Err(FolderError::FilesystemRoot);
+    }
+    // Home usually overlaps the platform data dir below, but not when
+    // XDG_DATA_HOME points elsewhere, so it is refused by name too.
+    if let Some(home) = dirs::home_dir() {
+        let home = fs::canonicalize(&home).unwrap_or(home);
+        if normalized_components(&home) == normalized_components(&canon) {
+            return Err(FolderError::HomeFolder);
+        }
     }
 
     for forb in forbidden {
@@ -224,6 +235,16 @@ pub fn apply_patch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The home folder itself is refused even with nothing else forbidden.
+    #[test]
+    fn the_home_folder_itself_is_refused() {
+        let home = dirs::home_dir().expect("home dir");
+        assert_eq!(
+            validate_new_folder(&home, &[]),
+            Err(FolderError::HomeFolder)
+        );
+    }
 
     /// The daemon may run on a state dir other than the platform default
     /// (`--config-dir`). Picking a folder that holds it must be refused

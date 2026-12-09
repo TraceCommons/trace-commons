@@ -726,11 +726,14 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         }
     }
 
+    /// `outcome` is the daemon's `ToolOutcome` (`ran`, `declined`, `error`,
+    /// `cancelled`), or nil while the call runs. Anything else, including an
+    /// empty or missing outcome, never reads as success.
     public func toolLineText(tool: String, outcome: String?) -> String {
         switch outcome {
         case nil: return format(toolLineRunning, values: ["tool": tool])
-        case "ok": return format(toolLineDone, values: ["tool": tool])
-        case "denied", "cancelled": return format(toolLineDeclined, values: ["tool": tool])
+        case "ran": return format(toolLineDone, values: ["tool": tool])
+        case "declined", "cancelled": return format(toolLineDeclined, values: ["tool": tool])
         default: return format(toolLineError, values: ["tool": tool])
         }
     }
