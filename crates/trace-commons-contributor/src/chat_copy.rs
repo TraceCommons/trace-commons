@@ -385,11 +385,11 @@ pub struct ChatCopy {
     pub approval_deny_reason_placeholder: String,
     /// Privacy note explaining where tool results go.
     pub tools_privacy_note: String,
-    /// Settings help under the Brave key field. DRAFT, NEEDS APPROVAL.
+    /// Settings help under the Brave key field.
     pub settings_brave_key_help: String,
-    /// Settings help under the GitHub token field. DRAFT, NEEDS APPROVAL.
+    /// Settings help under the GitHub token field.
     pub settings_github_token_help: String,
-    /// Placeholder in the Settings key and token fields. DRAFT, NEEDS APPROVAL.
+    /// Placeholder in the Settings key and token fields.
     pub settings_credential_placeholder: String,
 
     // -- Fixed `chat-*` error messages --------------------------------------
@@ -762,11 +762,8 @@ pub fn chat_copy() -> ChatCopy {
         tools_privacy_note:
             "Tool results go to NEAR AI with this chat, and into collected traces when Collect trace is on."
                 .to_owned(),
-        // DRAFT, NEEDS APPROVAL
         settings_brave_key_help: "Web search uses your own Brave Search API key. Your search queries go from this computer straight to Brave, not through NEAR AI.".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you before each one.".to_owned(),
-        // DRAFT, NEEDS APPROVAL
+        settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you first.".to_owned(),
         settings_credential_placeholder: "Paste here".to_owned(),
 
         errors,

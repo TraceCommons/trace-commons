@@ -397,7 +397,7 @@ The loop (`run_turn`):
 - Round 11 does not start. The last message is marked `Error` with `chat-tool-rounds-exceeded`.
 - A tools-rejected upstream:
   - On HTTP 400 or 422 for a request that carried `tools`, read at most 4 KiB of the body into memory. Never log or store it.
-  - If it contains `tool` (case-insensitive), fail the turn with `chat-model-no-tools` and add the model to `no_tool_models` (a `Mutex<HashSet<String>>` on `ChatService`, in memory).
+  - Only on the turn's first round trip (no tool results in the request yet), and only when the body says tools are unsupported (it contains `tool` and one of `not support`, `unsupported`, `not enabled`, `enable-auto-tool-choice`, case-insensitive): fail the turn with `chat-model-no-tools` and add the model to `no_tool_models` (a `Mutex<HashSet<String>>` on `ChatService`, in memory). A later round's 400, such as a history or schema error that mentions `tool`, never marks the model. The phrase list is a guess: no real upstream rejection body is recorded yet.
   - Otherwise keep `map_http_status_to_error`.
 - `chat_get_receipt` for a message whose `turn_id` has earlier assistant rows adds `earlier_rounds: [ChatReceiptSummary]`, oldest first.
 - `chat_delete_thread` calls `ToolSessions::forget_thread` and `decline_all_pending_for`. `chat_cancel_stream` calls `decline_all_pending_for`.
