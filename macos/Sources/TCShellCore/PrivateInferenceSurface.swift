@@ -701,8 +701,13 @@ public enum PrivateInferenceSurface {
     }
 
     /// Whether quitting stops Private AI, so the quit asks first. False when
-    /// it is off: a contributor who never turned it on is not asked.
-    public static func quitStops(on: Bool, state: PrivateInferenceState, calls: PrivateInferenceCalls) -> Bool {
-        calls.quitNeedsNotice(on, state.label)
+    /// it is off: a contributor who never turned it on is not asked. False
+    /// too in an app `attached` to a daemon another NEAR AI app runs: it
+    /// cannot stop that daemon, so quitting it stops nothing, and only the
+    /// app running the daemon asks.
+    public static func quitStops(
+        on: Bool, attached: Bool, state: PrivateInferenceState, calls: PrivateInferenceCalls
+    ) -> Bool {
+        !attached && calls.quitNeedsNotice(on, state.label)
     }
 }
