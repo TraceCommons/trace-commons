@@ -240,35 +240,35 @@ pub struct ChatCopy {
     /// Summary sentence when a receipt is unattested, unavailable, or unrecorded.
     /// DRAFT, NEEDS APPROVAL.
     pub receipt_unverified_summary: String,
-    /// Summary sentence when a verification check actively failed. DRAFT, NEEDS APPROVAL.
+    /// Summary sentence when a verification check actively failed.
     pub receipt_failed_summary: String,
-    /// Response card section heading. DRAFT, NEEDS APPROVAL.
+    /// Response card section heading.
     pub receipt_section_response: String,
-    /// Hardware attestation collapsible section heading. DRAFT, NEEDS APPROVAL.
+    /// Hardware attestation collapsible section heading.
     pub receipt_section_hardware: String,
-    /// Technical details collapsible section heading. DRAFT, NEEDS APPROVAL.
+    /// Technical details collapsible section heading.
     pub receipt_technical_details: String,
-    /// Receipt field label: signature scope. DRAFT, NEEDS APPROVAL.
+    /// Receipt field label: signature scope.
     pub receipt_field_scope: String,
-    /// Signature scope value for provider TEE. DRAFT, NEEDS APPROVAL.
+    /// Signature scope value for provider TEE.
     pub receipt_scope_model_tee: String,
-    /// Signature scope value for NEAR AI gateway. DRAFT, NEEDS APPROVAL.
+    /// Signature scope value for NEAR AI gateway.
     pub receipt_scope_gateway: String,
-    /// Receipt field label: completion ID. DRAFT, NEEDS APPROVAL.
+    /// Receipt field label: completion ID.
     pub receipt_field_completion_id: String,
-    /// Receipt field label: signing algorithm. DRAFT, NEEDS APPROVAL.
+    /// Receipt field label: signing algorithm.
     pub receipt_field_signing_algo: String,
-    /// Receipt field label: signing address. DRAFT, NEEDS APPROVAL.
+    /// Receipt field label: signing address.
     pub receipt_field_signing_address: String,
-    /// Accessible name for copying signing address. DRAFT, NEEDS APPROVAL.
+    /// Accessible name for copying signing address.
     pub receipt_copy_signing_address_accessibility: String,
-    /// Receipt field label: verification timestamp. DRAFT, NEEDS APPROVAL.
+    /// Receipt field label: verification timestamp.
     pub receipt_field_verified_at: String,
-    /// Earlier tool rounds section heading (`{count}`). DRAFT, NEEDS APPROVAL.
+    /// Earlier tool rounds section heading (`{count}`).
     pub receipt_earlier_rounds: String,
-    /// Re-verify receipt button label. DRAFT, NEEDS APPROVAL.
+    /// Re-verify receipt button label.
     pub receipt_verify_again: String,
-    /// Accessible name for [`Self::receipt_verify_again`]. DRAFT, NEEDS APPROVAL.
+    /// Accessible name for [`Self::receipt_verify_again`].
     pub receipt_verify_again_accessibility: String,
     /// Receipt field label: proof status. DRAFT, NEEDS APPROVAL.
     pub receipt_field_status: String,
@@ -347,44 +347,50 @@ pub struct ChatCopy {
     pub delete_confirm_cancel: String,
 
     // -- Chat tools (menu, call lines, approval card, privacy note) ---------
-    /// Composer Tools menu button label. DRAFT, NEEDS APPROVAL.
+    /// Composer Tools menu button label.
     pub tools_menu_title: String,
-    /// Accessible name for [`Self::tools_menu_title`]. DRAFT, NEEDS APPROVAL.
+    /// Accessible name for [`Self::tools_menu_title`].
     pub tools_menu_accessibility: String,
-    /// Tool group label for local files. DRAFT, NEEDS APPROVAL.
+    /// Tool group label for local files.
     pub tool_group_files: String,
-    /// Tool group label for web search and page fetch. DRAFT, NEEDS APPROVAL.
+    /// Tool group label for web search and page fetch.
     pub tool_group_web: String,
-    /// Tool group label for GitHub connector. DRAFT, NEEDS APPROVAL.
+    /// Tool group label for GitHub connector.
     pub tool_group_github: String,
-    /// Setup hint when no local folder is picked. DRAFT, NEEDS APPROVAL.
+    /// Setup hint when no local folder is picked.
     pub tools_needs_folder: String,
-    /// Setup hint when no Brave Search key is stored. DRAFT, NEEDS APPROVAL.
+    /// Setup hint when no Brave Search key is stored.
     pub tools_needs_brave_key: String,
-    /// Setup hint when no GitHub token is stored. DRAFT, NEEDS APPROVAL.
+    /// Setup hint when no GitHub token is stored.
     pub tools_needs_github_token: String,
-    /// Notice in Tools menu when the selected model rejected tools. DRAFT, NEEDS APPROVAL.
+    /// Notice in Tools menu when the selected model rejected tools.
     pub tools_model_unsupported: String,
-    /// Tool-call line while running (`{tool}`). DRAFT, NEEDS APPROVAL.
+    /// Tool-call line while running (`{tool}`).
     pub tool_line_running: String,
-    /// Tool-call line when completed (`{tool}`). DRAFT, NEEDS APPROVAL.
+    /// Tool-call line when completed (`{tool}`).
     pub tool_line_done: String,
-    /// Tool-call line when declined (`{tool}`). DRAFT, NEEDS APPROVAL.
+    /// Tool-call line when declined (`{tool}`).
     pub tool_line_declined: String,
-    /// Tool-call line on error (`{tool}`). DRAFT, NEEDS APPROVAL.
+    /// Tool-call line on error (`{tool}`).
     pub tool_line_error: String,
-    /// Write approval card title (`{tool}`, `{target}`). DRAFT, NEEDS APPROVAL.
+    /// Write approval card title (`{tool}`, `{target}`).
     pub approval_title: String,
-    /// Allow button on write approval card. DRAFT, NEEDS APPROVAL.
+    /// Allow button on write approval card.
     pub approval_allow: String,
-    /// Allow-for-this-chat button on write approval card. DRAFT, NEEDS APPROVAL.
+    /// Allow-for-this-chat button on write approval card.
     pub approval_allow_for_chat: String,
-    /// Deny button on write approval card. DRAFT, NEEDS APPROVAL.
+    /// Deny button on write approval card.
     pub approval_deny: String,
-    /// Optional feedback placeholder when denying a write. DRAFT, NEEDS APPROVAL.
+    /// Optional feedback placeholder when denying a write.
     pub approval_deny_reason_placeholder: String,
-    /// Privacy note explaining where tool results go. DRAFT, NEEDS APPROVAL.
+    /// Privacy note explaining where tool results go.
     pub tools_privacy_note: String,
+    /// Settings help under the Brave key field. DRAFT, NEEDS APPROVAL.
+    pub settings_brave_key_help: String,
+    /// Settings help under the GitHub token field. DRAFT, NEEDS APPROVAL.
+    pub settings_github_token_help: String,
+    /// Placeholder in the Settings key and token fields. DRAFT, NEEDS APPROVAL.
+    pub settings_credential_placeholder: String,
 
     // -- Fixed `chat-*` error messages --------------------------------------
     /// Map from fixed daemon `chat-*` error label to user-facing message.
@@ -644,36 +650,21 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         receipt_unverified_summary:
             "This response does not have a verified provider TEE quote.".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_failed_summary:
             "A verification check failed. Treat this response as unverified.".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_section_response: "Response".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_section_hardware: "TDX Attestation (Intel)".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_technical_details: "Technical details".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_field_scope: "Signature scope".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_scope_model_tee: "Model TEE".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_scope_gateway: "Cloud gateway".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_field_completion_id: "Completion ID".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_field_signing_algo: "Signing algorithm".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_field_signing_address: "Signing address".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_copy_signing_address_accessibility: "Copy signing address".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_field_verified_at: "Verified".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_earlier_rounds: "Earlier rounds ({count})".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_verify_again: "Verify again".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         receipt_verify_again_accessibility: "Verify receipt again".to_owned(),
         // DRAFT, NEEDS APPROVAL
         receipt_field_status: "Proof".to_owned(),
@@ -750,46 +741,33 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         delete_confirm_cancel: "Cancel".to_owned(),
 
-        // DRAFT, NEEDS APPROVAL
         tools_menu_title: "Tools".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_menu_accessibility: "Choose tools for this chat".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_group_files: "Local files".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_group_web: "Web search".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_group_github: "GitHub".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_needs_folder: "Pick a folder in Settings first".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_needs_brave_key: "Add a Brave Search key in Settings first".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_needs_github_token: "Add a GitHub token in Settings first".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_model_unsupported: "This model can't use tools.".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_line_running: "Running {tool}\u{2026}".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_line_done: "Used {tool}".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_line_declined: "Declined {tool}".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tool_line_error: "{tool} failed".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         approval_title: "Allow {tool} on {target}?".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         approval_allow: "Allow".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         approval_allow_for_chat: "Allow for this chat".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         approval_deny: "Deny".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         approval_deny_reason_placeholder: "Tell the model what to do instead".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         tools_privacy_note:
             "Tool results go to NEAR AI with this chat, and into collected traces when Collect trace is on."
                 .to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        settings_brave_key_help: "Web search uses your own Brave Search API key. Your search queries go from this computer straight to Brave, not through NEAR AI.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you before each one.".to_owned(),
+        // DRAFT, NEEDS APPROVAL
+        settings_credential_placeholder: "Paste here".to_owned(),
 
         errors,
         error_generic: ERROR_GENERIC.to_owned(),

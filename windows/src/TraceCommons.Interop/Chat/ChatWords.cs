@@ -74,6 +74,7 @@ public sealed class ChatWords
         "tool_line_running", "tool_line_done", "tool_line_declined", "tool_line_error",
         "approval_title", "approval_allow", "approval_allow_for_chat",
         "approval_deny", "approval_deny_reason_placeholder", "tools_privacy_note",
+        "settings_brave_key_help", "settings_github_token_help", "settings_credential_placeholder",
         "error_generic",
     };
 

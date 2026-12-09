@@ -37,7 +37,7 @@ struct ChatToolsSettingsSection: View {
 
                 credentialRow(
                     title: ChatWords.toolGroupWeb,
-                    placeholder: ChatWords.toolsNeedsBraveKey,
+                    help: ChatWords.settingsBraveKeyHelp,
                     stored: braveStored,
                     input: $braveInput,
                     kind: "brave")
@@ -46,7 +46,7 @@ struct ChatToolsSettingsSection: View {
 
                 credentialRow(
                     title: ChatWords.toolGroupGithub,
-                    placeholder: ChatWords.toolsNeedsGithubToken,
+                    help: ChatWords.settingsGithubTokenHelp,
                     stored: githubStored,
                     input: $githubInput,
                     kind: "github")
@@ -124,7 +124,7 @@ struct ChatToolsSettingsSection: View {
 
     private func credentialRow(
         title: String,
-        placeholder: String,
+        help: String,
         stored: Bool,
         input: Binding<String>,
         kind: String
@@ -150,8 +150,13 @@ struct ChatToolsSettingsSection: View {
                 }
             }
 
+            Text(help)
+                .glassType(GlassTokens.TypeScale.caption)
+                .foregroundStyle(GlassColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
             HStack(spacing: GlassTokens.Space.s3) {
-                SecureField(placeholder, text: input)
+                SecureField(ChatWords.settingsCredentialPlaceholder, text: input)
                     .textFieldStyle(.roundedBorder)
                     .disabled(busy || client == nil)
 

@@ -213,6 +213,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let approvalDeny: String
     public let approvalDenyReasonPlaceholder: String
     public let toolsPrivacyNote: String
+    public let settingsBraveKeyHelp: String
+    public let settingsGithubTokenHelp: String
+    public let settingsCredentialPlaceholder: String
 
     // MARK: Fixed error labels
 
@@ -366,6 +369,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case approvalDeny = "approval_deny"
         case approvalDenyReasonPlaceholder = "approval_deny_reason_placeholder"
         case toolsPrivacyNote = "tools_privacy_note"
+        case settingsBraveKeyHelp = "settings_brave_key_help"
+        case settingsGithubTokenHelp = "settings_github_token_help"
+        case settingsCredentialPlaceholder = "settings_credential_placeholder"
 
         case errors
         case errorGeneric = "error_generic"
@@ -524,6 +530,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "approval_deny",
         "approval_deny_reason_placeholder",
         "tools_privacy_note",
+        "settings_brave_key_help",
+        "settings_github_token_help",
+        "settings_credential_placeholder",
         "errors",
         "error_generic",
     ]
@@ -592,6 +601,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.toolLineRunning, copy.toolLineDone, copy.toolLineDeclined, copy.toolLineError,
             copy.approvalTitle, copy.approvalAllow, copy.approvalAllowForChat,
             copy.approvalDeny, copy.approvalDenyReasonPlaceholder, copy.toolsPrivacyNote,
+            copy.settingsBraveKeyHelp, copy.settingsGithubTokenHelp, copy.settingsCredentialPlaceholder,
             copy.errorGeneric,
         ]
         guard !words.contains(where: \.isEmpty),

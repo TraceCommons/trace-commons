@@ -153,6 +153,9 @@ enum ChatWords {
     static var approvalDeny: String { table?.approvalDeny ?? "" }
     static var approvalDenyReasonPlaceholder: String { table?.approvalDenyReasonPlaceholder ?? "" }
     static var toolsPrivacyNote: String { table?.toolsPrivacyNote ?? "" }
+    static var settingsBraveKeyHelp: String { table?.settingsBraveKeyHelp ?? "" }
+    static var settingsGithubTokenHelp: String { table?.settingsGithubTokenHelp ?? "" }
+    static var settingsCredentialPlaceholder: String { table?.settingsCredentialPlaceholder ?? "" }
 
     // MARK: Parameterized helpers
 
