@@ -556,6 +556,7 @@ final class AppModel: ObservableObject {
     /// Whether quitting would stop Private AI answering model calls.
     var privateInferenceQuitStops: Bool {
         PrivateInferenceSurface.quitStops(on: daemonSettings?.privateInferenceOn ?? false,
+            attached: daemon?.isAttached ?? false,
             state: privateInferenceState, calls: privateInferenceCalls)
     }
 

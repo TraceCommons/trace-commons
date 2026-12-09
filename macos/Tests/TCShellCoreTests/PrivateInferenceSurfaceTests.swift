@@ -162,9 +162,16 @@ final class PrivateInferenceSurfaceTests: XCTestCase {
     }
 
     /// Quitting asks about Private AI only when the core says quitting
-    /// would stop it.
-    func testQuitStopsPrivateAIOnlyWhenTheCoreSaysSo() {
-        XCTAssertFalse(PrivateInferenceSurface.quitStops(on: false, state: .init(label: "", port: nil), calls: calls()))
-        XCTAssertTrue(PrivateInferenceSurface.quitStops(on: true, state: .init(label: "", port: nil), calls: calls()))
+    /// would stop it, and only in the app that runs the daemon. An app
+    /// attached to another NEAR AI app's daemon cannot stop it, so quitting
+    /// it stops nothing: quitting the Gateway, Chat and the Apps Manager
+    /// asked three times (owner, 2026-12-09).
+    func testQuitStopsPrivateAIOnlyWhenTheCoreSaysSoAndThisAppRunsTheDaemon() {
+        let state = PrivateInferenceState(label: "", port: nil)
+        for (on, attached, stops) in [(false, false, false), (true, false, true), (true, true, false), (false, true, false)] {
+            XCTAssertEqual(
+                PrivateInferenceSurface.quitStops(on: on, attached: attached, state: state, calls: calls()), stops,
+                "on \(on), attached \(attached)")
+        }
     }
 }
