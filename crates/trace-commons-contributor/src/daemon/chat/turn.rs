@@ -87,6 +87,11 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
                             .into_iter()
                             .map(|t| (t.name, t.description, t.input_schema))
                             .collect();
+                        // A tool left out of the offer cannot be called by
+                        // naming it either.
+                        sess.restrict_tools(
+                            github_tools_cache.iter().map(|(name, _, _)| name.clone()),
+                        );
                         github_session = Some(sess);
                     }
                 }

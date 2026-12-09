@@ -195,6 +195,11 @@ reaches Brave, GitHub or a folder until the user turns that tool on.
 
 Every tool has a fixed class in a table the app owns. The class never comes
 from the server's annotations, because GitHub's are reported incomplete.
+Annotations are used only to refuse: a tool the table calls a read is left
+out, and cannot be called, unless the server's own definition marks it
+`readOnlyHint: true`. The test fixture holds GitHub's real definitions,
+copied from the snapshots in github/github-mcp-server, and a test checks the
+table against their read-only flags.
 Classes are keyed by tool name plus, for tools that select an action by an
 argument (for example a `method` field on `issue_write` or
 `pull_request_review_write`), that argument's value (my call). An unknown
