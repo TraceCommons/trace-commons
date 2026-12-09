@@ -461,13 +461,17 @@ final class MonitorNavigationTests: XCTestCase {
         """))
         XCTAssertTrue(main.contains("chat.defaultLaunchBehavior(.suppressed)"))
         XCTAssertTrue(main.contains("monitor.defaultLaunchBehavior(.suppressed)"))
-        XCTAssertEqual(main.components(separatedBy: "defaultLaunchBehavior(.suppressed)").count - 1, 2,
-                       "only Chat and the Monitor are suppressed; first run, Settings and About keep their modifiers")
+        XCTAssertTrue(main.contains("apps.defaultLaunchBehavior(.suppressed)"))
+        XCTAssertEqual(main.components(separatedBy: "defaultLaunchBehavior(.suppressed)").count - 1, 3,
+                       "only Chat, the Monitor and the Apps window are suppressed; first run, Settings and About keep their modifiers")
         // macOS 14 opens the first window scene by itself: the Monitor, so a
         // launch with Chat off is the launch from before Chat.
         let monitorScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchMonitor(MonitorScene("))
         let chatScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchChat(ChatScene("))
         XCTAssertLessThan(monitorScene.lowerBound, chatScene.lowerBound, "the Monitor is declared before Chat")
+        // Nor may the Apps window be the one macOS 14 opens at launch.
+        let appsScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchApps(GatewayAppsScene("))
+        XCTAssertLessThan(monitorScene.lowerBound, appsScene.lowerBound, "the Monitor is declared before the Apps window")
         XCTAssertEqual(main.components(separatedBy: "Window(\"Monitor\", id: WindowID.monitor)").count - 1, 1,
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)

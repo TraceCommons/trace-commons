@@ -308,10 +308,20 @@ fn unsigned_or_foreign_signed_manifests_are_refused() {
     assert!(rt.snapshot().flags["live"].enabled);
 }
 
+/// Chat, the NEAR AI launcher and the proof seal ship on in every build
+/// from registry 10 (owner, 2026-12-09): default true, every profile carries
+/// the capability, and none is a remote switch (the validator refuses a
+/// default-true flag in `remote_enable`, since a failed fetch must fail
+/// closed).
 #[test]
-fn suite_and_proof_seal_flags_are_staging_testing_only_and_default_off() {
+fn chat_suite_and_proof_seal_are_on_by_default_everywhere() {
     let reg = registry().expect("registry parses");
     for (id, timing, cap) in [
+        (
+            "chat_main_experience",
+            Timing::NextStart,
+            "chat_main_experience_v1",
+        ),
         (
             "near_ai_apps_suite",
             Timing::NextStart,
@@ -321,36 +331,42 @@ fn suite_and_proof_seal_flags_are_staging_testing_only_and_default_off() {
     ] {
         let def = reg.flags.get(id).unwrap_or_else(|| panic!("missing {id}"));
         assert_eq!(def.class, FlagClass::Product);
-        assert!(!def.default, "{id} must default false");
+        assert!(def.default, "{id} must default true");
         assert_eq!(def.timing, timing);
         assert_eq!(
             def.required_capabilities,
             std::collections::BTreeSet::from([cap.to_string()])
         );
+        for env in [
+            Environment::Production,
+            Environment::Staging,
+            Environment::Testing,
+        ] {
+            let profile = profile_for_environment(env).expect("profile");
+            assert!(profile.capabilities.contains(cap), "{cap} in {env:?}");
+            assert!(
+                !profile.remote_enable.contains(id),
+                "{id} remote in {env:?}"
+            );
+        }
+        assert!(build_profile_has_capability(cap), "{cap} in this build");
     }
-
-    let prod = profile_for_environment(Environment::Production).expect("production profile");
-    assert!(!prod.capabilities.contains("near_ai_apps_suite_v1"));
-    assert!(!prod.capabilities.contains("chat_proof_seal_v1"));
-    assert!(!prod.remote_enable.contains("near_ai_apps_suite"));
-    assert!(!prod.remote_enable.contains("chat_proof_seal"));
-
-    for env in [Environment::Staging, Environment::Testing] {
-        let profile = profile_for_environment(env).expect("staging/testing profile");
-        assert!(profile.capabilities.contains("near_ai_apps_suite_v1"));
-        assert!(profile.capabilities.contains("chat_proof_seal_v1"));
-        assert!(profile.remote_enable.contains("near_ai_apps_suite"));
-        assert!(profile.remote_enable.contains("chat_proof_seal"));
-    }
-
-    assert!(build_profile_has_capability("chat_main_experience_v1"));
-    assert_eq!(
-        build_profile_has_capability("near_ai_apps_suite_v1"),
-        cfg!(feature = "near-ai-staging")
-    );
-    assert_eq!(
-        build_profile_has_capability("chat_proof_seal_v1"),
-        cfg!(feature = "near-ai-staging")
-    );
     assert!(!build_profile_has_capability("nonexistent_capability_v1"));
+}
+
+/// What a fresh 1.0.36 install actually gets: the runtime over the embedded
+/// profile, with no manifest, no cache and no local choice, decides Chat, the
+/// NEAR AI launcher and the proof seal on (2026-12-09 review: profile data
+/// alone said so while `evaluate` still blocked all three).
+#[test]
+fn a_fresh_install_has_chat_the_launcher_and_the_proof_seal_on() {
+    let (_dir, store) = crate::config::tests_support::temp_store();
+    let snapshot = Runtime::for_store(&store).unwrap().snapshot();
+    for id in [
+        "chat_main_experience",
+        "near_ai_apps_suite",
+        "chat_proof_seal",
+    ] {
+        assert!(snapshot.flags[id].enabled, "{id} on with no manifest");
+    }
 }

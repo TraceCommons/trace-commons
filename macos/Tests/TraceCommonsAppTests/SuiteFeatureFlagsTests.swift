@@ -51,6 +51,49 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertFalse(NearAISuite.drawsSharedSurfaces(role: .chat, suiteEnabled: true, appsManagerInstalled: true))
     }
 
+    /// The launcher's host: the Apps Manager when it is installed and the
+    /// suite flag is on; otherwise a Gateway with the flag on hosts it
+    /// itself (owner, 2026-12-09: the launcher integrated into the Gateway).
+    /// Chat never hosts it.
+    func test_launcherHostFollowsRoleFlagAndAppsManagerInstall() {
+        let cases: [(AppRole, Bool, Bool, Bool)] = [
+            (.gateway, true, false, true),
+            (.gateway, true, true, false),
+            (.gateway, false, false, false),
+            (.gateway, false, true, false),
+            (.appsManager, true, true, true),
+            (.appsManager, false, true, true),
+            (.chat, true, false, false),
+            (.chat, true, true, false),
+        ]
+        for (role, suite, installed, hosts) in cases {
+            XCTAssertEqual(
+                NearAISuite.hostsLauncher(role: role, suiteEnabled: suite, appsManagerInstalled: installed), hosts,
+                "\(role) suite \(suite) installed \(installed)")
+        }
+    }
+
+    /// The Apps window's "On this Mac" cards: only apps this Mac can open.
+    /// A Gateway alone shows Chat while its own Chat is on, the menu bar,
+    /// and itself; the Apps Manager shows the bundles beside it.
+    func test_onThisMacShowsOnlyAppsThisMacCanOpen() {
+        typealias Card = AppsManagerCards.Card
+        let none: [AppRole: Bool] = [:]
+        let cases: [(AppRole, [AppRole: Bool], Bool, [Card])] = [
+            (.gateway, none, true, [.chat, .menuBar, .gateway]),
+            (.gateway, none, false, [.menuBar, .gateway]),
+            (.gateway, [.chat: true], false, [.chat, .menuBar, .gateway]),
+            (.appsManager, [.chat: true, .gateway: true], false, [.chat, .menuBar, .gateway]),
+            (.appsManager, [.gateway: true], false, [.menuBar, .gateway]),
+            (.appsManager, none, false, [.menuBar]),
+        ]
+        for (role, installed, chatInProcess, cards) in cases {
+            XCTAssertEqual(
+                AppsManagerCards.onThisMac(role: role, installed: installed, chatInProcess: chatInProcess), cards,
+                "\(role) \(installed) chat \(chatInProcess)")
+        }
+    }
+
     func test_modelFlagsDefaultFalseAndTrackSnapshotUpdates() throws {
         let model = AppModel()
         let menu = ChatPrimaryMenuState(model: model)
@@ -75,10 +118,12 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertFalse(menu.suiteEnabled)
     }
 
+    /// Every profile carries Chat, the launcher and the proof seal since
+    /// registry 10 (owner, 2026-12-09).
     func test_buildProfileCapabilityMatchesDefaultProductionProfile() {
         XCTAssertTrue(TCFeatureFlags.buildProfileHasCapability("chat_main_experience_v1"))
-        XCTAssertFalse(TCFeatureFlags.buildProfileHasCapability(NearAISuite.suiteCapability))
-        XCTAssertFalse(TCFeatureFlags.buildProfileHasCapability("chat_proof_seal_v1"))
+        XCTAssertTrue(TCFeatureFlags.buildProfileHasCapability(NearAISuite.suiteCapability))
+        XCTAssertTrue(TCFeatureFlags.buildProfileHasCapability("chat_proof_seal_v1"))
         XCTAssertFalse(TCFeatureFlags.buildProfileHasCapability("nonexistent_cap"))
     }
 

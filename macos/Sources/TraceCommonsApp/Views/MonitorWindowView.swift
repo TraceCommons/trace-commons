@@ -322,6 +322,11 @@ struct MonitorWindowView: View {
                 onReturnToChat: model.chatMainExperienceEnabled
                     ? { OpenMonitor.request(.chat(threadId: nil)) }
                     : nil,
+                // The launcher, from the Monitor (owner, 2026-12-09: no
+                // navigation to the app launcher from here).
+                onOpenApps: model.nearAiAppsSuiteEnabled
+                    ? { NearAISuite.openLauncher(openWindow) }
+                    : nil,
                 onSettings: {
                     navigation.requestSettings()
                     openWindow(id: WindowID.settings)
@@ -896,6 +901,7 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
     /// Home's History or Missions trail; nil for no breadcrumb.
     let breadcrumb: [GlassCrumb]?
     var onReturnToChat: (() -> Void)? = nil
+    var onOpenApps: (() -> Void)? = nil
     let onSettings: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
@@ -937,6 +943,11 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
                             Button(ChatWords.returnToChat, action: onReturnToChat)
                                 .buttonStyle(GlassButtonStyle(.glass, size: .inline))
                                 .accessibilityLabel(ChatWords.returnToChatAccessibility)
+                        }
+                        if let onOpenApps {
+                            Button(AppsManagerWords.shortName, action: onOpenApps)
+                                .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                                .accessibilityLabel(AppsManagerWords.open)
                         }
                         // A staging build's label (spec S7, 4.8), in the
                         // core's word; production has none. Neutral, so it

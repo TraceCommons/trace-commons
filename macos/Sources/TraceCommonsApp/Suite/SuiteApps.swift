@@ -70,10 +70,11 @@ enum SuiteBootstrap {
 struct OpenAppsManagerMenuItem: View {
     /// Read once: a menu is rebuilt often, and the answer is a disk read.
     @MainActor static let available = NearAISuite.isInstalled(.appsManager)
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        if AppRole.current != .appsManager, Self.available {
-            Button(AppsManagerWords.open) { NearAISuite.open(.appsManager) }
+        if AppRole.current != .appsManager, Self.available || AppRole.current == .gateway {
+            Button(AppsManagerWords.open) { NearAISuite.openLauncher(openWindow) }
         }
     }
 }
@@ -135,6 +136,43 @@ struct AppsManagerWindowScene: Scene {
         .defaultSize(width: AppsManagerView.defaultSize.width, height: AppsManagerView.defaultSize.height)
         .windowResizability(.contentMinSize)
         .commands { AppsManagerCommands() }
+    }
+}
+
+/// The Apps window in a Gateway that hosts the launcher: the Apps Manager's
+/// list, without its first run (the Gateway has its own) and without the
+/// Apps Manager's menu commands (the Gateway's own File menu opens it).
+struct GatewayAppsScene: Scene {
+    let model: AppModel
+
+    var body: some Scene {
+        Window(AppsManagerWords.title, id: SuiteWindowID.appsManager) {
+            AppsManagerView()
+                // Never restored at the next launch: on macOS 14, where the
+                // scene cannot be suppressed, a restored Apps window would
+                // stand in for the Monitor or Chat the launch opens.
+                .background(NonRestorableWindow())
+                .environmentObject(model)
+                .tint(GlassTokens.Color.purpleSoft.color)
+                .focusEffectDisabled()
+                .glassAnimationVisibility()
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: AppsManagerView.defaultSize.width, height: AppsManagerView.defaultSize.height)
+        .windowResizability(.contentMinSize)
+    }
+}
+
+/// Marks its window as never restored by the system at the next launch.
+private struct NonRestorableWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.isRestorable = false
+        }
     }
 }
 
@@ -273,20 +311,38 @@ private struct AppsManagerMenuLabel: View {
 /// The NEAR AI apps in the shared menu-bar panel, under its top row
 /// (concept canvas): a card for each with its action.
 struct SuiteMenuApps: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.openWindow) private var openWindow
     @State private var installed = AppsManagerView.readInstalled()
 
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
-            if installed[.chat] == true {
-                appRow(AppsManagerWords.chatName, line: AppsManagerWords.chatLine,
-                       action: AppsManagerWords.actionOpen) { NearAISuite.open(.chat) }
-            }
-            if installed[.gateway] == true {
-                appRow(AppsManagerWords.gatewayName, line: AppsManagerWords.gatewayMenuLine,
-                       action: AppsManagerWords.actionOpen) { NearAISuite.open(.gateway) }
-            } else if let download = AppsManagerEntry.gatewayDownload {
-                appRow(AppsManagerWords.gatewayName, line: AppsManagerWords.gatewayMenuLine,
-                       action: AppsManagerWords.actionInstall) { NSWorkspace.shared.open(download) }
+            if AppRole.current == .gateway {
+                // The Gateway hosting the launcher: its own Chat, and the
+                // Apps window (owner, 2026-12-09). The panel's own button
+                // already opens the Gateway.
+                if AppsManagerCards.onThisMac(
+                    role: .gateway, installed: installed, chatInProcess: model.chatMainExperienceEnabled
+                ).contains(.chat) {
+                    appRow(AppsManagerWords.chatName, line: AppsManagerWords.chatLine,
+                           action: AppsManagerWords.actionOpen) {
+                        if !NearAISuite.open(.chat) { OpenMonitor.request(.chat(threadId: nil)) }
+                    }
+                }
+                appRow(AppsManagerWords.title, line: AppsManagerWords.subtitle,
+                       action: AppsManagerWords.actionOpen) { NearAISuite.openLauncher(openWindow) }
+            } else {
+                if installed[.chat] == true {
+                    appRow(AppsManagerWords.chatName, line: AppsManagerWords.chatLine,
+                           action: AppsManagerWords.actionOpen) { NearAISuite.open(.chat) }
+                }
+                if installed[.gateway] == true {
+                    appRow(AppsManagerWords.gatewayName, line: AppsManagerWords.gatewayMenuLine,
+                           action: AppsManagerWords.actionOpen) { NearAISuite.open(.gateway) }
+                } else if let download = AppsManagerEntry.gatewayDownload {
+                    appRow(AppsManagerWords.gatewayName, line: AppsManagerWords.gatewayMenuLine,
+                           action: AppsManagerWords.actionInstall) { NSWorkspace.shared.open(download) }
+                }
             }
         }
         .onAppear { installed = AppsManagerView.readInstalled() }

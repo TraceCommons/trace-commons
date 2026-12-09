@@ -56,8 +56,10 @@ public class NativeBindingTests
     /// </summary>
     private const int BoundFunctions = 155;
 
-    /// <summary>How many functions the header declares (both copies are identical).</summary>
-    private const int HeaderFunctions = 192;
+    /// <summary>How many functions the header declares (both copies are identical).
+    /// 193 with tc_apps_manager_copy (the NEAR AI launcher's words; macOS only,
+    /// not bound here).</summary>
+    private const int HeaderFunctions = 193;
 
     private static string HeaderPath => Path.Combine(AppContext.BaseDirectory, "abi", "trace_commons.h.txt");
 

@@ -298,21 +298,31 @@ pub fn evaluate(
         .flags
         .iter()
         .map(|(id, definition)| {
-            let requested = manifest
+            // A manifest reaches only the flags this profile lets it
+            // (`remote_enable`). Every other flag is the build's own
+            // decision, its compiled default: a manifest can neither turn
+            // it on nor, for one that ships on, turn it off.
+            let asked = manifest
                 .and_then(|m| m.flags.get(id))
                 .copied()
                 .unwrap_or(definition.default);
-            let blocked = !definition
+            let requested = if profile.remote_enable.contains(id) {
+                asked
+            } else {
+                definition.default
+            };
+            let capable = definition
                 .required_capabilities
-                .is_subset(&profile.capabilities)
-                || !profile.remote_enable.contains(id);
-            let enabled = requested && !blocked;
+                .is_subset(&profile.capabilities);
+            let enabled = requested && capable;
             (
                 id.clone(),
                 Decision {
                     enabled,
                     pending: enabled,
-                    capability_blocked: requested && blocked,
+                    // Asked for on, by a manifest or the default, and not
+                    // on: this build cannot honour it.
+                    capability_blocked: asked && !enabled,
                     timing: definition.timing,
                 },
             )

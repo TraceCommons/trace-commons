@@ -113,8 +113,6 @@ final class ShellWordingTests: XCTestCase {
         // 2026-12-08): the menu bar and edge rail's name and line are
         // written once, here, and Financial Agent has a line; the total
         // is unchanged.
-        "TraceCommonsApp/Suite/AppsManagerCatalog.swift": 15,
-        "TraceCommonsApp/Suite/EdgeRailMiniChat.swift": 2,
         "TraceCommonsApp/Suite/SuiteFirstRun.swift": 16,
         "TraceCommonsApp/Views/Chat/ChatProofViews.swift": 4,
     ]

@@ -857,6 +857,17 @@ char*       tc_private_inference_copy(void);
  */
 char*       tc_attach_copy(void);
 
+/* Every fixed word on the NEAR AI launcher (the Apps window, the apps in the
+ * menu-bar panel, the rail's mini chat), as one owned JSON object; free it
+ * with tc_string_free. Two sentences carry a slot for the host to fill:
+ * version_line holds {version} and chat_placeholder_with_model holds {model}.
+ * partners is an array of {id, name, line}.
+ *
+ * Needs no handle because it describes the build. Returns NULL only on a
+ * caught panic.
+ */
+char*       tc_apps_manager_copy(void);
+
 /* Every fixed word on owned session detail and reviewed publication, as one
  * OWNED JSON object; free it with tc_string_free. Needs no handle because it
  * describes the build. NULL only on a caught panic.

@@ -1,0 +1,125 @@
+//! The NEAR AI launcher's words (the Apps window, the apps in the menu-bar
+//! panel, the rail's mini chat), in one place.
+//!
+//! Drafted on Ron's concept canvas of 2026-12-07 and shipped as drafted in
+//! Gateway 1.0.36 (owner, 2026-12-09). macOS is the only shell drawing the
+//! launcher today; the words live here so the other shells say the same
+//! thing when they draw it, and a rewording reaches all of them.
+//!
+//! # What crosses the boundary
+//!
+//! The same contract [`crate::routing_copy`] states: sentences cross already
+//! assembled. The one sentence with a slot, `chat_placeholder_with_model`,
+//! carries `{model}` for the shell to fill with a model's display name.
+
+use serde::Serialize;
+
+/// One partner app or site in the launcher's "More apps" list. The shell
+/// keeps each one's icon, address and whether it is a partner; the words
+/// are here.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct PartnerCopy {
+    /// Stable id the shell matches its icon and address against.
+    pub id: &'static str,
+    pub name: &'static str,
+    pub line: &'static str,
+}
+
+/// Every fixed word on the launcher.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct AppsManagerCopy {
+    /// The Apps Manager bundle's own name.
+    pub app_name: &'static str,
+    /// The launcher's short name: the window's eyebrow and the Monitor's
+    /// button.
+    pub short_name: &'static str,
+    /// The menu command and the Monitor button's accessibility name.
+    pub open: &'static str,
+    pub title: &'static str,
+    pub subtitle: &'static str,
+    pub on_this_mac: &'static str,
+    pub more_apps: &'static str,
+    pub footnote: &'static str,
+    /// The tag on a partner's card.
+    pub partner: &'static str,
+    /// The tag on the menu bar card: it comes with the install.
+    pub included: &'static str,
+    pub action_open: &'static str,
+    pub action_install: &'static str,
+    /// The tag on a card with nowhere to send the person yet.
+    pub coming_soon: &'static str,
+    pub quit: &'static str,
+    pub chat_name: &'static str,
+    pub chat_line: &'static str,
+    pub menu_bar_name: &'static str,
+    pub menu_bar_line: &'static str,
+    pub gateway_name: &'static str,
+    pub gateway_line: &'static str,
+    /// The Gateway's line in the menu-bar panel, shorter than its card's.
+    pub gateway_menu_line: &'static str,
+    /// "Version <version>", with `{version}` for the shell to fill.
+    pub version_line: &'static str,
+    /// The Chat app's and the rail mini chat's empty heading.
+    pub chat_empty_heading: &'static str,
+    /// The composer's placeholder naming the model, with `{model}`.
+    pub chat_placeholder_with_model: &'static str,
+    /// "More apps", in the concept's order.
+    pub partners: Vec<PartnerCopy>,
+}
+
+/// The launcher's words.
+pub fn apps_manager_copy() -> AppsManagerCopy {
+    AppsManagerCopy {
+        app_name: "NEAR AI Apps Manager",
+        short_name: "Apps",
+        open: "Open Apps",
+        title: "Apps",
+        subtitle: "Your NEAR AI apps in one place.",
+        on_this_mac: "On this Mac",
+        more_apps: "More apps",
+        footnote: "Partner apps install and sign in on their own. Sites open in your browser.",
+        partner: "Partner",
+        included: "Included",
+        action_open: "Open",
+        action_install: "Install",
+        coming_soon: "Coming soon",
+        quit: "Quit",
+        chat_name: "Chat",
+        chat_line: "Answered by Private AI, with proof on every reply.",
+        menu_bar_name: "Menu bar and edge rail",
+        menu_bar_line: "Ask a question or open an app from anywhere on your Mac.",
+        gateway_name: "Gateway",
+        gateway_line: "Connect coding tools to Private AI and share the traces you choose.",
+        gateway_menu_line: "Coding tools and traces",
+        version_line: "Version {version}",
+        chat_empty_heading: "What's on your mind?",
+        chat_placeholder_with_model: "Ask {model} anything",
+        partners: vec![
+            PartnerCopy {
+                id: "recordless",
+                name: "Recordless",
+                line: "Meeting notes for your Mac, recorded and summarized on private models.",
+            },
+            PartnerCopy {
+                id: "phone",
+                name: "NEAR AI for iPhone",
+                line: "Chat on your phone.",
+            },
+            PartnerCopy {
+                id: "market",
+                name: "Agent Market",
+                line: "Hire an agent for a task. Your payment is held until you accept the work.",
+            },
+            PartnerCopy {
+                id: "financial-agent",
+                name: "Financial Agent",
+                line: "An agent for questions about markets and your money.",
+            },
+            PartnerCopy {
+                id: "cloud",
+                name: "NEAR AI Cloud",
+                line: "API keys, credit and usage for Private AI.",
+            },
+        ],
+    }
+}

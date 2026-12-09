@@ -1,35 +1,57 @@
 import Foundation
+import TCBridge
+import TCShellCore
 
-/// The Apps Manager's words (fork, draft: Ron's concept canvas of
-/// 2026-12-07). Kept in one place so they can move to the core's copy
-/// tables when the wording is settled.
+/// The NEAR AI launcher's words, from the core's table
+/// (`apps_manager_copy`). Empty where the table did not decode.
 enum AppsManagerWords {
-    static let appName = "NEAR AI Apps Manager"
-    static let shortName = "Apps Manager"
-    static let open = "Open Apps Manager"
-    static let title = "Apps"
-    static let subtitle = "Your NEAR AI apps in one place."
-    static let onThisMac = "On this Mac"
-    static let moreApps = "More apps"
-    static let footnote = "Partner apps install and sign in on their own. Sites open in your browser."
-    static let partner = "Partner"
-    static let included = "Included"
-    static let actionOpen = "Open"
-    static let actionInstall = "Install"
-    static let comingSoon = "Coming soon"
-    static let quit = "Quit"
+    static let table: AppsManagerCopy? = AppsManagerCopy.decode(fromJSON: TCCoreCopy.appsManagerCopyJSON())
 
-    static let chatName = "Chat"
-    static let chatLine = "Answered by Private AI, with proof on every reply."
+    static var appName: String { table?.appName ?? "" }
+    static var shortName: String { table?.shortName ?? "" }
+    static var open: String { table?.open ?? "" }
+    static var title: String { table?.title ?? "" }
+    static var subtitle: String { table?.subtitle ?? "" }
+    static var onThisMac: String { table?.onThisMac ?? "" }
+    static var moreApps: String { table?.moreApps ?? "" }
+    static var footnote: String { table?.footnote ?? "" }
+    static var partner: String { table?.partner ?? "" }
+    static var included: String { table?.included ?? "" }
+    static var actionOpen: String { table?.actionOpen ?? "" }
+    static var actionInstall: String { table?.actionInstall ?? "" }
+    static var comingSoon: String { table?.comingSoon ?? "" }
+    static var quit: String { table?.quit ?? "" }
+
+    static var chatName: String { table?.chatName ?? "" }
+    static var chatLine: String { table?.chatLine ?? "" }
     /// The menu bar and the edge rail, shared by every NEAR AI app (Ron,
     /// 2026-12-08): one name and one line, here and in the first run.
-    static let menuBarName = "Menu bar and edge rail"
-    static let menuBarLine = "Ask a question or open an app from anywhere on your Mac."
-    static let gatewayName = "Gateway"
-    static let gatewayLine = "Connect coding tools to Private AI and share the traces you choose."
-    static let gatewayMenuLine = "Coding tools and traces"
+    static var menuBarName: String { table?.menuBarName ?? "" }
+    static var menuBarLine: String { table?.menuBarLine ?? "" }
+    static var gatewayName: String { table?.gatewayName ?? "" }
+    static var gatewayLine: String { table?.gatewayLine ?? "" }
+    static var gatewayMenuLine: String { table?.gatewayMenuLine ?? "" }
 
-    static func version(_ line: String) -> String { "Version \(line)" }
+    static func version(_ line: String) -> String { table?.version(line) ?? "" }
+}
+
+/// Which cards the Apps window lists under "On this Mac": only apps this
+/// Mac can open from here.
+enum AppsManagerCards {
+    enum Card: Hashable {
+        case chat, menuBar, gateway
+    }
+
+    /// `installed` says which NEAR AI bundles are on this Mac;
+    /// `chatInProcess` whether this app has a Chat window of its own (a
+    /// Gateway with Chat on).
+    static func onThisMac(role: AppRole, installed: [AppRole: Bool], chatInProcess: Bool) -> [Card] {
+        var cards: [Card] = []
+        if installed[.chat] == true || (role == .gateway && chatInProcess) { cards.append(.chat) }
+        cards.append(.menuBar)
+        if role == .gateway || installed[.gateway] == true { cards.append(.gateway) }
+        return cards
+    }
 }
 
 /// One card under "More apps": an app or site outside this install.
@@ -56,26 +78,26 @@ struct AppsManagerEntry: Identifiable, Equatable {
     /// Every partner app and site, in the concept's order (Ron,
     /// 2026-12-07: all of them, plus Financial Agent). Recordless, the
     /// phone app and Financial Agent have no address yet.
-    static let partners: [AppsManagerEntry] = [
-        AppsManagerEntry(
-            id: "recordless", systemImage: "mic", name: "Recordless",
-            line: "Meeting notes for your Mac, recorded and summarized on private models.",
-            partner: true, action: nil),
-        AppsManagerEntry(
-            id: "phone", systemImage: "iphone", name: "NEAR AI for iPhone",
-            line: "Chat on your phone.",
-            partner: false, action: nil),
-        AppsManagerEntry(
-            id: "market", systemImage: "storefront", name: "Agent Market",
-            line: "Hire an agent for a task. Your payment is held until you accept the work.",
-            partner: true, action: URL(string: "https://market.near.ai").map(Action.open)),
-        AppsManagerEntry(
-            id: "financial-agent", systemImage: "chart.bar", name: "Financial Agent",
-            line: "An agent for questions about markets and your money.",
-            partner: false, action: nil),
-        AppsManagerEntry(
-            id: "cloud", systemImage: "cloud", name: "NEAR AI Cloud",
-            line: "API keys, credit and usage for Private AI.",
-            partner: false, action: URL(string: "https://cloud.near.ai").map(Action.open)),
-    ]
+    static var partners: [AppsManagerEntry] {
+        [
+            partner("recordless", systemImage: "mic", partner: true, action: nil),
+            partner("phone", systemImage: "iphone", partner: false, action: nil),
+            partner("market", systemImage: "storefront", partner: true,
+                    action: URL(string: "https://market.near.ai").map(Action.open)),
+            partner("financial-agent", systemImage: "chart.bar", partner: false, action: nil),
+            partner("cloud", systemImage: "cloud", partner: false,
+                    action: URL(string: "https://cloud.near.ai").map(Action.open)),
+        ].compactMap { $0 }
+    }
+
+    /// A partner card, its words from the core's table; nil when the table
+    /// has no words for it (a card with no name is not drawn).
+    private static func partner(
+        _ id: String, systemImage: String, partner: Bool, action: Action?
+    ) -> AppsManagerEntry? {
+        guard let words = AppsManagerWords.table?.partnerEntry(id: id) else { return nil }
+        return AppsManagerEntry(
+            id: id, systemImage: systemImage, name: words.name, line: words.line,
+            partner: partner, action: action)
+    }
 }

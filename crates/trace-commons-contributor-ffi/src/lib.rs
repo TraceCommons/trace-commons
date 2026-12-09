@@ -3511,6 +3511,21 @@ pub extern "C" fn tc_attach_copy() -> *mut c_char {
     })
 }
 
+/// Every fixed word on the NEAR AI launcher (the Apps window, the apps in
+/// the menu-bar panel, the rail's mini chat), as one owned JSON object whose
+/// keys are `AppsManagerCopy`'s fields. Free it with [`tc_string_free`].
+///
+/// Needs no handle: it describes the build. Returns NULL only on a caught
+/// panic.
+#[unsafe(no_mangle)]
+pub extern "C" fn tc_apps_manager_copy() -> *mut c_char {
+    guarded_string_no_err(|| {
+        let copy = trace_commons_contributor::apps_manager_copy::apps_manager_copy();
+        let json = serde_json::to_string(&copy).unwrap_or_else(|_| "{}".to_string());
+        Ok(to_owned_cstring(&json))
+    })
+}
+
 /// Every fixed word on the private-inference offer and settings surface, in
 /// one call.
 ///
