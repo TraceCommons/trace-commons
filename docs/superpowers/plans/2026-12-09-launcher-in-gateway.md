@@ -20,11 +20,12 @@
 
 ## Review Focus
 
-1. A Gateway with only itself installed: no card, row or menu item that opens nothing (Chat card hidden while Chat is off).
-2. A dev suite with the Apps Manager bundle beside the Gateway: the Gateway still hands the shared surfaces to the Apps Manager and does not also host the launcher.
-3. The Apps window never opens by itself at launch, on macOS 14 or 15.
-4. A copy table that fails to decode leaves the launcher wordless rather than crashing (`?? ""` like the other tables).
-5. An offline first launch of 1.0.36: the three flags are on with no manifest.
+1. The Monitor offers a way to Chat and to the Apps window whenever each is available.
+2. A Gateway with only itself installed: no card, row or menu item that opens nothing (Chat card hidden while Chat is off).
+3. A dev suite with the Apps Manager bundle beside the Gateway: the Gateway still hands the shared surfaces to the Apps Manager and does not also host the launcher.
+4. The Apps window never opens by itself at launch, on macOS 14 or 15.
+5. A copy table that fails to decode leaves the launcher wordless rather than crashing (`?? ""` like the other tables).
+6. An offline first launch of 1.0.36: the three flags are on with no manifest.
 
 ---
 
@@ -72,6 +73,7 @@
 - [ ] Panel: `SuiteMenuApps` shows where `hostsLauncher`; in the Gateway its Chat row opens `OpenMonitor.request(.chat(threadId: nil))` and its Gateway row opens the Monitor.
 - [ ] Rail: the mini chat shows where `hostsLauncher`.
 - [ ] `AppsManagerView` uses `onThisMac`; its Chat card in the Gateway opens the Chat window.
+- [ ] Monitor top row (owner, 2026-12-09: "no navigation to app launcher or the chat app"): beside the existing Return to Chat button (shown while Chat is enabled), an Apps button, shown where `hostsLauncher`, opens the Apps window. Same inline glass style; label `AppsManagerWords.shortName` from the copy table, accessibility name `AppsManagerWords.open`.
 
 ### Verification (after Task 3)
 

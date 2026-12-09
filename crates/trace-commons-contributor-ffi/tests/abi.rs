@@ -36,7 +36,7 @@ use trace_commons_contributor_ffi::{
     tc_near_ai_credential_state_line, tc_near_ai_credential_state_tone, tc_near_ai_enroll_line,
     tc_near_ai_enroll_tone, tc_preview, tc_preview_body, tc_preview_open, tc_preview_search,
     tc_preview_summary_json, tc_preview_turns_json, tc_preview_unsure_spans_json,
-    tc_private_inference_copy, tc_private_inference_menu_tone, tc_private_inference_menu_word,
+    tc_apps_manager_copy, tc_private_inference_copy, tc_private_inference_menu_tone, tc_private_inference_menu_word,
     tc_private_inference_quit_needs_notice, tc_private_inference_runtime_word,
     tc_private_inference_serving_line, tc_private_inference_should_offer,
     tc_private_inference_state_line, tc_private_inference_state_tone, tc_public_run_copy,
@@ -6537,5 +6537,43 @@ fn the_shell_failure_copy_crosses_the_abi() {
         parsed["daemon_start_failed"]
             .as_str()
             .is_some_and(|line| line.contains("couldn't start its background service"))
+    );
+}
+
+/// The launcher's words cross whole: every sentence present, the two slots
+/// where the host expects them, and the partner list in the concept's order.
+#[test]
+fn apps_manager_copy_crosses_whole() {
+    let json = take_owned(tc_apps_manager_copy());
+    let v: serde_json::Value = serde_json::from_str(&json).expect("json");
+    let obj = v.as_object().expect("object");
+    for (key, value) in obj {
+        if key != "partners" {
+            assert!(
+                value.as_str().is_some_and(|s| !s.is_empty()),
+                "{key} empty"
+            );
+        }
+    }
+    assert!(v["version_line"].as_str().unwrap().contains("{version}"));
+    assert!(
+        v["chat_placeholder_with_model"]
+            .as_str()
+            .unwrap()
+            .contains("{model}")
+    );
+    let ids: Vec<&str> = v["partners"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            assert!(!p["name"].as_str().unwrap().is_empty());
+            assert!(!p["line"].as_str().unwrap().is_empty());
+            p["id"].as_str().unwrap()
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        ["recordless", "phone", "market", "financial-agent", "cloud"]
     );
 }
