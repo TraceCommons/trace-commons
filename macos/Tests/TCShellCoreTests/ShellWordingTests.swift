@@ -153,6 +153,8 @@ final class ShellWordingTests: XCTestCase {
         "TraceCommonsApp/Views/Chat/ChatThreadView.swift",
         "TraceCommonsApp/Views/Chat/AttestationReceiptDrawer.swift",
         "TraceCommonsApp/Views/Chat/ChatComposerView.swift",
+        "TraceCommonsApp/Views/Chat/ChatToolApprovalCard.swift",
+        "TraceCommonsApp/Views/Settings/ChatToolsSettingsSection.swift",
     ]
 
     /// Words a sentence has and an identifier, a wire key, a symbol name or

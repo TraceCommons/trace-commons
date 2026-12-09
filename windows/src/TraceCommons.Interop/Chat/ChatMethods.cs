@@ -26,21 +26,30 @@ public static class ChatMethods
     public const string CancelStream = "chat_cancel_stream";
     public const string DeleteThread = "chat_delete_thread";
     public const string GetReceipt = "chat_get_receipt";
+    public const string ListTools = "chat_list_tools";
+    public const string SetToolEnabled = "chat_set_tool_enabled";
+    public const string ResolveToolCall = "chat_resolve_tool_call";
+    public const string SetToolCredential = "chat_set_tool_credential";
 
     public const string StreamDelta = "chat_stream_delta";
     public const string StreamDone = "chat_stream_done";
     public const string StreamError = "chat_stream_error";
     public const string ReceiptUpdated = "chat_receipt_updated";
     public const string ThreadsChanged = "chat_threads_changed";
+    public const string ToolCallStarted = "chat_tool_call_started";
+    public const string ToolApprovalRequested = "chat_tool_approval_requested";
+    public const string ToolCallFinished = "chat_tool_call_finished";
 
     public static readonly IReadOnlyList<string> All = new[]
     {
         ListModels, ListThreads, GetThread, CreateThread, UpdateThread, SendMessage, CancelStream, DeleteThread, GetReceipt,
+        ListTools, SetToolEnabled, ResolveToolCall, SetToolCredential,
     };
 
     public static readonly IReadOnlyList<string> OptInEvents = new[]
     {
         StreamDelta, StreamDone, StreamError, ReceiptUpdated, ThreadsChanged,
+        ToolCallStarted, ToolApprovalRequested, ToolCallFinished,
     };
 }
 
@@ -69,7 +78,7 @@ public static class ChatRequests
 
     public static string GetThread(string threadId) => Encode(new() { ["thread_id"] = threadId });
 
-    public static string CreateThread(string? modelId, bool temporary, bool collectTrace)
+    public static string CreateThread(string? modelId, bool temporary, bool collectTrace, IReadOnlyList<string>? enabledTools = null)
     {
         var p = new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -77,6 +86,7 @@ public static class ChatRequests
             ["collect_trace"] = collectTrace,
         };
         if (modelId is not null) p["model_id"] = modelId;
+        if (enabledTools is { Count: > 0 }) p["enabled_tools"] = enabledTools.Cast<object?>().ToList();
         return Encode(p);
     }
 
@@ -92,13 +102,15 @@ public static class ChatRequests
 
     public static string SendMessage(
         string? threadId, string? modelId, bool? temporary, bool? collectTrace, string content,
-        IReadOnlyList<ChatAttachmentInput> attachments, string? regenerateMessageId)
+        IReadOnlyList<ChatAttachmentInput> attachments, string? regenerateMessageId,
+        IReadOnlyList<string>? enabledTools = null)
     {
         var p = new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["content"] = content };
         if (threadId is not null) p["thread_id"] = threadId;
         if (modelId is not null) p["model_id"] = modelId;
         if (temporary is { } temp) p["temporary"] = temp;
         if (collectTrace is { } collect) p["collect_trace"] = collect;
+        if (enabledTools is { Count: > 0 }) p["enabled_tools"] = enabledTools.Cast<object?>().ToList();
         if (attachments.Count > 0)
         {
             p["attachments"] = attachments.Select(a =>
@@ -123,6 +135,60 @@ public static class ChatRequests
     public static string DeleteThread(string threadId) => Encode(new() { ["thread_id"] = threadId });
 
     public static string GetReceipt(string messageId) => Encode(new() { ["message_id"] = messageId });
+
+    public static string ListTools(string? threadId = null, string? modelId = null)
+    {
+        var p = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        if (threadId is not null) p["thread_id"] = threadId;
+        if (modelId is not null) p["model_id"] = modelId;
+        return Encode(p);
+    }
+
+    public static string SetToolEnabled(string threadId, string group, bool enabled) =>
+        Encode(new()
+        {
+            ["enabled"] = enabled,
+            ["group"] = group,
+            ["thread_id"] = threadId,
+        });
+
+    public static string ResolveToolCall(string callId, ChatToolDecision decision)
+    {
+        var p = new SortedDictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["call_id"] = callId,
+            ["decision"] = decision.WireValue,
+        };
+        if (!string.IsNullOrEmpty(decision.Feedback))
+        {
+            p["feedback"] = decision.Feedback;
+        }
+
+        return Encode(p);
+    }
+
+    public static string SetToolCredential(string kind, string? value)
+    {
+        var p = new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["kind"] = kind };
+        if (value is not null) p["value"] = value;
+        return Encode(p);
+    }
+
+    public static string SetChatToolFolders(IReadOnlyList<string>? add = null, IReadOnlyList<string>? remove = null)
+    {
+        var patch = new SortedDictionary<string, object?>(StringComparer.Ordinal);
+        if (add is { Count: > 0 })
+        {
+            patch["add"] = new SortedDictionary<string, object?>(StringComparer.Ordinal) { ["path"] = add[0] };
+        }
+
+        if (remove is { Count: > 0 })
+        {
+            patch["remove"] = remove[0];
+        }
+
+        return Encode(new() { ["chat_tool_folders"] = patch });
+    }
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {

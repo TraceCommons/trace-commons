@@ -821,7 +821,15 @@ fn schedule(
                         biased;
                         () = canceled => return,
                         answer = tokio::time::timeout(
-                            if matches!(claim.login.provider, Provider::Codex | Provider::Gemini) { service.timeout.min(std::time::Duration::from_secs(45)) } else { service.timeout },
+                            // A pressed Gemini Refresh may wait on the macOS
+                            // prompt for Antigravity's Keychain item, as Claude's does.
+                            if claim.login.provider == Provider::Codex
+                                || (claim.login.provider == Provider::Gemini && !interactive)
+                            {
+                                service.timeout.min(std::time::Duration::from_secs(45))
+                            } else {
+                                service.timeout
+                            },
                             (service.collector)(claim.login.clone(), interactive, Arc::clone(&lease)),
                         ) => answer.unwrap_or(Err(ProbeFailure { reason: "timeout", identity: None })),
                     };
@@ -1566,6 +1574,38 @@ mod tests {
         assert_eq!(
             state
                 .claims(now(), true, Some(Provider::Claude), Some("saved-claude"))
+                .len(),
+            1
+        );
+    }
+
+    /// With "Show Gemini usage" off, even a pressed Refresh claims nothing,
+    /// so no collection starts and neither Gemini CLI's file nor
+    /// Antigravity's Keychain item is read. A State-level check, so it holds
+    /// whatever the test machine's home directory contains.
+    #[test]
+    fn gemini_switch_off_reads_no_credential_even_on_a_pressed_refresh() {
+        let mut state = State::default();
+        let mut gemini = login("gemini-default");
+        gemini.provider = Provider::Gemini;
+        state.synchronize([true, true, false], vec![gemini.clone()]);
+        assert!(state.entries.is_empty());
+        assert!(
+            state
+                .claims(now(), true, Some(Provider::Gemini), None)
+                .is_empty()
+        );
+        assert!(
+            state
+                .claims(now(), true, Some(Provider::Gemini), Some("gemini-default"))
+                .is_empty()
+        );
+        // The same login with the switch on is claimed: the off result is
+        // the switch, not the fixture.
+        state.synchronize([true, true, true], vec![gemini]);
+        assert_eq!(
+            state
+                .claims(now(), true, Some(Provider::Gemini), Some("gemini-default"))
                 .len(),
             1
         );

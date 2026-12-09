@@ -110,6 +110,9 @@ final class ChatModelsTests: XCTestCase {
                 "chat_stream_error",
                 "chat_receipt_updated",
                 "chat_threads_changed",
+                "chat_tool_call_started",
+                "chat_tool_approval_requested",
+                "chat_tool_call_finished",
             ])
 
         let deltaFrame = #"{"event":"chat_stream_delta","data":{"stream_id":"s1","thread_id":"t1","message_id":"m1","seq":2,"delta":"hi"}}"#
@@ -141,6 +144,89 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(
             DaemonDataEventParser.parse(changedFrame),
             .chatThreadsChanged(.init(threadId: "t1", reason: "deleted")))
+    }
+
+    func test_decodesToolMessagesAndApprovalPreviews() throws {
+        let toolMsgJSON = """
+        {
+          "id": "m-tool-1",
+          "seq": 3,
+          "role": "tool",
+          "content": "README.md\\nsrc/lib.rs",
+          "status": "complete",
+          "created_at": "2026-12-08T10:00:00Z",
+          "attachments": [],
+          "turn_id": "turn-1",
+          "tool": {
+            "tool_call_id": "call_1",
+            "name": "list_files",
+            "class": "read_only",
+            "target": "f0/.",
+            "outcome": "ok"
+          }
+        }
+        """
+        let toolMsg = try DaemonDataDecoding.decoder().decode(
+            DaemonData.ChatMessage.self, from: Data(toolMsgJSON.utf8))
+        XCTAssertEqual(toolMsg.role, "tool")
+        XCTAssertEqual(toolMsg.turnId, "turn-1")
+        XCTAssertEqual(toolMsg.tool?.name, "list_files")
+        XCTAssertEqual(toolMsg.tool?.outcome, "ok")
+        XCTAssertEqual(toolMsg.tool?.target, "f0/.")
+
+        let assistantCallsJSON = """
+        {
+          "id": "m-asst-1",
+          "seq": 2,
+          "role": "assistant",
+          "content": "",
+          "status": "complete",
+          "created_at": "2026-12-08T10:00:00Z",
+          "attachments": [],
+          "tool_calls": [
+            {"id": "call_1", "name": "list_files", "arguments": "{\\"folder\\":\\"f0\\"}"}
+          ]
+        }
+        """
+        let asstMsg = try DaemonDataDecoding.decoder().decode(
+            DaemonData.ChatMessage.self, from: Data(assistantCallsJSON.utf8))
+        XCTAssertEqual(asstMsg.toolCalls?.count, 1)
+        XCTAssertEqual(asstMsg.toolCalls?.first?.name, "list_files")
+
+        let diffEvent = #"{"event":"chat_tool_approval_requested","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"edit_file","action":"edit_file","class":"write_confirmable","target":"f0/a.rs","offer_allow_for_chat":true,"preview":{"kind":"file_diff","path":"a.rs","diff":"--- a.rs\n+++ a.rs\n@@ -1 +1 @@\n-old\n+new\n"}}}"#
+        guard case .chatToolApprovalRequested(let diffReq) = DaemonDataEventParser.parse(diffEvent) else {
+            return XCTFail("expected chatToolApprovalRequested")
+        }
+        XCTAssertEqual(diffReq.callId, "c1")
+        XCTAssertTrue(diffReq.offerAllowForChat)
+        XCTAssertEqual(diffReq.preview, .fileDiff(path: "a.rs", diff: "--- a.rs\n+++ a.rs\n@@ -1 +1 @@\n-old\n+new\n"))
+
+        let fieldsEvent = #"{"event":"chat_tool_approval_requested","data":{"stream_id":"s1","thread_id":"t1","call_id":"c2","tool":"issue_write","action":"issue_write","class":"write_always_confirm","target":"acme/repo","offer_allow_for_chat":false,"preview":{"kind":"fields","fields":[{"name":"title","value":"Fix bug"}]}}}"#
+        guard case .chatToolApprovalRequested(let fieldsReq) = DaemonDataEventParser.parse(fieldsEvent) else {
+            return XCTFail("expected fields approval")
+        }
+        XCTAssertFalse(fieldsReq.offerAllowForChat)
+        XCTAssertEqual(fieldsReq.preview, .fields([.init(name: "title", value: "Fix bug")]))
+
+        let unknownEvent = #"{"event":"chat_tool_approval_requested","data":{"stream_id":"s1","thread_id":"t1","call_id":"c3","tool":"future_tool","action":"future","class":"write_always_confirm","offer_allow_for_chat":false,"preview":{"kind":"future_kind","extra":123}}}"#
+        guard case .chatToolApprovalRequested(let unknownReq) = DaemonDataEventParser.parse(unknownEvent) else {
+            return XCTFail("expected unknown preview fallback")
+        }
+        XCTAssertEqual(unknownReq.preview, .unsupported(kind: "future_kind"))
+
+        let startedFrame = #"{"event":"chat_tool_call_started","data":{"stream_id":"s1","thread_id":"t1","message_id":"m1","call_id":"c1","tool":"read_file","group":"files","class":"read_only","target":"f0/README.md"}}"#
+        guard case .chatToolCallStarted(let started) = DaemonDataEventParser.parse(startedFrame) else {
+            return XCTFail("expected chatToolCallStarted")
+        }
+        XCTAssertEqual(started.tool, "read_file")
+        XCTAssertEqual(started.target, "f0/README.md")
+
+        let finishedFrame = #"{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ok","tool_message_id":"m2"}}"#
+        guard case .chatToolCallFinished(let finished) = DaemonDataEventParser.parse(finishedFrame) else {
+            return XCTFail("expected chatToolCallFinished")
+        }
+        XCTAssertEqual(finished.outcome, "ok")
+        XCTAssertEqual(finished.toolMessageId, "m2")
     }
 
     // MARK: ChatThreadGrouping

@@ -10,9 +10,12 @@ struct ChatThreadView: View {
     let messages: [DaemonData.ChatMessage]
     let isStreaming: Bool
     let inspectedMessageId: String?
+    var runningToolCalls: [DaemonData.ChatToolCallStarted] = []
+    var pendingApprovals: [DaemonData.ChatToolApprovalRequest] = []
     let onRegenerate: (String) -> Void
     let onInspectReceipt: (String) -> Void
     var showsProofSeal: Bool = false
+    var onResolveToolCall: (String, DaemonData.ChatToolDecision) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var follow = ChatScrollFollow()
@@ -27,6 +30,15 @@ struct ChatThreadView: View {
                             if message.role == "user" {
                                 ChatUserTurnRow(message: message)
                                     .id(message.id)
+                            } else if message.role == "tool" {
+                                ChatToolCallLine(message: message)
+                                    .id(message.id)
+                            } else if message.content.isEmpty,
+                                      let calls = message.toolCalls,
+                                      !calls.isEmpty,
+                                      message.status == .complete
+                            {
+                                EmptyView()
                             } else {
                                 ChatAssistantTurnRow(
                                     message: message,
@@ -37,6 +49,16 @@ struct ChatThreadView: View {
                                     onInspectReceipt: { onInspectReceipt(message.id) })
                                     .id(message.id)
                             }
+                        }
+                        ForEach(runningToolCalls) { call in
+                            ChatRunningToolLine(call: call)
+                                .id("running-\(call.callId)")
+                        }
+                        ForEach(pendingApprovals) { req in
+                            ChatToolApprovalCard(request: req) { decision in
+                                onResolveToolCall(req.callId, decision)
+                            }
+                            .id("approval-\(req.callId)")
                         }
                         Color.clear
                             .frame(height: GlassTokens.Space.s4)
@@ -392,5 +414,80 @@ private struct ChatCodeBlockView: View {
         .background(shape.fill(GlassTokens.Color.chartSurface.color))
         .clipShape(shape)
         .glassEdge(GlassTokens.Shadow.cardEdgeQuiet, in: shape)
+    }
+}
+
+private struct ChatToolCallLine: View {
+    let message: DaemonData.ChatMessage
+    @State private var expanded = false
+
+    private var toolName: String { message.tool?.name ?? "" }
+    private var outcome: String { message.tool?.outcome ?? "ok" }
+    private var target: String? { message.tool?.target }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                        .glassGlyph(9, weight: .semibold)
+                        .foregroundStyle(GlassColor.textTertiary)
+                        .accessibilityHidden(true)
+                    Text(ChatWords.toolLineText(tool: toolName, outcome: outcome))
+                        .glassType(GlassTokens.TypeScale.caption)
+                        .foregroundStyle(GlassColor.textSecondary)
+                    if let target, !target.isEmpty {
+                        Text(verbatim: target)
+                            .glassType(GlassTokens.TypeScale.mono)
+                            .foregroundStyle(GlassColor.textTertiary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer(minLength: GlassTokens.Space.s2)
+                }
+            }
+            .buttonStyle(GlassPressStyle())
+
+            if expanded, !message.content.isEmpty {
+                ScrollView([.horizontal, .vertical]) {
+                    Text(verbatim: message.content)
+                        .glassType(GlassTokens.TypeScale.mono)
+                        .foregroundStyle(GlassColor.textPrimary)
+                        .textSelection(.enabled)
+                        .padding(GlassTokens.Space.s3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 220)
+                .background(
+                    RoundedRectangle(cornerRadius: GlassTokens.Radius.cardQuiet, style: .continuous)
+                        .fill(GlassTokens.Color.chartSurface.color)
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct ChatRunningToolLine: View {
+    let call: DaemonData.ChatToolCallStarted
+
+    var body: some View {
+        HStack(spacing: GlassTokens.Space.s2) {
+            GlassSpinner()
+            Text(ChatWords.toolLineText(tool: call.tool, outcome: nil))
+                .glassType(GlassTokens.TypeScale.caption)
+                .foregroundStyle(GlassColor.textSecondary)
+            if let target = call.target, !target.isEmpty {
+                Text(verbatim: target)
+                    .glassType(GlassTokens.TypeScale.mono)
+                    .foregroundStyle(GlassColor.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            Spacer(minLength: GlassTokens.Space.s2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

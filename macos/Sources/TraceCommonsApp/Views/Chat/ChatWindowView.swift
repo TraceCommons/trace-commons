@@ -120,9 +120,11 @@ struct ChatWindowView: View {
             if store.inspectedReceiptMessageId != nil {
                 AttestationReceiptDrawer(
                     receipt: store.inspectedReceipt,
+                    earlierRounds: store.inspectedEarlierRounds,
                     fallbackSummary: inspectedFallbackSummary,
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
+                    onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
                     onOpenLedger: { OpenMonitor.request(.inference) },
                     showsProofSeal: model.chatProofSealEnabled)
                     .padding(.leading, GlassTokens.Space.paneGap)
@@ -278,13 +280,18 @@ struct ChatWindowView: View {
                             messages: store.messages,
                             isStreaming: store.isStreaming,
                             inspectedMessageId: store.inspectedReceiptMessageId,
+                            runningToolCalls: store.activeRunningToolCalls,
+                            pendingApprovals: store.activePendingApprovals,
                             onRegenerate: { messageId in
                                 Task { await store.regenerate(messageId: messageId) }
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
                             },
-                            showsProofSeal: model.chatProofSealEnabled)
+                            showsProofSeal: model.chatProofSealEnabled,
+                            onResolveToolCall: { callId, decision in
+                                Task { await store.resolveToolCall(callId: callId, decision: decision) }
+                            })
                         .id(store.activeThread?.id)
                     }
                 }
@@ -292,7 +299,8 @@ struct ChatWindowView: View {
 
                 ChatComposerView(
                     store: store,
-                    isDisabledByCore: isCoreUnavailable)
+                    isDisabledByCore: isCoreUnavailable,
+                    onOpenSettings: openSettingsWindow)
             }
             // A new chat in the Chat app glows from the base of the pane,
             // behind the composer (Private Chat reference; fork).

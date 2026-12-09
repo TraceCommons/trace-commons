@@ -88,9 +88,12 @@ public sealed record ChatThreadSummary(
     int MessageCount,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? LastProof = null)
+    string? LastProof = null,
+    IReadOnlyList<string>? EnabledTools = null)
 {
     public ProofLabel? LastProofLabel => LastProof is null ? null : InferenceLedger.ParseProof(LastProof) ?? ProofLabel.Unrecorded;
+
+    public IReadOnlyList<string> ActiveEnabledTools => EnabledTools ?? Array.Empty<string>();
 
     internal static ChatThreadSummary Decode(JsonElement e, string path)
     {
@@ -106,7 +109,8 @@ public sealed record ChatThreadSummary(
             ChatJson.I32(e, "message_count", path),
             ChatJson.Date(e, "created_at", path),
             ChatJson.Date(e, "updated_at", path),
-            ChatJson.OptStr(e, "last_proof", path));
+            ChatJson.OptStr(e, "last_proof", path),
+            ChatJson.OptStrings(e, "enabled_tools", path) ?? Array.Empty<string>());
     }
 }
 
@@ -175,7 +179,10 @@ public sealed record ChatMessage(
     string? ErrorLabel,
     DateTimeOffset CreatedAt,
     IReadOnlyList<ChatAttachment> Attachments,
-    ChatReceiptSummary? ReceiptSummary = null)
+    ChatReceiptSummary? ReceiptSummary = null,
+    string? TurnId = null,
+    IReadOnlyList<ChatToolCallView>? ToolCalls = null,
+    ChatToolResultView? Tool = null)
 {
     internal static ChatMessage Decode(JsonElement e, string path)
     {
@@ -191,7 +198,10 @@ public sealed record ChatMessage(
             ChatJson.OptStr(e, "error_label", path),
             ChatJson.Date(e, "created_at", path),
             ChatJson.OptArray(e, "attachments", path, ChatAttachment.Decode) ?? Array.Empty<ChatAttachment>(),
-            ChatJson.OptObject(e, "receipt_summary", path, ChatReceiptSummary.Decode));
+            ChatJson.OptObject(e, "receipt_summary", path, ChatReceiptSummary.Decode),
+            ChatJson.OptStr(e, "turn_id", path),
+            ChatJson.OptArray(e, "tool_calls", path, ChatToolCallView.Decode),
+            ChatJson.OptObject(e, "tool", path, ChatToolResultView.Decode));
     }
 }
 
@@ -290,13 +300,16 @@ public sealed record ChatReceipt(
 }
 
 /// <summary><c>chat_get_receipt</c> (ChatModels.swift:508-516).</summary>
-public sealed record ChatReceiptLookup(bool Found, ChatReceipt? Receipt)
+public sealed record ChatReceiptLookup(bool Found, ChatReceipt? Receipt, IReadOnlyList<ChatReceipt>? EarlierRounds = null)
 {
     public static ChatReceiptLookup Decode(JsonElement e)
     {
         const string path = "receipt_lookup";
         ChatJson.Object(e, path);
-        return new ChatReceiptLookup(ChatJson.Bool(e, "found", path), ChatJson.OptObject(e, "receipt", path, ChatReceipt.Decode));
+        return new ChatReceiptLookup(
+            ChatJson.Bool(e, "found", path),
+            ChatJson.OptObject(e, "receipt", path, ChatReceipt.Decode),
+            ChatJson.OptArray(e, "earlier_rounds", path, ChatReceipt.Decode));
     }
 }
 
@@ -391,6 +404,220 @@ public sealed record ChatThreadsChanged(string ThreadId, string Reason)
         const string path = "chat_threads_changed";
         ChatJson.Object(e, path);
         return new ChatThreadsChanged(ChatJson.Str(e, "thread_id", path), ChatJson.Str(e, "reason", path));
+    }
+}
+
+// ---- Chat tools wire models -------------------------------------------------
+
+public sealed record ChatToolGroupStatus(
+    string Group,
+    bool Enabled,
+    bool Ready,
+    string? Needs,
+    IReadOnlyList<string> Tools)
+{
+    internal static ChatToolGroupStatus Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolGroupStatus(
+            ChatJson.Str(e, "group", path),
+            ChatJson.Bool(e, "enabled", path),
+            ChatJson.Bool(e, "ready", path),
+            ChatJson.OptStr(e, "needs", path),
+            ChatJson.OptStrings(e, "tools", path) ?? Array.Empty<string>());
+    }
+}
+
+public sealed record ChatToolFolderRef(string Id, string DisplayName)
+{
+    internal static ChatToolFolderRef Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolFolderRef(
+            ChatJson.Str(e, "id", path),
+            ChatJson.Str(e, "display_name", path));
+    }
+}
+
+public sealed record ChatToolFolder(string Id, string DisplayName, string Path)
+{
+    internal static ChatToolFolder Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolFolder(
+            ChatJson.Str(e, "id", path),
+            ChatJson.Str(e, "display_name", path),
+            ChatJson.Str(e, "path", path));
+    }
+}
+
+public sealed record ChatToolList(
+    IReadOnlyList<ChatToolGroupStatus> Groups,
+    bool ModelSupportsTools,
+    IReadOnlyList<ChatToolFolderRef> Folders)
+{
+    public static ChatToolList Decode(JsonElement e)
+    {
+        const string path = "chat_tool_list";
+        ChatJson.Object(e, path);
+        return new ChatToolList(
+            ChatJson.Array(e, "groups", path, ChatToolGroupStatus.Decode),
+            ChatJson.Bool(e, "model_supports_tools", path),
+            ChatJson.OptArray(e, "folders", path, ChatToolFolderRef.Decode) ?? Array.Empty<ChatToolFolderRef>());
+    }
+}
+
+public sealed record ChatToolCallView(string Id, string Name, string Arguments)
+{
+    internal static ChatToolCallView Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolCallView(
+            ChatJson.Str(e, "id", path),
+            ChatJson.Str(e, "name", path),
+            ChatJson.Str(e, "arguments", path));
+    }
+}
+
+public sealed record ChatToolResultView(
+    string ToolCallId,
+    string Name,
+    string Class,
+    string? Target,
+    string Outcome)
+{
+    internal static ChatToolResultView Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolResultView(
+            ChatJson.Str(e, "tool_call_id", path),
+            ChatJson.Str(e, "name", path),
+            ChatJson.Str(e, "class", path),
+            ChatJson.OptStr(e, "target", path),
+            ChatJson.Str(e, "outcome", path));
+    }
+}
+
+public sealed record ChatToolDecision(string WireValue, string? Feedback = null)
+{
+    public static ChatToolDecision Allow { get; } = new("allow");
+    public static ChatToolDecision AllowForChat { get; } = new("allow_for_chat");
+    public static ChatToolDecision Deny(string? feedback = null) => new("deny", feedback);
+}
+
+public sealed record ChatToolCallStarted(
+    string StreamId,
+    string ThreadId,
+    string MessageId,
+    string CallId,
+    string Tool,
+    string Group,
+    string Class,
+    string? Target)
+{
+    public static ChatToolCallStarted Decode(JsonElement e)
+    {
+        const string path = "chat_tool_call_started";
+        ChatJson.Object(e, path);
+        return new ChatToolCallStarted(
+            ChatJson.Str(e, "stream_id", path),
+            ChatJson.Str(e, "thread_id", path),
+            ChatJson.Str(e, "message_id", path),
+            ChatJson.Str(e, "call_id", path),
+            ChatJson.Str(e, "tool", path),
+            ChatJson.Str(e, "group", path),
+            ChatJson.Str(e, "class", path),
+            ChatJson.OptStr(e, "target", path));
+    }
+}
+
+public sealed record ChatToolApprovalField(string Name, string Value)
+{
+    internal static ChatToolApprovalField Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatToolApprovalField(
+            ChatJson.Str(e, "name", path),
+            ChatJson.Str(e, "value", path));
+    }
+}
+
+public abstract record ChatToolApprovalPreview
+{
+    private ChatToolApprovalPreview()
+    {
+    }
+
+    public sealed record FileNew(string Path, string Content) : ChatToolApprovalPreview;
+    public sealed record FileDiff(string Path, string Diff) : ChatToolApprovalPreview;
+    public sealed record FileMkdir(string Path) : ChatToolApprovalPreview;
+    public sealed record FileMove(string From, string To) : ChatToolApprovalPreview;
+    public sealed record Fields(IReadOnlyList<ChatToolApprovalField> Items) : ChatToolApprovalPreview;
+    public sealed record Unsupported(string Kind) : ChatToolApprovalPreview;
+
+    internal static ChatToolApprovalPreview Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        string kind = ChatJson.OptStr(e, "kind", path) ?? "unknown";
+        return kind switch
+        {
+            "file_new" => new FileNew(ChatJson.Str(e, "path", path), ChatJson.Str(e, "content", path)),
+            "file_diff" => new FileDiff(ChatJson.Str(e, "path", path), ChatJson.Str(e, "diff", path)),
+            "file_mkdir" => new FileMkdir(ChatJson.Str(e, "path", path)),
+            "file_move" => new FileMove(ChatJson.Str(e, "from", path), ChatJson.Str(e, "to", path)),
+            "fields" => new Fields(ChatJson.OptArray(e, "fields", path, ChatToolApprovalField.Decode) ?? Array.Empty<ChatToolApprovalField>()),
+            _ => new Unsupported(kind),
+        };
+    }
+}
+
+public sealed record ChatToolApprovalRequest(
+    string StreamId,
+    string ThreadId,
+    string CallId,
+    string Tool,
+    string Action,
+    string Class,
+    string? Target,
+    bool OfferAllowForChat,
+    ChatToolApprovalPreview Preview)
+{
+    public static ChatToolApprovalRequest Decode(JsonElement e)
+    {
+        const string path = "chat_tool_approval_requested";
+        ChatJson.Object(e, path);
+        return new ChatToolApprovalRequest(
+            ChatJson.Str(e, "stream_id", path),
+            ChatJson.Str(e, "thread_id", path),
+            ChatJson.Str(e, "call_id", path),
+            ChatJson.Str(e, "tool", path),
+            ChatJson.Str(e, "action", path),
+            ChatJson.Str(e, "class", path),
+            ChatJson.OptStr(e, "target", path),
+            ChatJson.Bool(e, "offer_allow_for_chat", path),
+            ChatJson.Required(e, "preview", path, ChatToolApprovalPreview.Decode));
+    }
+}
+
+public sealed record ChatToolCallFinished(
+    string StreamId,
+    string ThreadId,
+    string CallId,
+    string Tool,
+    string Outcome,
+    string ToolMessageId)
+{
+    public static ChatToolCallFinished Decode(JsonElement e)
+    {
+        const string path = "chat_tool_call_finished";
+        ChatJson.Object(e, path);
+        return new ChatToolCallFinished(
+            ChatJson.Str(e, "stream_id", path),
+            ChatJson.Str(e, "thread_id", path),
+            ChatJson.Str(e, "call_id", path),
+            ChatJson.Str(e, "tool", path),
+            ChatJson.Str(e, "outcome", path),
+            ChatJson.Str(e, "tool_message_id", path));
     }
 }
 

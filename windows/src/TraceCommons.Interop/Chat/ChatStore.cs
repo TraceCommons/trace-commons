@@ -107,7 +107,13 @@ public sealed class ChatStore : INotifyPropertyChanged
     private string? _inlineErrorLabel;
     private string? _inspectedReceiptMessageId;
     private ChatReceipt? _inspectedReceipt;
+    private IReadOnlyList<ChatReceipt> _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
     private bool _receiptLoading;
+    private ChatToolList? _toolList;
+    private readonly HashSet<string> _pendingEnabledTools = new(StringComparer.Ordinal);
+    private readonly List<ChatToolCallStarted> _runningToolCalls = new();
+    private readonly Dictionary<string, List<ChatToolApprovalRequest>> _pendingApprovalsByThread = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _resolvingToolCalls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ChatFailureKind> _failures = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, List<ChatStreamDelta>> _bufferedDeltas = new(StringComparer.Ordinal);
@@ -162,6 +168,23 @@ public sealed class ChatStore : INotifyPropertyChanged
         : ChatPhase.Awaiting;
 
     public ChatModelCatalog? Catalog => _catalog;
+
+    public ChatToolList? ToolList => _toolList;
+
+    public IReadOnlyList<string> ActiveEnabledTools =>
+        _activeThread is not null
+            ? _activeThread.ActiveEnabledTools
+            : _pendingEnabledTools.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+
+    public IReadOnlyList<ChatToolCallStarted> ActiveRunningToolCalls =>
+        _activeThread is { Id: var id }
+            ? _runningToolCalls.Where(c => c.ThreadId == id).ToArray()
+            : Array.Empty<ChatToolCallStarted>();
+
+    public IReadOnlyList<ChatToolApprovalRequest> ActivePendingApprovals =>
+        _activeThread is { Id: var id } && _pendingApprovalsByThread.TryGetValue(id, out List<ChatToolApprovalRequest>? list)
+            ? list.ToArray()
+            : Array.Empty<ChatToolApprovalRequest>();
 
     /// <summary>The model shown for the open thread, or the default for a new chat.</summary>
     public string? SelectedModelId => _selectedModelId;
@@ -231,6 +254,8 @@ public sealed class ChatStore : INotifyPropertyChanged
     public string? ReceiptMessageId => _inspectedReceiptMessageId;
 
     public ChatReceipt? Receipt => _inspectedReceipt;
+
+    public IReadOnlyList<ChatReceipt> EarlierRounds => _inspectedEarlierRounds;
 
     public bool ReceiptLoading => _receiptLoading;
 
@@ -365,7 +390,8 @@ public sealed class ChatStore : INotifyPropertyChanged
 
         Task models = LoadModelsAsync(false);
         Task threads = LoadThreadsAsync();
-        await Task.WhenAll(models, threads).ConfigureAwait(true);
+        Task tools = LoadToolsAsync();
+        await Task.WhenAll(models, threads, tools).ConfigureAwait(true);
         if (Failure(ChatMethods.ListThreads) == ChatFailureKind.Unreachable && Failure(ChatMethods.ListModels) == ChatFailureKind.Unreachable)
         {
             SetPhase(ChatStorePhase.Failed, ChatFailureKind.Unreachable);
@@ -732,6 +758,7 @@ public sealed class ChatStore : INotifyPropertyChanged
             _inspectedReceipt = null;
             _receiptLoading = false;
             _inlineErrorLabel = null;
+            Track(LoadToolsAsync());
         }
         catch (ChatCallException error)
         {
@@ -808,8 +835,11 @@ public sealed class ChatStore : INotifyPropertyChanged
 
         try
         {
+            IReadOnlyList<string>? initialTools = existingThreadId is null && _pendingEnabledTools.Count > 0
+                ? _pendingEnabledTools.OrderBy(x => x, StringComparer.Ordinal).ToArray()
+                : null;
             ChatSendAck ack = await _client.SendMessageAsync(
-                existingThreadId, modelId, temporary, collect, trimmed, toSend.Select(p => p.Input).ToArray(), null).ConfigureAwait(true);
+                existingThreadId, modelId, temporary, collect, trimmed, toSend.Select(p => p.Input).ToArray(), null, initialTools).ConfigureAwait(true);
             if (mine != _generation || _activeStreamMessageId != provisionalAssistant)
             {
                 await DiscardUnownedTurn(ack, temporary == true).ConfigureAwait(true);
@@ -1235,6 +1265,9 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
 
             _inspectedReceipt = lookup.Found ? lookup.Receipt : null;
+            _inspectedEarlierRounds = lookup.Found && lookup.EarlierRounds is not null
+                ? lookup.EarlierRounds
+                : Array.Empty<ChatReceipt>();
             _receiptLoading = false;
         }
         catch (ChatCallException)
@@ -1245,16 +1278,21 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
 
             _inspectedReceipt = null;
+            _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
             _receiptLoading = false;
         }
 
         Publish();
     }
 
+    public Task VerifyReceiptAgainAsync() =>
+        _inspectedReceiptMessageId is { } id ? InspectReceiptAsync(id) : Task.CompletedTask;
+
     public void CloseReceipt()
     {
         _inspectedReceiptMessageId = null;
         _inspectedReceipt = null;
+        _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
         _receiptLoading = false;
         Publish();
     }
@@ -1331,6 +1369,130 @@ public sealed class ChatStore : INotifyPropertyChanged
         if (IsSignInRequiredError)
         {
             _inlineErrorLabel = null;
+            Publish();
+        }
+    }
+
+    public async Task LoadToolsAsync()
+    {
+        if (!_hasClient)
+        {
+            return;
+        }
+
+        int mine = _generation;
+        try
+        {
+            ChatToolList loaded = await _client.ListToolsAsync(_activeThread?.Id, ActiveModelId).ConfigureAwait(true);
+            if (mine != _generation)
+            {
+                return;
+            }
+
+            _toolList = loaded;
+            Publish();
+        }
+        catch (ChatCallException)
+        {
+            // Older daemons without chat_list_tools leave ToolList null.
+        }
+    }
+
+    public async Task SetToolEnabledAsync(string group, bool enabled)
+    {
+        if (!_hasClient)
+        {
+            return;
+        }
+
+        if (_activeThread is { } thread)
+        {
+            int mine = _generation;
+            try
+            {
+                IReadOnlyList<string> updatedTools = await _client.SetToolEnabledAsync(thread.Id, group, enabled).ConfigureAwait(true);
+                if (mine != _generation)
+                {
+                    return;
+                }
+
+                _activeThread = thread with { EnabledTools = updatedTools };
+                int tIdx = _threads.FindIndex(t => t.Id == thread.Id);
+                if (tIdx >= 0)
+                {
+                    _threads[tIdx] = _threads[tIdx] with { EnabledTools = updatedTools };
+                }
+
+                await LoadToolsAsync().ConfigureAwait(true);
+            }
+            catch (ChatCallException error)
+            {
+                if (mine != _generation)
+                {
+                    return;
+                }
+
+                _inlineErrorLabel = ExtractChatErrorLabel(error);
+            }
+        }
+        else
+        {
+            if (enabled)
+            {
+                _pendingEnabledTools.Add(group);
+            }
+            else
+            {
+                _pendingEnabledTools.Remove(group);
+            }
+
+            if (_toolList is not null)
+            {
+                _toolList = _toolList with
+                {
+                    Groups = _toolList.Groups
+                        .Select(g => g.Group == group ? g with { Enabled = enabled } : g)
+                        .ToArray(),
+                };
+            }
+        }
+
+        Publish();
+    }
+
+    /// <summary>Whether a resolve for <paramref name="callId"/> is out to the daemon; its card's actions wait.</summary>
+    public bool IsResolvingToolCall(string callId) => _resolvingToolCalls.Contains(callId);
+
+    /// <summary>The call ids whose resolve is out to the daemon, in ordinal order.</summary>
+    public IReadOnlyList<string> ResolvingToolCallIds => _resolvingToolCalls.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// Sends an approval card's decision. The card stays up until the daemon
+    /// answers: a call that fails never reached it, so the daemon still waits
+    /// and the card stays, with the error. Any answer, <c>resolved</c> or not,
+    /// means the daemon no longer waits on it, and the card goes. A second
+    /// decision while one is out is dropped.
+    /// </summary>
+    public async Task ResolveToolCallAsync(string callId, ChatToolDecision decision)
+    {
+        if (!_hasClient || !_resolvingToolCalls.Add(callId))
+        {
+            return;
+        }
+
+        Publish();
+        try
+        {
+            await _client.ResolveToolCallAsync(callId, decision).ConfigureAwait(true);
+            RemovePendingApproval(callId);
+        }
+        catch (ChatCallException error)
+        {
+            _inlineErrorLabel = ExtractChatErrorLabel(error);
+        }
+        finally
+        {
+            _resolvingToolCalls.Remove(callId);
             Publish();
         }
     }
@@ -1413,9 +1575,33 @@ public sealed class ChatStore : INotifyPropertyChanged
                     }
 
                     _savedDrafts.Remove(changed.Value.ThreadId);
+                    _pendingApprovalsByThread.Remove(changed.Value.ThreadId);
                 }
 
                 await LoadThreadsAsync().ConfigureAwait(true);
+                break;
+            case ChatEvent.ToolCallStarted started:
+                _runningToolCalls.RemoveAll(c => c.CallId == started.Value.CallId);
+                _runningToolCalls.Add(started.Value);
+                break;
+            case ChatEvent.ToolApprovalRequested req:
+                if (!_pendingApprovalsByThread.TryGetValue(req.Value.ThreadId, out List<ChatToolApprovalRequest>? pendingList))
+                {
+                    pendingList = new List<ChatToolApprovalRequest>();
+                    _pendingApprovalsByThread[req.Value.ThreadId] = pendingList;
+                }
+
+                pendingList.RemoveAll(a => a.CallId == req.Value.CallId);
+                pendingList.Add(req.Value);
+                break;
+            case ChatEvent.ToolCallFinished finished:
+                _runningToolCalls.RemoveAll(c => c.CallId == finished.Value.CallId);
+                RemovePendingApproval(finished.Value.CallId);
+                if (_activeThread?.Id == finished.Value.ThreadId)
+                {
+                    await RefetchActiveThread().ConfigureAwait(true);
+                }
+
                 break;
             case ChatEvent.Resync:
                 if (IsStreaming)
@@ -1430,6 +1616,10 @@ public sealed class ChatStore : INotifyPropertyChanged
                     await ReconcileStoppedStream(streamId).ConfigureAwait(true);
                 }
 
+                // Finished events may have been dropped: only the stream
+                // still running can have a tool call out or a card the
+                // daemon waits on.
+                ClearToolState(streamId => streamId != _activeStreamId);
                 break;
         }
     }
@@ -1473,6 +1663,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamDone(ChatStreamDone done)
     {
+        ClearToolState(streamId => streamId == done.StreamId);
         int index = _messages.FindIndex(m => m.Id == done.MessageId);
         if (index < 0)
         {
@@ -1519,6 +1710,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamError(ChatStreamError error)
     {
+        ClearToolState(streamId => streamId == error.StreamId);
         int index = _messages.FindIndex(m => m.Id == error.MessageId);
         if (index < 0)
         {
@@ -1879,9 +2071,10 @@ public sealed class ChatStore : INotifyPropertyChanged
         nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Draft), nameof(PendingAttachments),
         nameof(ComposerId), nameof(Temporary), nameof(CollectTrace), nameof(IsStreaming), nameof(IsStopping),
         nameof(SendPending), nameof(ErrorLabel), nameof(IsSignInRequiredError), nameof(IsBalanceTooLow),
-        nameof(ReceiptMessageId), nameof(Receipt), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
+        nameof(ReceiptMessageId), nameof(Receipt), nameof(EarlierRounds), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
         nameof(CanToggleCollectTrace), nameof(ActiveModelId), nameof(ActiveModelDisplayName), nameof(ActiveTier),
-        nameof(LatestAssistantMessage),
+        nameof(LatestAssistantMessage), nameof(ToolList), nameof(ActiveEnabledTools),
+        nameof(ActiveRunningToolCalls), nameof(ActivePendingApprovals), nameof(ResolvingToolCallIds),
     };
 
     private Dictionary<string, object?> Snapshot()
@@ -1914,6 +2107,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(IsBalanceTooLow)] = IsBalanceTooLow;
         values[nameof(ReceiptMessageId)] = ReceiptMessageId;
         values[nameof(Receipt)] = Receipt;
+        values[nameof(EarlierRounds)] = EarlierRounds;
         values[nameof(ReceiptLoading)] = ReceiptLoading;
         values[nameof(CanSend)] = CanSend;
         values[nameof(CanToggleTemporary)] = CanToggleTemporary;
@@ -1922,7 +2116,40 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(ActiveModelDisplayName)] = ActiveModelDisplayName;
         values[nameof(ActiveTier)] = ActiveTier;
         values[nameof(LatestAssistantMessage)] = LatestAssistantMessage;
+        values[nameof(ToolList)] = ToolList;
+        values[nameof(ActiveEnabledTools)] = ActiveEnabledTools;
+        values[nameof(ActiveRunningToolCalls)] = ActiveRunningToolCalls;
+        values[nameof(ActivePendingApprovals)] = ActivePendingApprovals;
+        values[nameof(ResolvingToolCallIds)] = ResolvingToolCallIds;
         return values;
+    }
+
+    /// <summary>Takes down the running tool lines and approval cards of every stream <paramref name="ended"/> matches.</summary>
+    private void ClearToolState(Func<string, bool> ended)
+    {
+        _runningToolCalls.RemoveAll(c => ended(c.StreamId));
+        foreach (string threadId in _pendingApprovalsByThread.Keys.ToList())
+        {
+            List<ChatToolApprovalRequest> list = _pendingApprovalsByThread[threadId];
+            list.RemoveAll(a => ended(a.StreamId));
+            if (list.Count == 0)
+            {
+                _pendingApprovalsByThread.Remove(threadId);
+            }
+        }
+    }
+
+    private void RemovePendingApproval(string callId)
+    {
+        foreach (string threadId in _pendingApprovalsByThread.Keys.ToList())
+        {
+            List<ChatToolApprovalRequest> list = _pendingApprovalsByThread[threadId];
+            list.RemoveAll(a => a.CallId == callId);
+            if (list.Count == 0)
+            {
+                _pendingApprovalsByThread.Remove(threadId);
+            }
+        }
     }
 
     /// <summary>Raises <see cref="PropertyChanged"/> once for every published value that changed since the last call.</summary>

@@ -72,6 +72,8 @@ const INSIGHTS_COUNTER_KEY_ACCOUNT: &str = "insights-counter-key-v1";
 // cached login, so unenroll and the Claude switch can clear it in one delete
 // without enumerating logins that have since gone away.
 const CLAUDE_USAGE_CACHE_ACCOUNT: &str = "claude-usage-token-cache-v1";
+const CHAT_TOOLS_BRAVE_KEY_ACCOUNT: &str = "chat-tools-brave-key-v1";
+const CHAT_TOOLS_GITHUB_TOKEN_ACCOUNT: &str = "chat-tools-github-token-v1";
 
 impl OsSecretBackend {
     pub fn new(identity: &KeychainIdentity) -> Result<Self, CredentialError> {
@@ -231,6 +233,34 @@ impl OsSecretBackend {
 
     pub fn delete_claude_usage_cache(&self) -> Result<(), CredentialError> {
         self.delete_fixed(CLAUDE_USAGE_CACHE_ACCOUNT)
+    }
+
+    /// Read the user's Brave Search API key for Gateway Chat web search.
+    /// Stored on the Cloud-service store; survives unenroll/sign-out.
+    pub fn read_chat_tools_brave_key(&self) -> Result<Vec<u8>, CredentialError> {
+        self.read_fixed(CHAT_TOOLS_BRAVE_KEY_ACCOUNT)
+    }
+
+    pub fn write_chat_tools_brave_key(&self, bytes: &[u8]) -> Result<(), CredentialError> {
+        self.write_fixed(CHAT_TOOLS_BRAVE_KEY_ACCOUNT, bytes)
+    }
+
+    pub fn delete_chat_tools_brave_key(&self) -> Result<(), CredentialError> {
+        self.delete_fixed(CHAT_TOOLS_BRAVE_KEY_ACCOUNT)
+    }
+
+    /// Read the user's GitHub fine-grained PAT for Gateway Chat GitHub tools.
+    /// Stored on the Cloud-service store; survives unenroll/sign-out.
+    pub fn read_chat_tools_github_token(&self) -> Result<Vec<u8>, CredentialError> {
+        self.read_fixed(CHAT_TOOLS_GITHUB_TOKEN_ACCOUNT)
+    }
+
+    pub fn write_chat_tools_github_token(&self, bytes: &[u8]) -> Result<(), CredentialError> {
+        self.write_fixed(CHAT_TOOLS_GITHUB_TOKEN_ACCOUNT, bytes)
+    }
+
+    pub fn delete_chat_tools_github_token(&self) -> Result<(), CredentialError> {
+        self.delete_fixed(CHAT_TOOLS_GITHUB_TOKEN_ACCOUNT)
     }
 
     fn read_fixed(&self, account: &str) -> Result<Vec<u8>, CredentialError> {

@@ -15,6 +15,7 @@ struct ChatComposerView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var store: ChatStore
     let isDisabledByCore: Bool
+    var onOpenSettings: () -> Void = {}
 
     @State private var settingsOpen = false
 
@@ -222,7 +223,9 @@ struct ChatComposerView: View {
 
             if AppRole.current == .chat {
                 composerSettingsButton
+                toolsMenu
             } else {
+                toolsMenu
                 collectTraceToggle
                     .glassType(GlassTokens.TypeScale.caption)
                     .foregroundStyle(GlassColor.textSecondary)
@@ -327,6 +330,58 @@ struct ChatComposerView: View {
     private func pickAttachment() {
         for url in FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText]) {
             store.addAttachment(from: url)
+        }
+    }
+
+    @ViewBuilder
+    private var toolsMenu: some View {
+        if let list = store.toolList, !list.groups.isEmpty {
+            let activeCount = store.activeEnabledTools.count
+            Menu {
+                if !list.modelSupportsTools {
+                    Text(ChatWords.toolsModelUnsupported)
+                    Divider()
+                }
+                ForEach(list.groups) { group in
+                    let isOn = store.activeEnabledTools.contains(group.group)
+                    let title = ChatWords.toolGroupLabel(for: group.group)
+                    if group.ready {
+                        Button {
+                            Task { await store.setToolEnabled(group: group.group, enabled: !isOn) }
+                        } label: {
+                            if isOn {
+                                Label(title, systemImage: "checkmark")
+                            } else {
+                                Text(title)
+                            }
+                        }
+                        .disabled(!list.modelSupportsTools)
+                    } else if let hint = ChatWords.toolNeedsHint(for: group.needs) {
+                        Button {
+                            onOpenSettings()
+                        } label: {
+                            Text(verbatim: "\(title) \u{00b7} \(hint)")
+                        }
+                    }
+                }
+                Divider()
+                Text(ChatWords.toolsPrivacyNote)
+            } label: {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .glassGlyph(11, weight: .semibold)
+                        .accessibilityHidden(true)
+                    Text(activeCount > 0 ? "\(ChatWords.toolsMenuTitle) (\(activeCount))" : ChatWords.toolsMenuTitle)
+                        .lineLimit(1)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(isInputDisabled || store.isStreaming)
+            .accessibilityLabel(ChatWords.toolsMenuAccessibility)
+            .onAppear {
+                Task { await store.loadTools() }
+            }
         }
     }
 }

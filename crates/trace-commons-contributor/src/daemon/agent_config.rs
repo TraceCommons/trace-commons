@@ -199,6 +199,24 @@ pub(crate) fn schema() -> Value {
         "examples":[[{"tool":"codex","cwd":std::env::temp_dir(),"cli_options":"--sandbox workspace-write"}]],
         "description":"Upsert launch choices separately by canonical folder and agent; omitted entries are preserved. Each entry replaces that pair's model, trace-collection and CLI options, never an account. reset:true removes one pair so it inherits global CLI options. Saved choices apply to newly prepared coding sessions."
     }));
+    properties.insert("chat_tool_folders".into(), json!({
+        "type":"object",
+        "additionalProperties":false,
+        "properties":{
+            "add":{
+                "type":"object",
+                "required":["path"],
+                "additionalProperties":false,
+                "properties":{
+                    "path":{"type":"string","description":"Existing absolute folder path to allow for Gateway Chat file tools."},
+                    "display_name":{"type":"string","description":"Optional short display name for the folder."}
+                }
+            },
+            "remove":{"type":"string","description":"UUID of a configured chat tool folder to remove."}
+        },
+        "examples":[{"remove":"00000000-0000-0000-0000-000000000000"}],
+        "description":"Add or remove a local folder allowed for Gateway Chat file tools. Refuses root, home, and this app's state directories."
+    }));
     properties.insert("managed_cli_options".into(), json!({
         "type":"object",
         "properties":{
@@ -244,12 +262,16 @@ pub(crate) fn schema() -> Value {
     })
 }
 
-pub(crate) fn preview(settings: &DaemonSettings, patch: &Value) -> Result<Value, &'static str> {
+pub(crate) fn preview(
+    settings: &DaemonSettings,
+    patch: &Value,
+    state_dir: Option<&std::path::Path>,
+) -> Result<Value, &'static str> {
     let mut candidate = settings.clone();
     // `Ok(false)` on a non-empty patch is one of only retired keys: accepted
     // with nothing to change, as `set_settings` answers it, so it previews
     // as an empty change list below.
-    if !settings::apply_settings_object(&mut candidate, patch)?
+    if !settings::apply_settings_object_in(&mut candidate, patch, state_dir)?
         && !patch.as_object().is_some_and(|obj| !obj.is_empty())
     {
         return Err("no-known-setting-supplied");
@@ -310,7 +332,7 @@ mod tests {
             "object"
         );
         let patch = json!({"managed_cli_options":{"codex":"--model custom -c model_reasoning_effort=high"}});
-        let result = preview(&settings, &patch).unwrap();
+        let result = preview(&settings, &patch, None).unwrap();
         assert_eq!(result["applied"], false);
         assert!(
             result["changes"]
@@ -322,14 +344,16 @@ mod tests {
         assert!(
             preview(
                 &settings,
-                &json!({"managed_cli_options":{"codex":"-c model_provider=other"}})
+                &json!({"managed_cli_options":{"codex":"-c model_provider=other"}}),
+                None
             )
             .is_err()
         );
         assert!(
             preview(
                 &settings,
-                &json!({"managed_cli_options":{"future":"--flag"}})
+                &json!({"managed_cli_options":{"future":"--flag"}}),
+                None
             )
             .is_err()
         );
@@ -444,6 +468,7 @@ mod tests {
         let result = preview(
             &settings,
             &json!({"claude_root":"/private/new-sensitive-folder"}),
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -463,6 +488,7 @@ mod tests {
         let result = preview(
             &settings,
             &json!({"notify":{"verdicts_landed":false},"quiescence_secs":12}),
+            None,
         )
         .unwrap();
         let changes = result["changes"].as_array().unwrap();
@@ -494,14 +520,14 @@ mod tests {
             }),
             ..DaemonSettings::default()
         };
-        let result = preview(&settings, &json!({"quiescence_secs":12})).unwrap();
+        let result = preview(&settings, &json!({"quiescence_secs":12}), None).unwrap();
         assert!(!result.to_string().contains("sensitive"));
         assert_eq!(result["changes"].as_array().unwrap().len(), 1);
         assert_eq!(
             settings.near_ai_inference.as_ref().unwrap().key,
             "sk-sensitive-sentinel"
         );
-        assert!(preview(&settings, &json!({"near_ai_inference":null})).is_err());
+        assert!(preview(&settings, &json!({"near_ai_inference":null}), None).is_err());
     }
 
     /// The described ranges name the same keys `settings_ranges` serializes
@@ -529,11 +555,11 @@ mod tests {
     #[test]
     fn a_retired_keys_only_patch_previews_as_a_no_op() {
         let settings = DaemonSettings::default();
-        let result = preview(&settings, &json!({"max_uploads_per_day": 50})).unwrap();
+        let result = preview(&settings, &json!({"max_uploads_per_day": 50}), None).unwrap();
         assert_eq!(result["applied"], false);
         assert_eq!(result["changes"], json!([]));
         assert_eq!(
-            preview(&settings, &json!({})),
+            preview(&settings, &json!({}), None),
             Err("no-known-setting-supplied")
         );
     }
@@ -564,7 +590,7 @@ mod tests {
         ] {
             let settings = DaemonSettings::default();
             let before = serde_json::to_value(&settings).unwrap();
-            let error = preview(&settings, &patch).unwrap_err();
+            let error = preview(&settings, &patch, None).unwrap_err();
             assert!(!error.contains("secret"));
             assert_eq!(serde_json::to_value(&settings).unwrap(), before);
         }

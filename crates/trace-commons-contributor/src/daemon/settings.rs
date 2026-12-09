@@ -798,6 +798,10 @@ pub struct DaemonSettings {
     #[serde(default)]
     pub managed_folder_settings: Vec<crate::managed::folder::FolderSettings>,
 
+    /// Folders the user picked for Gateway Chat local file tools.
+    #[serde(default)]
+    pub chat_tool_folders: Vec<crate::daemon::chat::tools::folders::ChatToolFolder>,
+
     /// How many times each source declaration has been written through
     /// [`apply_settings_object`], by its settings key (`claude_source` for
     /// `claude_root` too). A shell compares two reads to tell that a
@@ -1465,6 +1469,7 @@ impl Default for DaemonSettings {
             managed_favorite_models: Vec::new(),
             managed_cli_options: Default::default(),
             managed_folder_settings: Default::default(),
+            chat_tool_folders: Vec::new(),
             source_revisions: BTreeMap::new(),
             notify: NotifyKinds::default(),
             verdicts_offer_pending: false,
@@ -2029,6 +2034,18 @@ pub fn apply_settings_object(
     settings: &mut DaemonSettings,
     params: &serde_json::Value,
 ) -> std::result::Result<bool, &'static str> {
+    apply_settings_object_in(settings, params, None)
+}
+
+/// [`apply_settings_object`] for a running daemon whose state directory is
+/// `state_dir`. A `chat_tool_folders` add is checked against that directory,
+/// and is refused when it is `None` (fail closed); a remove needs no
+/// directory.
+pub fn apply_settings_object_in(
+    settings: &mut DaemonSettings,
+    params: &serde_json::Value,
+    state_dir: Option<&std::path::Path>,
+) -> std::result::Result<bool, &'static str> {
     let obj = params.as_object().ok_or(ERR_SETTINGS_NOT_OBJECT)?;
     let mut changed = false;
     for (key, value) in obj {
@@ -2261,6 +2278,17 @@ pub fn apply_settings_object(
             }
             "managed_folder_settings" => {
                 crate::managed::folder::apply_patch(settings, value)?;
+            }
+            "chat_tool_folders" => {
+                use crate::daemon::chat::tools::folders;
+                // Only an add is checked against the forbidden dirs; a remove
+                // works without knowing them.
+                let forbidden = if value.get("add").is_some() {
+                    folders::forbidden_dirs(state_dir).map_err(|e| e.label())?
+                } else {
+                    Vec::new()
+                };
+                folders::apply_patch(&mut settings.chat_tool_folders, value, &forbidden)?;
             }
             "managed_cli_options" => {
                 let options = value.as_object().ok_or(ERR_SETTINGS_INVALID_VALUE)?;
