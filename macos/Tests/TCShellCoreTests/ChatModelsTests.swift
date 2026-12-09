@@ -162,7 +162,7 @@ final class ChatModelsTests: XCTestCase {
             "name": "list_files",
             "class": "read_only",
             "target": "f0/.",
-            "outcome": "ok"
+            "outcome": "ran"
           }
         }
         """
@@ -171,7 +171,7 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(toolMsg.role, "tool")
         XCTAssertEqual(toolMsg.turnId, "turn-1")
         XCTAssertEqual(toolMsg.tool?.name, "list_files")
-        XCTAssertEqual(toolMsg.tool?.outcome, "ok")
+        XCTAssertEqual(toolMsg.tool?.outcome, "ran")
         XCTAssertEqual(toolMsg.tool?.target, "f0/.")
 
         let assistantCallsJSON = """
@@ -221,11 +221,11 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertEqual(started.tool, "read_file")
         XCTAssertEqual(started.target, "f0/README.md")
 
-        let finishedFrame = #"{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ok","tool_message_id":"m2"}}"#
+        let finishedFrame = #"{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ran","tool_message_id":"m2"}}"#
         guard case .chatToolCallFinished(let finished) = DaemonDataEventParser.parse(finishedFrame) else {
             return XCTFail("expected chatToolCallFinished")
         }
-        XCTAssertEqual(finished.outcome, "ok")
+        XCTAssertEqual(finished.outcome, "ran")
         XCTAssertEqual(finished.toolMessageId, "m2")
     }
 

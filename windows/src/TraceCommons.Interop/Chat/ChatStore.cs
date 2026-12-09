@@ -114,6 +114,9 @@ public sealed class ChatStore : INotifyPropertyChanged
     private readonly List<ChatToolCallStarted> _runningToolCalls = new();
     private readonly Dictionary<string, List<ChatToolApprovalRequest>> _pendingApprovalsByThread = new(StringComparer.Ordinal);
     private readonly HashSet<string> _resolvingToolCalls = new(StringComparer.Ordinal);
+
+    /// <summary>The error label a failed resolve set, so a later successful resolve clears that error and no other.</summary>
+    private string? _resolveErrorLabel;
     private readonly Dictionary<string, ChatFailureKind> _failures = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, List<ChatStreamDelta>> _bufferedDeltas = new(StringComparer.Ordinal);
@@ -1485,10 +1488,17 @@ public sealed class ChatStore : INotifyPropertyChanged
         {
             await _client.ResolveToolCallAsync(callId, decision).ConfigureAwait(true);
             RemovePendingApproval(callId);
+            if (_resolveErrorLabel is not null && _inlineErrorLabel == _resolveErrorLabel)
+            {
+                _inlineErrorLabel = null;
+            }
+
+            _resolveErrorLabel = null;
         }
         catch (ChatCallException error)
         {
             _inlineErrorLabel = ExtractChatErrorLabel(error);
+            _resolveErrorLabel = _inlineErrorLabel;
         }
         finally
         {

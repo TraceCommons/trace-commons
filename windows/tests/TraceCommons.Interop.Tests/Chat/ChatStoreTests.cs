@@ -560,6 +560,35 @@ public sealed class ChatStoreTests
         Assert.Equal(2, rig.Daemon.CallsTo(ChatMethods.ResolveToolCall));
         Assert.Empty(store.ActivePendingApprovals);
         Assert.False(store.IsResolvingToolCall("call-1"));
+        Assert.Null(store.ErrorLabel);
+    }
+
+    /// <summary>
+    /// ChatStoreTests.swift test_approvalLifecycleFollowsEvents: a started
+    /// call shows as running, its approval card comes up, resolving takes the
+    /// card down, and the finished event takes the running line down.
+    /// </summary>
+    [Fact]
+    public async Task ApprovalLifecycleFollowsEvents()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        string thread = store.Threads.First().Id;
+        await store.OpenThreadAsync(thread);
+
+        await store.HandleEventAsync(Running("s-1", thread, "c-1"));
+        Assert.Equal(new[] { "c-1" }, store.ActiveRunningToolCalls.Select(c => c.CallId));
+
+        await store.HandleEventAsync(Approval("s-1", thread, "c-1"));
+        Assert.Equal(new[] { "c-1" }, store.ActivePendingApprovals.Select(a => a.CallId));
+
+        await store.ResolveToolCallAsync("c-1", ChatToolDecision.Allow);
+        Assert.Empty(store.ActivePendingApprovals);
+
+        await store.HandleEventAsync(new ChatEvent.ToolCallFinished(
+            new ChatToolCallFinished("s-1", thread, "c-1", "read_file", "ran", "m-tool-1")));
+        Assert.Empty(store.ActiveRunningToolCalls);
     }
 
     /// <summary>

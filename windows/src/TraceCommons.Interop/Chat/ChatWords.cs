@@ -323,11 +323,16 @@ public sealed class ChatWords
         _ => null,
     };
 
+    /// <summary>
+    /// <paramref name="outcome"/> is the daemon's ToolOutcome (ran, declined,
+    /// error, cancelled), or null while the call runs. Anything else,
+    /// including an empty or missing outcome, never reads as success.
+    /// </summary>
     public string ToolLineText(string tool, string? outcome) => outcome switch
     {
         null => Format(Word("tool_line_running"), ("tool", tool)),
-        "ok" => Format(Word("tool_line_done"), ("tool", tool)),
-        "denied" or "cancelled" => Format(Word("tool_line_declined"), ("tool", tool)),
+        "ran" => Format(Word("tool_line_done"), ("tool", tool)),
+        "declined" or "cancelled" => Format(Word("tool_line_declined"), ("tool", tool)),
         _ => Format(Word("tool_line_error"), ("tool", tool)),
     };
 
