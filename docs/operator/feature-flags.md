@@ -63,8 +63,12 @@ NEAR AI launcher, which the Gateway hosts on macOS when no Apps Manager is
 installed) and `chat_proof_seal` (owner, 2026-12-09). Each defaults true,
 every profile carries its capability, and none is in a `remote_enable` list:
 the validator refuses a default-true flag there, since a failed fetch must
-fail closed. A local choice (`near-ai feature-flags set <id> off`) still
-turns one off on one machine; turning one off everywhere takes a release.
+fail closed. A flag outside a profile's `remote_enable` resolves to its
+compiled default (subject to capabilities) and ignores any manifest value, and
+`near-ai feature-flags` refuses to sign or publish a manifest naming one
+(`feature-not-remote`). A local choice (`near-ai feature-flags set <id> off`)
+still turns one off on one machine; turning one off everywhere takes a
+release.
 
 Production builds use the production profile. Staging builds default to staging;
 the staging workflow also offers a testing profile. Testing uses the same staging

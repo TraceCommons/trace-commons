@@ -189,6 +189,17 @@ fn check_manifest(payload: &[u8], env: Environment) -> Result<feature_flags::Man
         "unknown-feature-flag"
     );
     let profile = feature_flags::profile_for_environment(env)?;
+    // A manifest reaches only `remote_enable`; any other flag is the build's
+    // default, so a value for one would be published and silently ignored
+    // (an operator turning off Chat, which ships on, would see nothing
+    // happen).
+    anyhow::ensure!(
+        manifest
+            .flags
+            .keys()
+            .all(|id| profile.remote_enable.contains(id)),
+        "feature-not-remote"
+    );
     let resolved = feature_flags::evaluate(&registry, &profile, Some(&manifest), now);
     anyhow::ensure!(
         manifest
@@ -336,6 +347,35 @@ pub(super) fn run(args: &FlagArgs, json: bool, directory: Option<PathBuf>) -> Re
 mod tests {
     use super::*;
     use clap::Parser;
+    /// A manifest naming a flag the profile does not let it reach is refused
+    /// before publishing: Chat ships on and is not a remote switch, so a
+    /// manifest turning it off would do nothing.
+    #[test]
+    fn a_manifest_naming_a_flag_outside_remote_enable_is_refused() {
+        let now = chrono::Utc::now();
+        let payload = |flags: serde_json::Value| {
+            serde_json::to_vec(&serde_json::json!({
+                "schema_version": 1,
+                "environment": "production",
+                "revision": 1,
+                "issued_at": now,
+                "expires_at": now + chrono::Duration::hours(1),
+                "flags": flags,
+            }))
+            .unwrap()
+        };
+        let refused = check_manifest(
+            &payload(serde_json::json!({"chat_main_experience": false})),
+            Environment::Production,
+        )
+        .unwrap_err();
+        assert_eq!(refused.to_string(), "feature-not-remote");
+        check_manifest(
+            &payload(serde_json::json!({"hermes_integration": false})),
+            Environment::Production,
+        )
+        .expect("a remote flag is accepted");
+    }
     #[test]
     fn cli_local_override_choices_are_explicit_and_default_is_not_false() {
         for (text, wanted) in [("on", Some(true)), ("off", Some(false)), ("default", None)] {

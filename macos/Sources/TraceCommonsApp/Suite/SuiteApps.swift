@@ -148,6 +148,10 @@ struct GatewayAppsScene: Scene {
     var body: some Scene {
         Window(AppsManagerWords.title, id: SuiteWindowID.appsManager) {
             AppsManagerView()
+                // Never restored at the next launch: on macOS 14, where the
+                // scene cannot be suppressed, a restored Apps window would
+                // stand in for the Monitor or Chat the launch opens.
+                .background(NonRestorableWindow())
                 .environmentObject(model)
                 .tint(GlassTokens.Color.purpleSoft.color)
                 .focusEffectDisabled()
@@ -156,6 +160,19 @@ struct GatewayAppsScene: Scene {
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: AppsManagerView.defaultSize.width, height: AppsManagerView.defaultSize.height)
         .windowResizability(.contentMinSize)
+    }
+}
+
+/// Marks its window as never restored by the system at the next launch.
+private struct NonRestorableWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.isRestorable = false
+        }
     }
 }
 

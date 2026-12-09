@@ -1654,6 +1654,10 @@ mod tests {
     /// a fixed label and `chat.sqlite` is never created.
     #[tokio::test]
     async fn chat_methods_refuse_and_touch_no_disk_while_the_flag_is_off() {
+        // On by default (registry 10): a daemon with no choice made has it.
+        let (_dir, s) = shared();
+        assert!(chat_enabled(&s), "on by default");
+        drop(s);
         // The flag is latched at daemon start: persist the choice, then load.
         let (_dir, store) = crate::config::tests_support::temp_store();
         crate::feature_flags::Runtime::for_store(&store)

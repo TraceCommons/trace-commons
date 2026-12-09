@@ -193,3 +193,47 @@ fn validate_refuses_unsafe_remote_enables() {
     // A flag without a class does not parse.
     assert!(serde_json::from_value::<Definition>(serde_json::json!({"description":"x","owner":"x","default":false,"required_capabilities":[],"timing":"live"})).is_err());
 }
+/// A flag outside `remote_enable` is the build's own decision: its compiled
+/// default, whatever a manifest says. A default-true flag must therefore be
+/// on with no manifest, and a manifest (even a valid one, even an old cached
+/// one) can neither turn it off nor turn on a default-false flag the profile
+/// does not let it reach. Before registry 10 no flag defaulted true, and
+/// `evaluate` blocked every flag missing from `remote_enable`, so the three
+/// flags 1.0.36 ships on would have evaluated off (2026-12-09 review).
+#[test]
+fn a_flag_outside_remote_enable_takes_its_compiled_default() {
+    let registry: Registry = serde_json::from_value(serde_json::json!({"schema_version":1,"registry_version":1,"flags":{
+        "shipped":{"description":"Fixture","owner":"tests","class":"product","default":true,"required_capabilities":["shipped-v1"],"timing":"next_start"},
+        "held":{"description":"Fixture","owner":"tests","class":"product","default":false,"required_capabilities":["held-v1"],"timing":"live"},
+        "uncapable":{"description":"Fixture","owner":"tests","class":"product","default":true,"required_capabilities":["missing"],"timing":"live"}
+    }})).unwrap();
+    let k = key();
+    let mut profile: Profile = serde_json::from_value(serde_json::json!({"schema_version":1,"registry_version":1,"environment":"staging","capabilities":["shipped-v1","held-v1"],"remote_enable":[],"signing_keys":[]})).unwrap();
+    profile.signing_keys.insert(public_hex(&k));
+    registry.validate(&profile).unwrap();
+
+    let none = evaluate(&registry, &profile, None, now());
+    assert!(none["shipped"].enabled);
+    assert!(!none["shipped"].capability_blocked);
+    assert!(!none["held"].enabled);
+    assert!(
+        !none["uncapable"].enabled,
+        "a default never beats a missing capability"
+    );
+    assert!(none["uncapable"].capability_blocked);
+
+    let mut doc = raw();
+    doc["flags"] = serde_json::json!({"shipped": false, "held": true});
+    let manifest = parse_manifest(
+        &sign(&k, &serde_json::to_string(&doc).unwrap()),
+        &profile,
+        now(),
+    )
+    .unwrap();
+    let with = evaluate(&registry, &profile, Some(&manifest), now());
+    assert!(
+        with["shipped"].enabled,
+        "a manifest cannot turn off a flag it may not reach"
+    );
+    assert!(!with["held"].enabled, "nor turn one on");
+}
