@@ -34,6 +34,12 @@ public sealed partial class SettingsView : UserControl
         LegacyOfferView.Offer = LegacyOffer;
         ManagedTerminalHost.Content = new ManagedTerminalPicker(host);
         ManagedFavoritesHost.Content = new ManagedFavoritesCard(host);
+
+        // Gateway Chat tools, under the favourite models as on the Mac
+        // (PrivateAISection.swift:66-68).
+        BodyPrivateAI.Children.Insert(
+            BodyPrivateAI.Children.IndexOf(ManagedFavoritesHost) + 1,
+            new global::TraceCommons.App.Controls.Settings.ChatToolsSettingsSection(host, () => SettingsOwnerHandle));
         BodySavedAccounts.Children.Add(new ManagedSessionsView(host, savedAccounts: true));
         PrivateAILedgerFeedHost.Content = new PrivateAILedgerFeedCard(host);
         InitializeShellSwitches();

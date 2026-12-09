@@ -354,11 +354,24 @@ final class ChatStoreTests: XCTestCase {
         // No `run()`: the `done` event never reaches the store.
         await store.send(promptOverride: "Never reports done")
         XCTAssertTrue(store.isStreaming)
+        let streamId = try XCTUnwrap(store.activeStreamId)
+        let threadId = try XCTUnwrap(store.activeThread?.id)
+        await store.handleEvent(.chatToolCallStarted(DaemonData.ChatToolCallStarted(
+            streamId: streamId, threadId: threadId, messageId: "m-x", callId: "c-stale",
+            tool: "edit_file", group: "files", class: "write_confirmable", target: "f0/a.rs")))
+        await store.handleEvent(.chatToolApprovalRequested(DaemonData.ChatToolApprovalRequest(
+            streamId: streamId, threadId: threadId, callId: "c-stale", tool: "edit_file",
+            action: "edit_file", class: "write_confirmable", target: "f0/a.rs",
+            offerAllowForChat: false, preview: .unsupported(kind: "x"))))
+        XCTAssertFalse(store.activeRunningToolCalls.isEmpty)
+        XCTAssertNotNil(store.pendingApprovalsByThread[threadId])
         await store.stopStreaming()
         XCTAssertTrue(store.isStopping)
 
         try await waitForChat { !store.isStopping }
         XCTAssertFalse(store.isStreaming)
+        XCTAssertTrue(store.activeRunningToolCalls.isEmpty)
+        XCTAssertNil(store.pendingApprovalsByThread[threadId])
         XCTAssertNotEqual(store.latestAssistantMessage?.status, .streaming)
     }
 
@@ -509,6 +522,25 @@ final class ChatStoreTests: XCTestCase {
         store.clearSignInRequiredError()
         XCTAssertFalse(store.isSignInRequiredError)
         XCTAssertNil(store.inlineErrorLabel)
+    }
+
+    func test_resolveToolCallFailureKeepsCard() async {
+        final class FailResolve: DaemonTransport, @unchecked Sendable {
+            func call(_ method: String, params _: String) -> String {
+                #"{"ok":false,"error":{"code":"unreachable","message":"chat-daemon-unreachable"}}"#
+            }
+        }
+        let client = LiveDaemonClient(transport: FailResolve())
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        store.attach(client)
+        let approval = DaemonData.ChatToolApprovalRequest(
+            streamId: "s-1", threadId: "t-1", callId: "c-1", tool: "edit_file",
+            action: "edit_file", class: "write_confirmable", target: "f0/a.rs",
+            offerAllowForChat: false, preview: .unsupported(kind: "x"))
+        await store.handleEvent(.chatToolApprovalRequested(approval))
+        await store.resolveToolCall(callId: "c-1", decision: .allow)
+        XCTAssertEqual(store.pendingApprovalsByThread["t-1"]?.map(\.callId), ["c-1"])
+        XCTAssertNotNil(store.inlineErrorLabel)
     }
 
     func test_approvalLifecycleFollowsEvents() async throws {

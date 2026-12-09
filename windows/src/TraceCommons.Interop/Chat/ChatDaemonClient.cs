@@ -125,6 +125,13 @@ public sealed class ChatDaemonClient
             ChatRequests.SetChatToolFolders(add, remove),
             e => ChatJson.Checked(e, "set_settings", () => ChatJson.OptArray(e, "chat_tool_folders", "set_settings", ChatToolFolder.Decode) ?? Array.Empty<ChatToolFolder>()));
 
+    /// <summary>The folders picked for chat tools, with their paths, from <c>get_settings</c>.</summary>
+    public Task<IReadOnlyList<ChatToolFolder>> GetChatToolFoldersAsync() =>
+        Call(
+            "get_settings",
+            "{}",
+            e => ChatJson.Checked(e, "get_settings", () => ChatJson.OptArray(e, "chat_tool_folders", "get_settings", ChatToolFolder.Decode) ?? Array.Empty<ChatToolFolder>()));
+
     private async Task<T> Call<T>(string method, string paramsJson, Func<JsonElement, T> decode)
     {
         DaemonResponse response;

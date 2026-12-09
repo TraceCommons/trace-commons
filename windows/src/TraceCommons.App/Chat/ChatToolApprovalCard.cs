@@ -13,6 +13,9 @@ namespace TraceCommons.App.Chat;
 /// </summary>
 internal sealed class ChatToolApprovalCard
 {
+    private readonly System.Collections.Generic.List<Button> _actions = new();
+    private readonly TextBox _feedback;
+
     public ChatToolApprovalCard(
         ChatWords words,
         ChatToolApprovalRequest request,
@@ -29,7 +32,7 @@ internal sealed class ChatToolApprovalCard
             stack.Children.Add(preview);
         }
 
-        var feedback = new TextBox
+        var feedback = _feedback = new TextBox
         {
             PlaceholderText = words.Word("approval_deny_reason_placeholder"),
             FontSize = GlassTokens.Type.Caption.Size,
@@ -37,27 +40,27 @@ internal sealed class ChatToolApprovalCard
         stack.Children.Add(feedback);
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S3 };
-        actions.Children.Add(ChatLook.PrimaryButton(
+        actions.Children.Add(Track(ChatLook.PrimaryButton(
             new TextBlock { Text = words.Word("approval_allow") },
             words.Word("approval_allow"),
-            () => onResolve(ChatToolDecision.Allow)));
+            () => onResolve(ChatToolDecision.Allow))));
 
         if (request.OfferAllowForChat)
         {
-            actions.Children.Add(ChatLook.InlineButton(
+            actions.Children.Add(Track(ChatLook.InlineButton(
                 new TextBlock { Text = words.Word("approval_allow_for_chat") },
                 words.Word("approval_allow_for_chat"),
-                () => onResolve(ChatToolDecision.AllowForChat)));
+                () => onResolve(ChatToolDecision.AllowForChat))));
         }
 
-        actions.Children.Add(ChatLook.InlineButton(
+        actions.Children.Add(Track(ChatLook.InlineButton(
             ChatLook.Text(words.Word("approval_deny"), GlassTokens.Type.Label, "TcStatusOutsideTextBrush", weight: 600),
             words.Word("approval_deny"),
             () =>
             {
                 string trimmed = feedback.Text.Trim();
                 onResolve(ChatToolDecision.Deny(trimmed.Length == 0 ? null : trimmed));
-            }));
+            })));
 
         stack.Children.Add(actions);
 
@@ -67,6 +70,28 @@ internal sealed class ChatToolApprovalCard
     }
 
     public FrameworkElement Root { get; }
+
+    /// <summary>The typed Deny reason, carried into a card rebuilt for a new theme.</summary>
+    public string DenyReason
+    {
+        get => _feedback.Text;
+        set => _feedback.Text = value;
+    }
+
+    /// <summary>Turns the actions off while a decision is out to the daemon, and back on if it failed.</summary>
+    public void SetBusy(bool busy)
+    {
+        foreach (Button button in _actions)
+        {
+            button.IsEnabled = !busy;
+        }
+    }
+
+    private Button Track(Button button)
+    {
+        _actions.Add(button);
+        return button;
+    }
 
     private static FrameworkElement? BuildPreview(ChatToolApprovalPreview preview)
     {

@@ -113,6 +113,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private readonly HashSet<string> _pendingEnabledTools = new(StringComparer.Ordinal);
     private readonly List<ChatToolCallStarted> _runningToolCalls = new();
     private readonly Dictionary<string, List<ChatToolApprovalRequest>> _pendingApprovalsByThread = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _resolvingToolCalls = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ChatFailureKind> _failures = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, List<ChatStreamDelta>> _bufferedDeltas = new(StringComparer.Ordinal);
@@ -1459,22 +1460,39 @@ public sealed class ChatStore : INotifyPropertyChanged
         Publish();
     }
 
+    /// <summary>Whether a resolve for <paramref name="callId"/> is out to the daemon; its card's actions wait.</summary>
+    public bool IsResolvingToolCall(string callId) => _resolvingToolCalls.Contains(callId);
+
+    /// <summary>The call ids whose resolve is out to the daemon, in ordinal order.</summary>
+    public IReadOnlyList<string> ResolvingToolCallIds => _resolvingToolCalls.OrderBy(id => id, StringComparer.Ordinal).ToArray();
+
+    /// <summary>
+    /// Sends an approval card's decision. The card stays up until the daemon
+    /// answers: a call that fails never reached it, so the daemon still waits
+    /// and the card stays, with the error. Any answer, <c>resolved</c> or not,
+    /// means the daemon no longer waits on it, and the card goes. A second
+    /// decision while one is out is dropped.
+    /// </summary>
     public async Task ResolveToolCallAsync(string callId, ChatToolDecision decision)
     {
-        if (!_hasClient)
+        if (!_hasClient || !_resolvingToolCalls.Add(callId))
         {
             return;
         }
 
-        RemovePendingApproval(callId);
         Publish();
         try
         {
             await _client.ResolveToolCallAsync(callId, decision).ConfigureAwait(true);
+            RemovePendingApproval(callId);
         }
         catch (ChatCallException error)
         {
             _inlineErrorLabel = ExtractChatErrorLabel(error);
+        }
+        finally
+        {
+            _resolvingToolCalls.Remove(callId);
             Publish();
         }
     }
@@ -1598,6 +1616,10 @@ public sealed class ChatStore : INotifyPropertyChanged
                     await ReconcileStoppedStream(streamId).ConfigureAwait(true);
                 }
 
+                // Finished events may have been dropped: only the stream
+                // still running can have a tool call out or a card the
+                // daemon waits on.
+                ClearToolState(streamId => streamId != _activeStreamId);
                 break;
         }
     }
@@ -1641,6 +1663,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamDone(ChatStreamDone done)
     {
+        ClearToolState(streamId => streamId == done.StreamId);
         int index = _messages.FindIndex(m => m.Id == done.MessageId);
         if (index < 0)
         {
@@ -1687,6 +1710,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamError(ChatStreamError error)
     {
+        ClearToolState(streamId => streamId == error.StreamId);
         int index = _messages.FindIndex(m => m.Id == error.MessageId);
         if (index < 0)
         {
@@ -2050,7 +2074,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         nameof(ReceiptMessageId), nameof(Receipt), nameof(EarlierRounds), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
         nameof(CanToggleCollectTrace), nameof(ActiveModelId), nameof(ActiveModelDisplayName), nameof(ActiveTier),
         nameof(LatestAssistantMessage), nameof(ToolList), nameof(ActiveEnabledTools),
-        nameof(ActiveRunningToolCalls), nameof(ActivePendingApprovals),
+        nameof(ActiveRunningToolCalls), nameof(ActivePendingApprovals), nameof(ResolvingToolCallIds),
     };
 
     private Dictionary<string, object?> Snapshot()
@@ -2096,7 +2120,23 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(ActiveEnabledTools)] = ActiveEnabledTools;
         values[nameof(ActiveRunningToolCalls)] = ActiveRunningToolCalls;
         values[nameof(ActivePendingApprovals)] = ActivePendingApprovals;
+        values[nameof(ResolvingToolCallIds)] = ResolvingToolCallIds;
         return values;
+    }
+
+    /// <summary>Takes down the running tool lines and approval cards of every stream <paramref name="ended"/> matches.</summary>
+    private void ClearToolState(Func<string, bool> ended)
+    {
+        _runningToolCalls.RemoveAll(c => ended(c.StreamId));
+        foreach (string threadId in _pendingApprovalsByThread.Keys.ToList())
+        {
+            List<ChatToolApprovalRequest> list = _pendingApprovalsByThread[threadId];
+            list.RemoveAll(a => ended(a.StreamId));
+            if (list.Count == 0)
+            {
+                _pendingApprovalsByThread.Remove(threadId);
+            }
+        }
     }
 
     private void RemovePendingApproval(string callId)

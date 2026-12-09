@@ -275,6 +275,7 @@ public sealed class ChatPresentationTests
             case ChatMethods.GetThread: Assert.Equal(2, ChatThread.Decode(result).Messages.Count); break;
             case ChatMethods.CreateThread or ChatMethods.UpdateThread: ChatThread.DecodeEnvelope(result); break;
             case ChatMethods.GetReceipt: Assert.True(ChatReceiptLookup.Decode(result).Receipt!.IsVerifiedTee); break;
+            case ChatMethods.ListTools: Assert.Equal(3, ChatToolList.Decode(result).Groups.Count); break;
             default: Assert.Equal(System.Text.Json.JsonValueKind.Object, result.ValueKind); break;
         }
     }

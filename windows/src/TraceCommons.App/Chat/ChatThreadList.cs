@@ -34,6 +34,14 @@ internal sealed class ChatTranscript
     private readonly Border _jump = new();
     private readonly ScrollGlide _glide;
     private readonly Dictionary<string, TurnRow> _rows = new();
+
+    // Tool lines and approval cards are kept by id like the turns, so a
+    // refresh neither strips the rows after them nor resets a card's typed
+    // Deny reason and focus (checklist O2).
+    private readonly Dictionary<string, (ChatToolResultView? Tool, string Content, UIElement Line)> _toolLines = new();
+    private readonly Dictionary<string, (ChatToolCallStarted Call, UIElement Line)> _runningLines = new();
+    private readonly Dictionary<string, ChatToolApprovalCard> _approvalCards = new();
+    private string? _toolTheme;
     private readonly ChatScrollFollow _follow = new();
     private int _count = -1;
     private bool? _jumpTheme;
@@ -119,6 +127,18 @@ internal sealed class ChatTranscript
         };
     }
 
+    private UIElement BuildRunningLine(ChatToolCallStarted call)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
+        line.Children.Add(ChatLook.Text(_context.Words.ToolLineText(call.Tool, null), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
+        if (!string.IsNullOrEmpty(call.Target))
+        {
+            line.Children.Add(ChatLook.Text(call.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
+        }
+
+        return line;
+    }
+
     public FrameworkElement Root => _root;
 
     /// <summary>Brings the transcript up to the store's messages, running tool lines, and pending approvals.</summary>
@@ -135,12 +155,57 @@ internal sealed class ChatTranscript
             _rows.Remove(gone);
         }
 
-        var order = new List<UIElement>(messages.Count + (runningToolCalls?.Count ?? 0) + (pendingApprovals?.Count ?? 0));
+        foreach (string gone in _toolLines.Keys.Where(id => !keep.Contains(id)).ToList())
+        {
+            _toolLines.Remove(gone);
+        }
+
+        var running = new HashSet<string>((runningToolCalls ?? System.Array.Empty<ChatToolCallStarted>()).Select(c => c.CallId));
+        foreach (string gone in _runningLines.Keys.Where(id => !running.Contains(id)).ToList())
+        {
+            _runningLines.Remove(gone);
+        }
+
+        var pending = new HashSet<string>((pendingApprovals ?? System.Array.Empty<ChatToolApprovalRequest>()).Select(a => a.CallId));
+        foreach (string gone in _approvalCards.Keys.Where(id => !pending.Contains(id)).ToList())
+        {
+            _approvalCards.Remove(gone);
+        }
+
+        // The theme is part of every cached line's key, as in TurnRow: each
+        // brush is drawn from the theme in force when a line is built. A card
+        // rebuilt for a new theme keeps its typed Deny reason.
+        string theme = $"{ThemeBrushes.Dark}|{SystemSettingWatch.HighContrast}";
+        var carriedReasons = new Dictionary<string, string>();
+        if (_toolTheme != theme)
+        {
+            _toolTheme = theme;
+            foreach (KeyValuePair<string, ChatToolApprovalCard> entry in _approvalCards)
+            {
+                carriedReasons[entry.Key] = entry.Value.DenyReason;
+            }
+
+            _toolLines.Clear();
+            _runningLines.Clear();
+            _approvalCards.Clear();
+        }
+
+        var order = new List<UIElement>(messages.Count + running.Count + pending.Count);
         foreach (ChatMessage message in messages)
         {
             if (message.Role == "tool")
             {
-                order.Add(BuildToolResultLine(message));
+                // Rebuilt only when what it draws changed: a refetch hands
+                // back new records for the same lines.
+                if (!_toolLines.TryGetValue(message.Id, out (ChatToolResultView? Tool, string Content, UIElement Line) tool)
+                    || !Equals(tool.Tool, message.Tool)
+                    || tool.Content != message.Content)
+                {
+                    tool = (message.Tool, message.Content, BuildToolResultLine(message));
+                    _toolLines[message.Id] = tool;
+                }
+
+                order.Add(tool.Line);
                 continue;
             }
 
@@ -166,14 +231,13 @@ internal sealed class ChatTranscript
         {
             foreach (ChatToolCallStarted call in runningToolCalls)
             {
-                var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
-                line.Children.Add(ChatLook.Text(_context.Words.ToolLineText(call.Tool, null), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
-                if (!string.IsNullOrEmpty(call.Target))
+                if (!_runningLines.TryGetValue(call.CallId, out (ChatToolCallStarted Call, UIElement Line) line) || !Equals(line.Call, call))
                 {
-                    line.Children.Add(ChatLook.Text(call.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
+                    line = (call, BuildRunningLine(call));
+                    _runningLines[call.CallId] = line;
                 }
 
-                order.Add(line);
+                order.Add(line.Line);
             }
         }
 
@@ -181,11 +245,27 @@ internal sealed class ChatTranscript
         {
             foreach (ChatToolApprovalRequest req in pendingApprovals)
             {
-                string callId = req.CallId;
-                order.Add(new ChatToolApprovalCard(
-                    _context.Words,
-                    req,
-                    decision => _ = _context.Store.ResolveToolCallAsync(callId, decision)).Root);
+                // One card per call for as long as the call waits: the
+                // daemon never changes what a call asks.
+                if (!_approvalCards.TryGetValue(req.CallId, out ChatToolApprovalCard? card))
+                {
+                    string callId = req.CallId;
+                    card = new ChatToolApprovalCard(
+                        _context.Words,
+                        req,
+                        decision => _ = _context.Store.ResolveToolCallAsync(callId, decision));
+                    if (carriedReasons.TryGetValue(req.CallId, out string? reason))
+                    {
+                        card.DenyReason = reason;
+                    }
+
+                    _approvalCards[req.CallId] = card;
+                }
+
+                // While a decision is out the actions wait; a failed one
+                // turns them back on with the typed reason still there.
+                card.SetBusy(_context.Store.IsResolvingToolCall(req.CallId));
+                order.Add(card.Root);
             }
         }
 
@@ -231,39 +311,6 @@ internal sealed class ChatTranscript
         }
 
         RefreshJump();
-    }
-
-    private UIElement BuildToolResultLine(ChatMessage message)
-    {
-        string toolName = message.Tool?.Name ?? string.Empty;
-        string outcome = message.Tool?.Outcome ?? "ok";
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
-        header.Children.Add(ChatLook.Text(_context.Words.ToolLineText(toolName, outcome), GlassTokens.Type.Caption, "TcInkSecondaryBrush"));
-        if (!string.IsNullOrEmpty(message.Tool?.Target))
-        {
-            header.Children.Add(ChatLook.Text(message.Tool!.Target!, GlassTokens.Type.Mono, "TcInkTertiaryBrush"));
-        }
-
-        if (string.IsNullOrEmpty(message.Content))
-        {
-            return header;
-        }
-
-        TextBlock body = ChatLook.Text(message.Content, GlassTokens.Type.Mono, "TcInkPrimaryBrush", wrap: false);
-        body.IsTextSelectionEnabled = true;
-        return new Expander
-        {
-            Header = header,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = new ScrollViewer
-            {
-                Content = body,
-                MaxHeight = 220,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            },
-        };
     }
 
     private void RefreshJump()

@@ -170,7 +170,7 @@ struct ChatToolsSettingsSection: View {
                 }
                 .buttonStyle(GlassButtonStyle(.primary, small: true))
                 .disabled(busy || client == nil || input.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel(ChatWords.approvalAllow)
+                .accessibilityLabel(kind == "github" ? ChatWords.toolGroupGithub : ChatWords.toolGroupWeb)
             }
         }
     }

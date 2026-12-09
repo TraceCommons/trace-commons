@@ -123,6 +123,8 @@ final class ChatStore {
     /// Chat tools state.
     private(set) var toolList: DaemonData.ChatToolList?
     private(set) var pendingEnabledTools: Set<String> = []
+    /// Calls whose approval decision is awaiting the daemon: a second tap is ignored.
+    private var resolvingCallIds: Set<String> = []
     private(set) var runningToolCalls: [DaemonData.ChatToolCallStarted] = []
     private(set) var pendingApprovalsByThread: [String: [DaemonData.ChatToolApprovalRequest]] = [:]
 
@@ -456,10 +458,11 @@ final class ChatStore {
     }
 
     func resolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async {
-        guard let client else { return }
-        removePendingApproval(callId: callId)
+        guard let client, resolvingCallIds.insert(callId).inserted else { return }
+        defer { resolvingCallIds.remove(callId) }
         do {
             _ = try await client.chatResolveToolCall(callId: callId, decision: decision)
+            removePendingApproval(callId: callId)
         } catch {
             inlineErrorLabel = Self.extractChatErrorLabel(error)
         }
@@ -1393,6 +1396,10 @@ final class ChatStore {
 
     /// Forgets the owned stream: no stream, not stopping, no stop timer.
     private func clearStreamState() {
+        if let streamId = activeStreamId {
+            runningToolCalls.removeAll { $0.streamId == streamId }
+            clearPendingApprovals(streamId: streamId)
+        }
         activeStreamId = nil
         activeStreamMessageId = nil
         isStopping = false
