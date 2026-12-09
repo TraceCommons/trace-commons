@@ -409,9 +409,12 @@ struct MonitorCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Self.newChatKey), modifiers: Self.tabModifiers)
             }
         }
-        // File > Open Apps Manager (fork), while the Apps Manager is installed.
-        CommandGroup(after: .newItem) {
-            OpenAppsManagerMenuItem()
+        // File > Open Apps Manager (fork), while `near_ai_apps_suite` is on
+        // and the Apps Manager is installed.
+        if chatMenu.suiteEnabled {
+            CommandGroup(after: .newItem) {
+                OpenAppsManagerMenuItem()
+            }
         }
         CommandGroup(after: .sidebar) {
             if chatMenu.enabled {
@@ -527,14 +530,21 @@ final class PrivateInferenceMenuItem: ObservableObject {
 @MainActor
 final class ChatPrimaryMenuState: ObservableObject {
     @Published private(set) var enabled: Bool
+    @Published private(set) var suiteEnabled: Bool
     private var watch: AnyCancellable?
+    private var suiteWatch: AnyCancellable?
 
     init(model: AppModel) {
         enabled = model.chatMainExperienceEnabled
+        suiteEnabled = model.nearAiAppsSuiteEnabled
         watch = model.$featureFlags
             .map { $0?.isEnabled("chat_main_experience") ?? false }
             .removeDuplicates()
             .sink { [weak self] on in self?.enabled = on }
+        suiteWatch = model.$featureFlags
+            .map { $0?.isEnabled(NearAISuite.suiteFlagID) ?? false }
+            .removeDuplicates()
+            .sink { [weak self] on in self?.suiteEnabled = on }
     }
 }
 
@@ -618,6 +628,21 @@ private struct Launcher: View {
             .onChange(of: snap.creditArrivalCount) { _, count in
                 if count > 0 { DockCreditAnimator.shared.celebrate() }
             }
+            .onChange(of: snap.suiteEnabled, initial: true) { _, suiteEnabled in
+                syncSuiteHandoff(suiteEnabled: suiteEnabled)
+            }
+    }
+
+    @MainActor
+    private func syncSuiteHandoff(suiteEnabled: Bool) {
+        if NearAISuite.drawsSharedSurfaces(suiteEnabled: suiteEnabled) {
+            SuiteStatusItem.showOwn()
+            EdgeRailController.shared.attach(model: model, navigation: navigation)
+        } else {
+            EdgeRailController.shared.detach()
+            SuiteStatusItem.hideOwn()
+            NearAISuite.startAppsManagerInBackground()
+        }
     }
 
     @MainActor
@@ -649,16 +674,9 @@ private struct Launcher: View {
         }
         appDelegate.compute = compute
         appDelegate.model = model
-        // The edge rail, if the contributor turned it on in Settings. With
-        // the Apps Manager on this Mac the rail and the menu-bar item are
-        // its own (fork, Ron 2026-12-08): this app draws neither and makes
-        // sure the Apps Manager is running.
-        if NearAISuite.drawsSharedSurfaces {
-            EdgeRailController.shared.attach(model: model, navigation: navigation)
-        } else {
-            SuiteStatusItem.hideOwn()
-            NearAISuite.startAppsManagerInBackground()
-        }
+        // Fail closed at startup: keep Gateway's own rail until runtime flags
+        // confirm `near_ai_apps_suite` is enabled (`syncSuiteHandoff`).
+        EdgeRailController.shared.attach(model: model, navigation: navigation)
         navigation.registerServiceStart { startServices() }
         activateServices()
         // The only thing a digest action may do is open the Monitor at

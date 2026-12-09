@@ -662,6 +662,7 @@ final class MenuBarLabelModel: ObservableObject {
         /// Whether Chat-or-Monitor is known (`AppModel.launchChatPrimary`), so
         /// a held request does not open the Monitor before the flags say.
         let chatPrimaryKnown: Bool
+        let suiteEnabled: Bool
         let creditArrivalCount: Int
         let available: Bool
         let decisionsOwed: Int?
@@ -676,6 +677,7 @@ final class MenuBarLabelModel: ObservableObject {
                 launchOpening: model.launchOpening,
                 onboardingKnown: model.onboardingKnown,
                 chatPrimaryKnown: model.launchChatPrimary != nil,
+                suiteEnabled: model.nearAiAppsSuiteEnabled,
                 creditArrivalCount: model.creditArrivalCount,
                 available: model.startup == .running,
                 decisionsOwed: model.decisionsOwed,

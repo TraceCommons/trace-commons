@@ -12,6 +12,7 @@ struct ChatThreadView: View {
     let inspectedMessageId: String?
     let onRegenerate: (String) -> Void
     let onInspectReceipt: (String) -> Void
+    var showsProofSeal: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var follow = ChatScrollFollow()
@@ -31,6 +32,7 @@ struct ChatThreadView: View {
                                     message: message,
                                     isStreaming: isStreaming,
                                     isInspected: inspectedMessageId == message.id,
+                                    showsProofSeal: showsProofSeal,
                                     onRegenerate: { onRegenerate(message.id) },
                                     onInspectReceipt: { onInspectReceipt(message.id) })
                                     .id(message.id)
@@ -154,6 +156,7 @@ private struct ChatAssistantTurnRow: View {
     let message: DaemonData.ChatMessage
     let isStreaming: Bool
     let isInspected: Bool
+    let showsProofSeal: Bool
     let onRegenerate: () -> Void
     let onInspectReceipt: () -> Void
 
@@ -173,6 +176,10 @@ private struct ChatAssistantTurnRow: View {
 
     private var pillLabel: String {
         ChatTierTone.pillLabel(tier: effectiveTier, proof: proofLabel)
+    }
+
+    private var pillTone: GlassTag.Tone {
+        ChatTierTone.tagTone(tier: effectiveTier, proof: proofLabel)
     }
 
     var body: some View {
@@ -266,7 +273,11 @@ private struct ChatAssistantTurnRow: View {
 
             if message.receiptSummary != nil || message.status == .complete {
                 Button(action: onInspectReceipt) {
-                    ChatProofTag(proof: ChatProof(label: proofLabel, tier: effectiveTier))
+                    if showsProofSeal {
+                        ChatProofTag(proof: ChatProof(label: proofLabel, tier: effectiveTier))
+                    } else {
+                        GlassTag(pillLabel, tone: pillTone)
+                    }
                 }
                 .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(

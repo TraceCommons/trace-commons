@@ -40,7 +40,7 @@ struct EdgeRailView: View {
     }
 
     /// Whether the Chat peek is on the rail (`chat_main_experience`).
-    private var chat: Bool { model.chatMainExperienceEnabled || AppRole.current == .appsManager }
+    private var chat: Bool { model.chatMainExperienceEnabled }
     /// Whether the pointer is over the rail.
     @State private var hovering = false
     /// The peek drawn: the selected one, or Private AI's when it is gone.

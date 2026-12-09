@@ -261,3 +261,35 @@ fn feature_profile_export_matches_the_core() {
         trace_commons_contributor::feature_flags::build_profile_identity().unwrap()
     );
 }
+
+#[test]
+fn feature_profile_capability_getter_matches_embedded_profile() {
+    use std::ffi::CString;
+    use trace_commons_contributor_ffi::tc_feature_profile_has_capability;
+
+    unsafe {
+        assert_eq!(tc_feature_profile_has_capability(std::ptr::null()), 0);
+        let empty = CString::new("").unwrap();
+        assert_eq!(tc_feature_profile_has_capability(empty.as_ptr()), 0);
+        let unknown = CString::new("nonexistent_cap").unwrap();
+        assert_eq!(tc_feature_profile_has_capability(unknown.as_ptr()), 0);
+
+        let chat = CString::new("chat_main_experience_v1").unwrap();
+        assert_eq!(tc_feature_profile_has_capability(chat.as_ptr()), 1);
+
+        let expected_suite = i32::from(channel::CHANNEL == "staging");
+        for cap in ["near_ai_apps_suite_v1", "chat_proof_seal_v1"] {
+            let c_cap = CString::new(cap).unwrap();
+            assert_eq!(
+                tc_feature_profile_has_capability(c_cap.as_ptr()),
+                expected_suite
+            );
+            assert_eq!(
+                tc_feature_profile_has_capability(c_cap.as_ptr()),
+                i32::from(
+                    trace_commons_contributor::feature_flags::build_profile_has_capability(cap)
+                )
+            );
+        }
+    }
+}

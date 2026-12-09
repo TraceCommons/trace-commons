@@ -318,16 +318,32 @@ struct SuiteMenuApps: View {
 /// This takes that item off the menu bar and leaves the label running.
 @MainActor
 enum SuiteStatusItem {
-    static func hideOwn(attempt: Int = 0) {
+    private static var hidden = false
+
+    private static func statusItems() -> [NSStatusItem] {
         let selector = NSSelectorFromString("statusItem")
-        let items = NSApp.windows
+        return NSApp.windows
             .filter { $0.className.contains("StatusBarWindow") && $0.responds(to: selector) }
             .compactMap { $0.value(forKey: "statusItem") as? NSStatusItem }
+    }
+
+    static func hideOwn(attempt: Int = 0) {
+        hidden = true
+        let items = statusItems()
         items.forEach { $0.isVisible = false }
         // The item may not exist yet on the first turn of the launch.
         if items.isEmpty, attempt < 20 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { hideOwn(attempt: attempt + 1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                guard hidden else { return }
+                hideOwn(attempt: attempt + 1)
+            }
         }
+    }
+
+    static func showOwn() {
+        guard hidden else { return }
+        hidden = false
+        statusItems().forEach { $0.isVisible = true }
     }
 }
 

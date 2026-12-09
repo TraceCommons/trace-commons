@@ -123,7 +123,8 @@ struct ChatWindowView: View {
                     fallbackSummary: inspectedFallbackSummary,
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
-                    onOpenLedger: { OpenMonitor.request(.inference) })
+                    onOpenLedger: { OpenMonitor.request(.inference) },
+                    showsProofSeal: model.chatProofSealEnabled)
                     .padding(.leading, GlassTokens.Space.paneGap)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
@@ -250,7 +251,8 @@ struct ChatWindowView: View {
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
                     onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
-                    threadTitle: store.activeThread?.title)
+                    threadTitle: store.activeThread?.title,
+                    showsProofSeal: model.chatProofSealEnabled)
 
                 statusBannerLayer
 
@@ -281,7 +283,8 @@ struct ChatWindowView: View {
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
-                            })
+                            },
+                            showsProofSeal: model.chatProofSealEnabled)
                         .id(store.activeThread?.id)
                     }
                 }

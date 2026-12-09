@@ -27,6 +27,8 @@ struct ChatTopBarView: View {
     let onOpenMonitor: () -> Void
     /// The open conversation's title, drawn in the Chat app's header.
     var threadTitle: String? = nil
+    /// Whether `chat_proof_seal` is enabled.
+    var showsProofSeal: Bool = false
 
     /// The Chat app says nothing under its top bar when Temporary is on:
     /// the toggle's own state and tooltip carry it (Ron, 2026-12-08).
@@ -82,13 +84,27 @@ struct ChatTopBarView: View {
                 Spacer(minLength: GlassTokens.Space.s4)
 
                 if let latestReply, latestReply.status == .complete {
-                    // The seal leads the proof pill; it opens the checks,
-                    // and the receipt from there (fork; Ron, 2026-12-08).
-                    ChatProofPill(
-                        proof: ChatProof(message: latestReply),
-                        modelId: latestReply.receiptSummary?.modelId ?? latestReply.modelId ?? "",
-                        isReceiptOpen: isReceiptOpen,
-                        onInspectReceipt: onInspectReceipt)
+                    if showsProofSeal {
+                        // The seal leads the proof pill; it opens the checks,
+                        // and the receipt from there (fork; Ron, 2026-12-08).
+                        ChatProofPill(
+                            proof: ChatProof(message: latestReply),
+                            modelId: latestReply.receiptSummary?.modelId ?? latestReply.modelId ?? "",
+                            isReceiptOpen: isReceiptOpen,
+                            onInspectReceipt: onInspectReceipt)
+                    } else {
+                        let receipt = latestReply.receiptSummary
+                        let proof = receipt?.proofLabel ?? .unrecorded
+                        let tier = receipt?.tier ?? latestReply.tier
+                        let label = ChatTierTone.pillLabel(tier: tier, proof: proof)
+                        Button(action: onInspectReceipt) {
+                            GlassTag(label, tone: ChatTierTone.tagTone(tier: tier, proof: proof))
+                        }
+                        .buttonStyle(GlassPressStyle())
+                        .accessibilityLabel(ChatWords.inspectReceiptLabel(
+                            proof: label, model: receipt?.modelId ?? latestReply.modelId ?? ""))
+                        .accessibilityAddTraits(isReceiptOpen ? .isSelected : [])
+                    }
                 }
 
                 if AppRole.current == .chat {

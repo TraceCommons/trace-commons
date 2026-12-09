@@ -349,6 +349,8 @@ char*       tc_settings_ranges_json(void);
 char*       tc_build_channel_json(void);
 /* Immutable feature profile; free with tc_string_free. */
 char*       tc_feature_profile_json(void);
+/* Whether the embedded feature profile declares capability (1 = yes, 0 = no). */
+int32_t     tc_feature_profile_has_capability(const char* capability);
 
 /* The command-line tool's state for the app at bundle_path, as a JSON
  * object:

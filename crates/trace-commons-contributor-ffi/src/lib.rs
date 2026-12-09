@@ -860,6 +860,26 @@ pub extern "C" fn tc_feature_profile_json() -> *mut c_char {
     })
 }
 
+/// Whether this build's embedded feature profile declares `capability`
+/// (1 = yes, 0 = no or invalid input). Synchronous; no networking or disk access.
+///
+/// # Safety
+///
+/// `capability` must be either null or a valid, NUL-terminated UTF-8 C string
+/// readable for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_feature_profile_has_capability(capability: *const c_char) -> i32 {
+    guarded_scalar_no_err(0, || {
+        let cap = match unsafe { borrow_str(capability) } {
+            Ok(s) if !s.is_empty() => s,
+            _ => return Ok(0),
+        };
+        Ok(i32::from(
+            trace_commons_contributor::feature_flags::build_profile_has_capability(cap),
+        ))
+    })
+}
+
 /// The command-line tool's state for the app at `bundle_path`
 /// (`cli_tool::probe`): the link this build's channel installs in
 /// `/usr/local/bin`, what is there now, and the AppleScript that changes it.

@@ -63,6 +63,12 @@ final class EdgeRailController {
         apply(enabled)
     }
 
+    /// Removes the rail panel when handing shared surfaces off to the Apps
+    /// Manager, without overwriting the user's saved `EdgeRailPreference`.
+    func detach() {
+        remove()
+    }
+
     private func apply(_ enabled: Bool) {
         if enabled { show() } else { remove() }
     }
@@ -218,8 +224,11 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
     /// off the rail is the rail it was.
     static func shown(chat: Bool) -> [EdgeRailPeek] {
         // In the Apps Manager Chat comes first, above Private AI (Ron,
-        // 2026-12-08).
-        if AppRole.current == .appsManager { return [.chat, .privateAI, .traces, .insights] }
+        // 2026-12-08), while still respecting `chat_main_experience` so the
+        // rail does not offer a composer the daemon refuses.
+        if AppRole.current == .appsManager {
+            return chat ? [.chat, .privateAI, .traces, .insights] : [.privateAI, .traces, .insights]
+        }
         return chat ? allCases : allCases.filter { $0 != .chat }
     }
 

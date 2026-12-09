@@ -289,10 +289,11 @@ struct ChatSidebarView: View {
                 .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
                 Spacer(minLength: GlassTokens.Space.s2)
             } else if AppRole.current == .chat {
-                // The Chat app shows the account as a round avatar: its
-                // initials, or a placeholder without a name (Ron,
-                // 2026-12-08).
-                ChatAccountAvatar(name: model.status.accountLogin)
+                // The Chat app shows the account as a round avatar (Ron,
+                // 2026-12-08). `account_login` is the sign-in method tag
+                // (e.g. "github"), not a display name, so pass nil for the
+                // placeholder until a real display name is available.
+                ChatAccountAvatar(name: nil)
                 Spacer(minLength: GlassTokens.Space.s2)
             } else {
                 VStack(alignment: .leading, spacing: 1) {

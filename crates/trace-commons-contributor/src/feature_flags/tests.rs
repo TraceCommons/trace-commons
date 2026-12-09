@@ -307,3 +307,50 @@ fn unsigned_or_foreign_signed_manifests_are_refused() {
     rt.accept(&sign(&payload), now()).unwrap();
     assert!(rt.snapshot().flags["live"].enabled);
 }
+
+#[test]
+fn suite_and_proof_seal_flags_are_staging_testing_only_and_default_off() {
+    let reg = registry().expect("registry parses");
+    for (id, timing, cap) in [
+        (
+            "near_ai_apps_suite",
+            Timing::NextStart,
+            "near_ai_apps_suite_v1",
+        ),
+        ("chat_proof_seal", Timing::Live, "chat_proof_seal_v1"),
+    ] {
+        let def = reg.flags.get(id).unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(def.class, FlagClass::Product);
+        assert!(!def.default, "{id} must default false");
+        assert_eq!(def.timing, timing);
+        assert_eq!(
+            def.required_capabilities,
+            std::collections::BTreeSet::from([cap.to_string()])
+        );
+    }
+
+    let prod = profile_for_environment(Environment::Production).expect("production profile");
+    assert!(!prod.capabilities.contains("near_ai_apps_suite_v1"));
+    assert!(!prod.capabilities.contains("chat_proof_seal_v1"));
+    assert!(!prod.remote_enable.contains("near_ai_apps_suite"));
+    assert!(!prod.remote_enable.contains("chat_proof_seal"));
+
+    for env in [Environment::Staging, Environment::Testing] {
+        let profile = profile_for_environment(env).expect("staging/testing profile");
+        assert!(profile.capabilities.contains("near_ai_apps_suite_v1"));
+        assert!(profile.capabilities.contains("chat_proof_seal_v1"));
+        assert!(profile.remote_enable.contains("near_ai_apps_suite"));
+        assert!(profile.remote_enable.contains("chat_proof_seal"));
+    }
+
+    assert!(build_profile_has_capability("chat_main_experience_v1"));
+    assert_eq!(
+        build_profile_has_capability("near_ai_apps_suite_v1"),
+        cfg!(feature = "near-ai-staging")
+    );
+    assert_eq!(
+        build_profile_has_capability("chat_proof_seal_v1"),
+        cfg!(feature = "near-ai-staging")
+    );
+    assert!(!build_profile_has_capability("nonexistent_capability_v1"));
+}
