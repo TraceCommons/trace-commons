@@ -42,6 +42,8 @@ struct MenuBarGlassPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
+            // In the Apps Manager, the NEAR AI apps come first (fork).
+            if AppRole.current == .appsManager { SuiteMenuApps() }
             privateAI
             termsHoldRow
             nudgeRow
@@ -263,7 +265,7 @@ struct MenuBarGlassPanel: View {
             // 2026-10-11): closing it left no way back but the Dock.
             // Settings and Quit are icon buttons in the top row, and
             // Manage rules is gone (owner, 2026-10-19).
-            Button(MenuWords.openApp) { open(nil) }
+            Button(AppRole.current == .appsManager ? AppsManagerWords.open : MenuWords.openApp) { open(nil) }
             // Only where Sparkle runs; Homebrew-managed and other modes have
             // no updater (owner, 2026-10-29). Sparkle's window belongs to a
             // menu-bar app that is not frontmost, so raise the app first.
@@ -660,6 +662,7 @@ final class MenuBarLabelModel: ObservableObject {
         /// Whether Chat-or-Monitor is known (`AppModel.launchChatPrimary`), so
         /// a held request does not open the Monitor before the flags say.
         let chatPrimaryKnown: Bool
+        let suiteEnabled: Bool
         let creditArrivalCount: Int
         let available: Bool
         let decisionsOwed: Int?
@@ -674,6 +677,7 @@ final class MenuBarLabelModel: ObservableObject {
                 launchOpening: model.launchOpening,
                 onboardingKnown: model.onboardingKnown,
                 chatPrimaryKnown: model.launchChatPrimary != nil,
+                suiteEnabled: model.nearAiAppsSuiteEnabled,
                 creditArrivalCount: model.creditArrivalCount,
                 available: model.startup == .running,
                 decisionsOwed: model.decisionsOwed,

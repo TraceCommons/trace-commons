@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "registry_version": 8,
+  "registry_version": 9,
   "environment": "production",
   "capabilities": [
     "chat_main_experience_v1",

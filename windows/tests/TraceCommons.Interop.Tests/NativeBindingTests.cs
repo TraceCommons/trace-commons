@@ -57,7 +57,7 @@ public class NativeBindingTests
     private const int BoundFunctions = 155;
 
     /// <summary>How many functions the header declares (both copies are identical).</summary>
-    private const int HeaderFunctions = 191;
+    private const int HeaderFunctions = 192;
 
     private static string HeaderPath => Path.Combine(AppContext.BaseDirectory, "abi", "trace_commons.h.txt");
 

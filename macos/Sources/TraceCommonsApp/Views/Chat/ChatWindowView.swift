@@ -7,7 +7,9 @@ import TCShellCore
 ///
 /// Floating `.glassWindow()` layout: collapsible 256pt sidebar + `paneGap` +
 /// main Chat `GlassPane` + 340pt trailing `AttestationReceiptDrawer`, with
-/// `.glassModalHost()` and `.modifier(TermsHoldPresenter())`.
+/// `.glassModalHost()` and `.modifier(TermsHoldPresenter())`. In the Chat
+/// app the sidebar has no gap and no pane of its own: it comes out from
+/// under the chat pane (`ChatWindowBacking`).
 struct ChatWindowView: View {
     let navigation: MainWindowNavigation
 
@@ -79,7 +81,7 @@ struct ChatWindowView: View {
     }
 
     var body: some View {
-        HStack(spacing: GlassTokens.Space.paneGap) {
+        HStack(spacing: 0) {
             if showsSidebar {
                 ChatSidebarView(
                     store: store,
@@ -100,10 +102,20 @@ struct ChatWindowView: View {
                         OpenMonitor.request(destination)
                     },
                     onOpenSettings: openSettingsWindow)
+                    // The Chat app's sidebar meets the chat pane and runs
+                    // under it (Ron, 2026-12-08); the Gateway's floats
+                    // beside it with the pane gap.
+                    .padding(.trailing, AppRole.current == .chat ? 0 : GlassTokens.Space.paneGap)
                     .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
 
+            // Drawn after the sidebar, so it lies over the sidebar's backing.
+            // In the Chat app the pane stands in from the window's edge
+            // (Ron, 2026-12-08), and from its leading edge too when no
+            // sidebar is beside it.
             mainChatPane
+                .padding([.top, .trailing, .bottom], chatPaneInset)
+                .padding(.leading, showsSidebar ? 0 : chatPaneInset)
 
             if store.inspectedReceiptMessageId != nil {
                 AttestationReceiptDrawer(
@@ -113,8 +125,19 @@ struct ChatWindowView: View {
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
                     onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
-                    onOpenLedger: { OpenMonitor.request(.inference) })
+                    onOpenLedger: { OpenMonitor.request(.inference) },
+                    showsProofSeal: model.chatProofSealEnabled)
+                    .padding(.leading, GlassTokens.Space.paneGap)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .background {
+            if AppRole.current == .chat {
+                ChatWindowBacking(
+                    paneLeading: showsSidebar ? GlassTokens.Size.chatSidebarWidth : chatPaneInset,
+                    inset: chatPaneInset,
+                    besidePane: store.inspectedReceiptMessageId != nil
+                        ? chatPaneInset + GlassTokens.Space.paneGap + GlassTokens.Size.chatReceiptDrawerWidth : nil)
             }
         }
         .animation(GlassMotion.standard(reduceMotion), value: store.inspectedReceiptMessageId != nil)
@@ -194,8 +217,22 @@ struct ChatWindowView: View {
 
     // MARK: Main chat pane
 
+    /// The chat pane's edge. In the Chat app (Ron, 2026-12-08) the pane is
+    /// sunk into the surface the sidebar is part of: the sidebar stays flat
+    /// up to the seam and the edge drops away into the pane, so the pane
+    /// casts no shadow, only the sunken edge. The Gateway's is the plain
+    /// pane edge.
+    private var chatPaneEdge: [GlassShadow]? {
+        AppRole.current == .chat ? GlassTokens.Shadow.chatPaneRidge : nil
+    }
+
+    /// How far the Chat app's pane stands in from the window's edge.
+    private var chatPaneInset: CGFloat {
+        AppRole.current == .chat ? GlassTokens.Space.s4 : 0
+    }
+
     private var mainChatPane: some View {
-        GlassPane(padding: 0) {
+        GlassPane(padding: 0, edge: chatPaneEdge) {
             VStack(spacing: 0) {
                 ChatTopBarView(
                     showsSidebar: showsSidebar,
@@ -215,7 +252,9 @@ struct ChatWindowView: View {
                     onOpenModelPicker: { Task { await store.loadModels(cacheOnly: true) } },
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
-                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) })
+                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
+                    threadTitle: store.activeThread?.title,
+                    showsProofSeal: model.chatProofSealEnabled)
 
                 statusBannerLayer
 
@@ -249,6 +288,7 @@ struct ChatWindowView: View {
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
                             },
+                            showsProofSeal: model.chatProofSealEnabled,
                             onResolveToolCall: { callId, decision in
                                 Task { await store.resolveToolCall(callId: callId, decision: decision) }
                             })
@@ -261,6 +301,13 @@ struct ChatWindowView: View {
                     store: store,
                     isDisabledByCore: isCoreUnavailable,
                     onOpenSettings: openSettingsWindow)
+            }
+            // A new chat in the Chat app glows from the base of the pane,
+            // behind the composer (Private Chat reference; fork).
+            .background(alignment: .bottom) {
+                if AppRole.current == .chat, store.messages.isEmpty, store.activeThread == nil {
+                    GlassComposerGlow()
+                }
             }
         }
     }

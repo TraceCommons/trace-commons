@@ -7,6 +7,12 @@ public enum TCFeatureFlags {
         defer { tc_string_free(raw) }
         return String(cString: raw)
     }
+
+    /// Whether this build's embedded feature profile declares `capability`.
+    /// Synchronous; no networking or disk access.
+    public static func buildProfileHasCapability(_ capability: String) -> Bool {
+        capability.withCString { tc_feature_profile_has_capability($0) != 0 }
+    }
 }
 extension TCDaemon {
     /// Existing IPC frame; no networking or configuration evaluation in Swift.

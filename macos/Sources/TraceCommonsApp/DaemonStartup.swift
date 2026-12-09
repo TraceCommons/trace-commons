@@ -46,7 +46,20 @@ final class DaemonStartup {
                 // running daemon owns its own settings; pushing them over
                 // the socket would let a second window overwrite what the
                 // daemon is actually using.
-                return try TCDaemon(attachingTo: directory)
+                //
+                // Fork: with three NEAR AI apps on one core, a second app
+                // often starts while the first still holds the lock but has
+                // not bound its socket yet. That is not "nothing is
+                // listening": wait briefly for the socket before giving up.
+                var attempt = 0
+                while true {
+                    do {
+                        return try TCDaemon(attachingTo: directory)
+                    } catch TCDaemon.TCError.noDaemonListening where attempt < 40 {
+                        attempt += 1
+                        Thread.sleep(forTimeInterval: 0.25)
+                    }
+                }
             }
         },
         shutdown: @escaping Shutdown = { daemon in daemon.shutdown() }

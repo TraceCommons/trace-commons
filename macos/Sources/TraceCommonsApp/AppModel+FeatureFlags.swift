@@ -39,6 +39,12 @@ extension AppModel {
     /// Gateway Chat as the main window, with its menu items and events.
     var chatMainExperienceEnabled: Bool { featureIsEnabled("chat_main_experience") }
 
+    /// Multi-bundle NEAR AI Apps Manager / standalone Chat suite integration.
+    var nearAiAppsSuiteEnabled: Bool { featureIsEnabled(NearAISuite.suiteFlagID) }
+
+    /// NEAR AI proof seal, header proof popover, checklist, and verifier link.
+    var chatProofSealEnabled: Bool { featureIsEnabled(NearAISuite.proofSealFlagID) }
+
     /// The launch's answer to "is Chat primary": nil while a running daemon's
     /// flags have not settled (the launch waits), false whenever no running
     /// daemon can answer (the Monitor, the flag-off default).

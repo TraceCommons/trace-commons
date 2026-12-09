@@ -14,6 +14,7 @@ struct ChatThreadView: View {
     var pendingApprovals: [DaemonData.ChatToolApprovalRequest] = []
     let onRegenerate: (String) -> Void
     let onInspectReceipt: (String) -> Void
+    var showsProofSeal: Bool = false
     var onResolveToolCall: (String, DaemonData.ChatToolDecision) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -43,6 +44,7 @@ struct ChatThreadView: View {
                                     message: message,
                                     isStreaming: isStreaming,
                                     isInspected: inspectedMessageId == message.id,
+                                    showsProofSeal: showsProofSeal,
                                     onRegenerate: { onRegenerate(message.id) },
                                     onInspectReceipt: { onInspectReceipt(message.id) })
                                     .id(message.id)
@@ -176,6 +178,7 @@ private struct ChatAssistantTurnRow: View {
     let message: DaemonData.ChatMessage
     let isStreaming: Bool
     let isInspected: Bool
+    let showsProofSeal: Bool
     let onRegenerate: () -> Void
     let onInspectReceipt: () -> Void
 
@@ -210,7 +213,14 @@ private struct ChatAssistantTurnRow: View {
             switch message.status {
             case .streaming:
                 HStack(spacing: GlassTokens.Space.s3) {
-                    GlassSpinner()
+                    // The Chat app and the rail's mini chat think with the
+                    // N (Private Chat reference); the Gateway keeps its
+                    // spinner.
+                    if AppRole.current == .gateway {
+                        GlassSpinner()
+                    } else {
+                        GlassThinkingMark()
+                    }
                     Text(ChatWords.statusStreaming)
                         .glassType(GlassTokens.TypeScale.caption)
                         .foregroundStyle(GlassColor.textTertiary)
@@ -285,7 +295,11 @@ private struct ChatAssistantTurnRow: View {
 
             if message.receiptSummary != nil || message.status == .complete {
                 Button(action: onInspectReceipt) {
-                    GlassTag(pillLabel, tone: pillTone)
+                    if showsProofSeal {
+                        ChatProofTag(proof: ChatProof(label: proofLabel, tier: effectiveTier))
+                    } else {
+                        GlassTag(pillLabel, tone: pillTone)
+                    }
                 }
                 .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(

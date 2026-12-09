@@ -255,6 +255,18 @@ public enum GlassTokens {
         public static let tileFolderInk: GlassRGBA = GlassRGBA(0x8BE28B, alpha: 1, light: GlassRGBA(0x2C8A37, alpha: 1))
         /// Overlay strokes and fills over a surface: white on dark, black on light. Used at an alpha.
         public static let ink: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 1, light: GlassRGBA(0x000000, alpha: 1))
+        /// The Chat app's glow behind the composer on a new chat: how strong its light is (nearai-app design/tokens.json, welcomeGlow, scene-glow-brand). Not drawn under Increase Contrast. Never under body text without a card.
+        public static let chatGlow: GlassRGBA = GlassRGBA(0x0091FD, alpha: 0.55, light: GlassRGBA(0x0070C6, alpha: 0.24))
+        /// The glow's bright areas as its light turns (nearai-app design/tokens.json, welcomeGlowLight, brand sky).
+        public static let chatGlowLight: GlassRGBA = GlassRGBA(0x83DCFF, alpha: 1)
+        /// The glow's middle hue (nearai-app design/tokens.json, welcomeGlowBody, brand blue).
+        public static let chatGlowBody: GlassRGBA = GlassRGBA(0x0091FD, alpha: 1)
+        /// The glow's dim areas as its light turns (nearai-app design/tokens.json, welcomeGlowShade, brand deep blue).
+        public static let chatGlowShade: GlassRGBA = GlassRGBA(0x2385C7, alpha: 1)
+        /// A passed proof's word and glyph, and the proof seal's badge (nearai-app design/tokens.json, proofText). Only for a check that ran; never the success green.
+        public static let proofText: GlassRGBA = GlassRGBA(0x85C9A1, alpha: 1, light: GlassRGBA(0x1A6B48, alpha: 1))
+        /// A passed proof's ground, and the check on the seal's badge (nearai-app design/tokens.json, proofTint).
+        public static let proofTint: GlassRGBA = GlassRGBA(0x183124, alpha: 1, light: GlassRGBA(0xD2F1DF, alpha: 1))
 
         /// Every color token by its JSON name.
         public static var all: [String: GlassRGBA] { [
@@ -403,6 +415,12 @@ public enum GlassTokens {
             "tileFolder": tileFolder,
             "tileFolderInk": tileFolderInk,
             "ink": ink,
+            "chatGlow": chatGlow,
+            "chatGlowLight": chatGlowLight,
+            "chatGlowBody": chatGlowBody,
+            "chatGlowShade": chatGlowShade,
+            "proofText": proofText,
+            "proofTint": proofTint,
         ] }
     }
 
@@ -459,6 +477,7 @@ public enum GlassTokens {
         public static var mapEdge: [GlassShadow] { GlassTheme.pick([GlassShadow(x: 0, y: 1, blur: 0, color: GlassRGBA(0xFFFFFF, alpha: 0.12, light: GlassRGBA(0xFFFFFF, alpha: 0.24)), inset: true), GlassShadow(x: 0, y: 10, blur: 30, color: GlassRGBA(0x000000, alpha: 0.28, light: GlassRGBA(0x000000, alpha: 0.126)), inset: false)], flat: [GlassShadow(x: 0, y: 18, blur: 36, color: GlassRGBA(0x02030A, alpha: 0.6, light: GlassRGBA(0x000000, alpha: 0.12)), inset: false)]) }
         public static var barTrackEdge: [GlassShadow] { GlassTheme.pick([GlassShadow(x: 0, y: 1, blur: 0, color: GlassRGBA(0xFFFFFF, alpha: 0.14, light: GlassRGBA(0xFFFFFF, alpha: 0.5)), inset: true)], flat: []) }
         public static var consentEdge: [GlassShadow] { GlassTheme.pick([GlassShadow(x: 0, y: 1, blur: 0, color: GlassRGBA(0xFFFFFF, alpha: 0.1, light: GlassRGBA(0xFFFFFF, alpha: 0.2)), inset: true)], flat: []) }
+        public static let chatPaneRidge: [GlassShadow] = [GlassShadow(x: 0, y: 0, blur: 2, color: GlassRGBA(0x000000, alpha: 0.25, light: GlassRGBA(0x000000, alpha: 0.113)), inset: true), GlassShadow(x: 0, y: 1, blur: 2, color: GlassRGBA(0x000000, alpha: 0.25, light: GlassRGBA(0x000000, alpha: 0.113)), inset: true)]
 
         /// Every shadow token by its JSON name.
         public static var all: [String: [GlassShadow]] { [
@@ -478,6 +497,7 @@ public enum GlassTokens {
             "mapEdge": mapEdge,
             "barTrackEdge": barTrackEdge,
             "consentEdge": consentEdge,
+            "chatPaneRidge": chatPaneRidge,
         ] }
     }
 
@@ -627,6 +647,14 @@ public enum GlassTokens {
         public static let chatWindowHeight: CGFloat = 760
         public static let chatWindowMinWidth: CGFloat = 760
         public static let chatWindowMinHeight: CGFloat = 560
+        public static let chatGlowHeight: CGFloat = 288
+        public static let chatGlowBlur: CGFloat = 16
+        public static let chatGlowHaloAspect: CGFloat = 2.5
+        public static let chatGlowCoreAspect: CGFloat = 7
+        public static let chatGlowHaloMidStop: CGFloat = 0.45
+        public static let chatGlowClearStop: CGFloat = 0.7
+        public static let proofSeal: CGFloat = 20
+        public static let proofSealLarge: CGFloat = 56
 
         /// Every size token by its JSON name.
         public static let all: [String: CGFloat] = [
@@ -689,6 +717,14 @@ public enum GlassTokens {
             "chatWindowHeight": chatWindowHeight,
             "chatWindowMinWidth": chatWindowMinWidth,
             "chatWindowMinHeight": chatWindowMinHeight,
+            "chatGlowHeight": chatGlowHeight,
+            "chatGlowBlur": chatGlowBlur,
+            "chatGlowHaloAspect": chatGlowHaloAspect,
+            "chatGlowCoreAspect": chatGlowCoreAspect,
+            "chatGlowHaloMidStop": chatGlowHaloMidStop,
+            "chatGlowClearStop": chatGlowClearStop,
+            "proofSeal": proofSeal,
+            "proofSealLarge": proofSealLarge,
         ]
     }
 
@@ -699,6 +735,9 @@ public enum GlassTokens {
         public static let rowOff: Double = 0.6
         public static let skeletonDim: Double = 0.5
         public static let chartSeriesReduced: Double = 0.75
+        public static let chatGlowHaloCenter: Double = 0.7
+        public static let chatGlowHaloMid: Double = 0.4
+        public static let thinkingDim: Double = 0.24
 
         /// Every opacity token by its JSON name.
         public static let all: [String: Double] = [
@@ -708,6 +747,9 @@ public enum GlassTokens {
             "rowOff": rowOff,
             "skeletonDim": skeletonDim,
             "chartSeriesReduced": chartSeriesReduced,
+            "chatGlowHaloCenter": chatGlowHaloCenter,
+            "chatGlowHaloMid": chatGlowHaloMid,
+            "thinkingDim": thinkingDim,
         ]
     }
 
@@ -723,6 +765,12 @@ public enum GlassTokens {
         public static let easeY2: Double = 1
         public static let spin: Double = 0.8
         public static let pulse: Double = 1.6
+        public static let chatGlowDelay: Double = 0.2
+        public static let chatGlowFade: Double = 2
+        public static let chatGlowDim: Double = 2
+        public static let chatGlowHue: Double = 3
+        public static let thinkingTurn: Double = 2
+        public static let thinkingChase: Double = 1.1
 
         /// Every motion token by its JSON name.
         public static let all: [String: Double] = [
@@ -737,6 +785,12 @@ public enum GlassTokens {
             "easeY2": easeY2,
             "spin": spin,
             "pulse": pulse,
+            "chatGlowDelay": chatGlowDelay,
+            "chatGlowFade": chatGlowFade,
+            "chatGlowDim": chatGlowDim,
+            "chatGlowHue": chatGlowHue,
+            "thinkingTurn": thinkingTurn,
+            "thinkingChase": thinkingChase,
         ]
     }
 

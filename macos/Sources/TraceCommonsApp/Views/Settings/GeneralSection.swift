@@ -8,6 +8,7 @@ import TCShellCore
 /// choice applies at once and is kept for the next launch. Then the edge
 /// rail's switch, and the Traces map's style.
 struct GeneralSection: View {
+    @EnvironmentObject private var model: AppModel
     @State private var appearance = GlassAppearance.stored
     /// The edge rail's switch: a shell preference, read once and written
     /// through `EdgeRailController`, which shows or removes the rail at once.
@@ -89,7 +90,11 @@ struct GeneralSection: View {
     /// The edge rail and its discovery tutorial.
     @ViewBuilder
     private var edgeRailCard: some View {
-        if let rail = MonitorWords.table?.edgeRail {
+        // Only in the app that draws the rail (fork: the Apps Manager
+        // when `near_ai_apps_suite` is enabled and it is installed).
+        if NearAISuite.drawsSharedSurfaces(suiteEnabled: model.nearAiAppsSuiteEnabled),
+           let rail = MonitorWords.table?.edgeRail
+        {
             GlassEyebrowCard(SettingsLegacyWords.desktopEyebrow, title: rail.railLabel) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
                     Toggle(rail.settingToggle, isOn: Binding(

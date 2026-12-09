@@ -21,6 +21,7 @@ struct AttestationReceiptDrawer: View {
     let onClose: () -> Void
     var onVerifyAgain: (() -> Void)?
     let onOpenLedger: () -> Void
+    var showsProofSeal: Bool = false
 
     @State private var showTechnicalDetails = false
     @State private var showHardwareAttestation = true
@@ -227,6 +228,10 @@ struct AttestationReceiptDrawer: View {
 
     private var footerActions: some View {
         VStack(spacing: GlassTokens.Space.s2) {
+            if showsProofSeal {
+                ChatProofVerifyLink()
+            }
+
             if let onVerifyAgain {
                 Button(action: onVerifyAgain) {
                     HStack(spacing: GlassTokens.Space.s2) {
@@ -276,21 +281,35 @@ struct AttestationReceiptDrawer: View {
         .buttonStyle(GlassPressStyle())
     }
 
+    /// The seal, what it says and the checks behind it (fork; Ron,
+    /// 2026-12-08, Private Chat reference) when `chat_proof_seal` is on,
+    /// or the upstream tag + summary while off.
     @ViewBuilder
     private func receiptHeader(proof: DaemonData.ProofLabel, tier: String, isVerifiedTEE: Bool) -> some View {
-        VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-            HStack(spacing: GlassTokens.Space.s2) {
-                GlassTag(
-                    InferenceWords.proof(proof),
-                    tone: ChatTierTone.tagTone(tier: tier, proof: proof))
+        if showsProofSeal {
+            let state = ChatProof(label: proof, tier: tier)
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+                ChatProofHeader(proof: state)
                 if proof == .gatewayOnly || tier == "incognito" {
                     GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
                 }
+                ChatProofChecklist(proof: state)
             }
-            Text(summaryText(proof: proof, isVerifiedTEE: isVerifiedTEE))
-                .glassType(GlassTokens.TypeScale.caption)
-                .foregroundStyle(GlassColor.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    GlassTag(
+                        InferenceWords.proof(proof),
+                        tone: ChatTierTone.tagTone(tier: tier, proof: proof))
+                    if proof == .gatewayOnly || tier == "incognito" {
+                        GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
+                    }
+                }
+                Text(summaryText(proof: proof, isVerifiedTEE: isVerifiedTEE))
+                    .glassType(GlassTokens.TypeScale.caption)
+                    .foregroundStyle(GlassColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
