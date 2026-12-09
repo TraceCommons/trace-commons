@@ -1,6 +1,4 @@
 use std::fs;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::json;
 use uuid::Uuid;
@@ -150,6 +148,8 @@ fn symlinks_leaving_the_folder_are_refused_and_inside_ones_work() {
 #[test]
 fn symlink_swap_race_never_reads_outside() {
     use std::os::unix::fs::symlink;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     let base = tempfile::tempdir().unwrap();
     let dir = base.path().join("workspace");
