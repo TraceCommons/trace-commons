@@ -78,7 +78,7 @@ struct ChatToolsSettingsSection: View {
                         Image(systemName: "plus")
                             .glassGlyph(10, weight: .semibold)
                             .accessibilityHidden(true)
-                        Text(ChatWords.toolGroupFiles)
+                        Text(ChatWords.settingsAddFolder)
                             .lineLimit(1)
                     }
                 }
@@ -170,7 +170,7 @@ struct ChatToolsSettingsSection: View {
                 }
                 .buttonStyle(GlassButtonStyle(.primary, small: true))
                 .disabled(busy || client == nil || input.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel(kind == "github" ? ChatWords.toolGroupGithub : ChatWords.toolGroupWeb)
+                .accessibilityLabel(ChatWords.settingsSave)
             }
         }
     }

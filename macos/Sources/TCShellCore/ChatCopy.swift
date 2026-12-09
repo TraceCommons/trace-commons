@@ -216,6 +216,8 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let settingsBraveKeyHelp: String
     public let settingsGithubTokenHelp: String
     public let settingsCredentialPlaceholder: String
+    public let settingsSave: String
+    public let settingsAddFolder: String
 
     // MARK: Fixed error labels
 
@@ -372,6 +374,8 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case settingsBraveKeyHelp = "settings_brave_key_help"
         case settingsGithubTokenHelp = "settings_github_token_help"
         case settingsCredentialPlaceholder = "settings_credential_placeholder"
+        case settingsSave = "settings_save"
+        case settingsAddFolder = "settings_add_folder"
 
         case errors
         case errorGeneric = "error_generic"
@@ -533,6 +537,8 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "settings_brave_key_help",
         "settings_github_token_help",
         "settings_credential_placeholder",
+        "settings_save",
+        "settings_add_folder",
         "errors",
         "error_generic",
     ]
@@ -602,6 +608,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.approvalTitle, copy.approvalAllow, copy.approvalAllowForChat,
             copy.approvalDeny, copy.approvalDenyReasonPlaceholder, copy.toolsPrivacyNote,
             copy.settingsBraveKeyHelp, copy.settingsGithubTokenHelp, copy.settingsCredentialPlaceholder,
+            copy.settingsSave, copy.settingsAddFolder,
             copy.errorGeneric,
         ]
         guard !words.contains(where: \.isEmpty),

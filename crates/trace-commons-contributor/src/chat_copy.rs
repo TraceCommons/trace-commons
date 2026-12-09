@@ -391,6 +391,10 @@ pub struct ChatCopy {
     pub settings_github_token_help: String,
     /// Placeholder in the Settings key and token fields.
     pub settings_credential_placeholder: String,
+    /// Save button beside a Settings key or token field.
+    pub settings_save: String,
+    /// Button that picks a folder for the file tools in Settings.
+    pub settings_add_folder: String,
 
     // -- Fixed `chat-*` error messages --------------------------------------
     /// Map from fixed daemon `chat-*` error label to user-facing message.
@@ -765,6 +769,8 @@ pub fn chat_copy() -> ChatCopy {
         settings_brave_key_help: "Web search uses your own Brave Search API key. Your search queries go from this computer straight to Brave, not through NEAR AI.".to_owned(),
         settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you first.".to_owned(),
         settings_credential_placeholder: "Paste here".to_owned(),
+        settings_save: "Save".to_owned(),
+        settings_add_folder: "Add folder".to_owned(),
 
         errors,
         error_generic: ERROR_GENERIC.to_owned(),

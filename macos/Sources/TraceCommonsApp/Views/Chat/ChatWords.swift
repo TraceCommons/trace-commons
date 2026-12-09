@@ -156,6 +156,8 @@ enum ChatWords {
     static var settingsBraveKeyHelp: String { table?.settingsBraveKeyHelp ?? "" }
     static var settingsGithubTokenHelp: String { table?.settingsGithubTokenHelp ?? "" }
     static var settingsCredentialPlaceholder: String { table?.settingsCredentialPlaceholder ?? "" }
+    static var settingsSave: String { table?.settingsSave ?? "" }
+    static var settingsAddFolder: String { table?.settingsAddFolder ?? "" }
 
     // MARK: Parameterized helpers
 

@@ -51,7 +51,7 @@ internal sealed class ChatToolsSettingsSection : UserControl
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(SettingsCards.SecondaryCaption(words.Word("tools_privacy_note")));
 
-        // Folders: the files group's name, an add button carrying it beside
+        // Folders: the files group's name, with an "Add folder" button beside
         // a plus, as the Mac's does, then the list or its needs-folder line.
         string files = words.Word("tool_group_files");
         var head = new Grid { ColumnSpacing = 8 };
@@ -61,8 +61,9 @@ internal sealed class ChatToolsSettingsSection : UserControl
         filesTitle.VerticalAlignment = VerticalAlignment.Center;
         head.Children.Add(filesTitle);
         _addFolder.Style = (Style)Application.Current.Resources["TcSecondaryButtonStyle"];
-        _addFolder.Content = SettingsCards.Row(new SymbolIcon(Symbol.Add), new TextBlock { Text = files, VerticalAlignment = VerticalAlignment.Center });
-        AutomationProperties.SetName(_addFolder, files);
+        string addFolder = words.Word("settings_add_folder");
+        _addFolder.Content = SettingsCards.Row(new SymbolIcon(Symbol.Add), new TextBlock { Text = addFolder, VerticalAlignment = VerticalAlignment.Center });
+        AutomationProperties.SetName(_addFolder, addFolder);
         SettingsCards.Key(_addFolder, "chat-tools/add-folder");
         _addFolder.Click += async (_, _) => await PickAsync();
         Grid.SetColumn(_addFolder, 1);
@@ -261,7 +262,7 @@ internal sealed class ChatToolsSettingsSection : UserControl
                 Content = new SymbolIcon(Symbol.Accept),
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            AutomationProperties.SetName(_save, title);
+            AutomationProperties.SetName(_save, words.Word("settings_save"));
             ToolTipService.SetToolTip(_save, title);
             SettingsCards.Key(_save, "chat-tools/" + kind + "/save");
             _save.Click += async (_, _) =>
