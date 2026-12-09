@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TraceCommons.App.Look;
 using TraceCommons.Interop.Chat;
+using TraceCommons.Interop.Shell;
 
 namespace TraceCommons.App.Chat;
 
