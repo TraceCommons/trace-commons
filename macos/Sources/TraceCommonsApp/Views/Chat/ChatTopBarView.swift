@@ -155,6 +155,9 @@ struct ChatTopBarView: View {
             .padding(.horizontal, GlassTokens.Space.s6)
             .padding(.top, GlassTokens.Space.s4)
             .padding(.bottom, showsTemporaryHint ? GlassTokens.Space.s1 : GlassTokens.Space.s4)
+            // The chat pane runs to the window's edges, so the top bar is
+            // where the window is moved from.
+            .windowDragArea()
 
             if showsTemporaryHint {
                 Text(ChatWords.temporaryHint)
