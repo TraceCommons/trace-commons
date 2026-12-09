@@ -289,7 +289,7 @@ pub fn tool_definitions(groups: &[ToolGroup], ctx: &ToolContext) -> Vec<Value> {
     if groups.contains(&ToolGroup::Web) && ctx.has_brave_key {
         defs.push(function_def(
             "web_search",
-            "Search the web using Brave Search API. Returns title, URL, and snippet for up to 10 results.",
+            &web::web_search_description(chrono::Datelike::year(&chrono::Local::now())),
             json!({
                 "type": "object",
                 "properties": {

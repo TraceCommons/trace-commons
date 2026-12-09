@@ -651,16 +651,17 @@ async fn run_classified_tool(
                     .and_then(Value::as_u64)
                     .unwrap_or(5)
                     .min(255) as u8;
-                match web::web_search(key, query, count).await {
+                match web::web_search(key, query, count, &shared.chat.brave_cooldown).await {
                     Ok(text) => ToolResult {
                         outcome: ToolOutcome::Ran,
                         text,
                         outside_content: true,
                     },
+                    // Fixed text from the status code; no Brave text is in it.
                     Err(e) => ToolResult {
                         outcome: ToolOutcome::Error,
                         text: e.to_tool_message(),
-                        outside_content: true,
+                        outside_content: false,
                     },
                 }
             }

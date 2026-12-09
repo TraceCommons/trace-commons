@@ -11,16 +11,21 @@
 //!   `tool/plugin/webfetch.ts`, MIT), no cookies, `.no_proxy()`, and caps the
 //!   body at 2 MiB.
 //! - All results carry `outside_content: true`.
+//! - `web_search` errors are fixed text built from the status code; Brave's
+//!   response body never reaches the model. Result layout, the rate-limit
+//!   cooldown, the no-results text and the year in the tool description follow
+//!   opencode's `tool/plugin/websearch.ts` and `websearch.ts` (MIT).
 
 use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use reqwest::Url;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::redirect::Policy;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::NET_TOOL_TIMEOUT;
 use crate::daemon::chat::store::ChatMessageWithAttachments;
@@ -30,6 +35,18 @@ pub const BRAVE_ENDPOINT: &str = "https://api.search.brave.com/res/v1/web/search
 
 /// Maximum search results returned per `web_search` call.
 pub const MAX_SEARCH_COUNT: u8 = 10;
+
+/// Returned, as a success, when Brave finds nothing, so the model rewords.
+pub const NO_RESULTS: &str = "No search results found. Try a different query.";
+
+/// Cooldown after a 429 when Brave names no reset time.
+pub const DEFAULT_RATE_LIMIT_WAIT: Duration = Duration::from_secs(60);
+
+/// Longest cooldown held after a 429 (a monthly quota reset is clamped to it).
+pub const MAX_RATE_LIMIT_WAIT: Duration = Duration::from_secs(15 * 60);
+
+/// Longest published-date text kept per hit.
+const MAX_PUBLISHED_CHARS: usize = 64;
 
 /// Maximum redirects followed by `fetch_page`.
 pub const MAX_REDIRECTS: usize = 3;
@@ -56,6 +73,12 @@ pub enum WebError {
     HttpStatus(u16),
     Network,
     InvalidResponse,
+    /// Brave rejected the key (401, 403, 404 `SUBSCRIPTION_NOT_FOUND`, 422).
+    KeyRejected,
+    /// Brave's plan quota or credit is used up (402, or 429 `QUOTA_LIMITED`).
+    QuotaExhausted,
+    /// Rate limited; carries whole seconds left until the cooldown ends.
+    RateLimited(u64),
 }
 
 impl WebError {
@@ -73,8 +96,17 @@ impl WebError {
             Self::TooManyRedirects => "fetch-page-too-many-redirects".to_string(),
             Self::UnsupportedContentType => "fetch-page-unsupported-content-type".to_string(),
             Self::BodyTooLarge => "fetch-page-body-too-large".to_string(),
-            Self::HttpStatus(code) => format!("web-http-error-{code}"),
-            Self::Network => "web-network-error".to_string(),
+            Self::HttpStatus(code) => format!("The request failed (HTTP {code})."),
+            Self::Network => "The request failed: the site could not be reached.".to_string(),
+            Self::KeyRejected => {
+                "Web search failed: the Brave key was rejected. Check it in Settings.".to_string()
+            }
+            Self::QuotaExhausted => {
+                "Web search failed: the Brave plan's quota is used up.".to_string()
+            }
+            Self::RateLimited(secs) => {
+                format!("Web search is rate limited. Try again in {secs} seconds.")
+            }
             Self::InvalidResponse => "web-invalid-response".to_string(),
         }
     }
@@ -261,14 +293,13 @@ pub fn allowed_urls(history: &[ChatMessageWithAttachments]) -> HashSet<Normalize
         } else if entry.message.role == "tool" {
             if let Some(tool) = entry.message.tool.as_ref() {
                 if tool.name == "web_search" {
-                    if let Ok(Value::Array(items)) =
-                        serde_json::from_str::<Value>(&entry.message.content)
-                    {
-                        for item in items {
-                            if let Some(u) = item.get("url").and_then(Value::as_str) {
-                                if let Ok(norm) = NormalizedUrl::parse(u) {
-                                    allowed.insert(norm);
-                                }
+                    // Only `URL: ` lines: `render_results` puts every title on a
+                    // `## ` line and every snippet on a `> ` line, so untrusted
+                    // text can never start one.
+                    for line in entry.message.content.lines() {
+                        if let Some(u) = line.strip_prefix("URL: ") {
+                            if let Ok(norm) = NormalizedUrl::parse(u) {
+                                allowed.insert(norm);
                             }
                         }
                     }
@@ -325,8 +356,149 @@ impl Resolve for PublicOnlyResolver {
     }
 }
 
+/// One Brave hit, as rendered for the model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchHit {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+    pub published: Option<String>,
+}
+
+/// Daemon-wide wait after a Brave 429. In memory only.
+#[derive(Debug, Default)]
+pub struct BraveCooldown(Mutex<Option<Instant>>);
+
+impl BraveCooldown {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whole seconds left, rounded up, or `None` when no wait is running.
+    fn remaining(&self) -> Option<u64> {
+        let guard = self.0.lock().ok()?;
+        let until = (*guard)?;
+        let left = until.checked_duration_since(Instant::now())?;
+        if left.is_zero() {
+            return None;
+        }
+        Some(left.as_secs() + u64::from(left.subsec_nanos() > 0))
+    }
+
+    fn start(&self, wait: Duration) {
+        if let Ok(mut guard) = self.0.lock() {
+            *guard = Some(Instant::now() + wait);
+        }
+    }
+}
+
+/// Description offered to the model for `web_search`, with the current year.
+#[must_use]
+pub fn web_search_description(year: i32) -> String {
+    format!(
+        "Search the web using Brave Search. Returns a title, URL, published date when known, \
+         and snippet for up to 10 results. The current year is {year}. Use it when searching \
+         for recent information."
+    )
+}
+
+/// Collapse every whitespace run, newlines included, to one space.
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Render hits for the model. Each block is `## title`, `URL: url`, an
+/// optional `Published: ...`, and `> snippet`; titles and snippets are forced
+/// onto one line so no untrusted text can start a `URL: ` line, which is what
+/// [`allowed_urls`] reads back. Zero hits gives [`NO_RESULTS`].
+#[must_use]
+pub fn render_results(hits: &[SearchHit]) -> String {
+    let blocks: Vec<String> = hits
+        .iter()
+        .filter(|h| {
+            !h.url.chars().any(char::is_whitespace)
+                && Url::parse(&h.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
+        })
+        .map(|h| {
+            let title = one_line(&h.title);
+            let title = if title.is_empty() {
+                h.url.clone()
+            } else {
+                title
+            };
+            let mut block = format!("## {title}\nURL: {}", h.url);
+            if let Some(p) = h
+                .published
+                .as_deref()
+                .map(one_line)
+                .filter(|p| !p.is_empty())
+            {
+                let p: String = p.chars().take(MAX_PUBLISHED_CHARS).collect();
+                block.push_str(&format!("\nPublished: {p}"));
+            }
+            let snippet = one_line(&h.snippet);
+            if !snippet.is_empty() {
+                block.push_str(&format!("\n> {snippet}"));
+            }
+            block
+        })
+        .collect();
+    if blocks.is_empty() {
+        NO_RESULTS.to_string()
+    } else {
+        blocks.join("\n\n")
+    }
+}
+
+/// Seconds Brave asks us to wait: `Retry-After` (seconds or an HTTP date) if
+/// sent, else the first value of `X-RateLimit-Reset` (Brave's documented
+/// header, per-second window first), else the default. Clamped to 15 min.
+fn rate_limit_wait(headers: &reqwest::header::HeaderMap) -> Duration {
+    let header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::trim)
+    };
+    let from_retry_after = header("retry-after").and_then(|v| {
+        v.parse::<u64>().ok().map(Duration::from_secs).or_else(|| {
+            let at = chrono::DateTime::parse_from_rfc2822(v).ok()?;
+            let secs = (at.timestamp() - chrono::Utc::now().timestamp()).max(0);
+            Some(Duration::from_secs(u64::try_from(secs).unwrap_or(0)))
+        })
+    });
+    let from_reset = || {
+        header("x-ratelimit-reset")
+            .and_then(|v| v.split(',').next())
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(Duration::from_secs)
+    };
+    from_retry_after
+        .or_else(from_reset)
+        .unwrap_or(DEFAULT_RATE_LIMIT_WAIT)
+        .max(Duration::from_secs(1))
+        .min(MAX_RATE_LIMIT_WAIT)
+}
+
 /// Query Brave Web Search API with the user's own subscription token.
-pub async fn web_search(key: &str, query: &str, count: u8) -> Result<String, WebError> {
+pub async fn web_search(
+    key: &str,
+    query: &str,
+    count: u8,
+    cooldown: &BraveCooldown,
+) -> Result<String, WebError> {
+    web_search_at(BRAVE_ENDPOINT, key, query, count, cooldown).await
+}
+
+/// [`web_search`] against `endpoint`; the seam tests point at a local server.
+pub(crate) async fn web_search_at(
+    endpoint: &str,
+    key: &str,
+    query: &str,
+    count: u8,
+    cooldown: &BraveCooldown,
+) -> Result<String, WebError> {
     let key = key.trim();
     if key.is_empty() {
         return Err(WebError::MissingKey);
@@ -334,6 +506,9 @@ pub async fn web_search(key: &str, query: &str, count: u8) -> Result<String, Web
     let query = query.trim();
     if query.is_empty() || query.len() > 1000 {
         return Err(WebError::InvalidQuery);
+    }
+    if let Some(secs) = cooldown.remaining() {
+        return Err(WebError::RateLimited(secs));
     }
     let clamped = count.clamp(1, MAX_SEARCH_COUNT);
 
@@ -345,7 +520,7 @@ pub async fn web_search(key: &str, query: &str, count: u8) -> Result<String, Web
         .map_err(|_| WebError::Network)?;
 
     let resp = client
-        .get(BRAVE_ENDPOINT)
+        .get(endpoint)
         .query(&[("q", query), ("count", &clamped.to_string())])
         .header("X-Subscription-Token", key)
         .header(ACCEPT, "application/json")
@@ -353,39 +528,56 @@ pub async fn web_search(key: &str, query: &str, count: u8) -> Result<String, Web
         .await
         .map_err(|_| WebError::Network)?;
 
-    let status = resp.status();
-    if !status.is_success() {
-        return Err(WebError::HttpStatus(status.as_u16()));
+    let status = resp.status().as_u16();
+    if status != 200 {
+        // The body is read only to tell a quota 429 from a rate 429; none of
+        // it is returned.
+        let wait = (status == 429).then(|| rate_limit_wait(resp.headers()));
+        let code = resp.json::<Value>().await.ok().and_then(|b| {
+            b.pointer("/error/code")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+        return Err(match (status, code.as_deref()) {
+            (429, Some("QUOTA_LIMITED")) | (402, _) => {
+                cooldown.start(MAX_RATE_LIMIT_WAIT);
+                WebError::QuotaExhausted
+            }
+            (429, _) => {
+                let wait = wait.unwrap_or(DEFAULT_RATE_LIMIT_WAIT);
+                cooldown.start(wait);
+                WebError::RateLimited(wait.as_secs())
+            }
+            (401 | 403 | 422, _) | (404, Some("SUBSCRIPTION_NOT_FOUND")) => WebError::KeyRejected,
+            (code, _) => WebError::HttpStatus(code),
+        });
     }
 
     let body: Value = resp.json().await.map_err(|_| WebError::InvalidResponse)?;
     let results = body
-        .get("web")
-        .and_then(|w| w.get("results"))
+        .pointer("/web/results")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
 
-    let compact: Vec<Value> = results
+    let hits: Vec<SearchHit> = results
         .into_iter()
         .take(clamped as usize)
         .filter_map(|item| {
-            let title = item.get("title").and_then(Value::as_str)?.to_string();
-            let url = item.get("url").and_then(Value::as_str)?.to_string();
-            let snippet = item
-                .get("description")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            Some(json!({
-                "title": title,
-                "url": url,
-                "snippet": snippet,
-            }))
+            let str_of = |k: &str| item.get(k).and_then(Value::as_str).map(str::to_owned);
+            Some(SearchHit {
+                title: str_of("title").unwrap_or_default(),
+                url: str_of("url")?,
+                snippet: str_of("description").unwrap_or_default(),
+                // `page_age` is the page's own date; `age` is Brave's
+                // human-readable form ("2 days ago"). Neither format is
+                // documented, so the text passes through, one line, capped.
+                published: str_of("page_age").or_else(|| str_of("age")),
+            })
         })
         .collect();
 
-    serde_json::to_string(&compact).map_err(|_| WebError::InvalidResponse)
+    Ok(render_results(&hits))
 }
 
 /// Fetch a web page from `allowed` with SSRF protection, redirect hop checks,

@@ -145,6 +145,8 @@ pub struct ChatService {
     pub(crate) streams: stream::ActiveStreams,
     pub(crate) tool_sessions: tools::policy::ToolSessions,
     no_tool_models: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// Daemon-wide wait after Brave answers 429; in memory, like `no_tool_models`.
+    pub(crate) brave_cooldown: tools::web::BraveCooldown,
     /// Serializes trajectory staging against thread deletion and
     /// `collect_trace` turning off, so a staged transcript can never appear
     /// after its thread was deleted or collection was switched off. Held
@@ -179,6 +181,7 @@ impl ChatService {
             streams: stream::ActiveStreams::new(),
             tool_sessions: tools::policy::ToolSessions::new(),
             no_tool_models: std::sync::Mutex::new(std::collections::HashSet::new()),
+            brave_cooldown: tools::web::BraveCooldown::new(),
             trace_export_lock: tokio::sync::Mutex::new(()),
         }
     }
