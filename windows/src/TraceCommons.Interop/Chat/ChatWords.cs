@@ -46,6 +46,13 @@ public sealed class ChatWords
         "receipt_title", "receipt_close_accessibility", "receipt_no_provider_tee",
         "receipt_verified_summary", "receipt_gateway_only_summary",
         "receipt_pending_summary", "receipt_unverified_summary",
+        "receipt_failed_summary", "receipt_section_response",
+        "receipt_section_hardware", "receipt_technical_details",
+        "receipt_field_scope", "receipt_scope_model_tee", "receipt_scope_gateway",
+        "receipt_field_completion_id", "receipt_field_signing_algo",
+        "receipt_field_signing_address", "receipt_copy_signing_address_accessibility",
+        "receipt_field_verified_at", "receipt_earlier_rounds",
+        "receipt_verify_again", "receipt_verify_again_accessibility",
         "receipt_field_status", "receipt_field_model", "receipt_field_tier",
         "receipt_field_quote_hash", "receipt_field_mrtd", "receipt_field_prompt_hash",
         "receipt_field_response_hash", "receipt_field_usage",
@@ -60,6 +67,15 @@ public sealed class ChatWords
         "tier_disclosure_incognito", "tier_disclosure_temporary",
         "delete_confirm_title", "delete_confirm_body", "delete_confirm_temporary_body",
         "delete_confirm_action", "delete_confirm_cancel",
+        "tools_menu_title", "tools_menu_accessibility",
+        "tool_group_files", "tool_group_web", "tool_group_github",
+        "tools_needs_folder", "tools_needs_brave_key", "tools_needs_github_token",
+        "tools_model_unsupported",
+        "tool_line_running", "tool_line_done", "tool_line_declined", "tool_line_error",
+        "approval_title", "approval_allow", "approval_allow_for_chat",
+        "approval_deny", "approval_deny_reason_placeholder", "tools_privacy_note",
+        "settings_brave_key_help", "settings_github_token_help", "settings_credential_placeholder",
+        "settings_save", "settings_add_folder",
         "error_generic",
     };
 
@@ -290,5 +306,42 @@ public sealed class ChatWords
 
     public string InspectReceiptLabel(string proof, string model) =>
         Format(Word("inspect_receipt_accessibility"), ("proof", proof), ("model", model));
+
+    public string ToolGroupLabel(string group) => group switch
+    {
+        "files" => Word("tool_group_files"),
+        "web" => Word("tool_group_web"),
+        "github" => Word("tool_group_github"),
+        _ => group,
+    };
+
+    public string? ToolNeedsHint(string? needs) => needs switch
+    {
+        "folder" => Word("tools_needs_folder"),
+        "brave_key" => Word("tools_needs_brave_key"),
+        "github_token" => Word("tools_needs_github_token"),
+        _ => null,
+    };
+
+    public string ToolLineText(string tool, string? outcome) => outcome switch
+    {
+        null => Format(Word("tool_line_running"), ("tool", tool)),
+        "ok" => Format(Word("tool_line_done"), ("tool", tool)),
+        "denied" or "cancelled" => Format(Word("tool_line_declined"), ("tool", tool)),
+        _ => Format(Word("tool_line_error"), ("tool", tool)),
+    };
+
+    public string ApprovalTitleText(string tool, string? target) =>
+        Format(Word("approval_title"), ("tool", tool), ("target", target ?? string.Empty)).Trim();
+
+    public string? SignatureScopeLabel(string? signatureKind) => signatureKind switch
+    {
+        "provider_tee" => Word("receipt_scope_model_tee"),
+        "gateway" => Word("receipt_scope_gateway"),
+        _ => null,
+    };
+
+    public string EarlierRoundsHeading(int count) =>
+        Format(Word("receipt_earlier_rounds"), ("count", count.ToString(CultureInfo.InvariantCulture)));
 
 }

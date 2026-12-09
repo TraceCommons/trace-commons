@@ -108,9 +108,11 @@ struct ChatWindowView: View {
             if store.inspectedReceiptMessageId != nil {
                 AttestationReceiptDrawer(
                     receipt: store.inspectedReceipt,
+                    earlierRounds: store.inspectedEarlierRounds,
                     fallbackSummary: inspectedFallbackSummary,
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
+                    onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
                     onOpenLedger: { OpenMonitor.request(.inference) })
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
@@ -239,11 +241,16 @@ struct ChatWindowView: View {
                             messages: store.messages,
                             isStreaming: store.isStreaming,
                             inspectedMessageId: store.inspectedReceiptMessageId,
+                            runningToolCalls: store.activeRunningToolCalls,
+                            pendingApprovals: store.activePendingApprovals,
                             onRegenerate: { messageId in
                                 Task { await store.regenerate(messageId: messageId) }
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
+                            },
+                            onResolveToolCall: { callId, decision in
+                                Task { await store.resolveToolCall(callId: callId, decision: decision) }
                             })
                         .id(store.activeThread?.id)
                     }
@@ -252,7 +259,8 @@ struct ChatWindowView: View {
 
                 ChatComposerView(
                     store: store,
-                    isDisabledByCore: isCoreUnavailable)
+                    isDisabledByCore: isCoreUnavailable,
+                    onOpenSettings: openSettingsWindow)
             }
         }
     }

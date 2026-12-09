@@ -100,7 +100,7 @@ public sealed class ChatCopyTests
     public void PlaceholdersFormatDeterministically()
     {
         Assert.Equal(
-            new[] { "model", "count", "tool", "tier", "title", "language", "file_name", "proof" },
+            new[] { "model", "count", "tool", "target", "tier", "title", "language", "file_name", "proof" },
             ChatCopy.Placeholders);
 
         Assert.Equal(

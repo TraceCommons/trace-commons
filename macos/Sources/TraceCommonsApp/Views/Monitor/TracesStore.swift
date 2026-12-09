@@ -678,7 +678,8 @@ final class TracesStore {
                 reloads.request()
             case .digestDue, .reengageDue, .previewReady, .inferenceCallAdded, .usageChanged,
                  .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
-                 .chatThreadsChanged, .unknown:
+                 .chatThreadsChanged, .chatToolCallStarted, .chatToolApprovalRequested,
+                 .chatToolCallFinished, .unknown:
                 break
             }
         }

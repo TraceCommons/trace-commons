@@ -53,6 +53,7 @@
     "managed_favorite_models": [],
     "managed_cli_options": {},
     "managed_folder_settings": [],
+    "chat_tool_folders": [],
     "source_revisions": {
       "claude_source": 1
     },

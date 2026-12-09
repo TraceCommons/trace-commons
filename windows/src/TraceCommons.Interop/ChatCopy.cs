@@ -125,7 +125,7 @@ public static class ChatCopy
     /// </summary>
     public static readonly IReadOnlyList<string> Placeholders = new[]
     {
-        "model", "count", "tool", "tier", "title", "language", "file_name", "proof",
+        "model", "count", "tool", "target", "tier", "title", "language", "file_name", "proof",
     };
 
     private static readonly Lazy<ChatCopyTable?> Table = new(ReadTable);

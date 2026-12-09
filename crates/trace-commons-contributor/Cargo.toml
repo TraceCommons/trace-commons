@@ -87,6 +87,11 @@ anyhow = "1"
 # packages -- it was already in this crate's dev graph.
 async-trait = "0.1"
 base64 = "0.22"
+# Approved by owner on 2026-12-07 for confined native local file tools in
+# Gateway Chat (`daemon::chat::tools::files`).
+# Measured cost, `cargo tree -p trace-commons-contributor -e normal | wc -l`:
+# 1062 before, 1077 after (+10 packages).
+cap-std = "4.0.3"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4", features = ["derive", "env"] }
 dirs = "6"

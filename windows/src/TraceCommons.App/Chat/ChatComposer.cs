@@ -279,6 +279,55 @@ internal sealed class ChatComposer
         attach.IsEnabled = !_context.IsInputDisabled && !store.IsStreaming;
         Add(attach);
 
+        // Tools menu flyout when the daemon reports chat tool groups.
+        if (store.ToolList is { Groups.Count: > 0 } toolList)
+        {
+            int activeCount = store.ActiveEnabledTools.Count;
+            string menuTitle = Words.Word("tools_menu_title");
+            string labelText = activeCount > 0 ? $"{menuTitle} ({activeCount})" : menuTitle;
+            var flyout = new MenuFlyout();
+            if (!toolList.ModelSupportsTools)
+            {
+                flyout.Items.Add(new MenuFlyoutItem { Text = Words.Word("tools_model_unsupported"), IsEnabled = false });
+                flyout.Items.Add(new MenuFlyoutSeparator());
+            }
+
+            foreach (ChatToolGroupStatus group in toolList.Groups)
+            {
+                string groupName = group.Group;
+                string title = Words.ToolGroupLabel(groupName);
+                bool isOn = System.Linq.Enumerable.Contains(store.ActiveEnabledTools, groupName, StringComparer.Ordinal);
+                if (group.Ready)
+                {
+                    var item = new ToggleMenuFlyoutItem
+                    {
+                        Text = title,
+                        IsChecked = isOn,
+                        IsEnabled = toolList.ModelSupportsTools,
+                    };
+                    item.Click += (_, _) => _ = store.SetToolEnabledAsync(groupName, !isOn);
+                    flyout.Items.Add(item);
+                }
+                else if (Words.ToolNeedsHint(group.Needs) is { Length: > 0 } needsHint)
+                {
+                    var item = new MenuFlyoutItem { Text = $"{title} \u00b7 {needsHint}" };
+                    item.Click += (_, _) => _context.Host.OpenSettings();
+                    flyout.Items.Add(item);
+                }
+            }
+
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(new MenuFlyoutItem { Text = Words.Word("tools_privacy_note"), IsEnabled = false });
+
+            Button toolsButton = ChatLook.InlineButton(
+                new TextBlock { Text = labelText },
+                Words.Word("tools_menu_accessibility"),
+                () => { });
+            toolsButton.Flyout = flyout;
+            toolsButton.IsEnabled = !_context.IsInputDisabled && !store.IsStreaming;
+            Add(toolsButton);
+        }
+
         // Collect trace: the word in secondary caption and the glass switch;
         // off while the core is out, a temporary chat, or onboarding (:39-43).
         var toggle = new ToggleSwitch { IsOn = store.CollectTrace, OnContent = null, OffContent = null, MinWidth = 0 };

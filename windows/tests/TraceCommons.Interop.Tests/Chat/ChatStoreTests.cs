@@ -517,4 +517,135 @@ public sealed class ChatStoreTests
         Assert.Equal("{\"thread_id\":\"t\"}", ChatRequests.DeleteThread("t"));
         Assert.Equal("{\"message_id\":\"m\"}", ChatRequests.GetReceipt("m"));
     }
+
+    private static ChatEvent Approval(string streamId, string threadId, string callId) =>
+        new ChatEvent.ToolApprovalRequested(new ChatToolApprovalRequest(
+            streamId, threadId, callId, "write_file", "write", "write", "notes.md", false,
+            new ChatToolApprovalPreview.FileNew("notes.md", "hi")));
+
+    private static ChatEvent Running(string streamId, string threadId, string callId) =>
+        new ChatEvent.ToolCallStarted(new ChatToolCallStarted(streamId, threadId, "m-tool", callId, "read_file", "files", "read", "a.txt"));
+
+    /// <summary>
+    /// A resolve the daemon never received leaves the card up with the error,
+    /// since the daemon still waits on it; a second click while the first is
+    /// out sends nothing; a reply, even resolved=false, takes the card down.
+    /// </summary>
+    [Fact]
+    public async Task ResolveKeepsTheCardUntilTheDaemonAnswersAndSendsOnce()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        string thread = store.Threads.First().Id;
+        await store.OpenThreadAsync(thread);
+        await store.HandleEventAsync(Approval("s-live", thread, "call-1"));
+        Assert.Single(store.ActivePendingApprovals);
+
+        rig.Daemon.Refusals[ChatMethods.ResolveToolCall] = ("internal", "chat-tool-resolve-failed");
+        await store.ResolveToolCallAsync("call-1", ChatToolDecision.Allow);
+        Assert.Single(store.ActivePendingApprovals);
+        Assert.Equal("chat-tool-resolve-failed", store.ErrorLabel);
+        Assert.False(store.IsResolvingToolCall("call-1"));
+
+        rig.Daemon.Refusals.Remove(ChatMethods.ResolveToolCall);
+        rig.Daemon.HoldResolves = new TaskCompletionSource();
+        Task first = store.ResolveToolCallAsync("call-1", ChatToolDecision.Deny("not that file"));
+        Task second = store.ResolveToolCallAsync("call-1", ChatToolDecision.Allow);
+        Assert.True(store.IsResolvingToolCall("call-1"));
+        Assert.Single(store.ActivePendingApprovals);
+        rig.Daemon.HoldResolves.SetResult();
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(2, rig.Daemon.CallsTo(ChatMethods.ResolveToolCall));
+        Assert.Empty(store.ActivePendingApprovals);
+        Assert.False(store.IsResolvingToolCall("call-1"));
+    }
+
+    /// <summary>
+    /// A stream's end (done, error) takes down its running tool lines and
+    /// approval cards even when no finished event came; a resync takes down
+    /// every one not on the stream still running.
+    /// </summary>
+    [Theory]
+    [InlineData("done")]
+    [InlineData("error")]
+    [InlineData("resync")]
+    public async Task StreamEndAndResyncClearStaleToolState(string ending)
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        string thread = store.Threads.First().Id;
+        await store.OpenThreadAsync(thread);
+        await store.HandleEventAsync(Running("s-old", thread, "call-run"));
+        await store.HandleEventAsync(Approval("s-old", thread, "call-ask"));
+        Assert.Single(store.ActiveRunningToolCalls);
+        Assert.Single(store.ActivePendingApprovals);
+
+        ChatEvent end = ending switch
+        {
+            "done" => new ChatEvent.Done(new ChatStreamDone("s-old", thread, "m-gone", ChatMessageStatus.Cancelled, "Qwen/Qwen3.8-27B", "near_ai", "unrecorded")),
+            "error" => new ChatEvent.Error(new ChatStreamError("s-old", thread, "m-gone", "chat-upstream-failed")),
+            _ => new ChatEvent.Resync(),
+        };
+        await store.HandleEventAsync(end);
+
+        Assert.Empty(store.ActiveRunningToolCalls);
+        Assert.Empty(store.ActivePendingApprovals);
+    }
+
+    /// <summary>A resync keeps the card of the stream still running: the daemon still waits on it.</summary>
+    [Fact]
+    public async Task ResyncKeepsTheRunningStreamsApproval()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        await store.SendStarterAsync("Write notes");
+        ChatSendAckIds ack = rig.Ack();
+        await store.HandleEventAsync(Approval(ack.StreamId, ack.ThreadId, "call-live"));
+        await store.HandleEventAsync(new ChatEvent.Resync());
+        Assert.True(store.IsStreaming);
+        Assert.Single(store.ActivePendingApprovals);
+    }
+
+    /// <summary>
+    /// Settings' chat tools card (ChatToolsSettingsSection.swift): folders
+    /// come from get_settings with their paths, an added or removed folder
+    /// takes the daemon's list back, a stored key reads as stored, and a
+    /// refused write keeps the list and shows the daemon's label.
+    /// </summary>
+    [Fact]
+    public async Task ChatToolsSettingsReadsAndWritesFoldersAndKeys()
+    {
+        SynchronizationContext.SetSynchronizationContext(null);
+        var daemon = new ChatFakeDaemon(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
+        var settings = new ChatToolsSettings(daemon.Call);
+        await settings.ReloadAsync();
+        Assert.Empty(settings.Folders);
+        Assert.False(settings.BraveStored);
+
+        await settings.AddFolderAsync("/Users/me/notes");
+        ChatToolFolder added = Assert.Single(settings.Folders);
+        Assert.Equal("/Users/me/notes", added.Path);
+        Assert.Equal("notes", added.DisplayName);
+
+        await settings.SetCredentialAsync("brave", "key-1");
+        Assert.True(settings.BraveStored);
+        Assert.False(settings.GithubStored);
+
+        daemon.Refusals["set_settings"] = ("bad_params", "chat-folder-invalid");
+        await settings.RemoveFolderAsync(added.Id);
+        Assert.Single(settings.Folders);
+        Assert.Equal("chat-folder-invalid", settings.ErrorLabel);
+        Assert.False(settings.Busy);
+
+        daemon.Refusals.Remove("set_settings");
+        await settings.RemoveFolderAsync(added.Id);
+        Assert.Empty(settings.Folders);
+        Assert.Null(settings.ErrorLabel);
+        await settings.ReloadAsync();
+        Assert.Empty(settings.Folders);
+    }
 }

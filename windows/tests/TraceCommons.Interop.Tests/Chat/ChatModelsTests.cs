@@ -126,7 +126,12 @@ public sealed class ChatModelsTests
     public void OptInChatEventsParseCanonicalFrames()
     {
         Assert.Equal(
-            new[] { "chat_stream_delta", "chat_stream_done", "chat_stream_error", "chat_receipt_updated", "chat_threads_changed" },
+            new[]
+            {
+                "chat_stream_delta", "chat_stream_done", "chat_stream_error",
+                "chat_receipt_updated", "chat_threads_changed",
+                "chat_tool_call_started", "chat_tool_approval_requested", "chat_tool_call_finished",
+            },
             ChatMethods.OptInEvents);
 
         Assert.Equal(
@@ -152,6 +157,24 @@ public sealed class ChatModelsTests
 
         Assert.Null(ChatEvent.Parse("""{"event":"chat_stream_delta","data":{"stream_id":"s1"}}"""));
         Assert.Null(ChatEvent.Parse("""{"event":"queue_changed","data":{}}"""));
+
+        var started = Assert.IsType<ChatEvent.ToolCallStarted>(ChatEvent.Parse(
+            """{"event":"chat_tool_call_started","data":{"stream_id":"s1","thread_id":"t1","message_id":"m1","call_id":"c1","tool":"read_file","group":"files","class":"read_only","target":"f0/README.md"}}"""));
+        Assert.Equal("read_file", started.Value.Tool);
+        Assert.Equal("f0/README.md", started.Value.Target);
+
+        var approval = Assert.IsType<ChatEvent.ToolApprovalRequested>(ChatEvent.Parse(
+            """{"event":"chat_tool_approval_requested","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"edit_file","action":"edit_file","class":"write_confirmable","target":"f0/a.rs","offer_allow_for_chat":true,"preview":{"kind":"file_diff","path":"a.rs","diff":"--- a.rs\n+++ a.rs\n@@ -1 +1 @@\n-x\n+y\n"}}}"""));
+        Assert.True(approval.Value.OfferAllowForChat);
+        Assert.IsType<ChatToolApprovalPreview.FileDiff>(approval.Value.Preview);
+
+        var unknownPreview = Assert.IsType<ChatEvent.ToolApprovalRequested>(ChatEvent.Parse(
+            """{"event":"chat_tool_approval_requested","data":{"stream_id":"s1","thread_id":"t1","call_id":"c2","tool":"future","action":"future","class":"write_always_confirm","offer_allow_for_chat":false,"preview":{"kind":"future_kind"}}}"""));
+        Assert.Equal(new ChatToolApprovalPreview.Unsupported("future_kind"), unknownPreview.Value.Preview);
+
+        var finished = Assert.IsType<ChatEvent.ToolCallFinished>(ChatEvent.Parse(
+            """{"event":"chat_tool_call_finished","data":{"stream_id":"s1","thread_id":"t1","call_id":"c1","tool":"read_file","outcome":"ok","tool_message_id":"m2"}}"""));
+        Assert.Equal("ok", finished.Value.Outcome);
     }
 
     private static ChatThreadSummary Thread(string id, string title, string model, string tier, DateTimeOffset updated, bool pinned = false) =>

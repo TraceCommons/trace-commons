@@ -42,6 +42,9 @@ internal sealed class ChatFakeDaemon
     /// <summary>While set, chat_send_message waits on this before answering.</summary>
     public TaskCompletionSource? HoldSends { get; set; }
 
+    /// <summary>While set, chat_resolve_tool_call waits on this before answering.</summary>
+    public TaskCompletionSource? HoldResolves { get; set; }
+
     /// <summary>Methods refused with the given label.</summary>
     public Dictionary<string, (string Code, string Label)> Refusals { get; } = new(StringComparer.Ordinal);
 
@@ -65,6 +68,11 @@ internal sealed class ChatFakeDaemon
             await hold.Task.ConfigureAwait(false);
         }
 
+        if (method == ChatMethods.ResolveToolCall && HoldResolves is { } holdResolve)
+        {
+            await holdResolve.Task.ConfigureAwait(false);
+        }
+
         return method switch
         {
             ChatMethods.ListModels => Result(SampleChat.Models),
@@ -80,8 +88,39 @@ internal sealed class ChatFakeDaemon
             ChatMethods.CancelStream => Result("{\"cancelled\":" + (_activeStreams.Remove((string)p["stream_id"]!) ? "true" : "false") + "}"),
             ChatMethods.DeleteThread => Result("{\"deleted\":" + (Delete((string)p["thread_id"]!) ? "true" : "false") + "}"),
             ChatMethods.GetReceipt => Result(Receipt((string)p["message_id"]!)),
+            ChatMethods.ListTools => Result("{\"groups\":[],\"model_supports_tools\":true,\"folders\":[]}"),
+            ChatMethods.SetToolEnabled => Result("{\"enabled_tools\":[]}"),
+            ChatMethods.ResolveToolCall => Result("{\"resolved\":true}"),
+            ChatMethods.SetToolCredential => Result("{\"stored\":" + (p["value"] is null ? "false" : "true") + "}"),
+            "get_settings" => Result(Settings()),
+            "set_settings" => PatchFolders(p),
             _ => Error("unknown_method", "unknown_method"),
         };
+    }
+
+    private readonly List<JsonObject> _toolFolders = new();
+
+    private string Settings() =>
+        new JsonObject { ["chat_tool_folders"] = new JsonArray(_toolFolders.Select(f => (JsonNode)f.DeepClone()).ToArray()) }.ToJsonString();
+
+    private DaemonResponse PatchFolders(JsonObject p)
+    {
+        JsonObject patch = p["chat_tool_folders"]!.AsObject();
+        if (patch["add"] is JsonObject add)
+        {
+            string path = (string)add["path"]!;
+            _toolFolders.Add(new JsonObject
+            {
+                ["id"] = "f-" + (++_next), ["display_name"] = path[(path.LastIndexOf('/') + 1)..], ["path"] = path,
+            });
+        }
+
+        if ((string?)patch["remove"] is { } id)
+        {
+            _toolFolders.RemoveAll(f => (string)f["id"]! == id);
+        }
+
+        return Result(Settings());
     }
 
     private static DaemonResponse Result(string json) => DaemonResponse.Parse("{\"id\":1,\"result\":" + json + "}");

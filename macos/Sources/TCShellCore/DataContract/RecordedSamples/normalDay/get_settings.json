@@ -52,6 +52,7 @@
   "managed_favorite_models": [],
   "managed_cli_options": {},
   "managed_folder_settings": [],
+  "chat_tool_folders": [],
   "notify": {
     "digest": true,
     "idle_sessions": true,

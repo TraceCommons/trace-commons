@@ -135,6 +135,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let receiptGatewayOnlySummary: String
     public let receiptPendingSummary: String
     public let receiptUnverifiedSummary: String
+    public let receiptFailedSummary: String
+    public let receiptSectionResponse: String
+    public let receiptSectionHardware: String
+    public let receiptTechnicalDetails: String
+    public let receiptFieldScope: String
+    public let receiptScopeModelTee: String
+    public let receiptScopeGateway: String
+    public let receiptFieldCompletionId: String
+    public let receiptFieldSigningAlgo: String
+    public let receiptFieldSigningAddress: String
+    public let receiptCopySigningAddressAccessibility: String
+    public let receiptFieldVerifiedAt: String
+    public let receiptEarlierRounds: String
+    public let receiptVerifyAgain: String
+    public let receiptVerifyAgainAccessibility: String
     public let receiptFieldStatus: String
     public let receiptFieldModel: String
     public let receiptFieldTier: String
@@ -176,6 +191,33 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let deleteConfirmTemporaryBody: String
     public let deleteConfirmAction: String
     public let deleteConfirmCancel: String
+
+    // MARK: Chat tools (menu, call lines, approval card, privacy note)
+
+    public let toolsMenuTitle: String
+    public let toolsMenuAccessibility: String
+    public let toolGroupFiles: String
+    public let toolGroupWeb: String
+    public let toolGroupGithub: String
+    public let toolsNeedsFolder: String
+    public let toolsNeedsBraveKey: String
+    public let toolsNeedsGithubToken: String
+    public let toolsModelUnsupported: String
+    public let toolLineRunning: String
+    public let toolLineDone: String
+    public let toolLineDeclined: String
+    public let toolLineError: String
+    public let approvalTitle: String
+    public let approvalAllow: String
+    public let approvalAllowForChat: String
+    public let approvalDeny: String
+    public let approvalDenyReasonPlaceholder: String
+    public let toolsPrivacyNote: String
+    public let settingsBraveKeyHelp: String
+    public let settingsGithubTokenHelp: String
+    public let settingsCredentialPlaceholder: String
+    public let settingsSave: String
+    public let settingsAddFolder: String
 
     // MARK: Fixed error labels
 
@@ -257,6 +299,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case receiptGatewayOnlySummary = "receipt_gateway_only_summary"
         case receiptPendingSummary = "receipt_pending_summary"
         case receiptUnverifiedSummary = "receipt_unverified_summary"
+        case receiptFailedSummary = "receipt_failed_summary"
+        case receiptSectionResponse = "receipt_section_response"
+        case receiptSectionHardware = "receipt_section_hardware"
+        case receiptTechnicalDetails = "receipt_technical_details"
+        case receiptFieldScope = "receipt_field_scope"
+        case receiptScopeModelTee = "receipt_scope_model_tee"
+        case receiptScopeGateway = "receipt_scope_gateway"
+        case receiptFieldCompletionId = "receipt_field_completion_id"
+        case receiptFieldSigningAlgo = "receipt_field_signing_algo"
+        case receiptFieldSigningAddress = "receipt_field_signing_address"
+        case receiptCopySigningAddressAccessibility = "receipt_copy_signing_address_accessibility"
+        case receiptFieldVerifiedAt = "receipt_field_verified_at"
+        case receiptEarlierRounds = "receipt_earlier_rounds"
+        case receiptVerifyAgain = "receipt_verify_again"
+        case receiptVerifyAgainAccessibility = "receipt_verify_again_accessibility"
         case receiptFieldStatus = "receipt_field_status"
         case receiptFieldModel = "receipt_field_model"
         case receiptFieldTier = "receipt_field_tier"
@@ -295,6 +352,31 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case deleteConfirmAction = "delete_confirm_action"
         case deleteConfirmCancel = "delete_confirm_cancel"
 
+        case toolsMenuTitle = "tools_menu_title"
+        case toolsMenuAccessibility = "tools_menu_accessibility"
+        case toolGroupFiles = "tool_group_files"
+        case toolGroupWeb = "tool_group_web"
+        case toolGroupGithub = "tool_group_github"
+        case toolsNeedsFolder = "tools_needs_folder"
+        case toolsNeedsBraveKey = "tools_needs_brave_key"
+        case toolsNeedsGithubToken = "tools_needs_github_token"
+        case toolsModelUnsupported = "tools_model_unsupported"
+        case toolLineRunning = "tool_line_running"
+        case toolLineDone = "tool_line_done"
+        case toolLineDeclined = "tool_line_declined"
+        case toolLineError = "tool_line_error"
+        case approvalTitle = "approval_title"
+        case approvalAllow = "approval_allow"
+        case approvalAllowForChat = "approval_allow_for_chat"
+        case approvalDeny = "approval_deny"
+        case approvalDenyReasonPlaceholder = "approval_deny_reason_placeholder"
+        case toolsPrivacyNote = "tools_privacy_note"
+        case settingsBraveKeyHelp = "settings_brave_key_help"
+        case settingsGithubTokenHelp = "settings_github_token_help"
+        case settingsCredentialPlaceholder = "settings_credential_placeholder"
+        case settingsSave = "settings_save"
+        case settingsAddFolder = "settings_add_folder"
+
         case errors
         case errorGeneric = "error_generic"
     }
@@ -304,6 +386,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "model",
         "count",
         "tool",
+        "target",
         "tier",
         "title",
         "language",
@@ -382,6 +465,21 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "receipt_gateway_only_summary",
         "receipt_pending_summary",
         "receipt_unverified_summary",
+        "receipt_failed_summary",
+        "receipt_section_response",
+        "receipt_section_hardware",
+        "receipt_technical_details",
+        "receipt_field_scope",
+        "receipt_scope_model_tee",
+        "receipt_scope_gateway",
+        "receipt_field_completion_id",
+        "receipt_field_signing_algo",
+        "receipt_field_signing_address",
+        "receipt_copy_signing_address_accessibility",
+        "receipt_field_verified_at",
+        "receipt_earlier_rounds",
+        "receipt_verify_again",
+        "receipt_verify_again_accessibility",
         "receipt_field_status",
         "receipt_field_model",
         "receipt_field_tier",
@@ -417,6 +515,30 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "delete_confirm_temporary_body",
         "delete_confirm_action",
         "delete_confirm_cancel",
+        "tools_menu_title",
+        "tools_menu_accessibility",
+        "tool_group_files",
+        "tool_group_web",
+        "tool_group_github",
+        "tools_needs_folder",
+        "tools_needs_brave_key",
+        "tools_needs_github_token",
+        "tools_model_unsupported",
+        "tool_line_running",
+        "tool_line_done",
+        "tool_line_declined",
+        "tool_line_error",
+        "approval_title",
+        "approval_allow",
+        "approval_allow_for_chat",
+        "approval_deny",
+        "approval_deny_reason_placeholder",
+        "tools_privacy_note",
+        "settings_brave_key_help",
+        "settings_github_token_help",
+        "settings_credential_placeholder",
+        "settings_save",
+        "settings_add_folder",
         "errors",
         "error_generic",
     ]
@@ -457,6 +579,13 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.receiptTitle, copy.receiptCloseAccessibility, copy.receiptNoProviderTee,
             copy.receiptVerifiedSummary, copy.receiptGatewayOnlySummary,
             copy.receiptPendingSummary, copy.receiptUnverifiedSummary,
+            copy.receiptFailedSummary, copy.receiptSectionResponse,
+            copy.receiptSectionHardware, copy.receiptTechnicalDetails,
+            copy.receiptFieldScope, copy.receiptScopeModelTee, copy.receiptScopeGateway,
+            copy.receiptFieldCompletionId, copy.receiptFieldSigningAlgo,
+            copy.receiptFieldSigningAddress, copy.receiptCopySigningAddressAccessibility,
+            copy.receiptFieldVerifiedAt, copy.receiptEarlierRounds,
+            copy.receiptVerifyAgain, copy.receiptVerifyAgainAccessibility,
             copy.receiptFieldStatus, copy.receiptFieldModel, copy.receiptFieldTier,
             copy.receiptFieldQuoteHash, copy.receiptFieldMrtd, copy.receiptFieldPromptHash,
             copy.receiptFieldResponseHash, copy.receiptFieldUsage,
@@ -471,6 +600,15 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.tierDisclosureIncognito, copy.tierDisclosureTemporary,
             copy.deleteConfirmTitle, copy.deleteConfirmBody, copy.deleteConfirmTemporaryBody,
             copy.deleteConfirmAction, copy.deleteConfirmCancel,
+            copy.toolsMenuTitle, copy.toolsMenuAccessibility,
+            copy.toolGroupFiles, copy.toolGroupWeb, copy.toolGroupGithub,
+            copy.toolsNeedsFolder, copy.toolsNeedsBraveKey, copy.toolsNeedsGithubToken,
+            copy.toolsModelUnsupported,
+            copy.toolLineRunning, copy.toolLineDone, copy.toolLineDeclined, copy.toolLineError,
+            copy.approvalTitle, copy.approvalAllow, copy.approvalAllowForChat,
+            copy.approvalDeny, copy.approvalDenyReasonPlaceholder, copy.toolsPrivacyNote,
+            copy.settingsBraveKeyHelp, copy.settingsGithubTokenHelp, copy.settingsCredentialPlaceholder,
+            copy.settingsSave, copy.settingsAddFolder,
             copy.errorGeneric,
         ]
         guard !words.contains(where: \.isEmpty),
@@ -568,5 +706,49 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
 
     public func inspectReceiptLabel(proof: String, model: String) -> String {
         format(inspectReceiptAccessibility, values: ["proof": proof, "model": model])
+    }
+
+    public func toolGroupLabel(for group: String) -> String {
+        switch group {
+        case "files": return toolGroupFiles
+        case "web": return toolGroupWeb
+        case "github": return toolGroupGithub
+        default: return group
+        }
+    }
+
+    public func toolNeedsHint(for needs: String?) -> String? {
+        switch needs {
+        case "folder": return toolsNeedsFolder
+        case "brave_key": return toolsNeedsBraveKey
+        case "github_token": return toolsNeedsGithubToken
+        default: return nil
+        }
+    }
+
+    public func toolLineText(tool: String, outcome: String?) -> String {
+        switch outcome {
+        case nil: return format(toolLineRunning, values: ["tool": tool])
+        case "ok": return format(toolLineDone, values: ["tool": tool])
+        case "denied", "cancelled": return format(toolLineDeclined, values: ["tool": tool])
+        default: return format(toolLineError, values: ["tool": tool])
+        }
+    }
+
+    public func approvalTitleText(tool: String, target: String?) -> String {
+        format(approvalTitle, values: ["tool": tool, "target": target ?? ""])
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    public func signatureScopeLabel(for signatureKind: String?) -> String? {
+        switch signatureKind {
+        case "provider_tee": return receiptScopeModelTee
+        case "gateway": return receiptScopeGateway
+        default: return nil
+        }
+    }
+
+    public func earlierRoundsHeading(count: Int) -> String {
+        format(receiptEarlierRounds, values: ["count": String(count)])
     }
 }

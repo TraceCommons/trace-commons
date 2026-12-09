@@ -68,54 +68,196 @@ fn ensure_staging_dir(dir: &Path) -> Result<(), ChatStoreError> {
 
 /// Build Letta Trajectory v1 JSONL for completed turns in `thread`.
 ///
-/// Returns `Ok(None)` when the thread has no completed `user`/`assistant`
-/// turns yet. Hard-rejects `temporary` threads.
+/// Includes `reasoning`, assistant `tool_calls` (`{id, name, args}`), and
+/// `tool` result records, applying the same orphan-dropping rule as
+/// `stream::build_openai_messages` so incomplete tool rounds never reach a
+/// staged file. Returns `Ok(None)` when no exportable records exist.
+/// Hard-rejects `temporary` threads.
 pub fn build_trajectory_jsonl(
     thread: &ChatThreadSummary,
     messages: &[ChatMessageWithAttachments],
 ) -> Result<Option<(String, i64)>, ChatStoreError> {
+    use std::collections::{HashMap, HashSet};
+
     if thread.temporary {
         return Err(ChatStoreError::TemporaryCannotCollect);
     }
 
-    let completed: Vec<&ChatMessageWithAttachments> = messages
-        .iter()
-        .filter(|m| {
-            m.message.status == ChatMessageStatus::Complete
-                && matches!(m.message.role.as_str(), "user" | "assistant")
-        })
-        .collect();
+    // Index all tool result rows by `tool_call_id`.
+    let mut answered_call_ids: HashSet<&str> = HashSet::new();
+    for entry in messages {
+        if entry.message.role == "tool" {
+            if let Some(tool) = entry.message.tool.as_ref() {
+                answered_call_ids.insert(tool.tool_call_id.as_str());
+            }
+        }
+    }
 
-    if completed.is_empty() {
+    // Keep only assistant tool-call rows whose calls all have matching tool rows.
+    let mut kept_call_ids: HashSet<&str> = HashSet::new();
+    let mut assistant_keep: HashMap<Uuid, bool> = HashMap::new();
+    for entry in messages {
+        if entry.message.role != "assistant" {
+            continue;
+        }
+        if let Some(calls) = entry.message.tool_calls.as_ref().filter(|c| !c.is_empty()) {
+            let status_ok = matches!(
+                entry.message.status,
+                ChatMessageStatus::Complete | ChatMessageStatus::Cancelled
+            );
+            let all_answered = calls
+                .iter()
+                .all(|c| answered_call_ids.contains(c.id.as_str()));
+            let keep = status_ok && all_answered;
+            assistant_keep.insert(entry.message.id, keep);
+            if keep {
+                for c in calls {
+                    kept_call_ids.insert(c.id.as_str());
+                }
+            }
+        }
+    }
+
+    let mut records: Vec<String> = Vec::new();
+    let mut last_seq = 0_i64;
+
+    for entry in messages {
+        match entry.message.role.as_str() {
+            "user" => {
+                if entry.message.status != ChatMessageStatus::Complete {
+                    continue;
+                }
+                let content = format_user_content_with_attachments(
+                    &entry.message.content,
+                    &entry.attachment_contents,
+                );
+                let rec = json!({
+                    "role": "user",
+                    "content": content,
+                    "timestamp": entry.message.created_at,
+                });
+                records.push(
+                    serde_json::to_string(&rec).map_err(|_| ChatStoreError::StorageUnavailable)?,
+                );
+                last_seq = last_seq.max(entry.message.seq);
+            }
+            "assistant" => {
+                if let Some(calls) = entry.message.tool_calls.as_ref().filter(|c| !c.is_empty()) {
+                    if !assistant_keep
+                        .get(&entry.message.id)
+                        .copied()
+                        .unwrap_or(false)
+                    {
+                        continue;
+                    }
+                    if let Some(reasoning) =
+                        entry.reasoning_content.as_deref().filter(|r| !r.is_empty())
+                    {
+                        let r_rec = json!({
+                            "role": "reasoning",
+                            "content": reasoning,
+                            "timestamp": entry.message.created_at,
+                        });
+                        records.push(
+                            serde_json::to_string(&r_rec)
+                                .map_err(|_| ChatStoreError::StorageUnavailable)?,
+                        );
+                    }
+                    if !entry.message.content.is_empty() {
+                        let text_rec = json!({
+                            "role": "assistant",
+                            "content": entry.message.content,
+                            "timestamp": entry.message.created_at,
+                        });
+                        records.push(
+                            serde_json::to_string(&text_rec)
+                                .map_err(|_| ChatStoreError::StorageUnavailable)?,
+                        );
+                    }
+                    let wire_calls: Vec<serde_json::Value> = calls
+                        .iter()
+                        .map(|c| {
+                            json!({
+                                "id": c.id,
+                                "name": c.name,
+                                "args": c.arguments,
+                            })
+                        })
+                        .collect();
+                    let call_rec = json!({
+                        "role": "assistant",
+                        "tool_calls": wire_calls,
+                        "timestamp": entry.message.created_at,
+                    });
+                    records.push(
+                        serde_json::to_string(&call_rec)
+                            .map_err(|_| ChatStoreError::StorageUnavailable)?,
+                    );
+                    last_seq = last_seq.max(entry.message.seq);
+                } else {
+                    if entry.message.status != ChatMessageStatus::Complete {
+                        continue;
+                    }
+                    if let Some(reasoning) =
+                        entry.reasoning_content.as_deref().filter(|r| !r.is_empty())
+                    {
+                        let r_rec = json!({
+                            "role": "reasoning",
+                            "content": reasoning,
+                            "timestamp": entry.message.created_at,
+                        });
+                        records.push(
+                            serde_json::to_string(&r_rec)
+                                .map_err(|_| ChatStoreError::StorageUnavailable)?,
+                        );
+                    }
+                    let rec = json!({
+                        "role": "assistant",
+                        "content": entry.message.content,
+                        "timestamp": entry.message.created_at,
+                    });
+                    records.push(
+                        serde_json::to_string(&rec)
+                            .map_err(|_| ChatStoreError::StorageUnavailable)?,
+                    );
+                    last_seq = last_seq.max(entry.message.seq);
+                }
+            }
+            "tool" => {
+                let Some(tool) = entry.message.tool.as_ref() else {
+                    continue;
+                };
+                if !kept_call_ids.contains(tool.tool_call_id.as_str()) {
+                    continue;
+                }
+                let rec = json!({
+                    "role": "tool",
+                    "tool_call_id": tool.tool_call_id,
+                    "content": entry.message.content,
+                    "timestamp": entry.message.created_at,
+                });
+                records.push(
+                    serde_json::to_string(&rec).map_err(|_| ChatStoreError::StorageUnavailable)?,
+                );
+                last_seq = last_seq.max(entry.message.seq);
+            }
+            _ => {}
+        }
+    }
+
+    if records.is_empty() {
         return Ok(None);
     }
 
-    let mut lines = Vec::with_capacity(completed.len() + 1);
     let meta = json!({
         "role": "meta",
         "source": SOURCE_GATEWAY_CHAT,
         "model": thread.model_id,
         "timestamp": thread.created_at,
     });
+    let mut lines = Vec::with_capacity(records.len() + 1);
     lines.push(serde_json::to_string(&meta).map_err(|_| ChatStoreError::StorageUnavailable)?);
-
-    let mut last_seq = 0_i64;
-    for entry in completed {
-        let content = if entry.message.role == "user" {
-            format_user_content_with_attachments(&entry.message.content, &entry.attachment_contents)
-        } else {
-            entry.message.content.clone()
-        };
-        let record = json!({
-            "role": entry.message.role,
-            "content": content,
-            "timestamp": entry.message.created_at,
-        });
-        lines.push(serde_json::to_string(&record).map_err(|_| ChatStoreError::StorageUnavailable)?);
-        if entry.message.seq > last_seq {
-            last_seq = entry.message.seq;
-        }
-    }
+    lines.extend(records);
 
     let mut body = lines.join("\n");
     body.push('\n');
@@ -294,6 +436,7 @@ mod tests {
             pinned: false,
             collect_trace: !temporary,
             temporary,
+            enabled_tools: Vec::new(),
             message_count: 2,
             created_at: "2026-12-04T12:00:00Z".to_string(),
             updated_at: "2026-12-04T12:01:00Z".to_string(),
@@ -316,11 +459,15 @@ mod tests {
                     created_at: "2026-12-04T12:00:01Z".to_string(),
                     attachments: vec![],
                     receipt_summary: None,
+                    turn_id: None,
+                    tool_calls: None,
+                    tool: None,
                 },
                 attachment_contents: vec![(
                     "lib.rs".to_string(),
                     "pub fn add(a: i32, b: i32) -> i32 { a + b }".to_string(),
                 )],
+                reasoning_content: None,
             },
             ChatMessageWithAttachments {
                 message: ChatMessage {
@@ -335,8 +482,12 @@ mod tests {
                     created_at: "2026-12-04T12:00:05Z".to_string(),
                     attachments: vec![],
                     receipt_summary: None,
+                    turn_id: None,
+                    tool_calls: None,
+                    tool: None,
                 },
                 attachment_contents: vec![],
+                reasoning_content: None,
             },
             // Incomplete streaming turn must not be exported.
             ChatMessageWithAttachments {
@@ -352,8 +503,12 @@ mod tests {
                     created_at: "2026-12-04T12:00:10Z".to_string(),
                     attachments: vec![],
                     receipt_summary: None,
+                    turn_id: None,
+                    tool_calls: None,
+                    tool: None,
                 },
                 attachment_contents: vec![],
+                reasoning_content: None,
             },
         ]
     }
@@ -425,5 +580,146 @@ mod tests {
         let thread = sample_thread(false);
         assert!(stage_thread_file(&store, &thread, &[]).unwrap().is_none());
         assert!(!staged_path_for(&store, thread.id).exists());
+    }
+
+    #[test]
+    fn exported_tool_turn_parses_with_the_trajectory_adapter() {
+        use crate::daemon::chat::store::{ToolCallView, ToolResultView};
+        use crate::source::SessionEventKind;
+
+        let thread = sample_thread(false);
+        let turn_id = Uuid::new_v4();
+        let messages = vec![
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 1,
+                    role: "user".into(),
+                    content: "Read foo.txt".into(),
+                    model_id: None,
+                    tier: None,
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-08T00:00:01Z".into(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                    turn_id: Some(turn_id),
+                    tool_calls: None,
+                    tool: None,
+                },
+                attachment_contents: vec![],
+                reasoning_content: None,
+            },
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 2,
+                    role: "assistant".into(),
+                    content: String::new(),
+                    model_id: Some("Qwen/Qwen3.8-27B".into()),
+                    tier: Some("near_ai".into()),
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-08T00:00:02Z".into(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                    turn_id: Some(turn_id),
+                    tool_calls: Some(vec![ToolCallView {
+                        id: "call_1".into(),
+                        name: "read_file".into(),
+                        arguments: r#"{"folder":"12345678","path":"foo.txt"}"#.into(),
+                    }]),
+                    tool: None,
+                },
+                attachment_contents: vec![],
+                reasoning_content: Some("Need to read foo.txt first.".into()),
+            },
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 3,
+                    role: "tool".into(),
+                    content: "1: hello".into(),
+                    model_id: None,
+                    tier: None,
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-08T00:00:03Z".into(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                    turn_id: Some(turn_id),
+                    tool_calls: None,
+                    tool: Some(ToolResultView {
+                        tool_call_id: "call_1".into(),
+                        name: "read_file".into(),
+                        class: "read".into(),
+                        target: Some("ws".into()),
+                        outcome: "ran".into(),
+                    }),
+                },
+                attachment_contents: vec![],
+                reasoning_content: None,
+            },
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 4,
+                    role: "assistant".into(),
+                    content: "foo.txt says hello.".into(),
+                    model_id: Some("Qwen/Qwen3.8-27B".into()),
+                    tier: Some("near_ai".into()),
+                    status: ChatMessageStatus::Complete,
+                    error_label: None,
+                    created_at: "2026-12-08T00:00:04Z".into(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                    turn_id: Some(turn_id),
+                    tool_calls: None,
+                    tool: None,
+                },
+                attachment_contents: vec![],
+                reasoning_content: None,
+            },
+            // Orphaned tool call with no tool row: must be omitted.
+            ChatMessageWithAttachments {
+                message: ChatMessage {
+                    id: Uuid::new_v4(),
+                    seq: 5,
+                    role: "assistant".into(),
+                    content: String::new(),
+                    model_id: Some("Qwen/Qwen3.8-27B".into()),
+                    tier: Some("near_ai".into()),
+                    status: ChatMessageStatus::Cancelled,
+                    error_label: None,
+                    created_at: "2026-12-08T00:00:05Z".into(),
+                    attachments: vec![],
+                    receipt_summary: None,
+                    turn_id: Some(Uuid::new_v4()),
+                    tool_calls: Some(vec![ToolCallView {
+                        id: "orphan_call".into(),
+                        name: "read_file".into(),
+                        arguments: "{}".into(),
+                    }]),
+                    tool: None,
+                },
+                attachment_contents: vec![],
+                reasoning_content: None,
+            },
+        ];
+
+        let (jsonl, _) = build_trajectory_jsonl(&thread, &messages).unwrap().unwrap();
+        assert!(!jsonl.contains("orphan_call"));
+        let parsed = crate::source::trajectory::parse_trajectory(jsonl.as_bytes()).unwrap();
+        let kinds: Vec<SessionEventKind> = parsed.events.iter().map(|e| e.kind.clone()).collect();
+        assert_eq!(
+            kinds,
+            vec![
+                SessionEventKind::User,
+                SessionEventKind::Reasoning,
+                SessionEventKind::ToolCall,
+                SessionEventKind::ToolResult,
+                SessionEventKind::Assistant,
+            ]
+        );
     }
 }
