@@ -421,3 +421,40 @@ fn refuses_binary_and_oversized_reads() {
         Err(FileToolError::FileTooLarge { .. })
     ));
 }
+
+/// Replacing a file keeps its mode: a 0600 secrets file must not become
+/// world-readable, and a 0755 script must keep its execute bit.
+#[cfg(unix)]
+#[test]
+fn replacing_a_file_keeps_its_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let folder = make_folder(dir.path());
+    for (name, mode, tool, args) in [
+        (
+            ".env",
+            0o600,
+            "edit_file",
+            json!({ "path": ".env", "edits": [{ "old_text": "v1", "new_text": "v2" }] }),
+        ),
+        (
+            "deploy.sh",
+            0o755,
+            "write_file",
+            json!({ "path": "deploy.sh", "content": "v2\n" }),
+        ),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, "v1\n").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        let prev = preview(&folder, tool, &args).unwrap();
+        run(&folder, tool, &args, Some(&prev)).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "v2\n", "{name}");
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
+            mode,
+            "{name}"
+        );
+    }
+}

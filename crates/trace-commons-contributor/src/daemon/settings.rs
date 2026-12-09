@@ -2034,6 +2034,18 @@ pub fn apply_settings_object(
     settings: &mut DaemonSettings,
     params: &serde_json::Value,
 ) -> std::result::Result<bool, &'static str> {
+    apply_settings_object_in(settings, params, None)
+}
+
+/// [`apply_settings_object`] for a running daemon whose state directory is
+/// `state_dir`. A `chat_tool_folders` add is checked against that directory,
+/// and is refused when it is `None` (fail closed); a remove needs no
+/// directory.
+pub fn apply_settings_object_in(
+    settings: &mut DaemonSettings,
+    params: &serde_json::Value,
+    state_dir: Option<&std::path::Path>,
+) -> std::result::Result<bool, &'static str> {
     let obj = params.as_object().ok_or(ERR_SETTINGS_NOT_OBJECT)?;
     let mut changed = false;
     for (key, value) in obj {
@@ -2268,12 +2280,15 @@ pub fn apply_settings_object(
                 crate::managed::folder::apply_patch(settings, value)?;
             }
             "chat_tool_folders" => {
-                let forbidden = crate::daemon::chat::tools::folders::default_forbidden_dirs();
-                crate::daemon::chat::tools::folders::apply_patch(
-                    &mut settings.chat_tool_folders,
-                    value,
-                    &forbidden,
-                )?;
+                use crate::daemon::chat::tools::folders;
+                // Only an add is checked against the forbidden dirs; a remove
+                // works without knowing them.
+                let forbidden = if value.get("add").is_some() {
+                    folders::forbidden_dirs(state_dir).map_err(|e| e.label())?
+                } else {
+                    Vec::new()
+                };
+                folders::apply_patch(&mut settings.chat_tool_folders, value, &forbidden)?;
             }
             "managed_cli_options" => {
                 let options = value.as_object().ok_or(ERR_SETTINGS_INVALID_VALUE)?;

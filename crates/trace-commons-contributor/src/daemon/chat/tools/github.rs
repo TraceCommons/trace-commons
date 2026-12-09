@@ -139,10 +139,13 @@ fn valid_slug_part(s: &str) -> bool {
 }
 
 /// Returns `true` when the tool's output can contain text authored by others
-/// (which must clear any per-chat write allowance).
+/// (which must clear any per-chat write allowance): every read except the
+/// three that return only metadata. A write's or always-ask call's own result
+/// is not outside content, so it leaves the allowance it ran under in place.
 #[must_use]
 pub fn carries_outside_content(tool: &str) -> bool {
-    !matches!(tool, "get_me" | "list_branches" | "get_repository_tree")
+    GITHUB_READ_TOOLS.contains(&tool)
+        && !matches!(tool, "get_me" | "list_branches" | "get_repository_tree")
 }
 
 /// Build the `{kind: "fields", fields: [{name, value}]}` approval preview for
@@ -314,6 +317,28 @@ mod tests {
         }));
         assert!(!structured.is_error);
         assert_eq!(structured.text, r#"{"number":42}"#);
+    }
+
+    /// Only reads bring in text others wrote; a write's own result must not
+    /// clear the allowance it ran under, or "allow for this chat" can never
+    /// be offered for a GitHub write.
+    #[test]
+    fn only_reads_other_than_metadata_carry_outside_content() {
+        let metadata = ["get_me", "list_branches", "get_repository_tree"];
+        for tool in GITHUB_READ_TOOLS {
+            assert_eq!(
+                carries_outside_content(tool),
+                !metadata.contains(tool),
+                "{tool}"
+            );
+        }
+        for tool in GITHUB_WRITE_TOOLS
+            .iter()
+            .chain(GITHUB_ALWAYS_ASK_TOOLS)
+            .chain(&["issue_write", "pull_request_review_write", "unknown_tool"])
+        {
+            assert!(!carries_outside_content(tool), "{tool}");
+        }
     }
 
     #[test]

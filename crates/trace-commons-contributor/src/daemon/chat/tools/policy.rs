@@ -19,12 +19,26 @@ pub const APPROVAL_WAIT: Duration = Duration::from_secs(15 * 60);
 pub const MAX_DENY_FEEDBACK_BYTES: usize = 2 * 1024;
 
 /// Scope key for a per-chat write allowance: one tool (+ optional action) on
-/// one target (folder display name / id or `owner/repo`).
+/// one target (folder id or `owner/repo`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrantKey {
     pub tool: String,
     pub action: Option<String>,
     pub target: String,
+}
+
+impl GrantKey {
+    /// The allowance key for `inv`, or `None` when it has no target to scope
+    /// an allowance to.
+    #[must_use]
+    pub fn for_invocation(tool_name: &str, inv: &ToolInvocation) -> Option<Self> {
+        let target = inv.grant_target.as_deref().filter(|t| !t.is_empty())?;
+        Some(Self {
+            tool: tool_name.to_string(),
+            action: inv.action.clone(),
+            target: target.to_string(),
+        })
+    }
 }
 
 /// User decision resolving a pending write approval prompt.
@@ -96,16 +110,10 @@ impl ToolSessions {
                 offer_allow_for_chat: false,
             },
             ToolClass::Write => {
-                let target = inv.target.as_deref().unwrap_or("");
-                if target.is_empty() {
+                let Some(key) = GrantKey::for_invocation(tool_name, inv) else {
                     return Gate::Ask {
                         offer_allow_for_chat: false,
                     };
-                }
-                let key = GrantKey {
-                    tool: tool_name.to_string(),
-                    action: inv.action.clone(),
-                    target: target.to_string(),
                 };
                 let map = self.lock_threads();
                 if let Some(state) = map.get(&thread) {
@@ -214,6 +222,7 @@ mod tests {
             class: ToolClass::Write,
             action: action.map(str::to_string),
             target: Some(target.to_string()),
+            grant_target: Some(target.to_string()),
             args: json!({}),
         }
     }
@@ -275,6 +284,7 @@ mod tests {
             class: ToolClass::AlwaysAsk,
             action: Some("create".into()),
             target: Some("folder-1".into()),
+            grant_target: Some("folder-1".into()),
             args: json!({}),
         };
         assert_eq!(

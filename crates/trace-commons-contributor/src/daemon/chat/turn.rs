@@ -109,7 +109,7 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
             tool_definitions(&job.enabled_tools, &ctx)
         };
 
-        match run_round_trip(&shared, &mut job, &tools).await {
+        match run_round_trip(&shared, &mut job, &tools, round == 0).await {
             RoundOutcome::Final {
                 content,
                 reasoning: _,
@@ -173,10 +173,16 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
                 // replayable, then report `chat-tool-rounds-exceeded`.
                 if round + 1 >= MAX_ROUND_TRIPS {
                     persist_cancelled_for_remaining(&shared, &job, &calls);
-                    if let Some(placeholder_id) = append_placeholder(&shared, &job) {
-                        job.assistant_message_id = placeholder_id;
-                    }
-                    finish_error_round(&shared, &job, "", ERR_CHAT_TOOL_ROUNDS_EXCEEDED);
+                    // Without a new placeholder the error lands on the
+                    // tool-call row: keep its text.
+                    let partial = match append_placeholder(&shared, &job) {
+                        Some(placeholder_id) => {
+                            job.assistant_message_id = placeholder_id;
+                            ""
+                        }
+                        None => content.as_str(),
+                    };
+                    finish_error_round(&shared, &job, partial, ERR_CHAT_TOOL_ROUNDS_EXCEEDED);
                     return;
                 }
 
@@ -184,7 +190,8 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
                 for (idx, req) in calls.iter().enumerate() {
                     if *job.cancel_rx.borrow() {
                         persist_cancelled_for_remaining(&shared, &job, &calls[idx..]);
-                        finish_cancelled_round(&shared, &job, "");
+                        // The tool-call row is still current: keep its text.
+                        finish_cancelled_round(&shared, &job, &content);
                         return;
                     }
 
@@ -226,7 +233,7 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
                         CallStep::Done => {}
                         CallStep::Cancelled => {
                             persist_cancelled_for_remaining(&shared, &job, &calls[idx + 1..]);
-                            finish_cancelled_round(&shared, &job, "");
+                            finish_cancelled_round(&shared, &job, &content);
                             return;
                         }
                     }
@@ -237,7 +244,7 @@ pub(crate) async fn run_turn(shared: Arc<DaemonShared>, mut job: StreamJob) {
                     finish_error_round(
                         &shared,
                         &job,
-                        "",
+                        &content,
                         super::store::ERR_CHAT_STORAGE_UNAVAILABLE,
                     );
                     return;
@@ -438,15 +445,12 @@ async fn execute_one_call(
                 return CallStep::Done;
             }
             Decision::Allow | Decision::AllowForChat => {
-                let key = GrantKey {
-                    tool: req.name.clone(),
-                    action: inv.action.clone(),
-                    target: inv.target.clone().unwrap_or_default(),
-                };
-                shared
-                    .chat
-                    .tool_sessions
-                    .record_decision(job.thread_id, &key, &decision);
+                if let Some(key) = GrantKey::for_invocation(&req.name, &inv) {
+                    shared
+                        .chat
+                        .tool_sessions
+                        .record_decision(job.thread_id, &key, &decision);
+                }
             }
         }
     }
@@ -547,16 +551,16 @@ fn finish_tool_error(
 
 fn classify_call(name: &str, args: &Value, folders: &[ChatToolFolder]) -> ToolInvocation {
     if FILE_READ_TOOLS.contains(&name) || FILE_WRITE_TOOLS.contains(&name) {
-        let target = args
+        let folder = args
             .get("folder")
             .and_then(Value::as_str)
-            .and_then(|short| folders::resolve(folders, short))
-            .map(|f| f.display_name.clone());
+            .and_then(|short| folders::resolve(folders, short));
         return ToolInvocation {
             group: ToolGroup::Files,
             class: files::classify(name),
             action: None,
-            target,
+            target: folder.map(|f| f.display_name.clone()),
+            grant_target: folder.map(|f| f.id.to_string()),
             args: args.clone(),
         };
     }
@@ -566,6 +570,7 @@ fn classify_call(name: &str, args: &Value, folders: &[ChatToolFolder]) -> ToolIn
             class: ToolClass::Read,
             action: None,
             target: None,
+            grant_target: None,
             args: args.clone(),
         };
     }
@@ -576,6 +581,7 @@ fn classify_call(name: &str, args: &Value, folders: &[ChatToolFolder]) -> ToolIn
             class: gh_class,
             action: github::action_of(name, args),
             target: github::target_of(args),
+            grant_target: github::target_of(args),
             args: args.clone(),
         };
     }
@@ -584,6 +590,7 @@ fn classify_call(name: &str, args: &Value, folders: &[ChatToolFolder]) -> ToolIn
         class: ToolClass::NotOffered,
         action: None,
         target: None,
+        grant_target: None,
         args: args.clone(),
     }
 }
@@ -993,6 +1000,46 @@ mod tests {
         format!("data: {c}\n\ndata: [DONE]\n\n")
     }
 
+    /// Two picked folders can share a display name (`/a/src`, `/b/src`). An
+    /// allowance for one must not cover the other, while the user still sees
+    /// the display name.
+    #[test]
+    fn file_allowance_is_keyed_on_the_folder_not_its_name() {
+        let a = ChatToolFolder {
+            id: Uuid::new_v4(),
+            display_name: "src".into(),
+            path: std::path::PathBuf::from("/a/src"),
+        };
+        let b = ChatToolFolder {
+            id: Uuid::new_v4(),
+            display_name: "src".into(),
+            path: std::path::PathBuf::from("/b/src"),
+        };
+        let folders = vec![a.clone(), b.clone()];
+        let call = |f: &ChatToolFolder| {
+            classify_call(
+                "write_file",
+                &json!({ "folder": folders::short_id(f.id), "path": "x", "content": "y" }),
+                &folders,
+            )
+        };
+        let (inv_a, inv_b) = (call(&a), call(&b));
+        assert_eq!(inv_a.target.as_deref(), Some("src"));
+        assert_eq!(inv_b.target.as_deref(), Some("src"));
+
+        let sessions = super::super::tools::policy::ToolSessions::new();
+        let thread = Uuid::new_v4();
+        let key_a = GrantKey::for_invocation("write_file", &inv_a).unwrap();
+        sessions.record_decision(thread, &key_a, &Decision::AllowForChat);
+        assert_eq!(sessions.gate(thread, "write_file", &inv_a), Gate::RunNow);
+        assert_eq!(
+            sessions.gate(thread, "write_file", &inv_b),
+            Gate::Ask {
+                offer_allow_for_chat: false
+            }
+        );
+    }
+
     #[tokio::test]
     async fn turn_loop_runs_files_tool_then_answers() {
         let (_dir, shared) = make_shared();
@@ -1215,7 +1262,11 @@ mod tests {
         let a1_args = json!({ "folder": short, "path": "a.txt", "content": "a" }).to_string();
         let a2_args = json!({ "folder": short, "path": "b.txt", "content": "b" }).to_string();
         let two_calls = format!(
-            "data: {}\n\ndata: [DONE]\n\n",
+            "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+            json!({
+                "id": "chatcmpl-c",
+                "choices": [{ "delta": { "content": "I'll write both files." }, "finish_reason": null }]
+            }),
             json!({
                 "id": "chatcmpl-c",
                 "choices": [{
@@ -1286,6 +1337,9 @@ mod tests {
             .get_thread_with_attachment_contents(thread.id, &|_| "near_ai".into())
             .unwrap()
             .unwrap();
+        // The text the user saw streamed before the calls survives the cancel.
+        let call_row = full.iter().find(|m| m.message.id == a1).unwrap();
+        assert_eq!(call_row.message.content, "I'll write both files.");
         let tool_rows: Vec<_> = full.iter().filter(|m| m.message.role == "tool").collect();
         assert_eq!(tool_rows.len(), 2);
         assert!(
@@ -1365,6 +1419,85 @@ mod tests {
             msgs[1].error_label.as_deref(),
             Some(ERR_CHAT_MODEL_NO_TOOLS)
         );
+    }
+
+    /// A 400 on a later round trip is about the request (the tool history it
+    /// now carries), not the model: the model accepted tools one round ago.
+    #[tokio::test]
+    async fn later_round_400_does_not_mark_model_no_tools() {
+        let (_dir, shared) = make_shared();
+        let workspace = tempfile::tempdir().unwrap();
+        std::fs::write(workspace.path().join("a.txt"), "ok\n").unwrap();
+        let folder = ChatToolFolder {
+            id: Uuid::new_v4(),
+            display_name: "ws".into(),
+            path: workspace.path().to_path_buf(),
+        };
+        let short = folders::short_id(folder.id);
+        shared
+            .settings
+            .lock()
+            .unwrap()
+            .chat_tool_folders
+            .push(folder);
+        let args = json!({ "folder": short, "path": "a.txt" }).to_string();
+        let (port, _) = spawn_fake_upstream(vec![
+            (200, sse_tool_call("c_1", "read_file", &args, None)),
+            (
+                400,
+                r#"{"error":{"message":"model does not support tools in this message history"}}"#
+                    .to_string(),
+            ),
+        ])
+        .await;
+
+        let db = shared.chat.persistent_store().unwrap();
+        let thread = db
+            .create_thread("Qwen/Qwen3.8-27B", "near_ai", false)
+            .unwrap();
+        let turn_id = Uuid::new_v4();
+        let (_u, a1) = db
+            .append_turn(
+                thread.id,
+                turn_id,
+                "read",
+                &[],
+                "Qwen/Qwen3.8-27B",
+                "near_ai",
+            )
+            .unwrap();
+        let (_, history) = db
+            .get_thread_with_attachment_contents(thread.id, &|_| "near_ai".into())
+            .unwrap()
+            .unwrap();
+        let (_tx_c, cancel_rx) = watch::channel(false);
+        let job = StreamJob {
+            stream_id: Uuid::new_v4(),
+            thread_id: thread.id,
+            turn_id,
+            assistant_message_id: a1,
+            temporary: false,
+            model_id: "Qwen/Qwen3.8-27B".into(),
+            tier: "near_ai".into(),
+            enabled_tools: vec![ToolGroup::Files],
+            route: ActiveChatRoute {
+                port,
+                attestor: None,
+                home: std::path::PathBuf::new(),
+            },
+            messages: build_openai_messages(&history, a1),
+            cancel_rx,
+        };
+        run_turn(Arc::clone(&shared), job).await;
+
+        assert!(!shared.chat.is_model_no_tools("Qwen/Qwen3.8-27B"));
+        let (_, msgs) = db
+            .get_thread(thread.id, &|_| "near_ai".into())
+            .unwrap()
+            .unwrap();
+        let last = msgs.last().unwrap();
+        assert!(last.error_label.is_some());
+        assert_ne!(last.error_label.as_deref(), Some(ERR_CHAT_MODEL_NO_TOOLS));
     }
 
     #[tokio::test]

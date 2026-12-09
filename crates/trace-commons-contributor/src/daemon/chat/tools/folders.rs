@@ -133,31 +133,35 @@ fn normalized_components(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// Default forbidden directories: daemon state dir and its parent app-support
-/// directory.
-#[must_use]
-pub fn default_forbidden_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
+/// Directories a picked folder may not equal, contain, or lie inside: the
+/// running daemon's own state dir (`state_dir`, which `--config-dir` can put
+/// anywhere), the platform default state dir, and the platform data and
+/// config dirs. `None` (the running daemon's state dir is not known) fails
+/// closed with `ForbiddenOverlap`, so no folder can be added.
+///
+/// The parent of `state_dir` is not listed: with `--config-dir ~/tc-state`
+/// it would be the home folder and refuse every folder in it. The default
+/// state dir's parent is a platform data or config dir, listed on its own.
+pub fn forbidden_dirs(state_dir: Option<&Path>) -> Result<Vec<PathBuf>, FolderError> {
+    let state_dir = state_dir.ok_or(FolderError::ForbiddenOverlap)?;
+    let mut dirs = vec![state_dir.to_path_buf()];
     if let Ok(store) = crate::config::ConfigStore::resolve_existing(None) {
-        let state_dir = store.dir().to_path_buf();
-        if let Some(parent) = state_dir.parent() {
-            if !is_filesystem_root(parent) {
-                dirs.push(parent.to_path_buf());
-            }
-        }
-        dirs.push(state_dir);
+        dirs.push(store.dir().to_path_buf());
     }
-    if let Some(data_dir) = dirs::data_dir() {
-        if !is_filesystem_root(&data_dir) {
-            dirs.push(data_dir);
-        }
-    }
-    if let Some(cfg_dir) = dirs::config_dir() {
-        if !is_filesystem_root(&cfg_dir) {
-            dirs.push(cfg_dir);
+    for dir in [
+        dirs::data_dir(),
+        dirs::data_local_dir(),
+        dirs::config_dir(),
+        dirs::config_local_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !is_filesystem_root(&dir) {
+            dirs.push(dir);
         }
     }
-    dirs
+    Ok(dirs)
 }
 
 /// Merge a `chat_tool_folders` settings patch:
@@ -220,6 +224,70 @@ pub fn apply_patch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The daemon may run on a state dir other than the platform default
+    /// (`--config-dir`). Picking a folder that holds it must be refused
+    /// through both settings paths, and an add with no known state dir is
+    /// refused outright.
+    #[test]
+    fn folder_holding_the_running_daemons_state_dir_is_refused() {
+        use crate::daemon::ipc::{DaemonShared, Request, handle_request};
+
+        let base = tempfile::tempdir().unwrap();
+        let state = base.path().join("tc-state");
+        let sibling = base.path().join("work");
+        fs::create_dir_all(&sibling).unwrap();
+        let store = crate::config::ConfigStore::open(state.clone()).unwrap();
+        let shared = DaemonShared::load(store).unwrap();
+        let call = |method: &str, path: &Path| {
+            handle_request(
+                &shared,
+                &Request {
+                    id: 1,
+                    method: method.to_string(),
+                    params: serde_json::json!({
+                        "chat_tool_folders": { "add": { "path": path } }
+                    }),
+                },
+            )
+        };
+
+        for method in ["preview_settings", "set_settings"] {
+            for refused in [base.path(), state.as_path()] {
+                let resp = call(method, refused);
+                assert_eq!(
+                    resp.error.as_ref().map(|e| e.message.as_str()),
+                    Some(FolderError::ForbiddenOverlap.label()),
+                    "{method} {refused:?}"
+                );
+            }
+        }
+        assert!(forbidden_dirs(Some(&state)).unwrap().contains(&state));
+        assert_eq!(forbidden_dirs(None), Err(FolderError::ForbiddenOverlap));
+        // A sibling of the state dir is still accepted. Not on Windows, where
+        // the temp dir lies inside %LOCALAPPDATA%, itself forbidden.
+        #[cfg(not(windows))]
+        assert!(call("set_settings", &sibling).error.is_none());
+
+        // No state dir known: an add is refused, a remove still works.
+        let mut settings = crate::daemon::settings::DaemonSettings::default();
+        assert_eq!(
+            crate::daemon::settings::apply_settings_object(
+                &mut settings,
+                &serde_json::json!({ "chat_tool_folders": { "add": { "path": sibling } } }),
+            ),
+            Err(FolderError::ForbiddenOverlap.label())
+        );
+        assert!(
+            crate::daemon::settings::apply_settings_object(
+                &mut settings,
+                &serde_json::json!({
+                    "chat_tool_folders": { "remove": "00000000-0000-0000-0000-000000000000" }
+                }),
+            )
+            .is_ok()
+        );
+    }
 
     #[test]
     fn validate_new_folder_refuses_state_dir_overlap_and_root() {

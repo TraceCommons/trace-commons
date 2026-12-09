@@ -661,6 +661,19 @@ impl Drop for StreamGuard {
     }
 }
 
+/// Whether a 400/422 body says the model cannot take `tools` at all, as
+/// opposed to an error about one request's content.
+fn body_says_tools_unsupported(body: &str) -> bool {
+    const UNSUPPORTED: &[&str] = &[
+        "not support",
+        "unsupported",
+        "not enabled",
+        "enable-auto-tool-choice",
+    ];
+    let lower = body.to_ascii_lowercase();
+    lower.contains("tool") && UNSUPPORTED.iter().any(|p| lower.contains(p))
+}
+
 fn map_http_status_to_error(status: reqwest::StatusCode) -> &'static str {
     match status.as_u16() {
         429 => ERR_CHAT_UPSTREAM_RATE_LIMITED,
@@ -795,6 +808,7 @@ pub(crate) async fn run_round_trip(
     shared: &DaemonShared,
     job: &mut StreamJob,
     tools: &[Value],
+    first_round: bool,
 ) -> RoundOutcome {
     let started = Instant::now();
     let thread_hash = hash_id(job.thread_id);
@@ -880,10 +894,12 @@ pub(crate) async fn run_round_trip(
     let status = response.status();
     if !status.is_success() {
         let mut label = map_http_status_to_error(status);
-        // If we sent `tools` and upstream rejected with 400 or 422, inspect at
-        // most 4 KiB in memory (never logged or stored) to detect models that
-        // do not support tools.
-        if !tools.is_empty() && matches!(status.as_u16(), 400 | 422) {
+        // If we sent `tools` on the turn's first round trip and upstream
+        // rejected with 400 or 422, inspect at most 4 KiB in memory (never
+        // logged or stored) to detect models that do not support tools. A
+        // later round's rejection is about the tool history the request now
+        // carries; the model already took tools one round ago.
+        if first_round && !tools.is_empty() && matches!(status.as_u16(), 400 | 422) {
             let mut resp = response;
             let mut snippet = Vec::new();
             while snippet.len() < 4096 {
@@ -895,10 +911,7 @@ pub(crate) async fn run_round_trip(
                     _ => break,
                 }
             }
-            if String::from_utf8_lossy(&snippet)
-                .to_ascii_lowercase()
-                .contains("tool")
-            {
+            if body_says_tools_unsupported(&String::from_utf8_lossy(&snippet)) {
                 shared.chat.mark_model_no_tools(&job.model_id);
                 label = super::turn::ERR_CHAT_MODEL_NO_TOOLS;
             }
@@ -1484,6 +1497,35 @@ fn finish_with_error(shared: &DaemonShared, job: &StreamJob, partial: &str, labe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_tools_unsupported_body_marks_the_model() {
+        for (body, unsupported) in [
+            (
+                r#"{"error":{"message":"model does not support tools"}}"#,
+                true,
+            ),
+            (
+                r#"{"error":{"message":"Tools are not supported for this model"}}"#,
+                true,
+            ),
+            (
+                r#"{"error":{"message":"\"auto\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set"}}"#,
+                true,
+            ),
+            (
+                r#"{"error":{"message":"messages with role 'tool' must be a response to a preceding message with 'tool_calls'"}}"#,
+                false,
+            ),
+            (
+                r#"{"error":{"message":"Invalid schema for function: tools[3].function.parameters"}}"#,
+                false,
+            ),
+            (r#"{"error":{"message":"context length exceeded"}}"#, false),
+        ] {
+            assert_eq!(body_says_tools_unsupported(body), unsupported, "{body}");
+        }
+    }
 
     #[test]
     fn sse_decoder_handles_fragmented_utf8_usage_and_done() {

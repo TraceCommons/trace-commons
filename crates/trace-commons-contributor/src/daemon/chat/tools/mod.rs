@@ -102,7 +102,11 @@ pub struct ToolInvocation {
     pub group: ToolGroup,
     pub class: ToolClass,
     pub action: Option<String>,
+    /// What the user sees: a folder's display name or `owner/repo`.
     pub target: Option<String>,
+    /// What a per-chat allowance is keyed on: a folder's stable id (two
+    /// folders can share a display name) or `owner/repo`.
+    pub grant_target: Option<String>,
     pub args: Value,
 }
 

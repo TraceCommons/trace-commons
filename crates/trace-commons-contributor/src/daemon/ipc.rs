@@ -4738,7 +4738,7 @@ pub fn handle_request(shared: &DaemonShared, req: &Request) -> Response {
         }
         "preview_settings" => {
             let settings = shared.settings.lock().expect("settings lock");
-            match super::agent_config::preview(&settings, &req.params) {
+            match super::agent_config::preview(&settings, &req.params, Some(shared.store.dir())) {
                 Ok(value) => Response::ok(req.id, value),
                 Err(label) => Response::err(req.id, ERR_BAD_PARAMS, label),
             }
@@ -7458,7 +7458,11 @@ pub(super) fn handle_set_settings(shared: &DaemonShared, req: &Request) -> Respo
         changed
     };
     candidate.cloud_credentials = persisted.cloud_credentials;
-    match super::settings::apply_settings_object(&mut candidate, &req.params) {
+    match super::settings::apply_settings_object_in(
+        &mut candidate,
+        &req.params,
+        Some(shared.store.dir()),
+    ) {
         // Only retired keys, such as an older shell's daily-limit control
         // sends: accepted with nothing to change, so nothing is saved or
         // rebuilt, and the reply is the settings as they stand.

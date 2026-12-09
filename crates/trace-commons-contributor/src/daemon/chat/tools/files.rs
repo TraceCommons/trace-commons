@@ -794,13 +794,36 @@ fn atomic_write(dir: &Dir, rel: &str, bytes: &[u8], replacing: bool) -> Result<(
         dir.open_dir(parent_rel).map_err(|e| map_io_err(e, rel))?
     };
 
+    // A replaced file keeps its permissions (a 0600 secret stays private, a
+    // 0755 script stays executable). Read through a link, as `edit_file` reads
+    // the content. A new file keeps the default. Elsewhere the only kept bit
+    // is read-only, and a read-only file is refused rather than replaced.
+    let keep_permissions = if replacing {
+        parent_dir.metadata(file_name).ok().map(|m| m.permissions())
+    } else {
+        None
+    };
+    if !cfg!(unix) && keep_permissions.as_ref().is_some_and(|p| p.readonly()) {
+        return Err(map_io_err(
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
+            rel,
+        ));
+    }
+    let keep_permissions = keep_permissions.filter(|_| cfg!(unix));
+
     let tmp_name = format!(".{file_name}.tc-tmp-{}", Uuid::new_v4().simple());
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     let mut tmp = parent_dir
         .open_with(&tmp_name, &opts)
         .map_err(|e| map_io_err(e, rel))?;
-    if let Err(e) = tmp.write_all(bytes).and_then(|()| tmp.sync_all()) {
+    // Set the mode before writing, so the bytes of a private file never sit
+    // in a more open temporary file.
+    let written = keep_permissions
+        .map_or(Ok(()), |p| tmp.set_permissions(p))
+        .and_then(|()| tmp.write_all(bytes))
+        .and_then(|()| tmp.sync_all());
+    if let Err(e) = written {
         drop(tmp);
         let _ = parent_dir.remove_file(&tmp_name);
         return Err(map_io_err(e, rel));
