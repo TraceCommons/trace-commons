@@ -14,6 +14,22 @@ final class MonitorNavigationTests: XCTestCase {
         try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
     }
 
+    /// Every Chat window draws under its hidden title bar. Without
+    /// `.ignoresSafeArea(.container, edges: .top)` the content starts below
+    /// a clear title-bar strip, and the window's close, minimize and zoom
+    /// buttons float over whatever is behind the window (the Gateway's
+    /// Chat in 1.0.36).
+    func test_chatWindowsDrawUnderTheHiddenTitleBar() throws {
+        for (file, scene) in [("TraceCommonsAppMain.swift", "struct ChatScene: Scene {"),
+                              ("Suite/SuiteApps.swift", "ChatWindowView(navigation: navigation)")] {
+            let text = try Self.text(file)
+            let start = try XCTUnwrap(text.range(of: scene), "\(file): \(scene) not found")
+            let window = text[start.lowerBound...].prefix(700)
+            XCTAssertTrue(window.contains(".ignoresSafeArea(.container, edges: .top)"),
+                          "\(file): the Chat window leaves a clear strip under its title bar")
+        }
+    }
+
     /// The screenshot hook pins its own appearance and draws the glass
     /// screens: no legacy palette, none of the views the cutover deletes.
     func test_screenshotsForceTheAppearanceWithoutTheLegacyPalette() throws {
