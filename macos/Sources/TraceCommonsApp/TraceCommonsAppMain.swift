@@ -213,6 +213,10 @@ struct ChatScene: Scene {
         Window(ChatWords.windowTitle, id: WindowID.chat) {
             ChatWindowView(navigation: navigation)
                 .environmentObject(model)
+                // Under the hidden title bar, as the Monitor's panes are;
+                // otherwise a clear strip sits above the content and the
+                // window buttons float over whatever is behind it.
+                .ignoresSafeArea(.container, edges: .top)
                 .onAppear { navigation.activateServicesForWindow() }
                 .tint(GlassTokens.Color.purpleSoft.color)
                 .focusEffectDisabled()
