@@ -234,11 +234,11 @@ public sealed class ChatPresentationTests
 
     /// <summary>
     /// The stateful chat fake answers every method by name (checklist item 7),
-    /// and the sample's <c>chat</c> extra answers <c>feature_flags_snapshot</c>
-    /// with <c>chat_main_experience</c> on, read through the real flag parser.
+    /// and the sample's <c>chat</c> extra answers <c>feature_flags_snapshot</c>,
+    /// read through the real flag parser.
     /// </summary>
     [Fact]
-    public async Task TheFakeAnswersEveryMethodAndTheChatExtraTurnsChatOn()
+    public async Task TheFakeAnswersEveryMethodAndTheChatExtraAnswersFlags()
     {
         SynchronizationContext.SetSynchronizationContext(null);
         var fake = new ChatFakeDaemon(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
@@ -262,7 +262,7 @@ public sealed class ChatPresentationTests
         DaemonResponse flags = DaemonResponse.Parse(sample.Call(FeatureFlagGate.SnapshotMethod));
         FeatureFlagSnapshot? snapshot = FeatureFlagSnapshot.Parse(flags.Result!.Value);
         Assert.NotNull(snapshot);
-        Assert.True(snapshot!.IsEnabled(FeatureFlagGate.ChatMainExperience));
+        Assert.Empty(snapshot!.Flags);
         Assert.False(SampleDaemon.FromValue("normalDay", root, _ => { }, null)!.AnswersFlags);
     }
 

@@ -102,9 +102,7 @@ struct ChatWindowView: View {
                         OpenMonitor.request(destination)
                     },
                     onOpenSettings: openSettingsWindow,
-                    onOpenApps: model.nearAiAppsSuiteEnabled
-                        ? { NearAISuite.openLauncher(openWindow) }
-                        : nil)
+                    onOpenApps: { NearAISuite.openLauncher(openWindow) })
                     // The Chat app's sidebar meets the chat pane and runs
                     // under it (Ron, 2026-12-08); the Gateway's floats
                     // beside it with the pane gap.
@@ -128,8 +126,7 @@ struct ChatWindowView: View {
                     isLoading: store.receiptLoading,
                     onClose: { closeReceiptDrawer() },
                     onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
-                    onOpenLedger: { OpenMonitor.request(.inference) },
-                    showsProofSeal: model.chatProofSealEnabled)
+                    onOpenLedger: { OpenMonitor.request(.inference) })
                     .padding(.leading, GlassTokens.Space.paneGap)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             }
@@ -256,8 +253,7 @@ struct ChatWindowView: View {
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
                     onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
-                    threadTitle: store.activeThread?.title,
-                    showsProofSeal: model.chatProofSealEnabled)
+                    threadTitle: store.activeThread?.title)
 
                 statusBannerLayer
 
@@ -291,7 +287,6 @@ struct ChatWindowView: View {
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
                             },
-                            showsProofSeal: model.chatProofSealEnabled,
                             onResolveToolCall: { callId, decision in
                                 Task { await store.resolveToolCall(callId: callId, decision: decision) }
                             })

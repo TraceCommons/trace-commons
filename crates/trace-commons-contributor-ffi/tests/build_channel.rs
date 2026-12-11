@@ -274,13 +274,8 @@ fn feature_profile_capability_getter_matches_embedded_profile() {
         let unknown = CString::new("nonexistent_cap").unwrap();
         assert_eq!(tc_feature_profile_has_capability(unknown.as_ptr()), 0);
 
-        let chat = CString::new("chat_main_experience_v1").unwrap();
-        assert_eq!(tc_feature_profile_has_capability(chat.as_ptr()), 1);
-
-        // Every channel since registry 10 (owner, 2026-12-09).
-        for cap in ["near_ai_apps_suite_v1", "chat_proof_seal_v1"] {
+        for cap in ["claude_desktop_private_ai_v1", "insights_skills_v1"] {
             let c_cap = CString::new(cap).unwrap();
-            assert_eq!(tc_feature_profile_has_capability(c_cap.as_ptr()), 1);
             assert_eq!(
                 tc_feature_profile_has_capability(c_cap.as_ptr()),
                 i32::from(
@@ -288,5 +283,13 @@ fn feature_profile_capability_getter_matches_embedded_profile() {
                 )
             );
         }
+        let claude = CString::new("claude_desktop_private_ai_v1").unwrap();
+        assert_eq!(tc_feature_profile_has_capability(claude.as_ptr()), 1);
+        let skills = CString::new("insights_skills_v1").unwrap();
+        let expected_skills = i32::from(trace_commons_contributor::channel::CHANNEL == "staging");
+        assert_eq!(
+            tc_feature_profile_has_capability(skills.as_ptr()),
+            expected_skills
+        );
     }
 }

@@ -57,9 +57,8 @@ public static class WindowTitles
     public static string Preview => Secondary(WindowsWords.PreviewWindowTitle);
 
     /// <summary>
-    /// The Gateway Chat window (behind <c>chat_main_experience</c>): the
-    /// core's <c>window_title</c>, "Chat — " and the app's name
-    /// (<c>chat_copy.rs</c>), as the Mac titles its Chat scene
+    /// The Gateway Chat window: the core's <c>window_title</c>, "Chat — " and
+    /// the app's name (<c>chat_copy.rs</c>), as the Mac titles its Chat scene
     /// (TraceCommonsAppMain.swift:194), so the switcher tells it from the
     /// Monitor. The app's name when the chat table did not decode, so the
     /// title is never empty.

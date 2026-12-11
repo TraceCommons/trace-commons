@@ -1,5 +1,5 @@
 {
-  "_sample": "chat_main_experience on, for this build's own profile: environment and profile_digest are filled from the library at launch (SampleDaemon). The chat replies are the Mac's hand-written sample (SampleChat).",
+  "_sample": "Sample feature-flag snapshot for the chat extra: environment and profile_digest are filled from the library at launch (SampleDaemon). The chat replies are the Mac's hand-written sample (SampleChat).",
   "_sample_build_profile": true,
   "schema_version": 1,
   "environment": "",
@@ -11,12 +11,5 @@
   "revision": null,
   "expires_at": null,
   "fresh": true,
-  "flags": {
-    "chat_main_experience": {
-      "enabled": true,
-      "pending": false,
-      "capability_blocked": false,
-      "timing": "live"
-    }
-  }
+  "flags": {}
 }

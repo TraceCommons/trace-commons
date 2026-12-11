@@ -319,14 +319,10 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
-                onReturnToChat: model.chatMainExperienceEnabled
-                    ? { OpenMonitor.request(.chat(threadId: nil)) }
-                    : nil,
+                onReturnToChat: { OpenMonitor.request(.chat(threadId: nil)) },
                 // The launcher, from the Monitor (owner, 2026-12-09: no
                 // navigation to the app launcher from here).
-                onOpenApps: model.nearAiAppsSuiteEnabled
-                    ? { NearAISuite.openLauncher(openWindow) }
-                    : nil,
+                onOpenApps: { NearAISuite.openLauncher(openWindow) },
                 onSettings: {
                     navigation.requestSettings()
                     openWindow(id: WindowID.settings)
@@ -571,12 +567,8 @@ struct MonitorWindowView: View {
             async let c: () = home.run()
             _ = await (a, b, c)
         }
-        // Only while Chat is the main window; with it off, closing the
-        // Monitor behaves as it did before Chat.
         .background {
-            if model.chatMainExperienceEnabled {
-                MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
-            }
+            MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
         }
     }
 

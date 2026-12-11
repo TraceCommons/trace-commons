@@ -79,8 +79,7 @@ struct AppsManagerView: View {
     // MARK: App list
 
     private var onThisMac: [AppsManagerCards.Card] {
-        AppsManagerCards.onThisMac(
-            role: AppRole.current, installed: installed, chatInProcess: model.chatMainExperienceEnabled)
+        AppsManagerCards.onThisMac(role: AppRole.current, installed: installed)
     }
 
     private var appList: some View {

@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import Foundation
-import TCBridge
 
 /// Which NEAR AI app this bundle is (fork, Ron 2026-12-08).
 ///
@@ -19,10 +18,8 @@ enum AppRole: String, CaseIterable, Sendable {
 
     static let infoKey = "NearAIAppRole"
 
-    /// Resolves the app role, collapsing to `.gateway` unless the build's
-    /// embedded feature profile includes `near_ai_apps_suite_v1`.
-    static func resolve(infoRole: String?, envRole: String?, suiteCapable: Bool) -> AppRole {
-        guard suiteCapable else { return .gateway }
+    /// Resolves the app role from environment override (debug builds) or `Info.plist`.
+    static func resolve(infoRole: String?, envRole: String?) -> AppRole {
         if let envRole, let role = AppRole(rawValue: envRole) { return role }
         return infoRole.flatMap(AppRole.init(rawValue:)) ?? .gateway
     }
@@ -39,8 +36,7 @@ enum AppRole: String, CaseIterable, Sendable {
     /// This process's role, read once: it is fixed for the process.
     static let current: AppRole = resolve(
         infoRole: Bundle.main.object(forInfoDictionaryKey: infoKey) as? String,
-        envRole: debugEnvRole,
-        suiteCapable: TCFeatureFlags.buildProfileHasCapability(NearAISuite.suiteCapability))
+        envRole: debugEnvRole)
 
     /// What follows the Gateway's bundle identifier in this role's.
     var identifierSuffix: String {
@@ -65,10 +61,6 @@ enum AppRole: String, CaseIterable, Sendable {
 /// The NEAR AI apps on this Mac: where each is, and opening it.
 @MainActor
 enum NearAISuite {
-    nonisolated static let suiteCapability = "near_ai_apps_suite_v1"
-    nonisolated static let suiteFlagID = "near_ai_apps_suite"
-    nonisolated static let proofSealFlagID = "chat_proof_seal"
-
     /// The Gateway's bundle identifier, whichever app is asking.
     static var gatewayIdentifier: String? {
         guard let own = Bundle.main.bundleIdentifier else { return nil }
@@ -106,12 +98,10 @@ enum NearAISuite {
 
     /// Whether this app draws the NEAR AI menu-bar item and the edge rail.
     /// They are shared by every NEAR AI app and belong to the Apps Manager
-    /// when `near_ai_apps_suite` is enabled (Ron, 2026-12-08). A Gateway
-    /// with the suite flag off or no Apps Manager on this Mac keeps drawing
-    /// its own.
+    /// when it is installed (Ron, 2026-12-08); a Gateway with no Apps
+    /// Manager on this Mac keeps drawing its own.
     static func drawsSharedSurfaces(
         role: AppRole = AppRole.current,
-        suiteEnabled: Bool,
         appsManagerInstalled: Bool? = nil
     ) -> Bool {
         switch role {
@@ -120,19 +110,16 @@ enum NearAISuite {
         case .chat:
             return false
         case .gateway:
-            guard suiteEnabled else { return true }
             return !(appsManagerInstalled ?? isInstalled(.appsManager))
         }
     }
 
     /// Whether this app hosts the NEAR AI launcher: the Apps window, the
     /// apps in its menu-bar panel and the rail's mini chat. The Apps Manager
-    /// always does; a Gateway does while `near_ai_apps_suite` is on and no
-    /// Apps Manager is installed to take the shared surfaces from it (owner,
-    /// 2026-12-09: the launcher integrated into the Gateway). Chat never.
+    /// always does; a Gateway does while no Apps Manager is installed to take
+    /// the shared surfaces from it (owner, 2026-12-09). Chat never.
     static func hostsLauncher(
         role: AppRole = AppRole.current,
-        suiteEnabled: Bool,
         appsManagerInstalled: Bool? = nil
     ) -> Bool {
         switch role {
@@ -141,8 +128,7 @@ enum NearAISuite {
         case .chat:
             return false
         case .gateway:
-            return suiteEnabled
-                && drawsSharedSurfaces(role: role, suiteEnabled: suiteEnabled, appsManagerInstalled: appsManagerInstalled)
+            return drawsSharedSurfaces(role: role, appsManagerInstalled: appsManagerInstalled)
         }
     }
 

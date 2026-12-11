@@ -86,9 +86,6 @@ struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
     /// The one thing the app menu shows from the model: the Private AI
     /// switch, republished only when its label or state changes.
     @State private var privateInferenceMenu: PrivateInferenceMenuItem
-    /// Whether the Chat menu items exist (`chat_main_experience`),
-    /// republished only when that changes.
-    @State private var chatMenu: ChatPrimaryMenuState
     @State private var compute = ComputeModel()
     @State private var navigation = MainWindowNavigation()
     @State private var missionDrafts = MissionDraftsModel()
@@ -105,7 +102,6 @@ struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
         let model = AppModel()
         _model = State(initialValue: model)
         _privateInferenceMenu = State(initialValue: PrivateInferenceMenuItem(model: model))
-        _chatMenu = State(initialValue: ChatPrimaryMenuState(model: model))
         // Earlier builds wrote the preview sheet's recent-search list to
         // UserDefaults. That list is the contributor's own record of what
         // they were checking for -- client names, employers, unreleased
@@ -134,18 +130,15 @@ struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
         }
         .menuBarExtraStyle(.window)
 
-        // Gateway Monitor (Home, Private AI, Traces, Insights): the main
-        // window (R5 of #1173) while `chat_main_experience` is off, and a
-        // secondary window while it is on. Declared first: on macOS 14
-        // SwiftUI opens the first window scene at launch, and with the flag
-        // off that must stay the Monitor.
+        // Gateway Monitor (Home, Private AI, Traces, Insights): secondary
+        // window while Gateway Chat is the main window. Declared first so on
+        // macOS 14 `dismissAutoOpenedMonitor()` replaces it on foreground launch.
         PrimaryLaunch.launchMonitor(MonitorScene(
             model: model, compute: compute, navigation: navigation,
             insightsStoreSelection: insightsStoreSelection, missionDrafts: missionDrafts,
-            privateInferenceMenu: privateInferenceMenu, chatMenu: chatMenu))
+            privateInferenceMenu: privateInferenceMenu))
 
-        // Near AI Gateway Chat: the main window when `chat_main_experience`
-        // is enabled.
+        // Near AI Gateway Chat: the primary window.
         PrimaryLaunch.launchChat(ChatScene(model: model, navigation: navigation))
 
         // The NEAR AI launcher's Apps window, while this Gateway hosts the
@@ -310,8 +303,6 @@ struct MonitorScene: Scene {
     let missionDrafts: MissionDraftsModel
     /// The app menu's Private AI switch (`MonitorCommands`).
     let privateInferenceMenu: PrivateInferenceMenuItem
-    /// Whether the Chat menu items exist (`MonitorCommands`).
-    let chatMenu: ChatPrimaryMenuState
 
     var body: some Scene {
         Window("Monitor", id: WindowID.monitor) {
@@ -352,7 +343,7 @@ struct MonitorScene: Scene {
         // Cmd-Shift-M for the Private AI switch. Menu items, so they are
         // in-app only; see `MonitorCommands` (`GatewayCommands`).
         .commands {
-            MonitorCommands(privateInference: privateInferenceMenu, chatMenu: chatMenu, navigation: navigation)
+            MonitorCommands(privateInference: privateInferenceMenu, navigation: navigation)
         }
     }
 }
@@ -379,9 +370,6 @@ struct MonitorCommands: Commands {
     /// entire main menu whenever a `Commands` value's observed object
     /// changes, and the model changes on every daemon status update.
     @ObservedObject var privateInference: PrivateInferenceMenuItem
-    /// Whether `chat_main_experience` is on: the New Chat and Chat items
-    /// exist only then, and File > New is the system's own while it is off.
-    @ObservedObject var chatMenu: ChatPrimaryMenuState
     /// The command-line tool's item, observed here so a change of status
     /// rebuilds the menu item; it publishes only on a change.
     @ObservedObject var cliTool: CliToolController = .shared
@@ -418,28 +406,20 @@ struct MonitorCommands: Commands {
     }
 
     var body: some Commands {
-        if chatMenu.enabled {
-            CommandGroup(replacing: .newItem) {
-                Button(ChatWords.newChat) {
-                    navigation.requestNewChat()
-                    OpenMonitor.request(.chat(threadId: nil))
-                }
-                .keyboardShortcut(KeyEquivalent(Self.newChatKey), modifiers: Self.tabModifiers)
+        CommandGroup(replacing: .newItem) {
+            Button(ChatWords.newChat) {
+                navigation.requestNewChat()
+                OpenMonitor.request(.chat(threadId: nil))
             }
+            .keyboardShortcut(KeyEquivalent(Self.newChatKey), modifiers: Self.tabModifiers)
         }
-        // File > Open Apps Manager (fork), while `near_ai_apps_suite` is on
-        // and the Apps Manager is installed.
-        if chatMenu.suiteEnabled {
-            CommandGroup(after: .newItem) {
-                OpenAppsManagerMenuItem()
-            }
+        CommandGroup(after: .newItem) {
+            OpenAppsManagerMenuItem()
         }
         CommandGroup(after: .sidebar) {
-            if chatMenu.enabled {
-                Button(ChatWords.railChat) { OpenMonitor.request(.chat(threadId: nil)) }
-                    .keyboardShortcut(KeyEquivalent(Self.focusChatKey), modifiers: Self.tabModifiers)
-                Divider()
-            }
+            Button(ChatWords.railChat) { OpenMonitor.request(.chat(threadId: nil)) }
+                .keyboardShortcut(KeyEquivalent(Self.focusChatKey), modifiers: Self.tabModifiers)
+            Divider()
             ForEach(MonitorWindowView.Tab.ordered(tabOrder)) { tab in
                 Button(tab.title) { OpenMonitor.request(Self.destination(tab)) }
                     .keyboardShortcut(KeyEquivalent(Self.shortcut(tab, order: tabOrder)), modifiers: Self.tabModifiers)
@@ -541,31 +521,6 @@ final class PrivateInferenceMenuItem: ObservableObject {
     }
 }
 
-/// Whether the app menu carries Gateway Chat's items, derived from
-/// `AppModel` and republished only when `chat_main_experience` changes, for
-/// the same reason as `PrivateInferenceMenuItem`: `MonitorCommands` must not
-/// observe the whole model.
-@MainActor
-final class ChatPrimaryMenuState: ObservableObject {
-    @Published private(set) var enabled: Bool
-    @Published private(set) var suiteEnabled: Bool
-    private var watch: AnyCancellable?
-    private var suiteWatch: AnyCancellable?
-
-    init(model: AppModel) {
-        enabled = model.chatMainExperienceEnabled
-        suiteEnabled = model.nearAiAppsSuiteEnabled
-        watch = model.$featureFlags
-            .map { $0?.isEnabled("chat_main_experience") ?? false }
-            .removeDuplicates()
-            .sink { [weak self] on in self?.enabled = on }
-        suiteWatch = model.$featureFlags
-            .map { $0?.isEnabled(NearAISuite.suiteFlagID) ?? false }
-            .removeDuplicates()
-            .sink { [weak self] on in self?.suiteEnabled = on }
-    }
-}
-
 private struct OpenAboutButton: View {
     @Environment(\.openWindow) private var openWindow
 
@@ -609,10 +564,6 @@ private struct Launcher: View {
     /// The destination carried by the held request, if any.
     @State private var heldDestination: MonitorDestination?
 
-    private var chatPrimary: Bool {
-        model.chatMainExperienceEnabled
-    }
-
     init(
         model: AppModel,
         compute: ComputeModel,
@@ -637,23 +588,18 @@ private struct Launcher: View {
             .onChange(of: snap.launchOpening, initial: true) { _, opening in
                 openAtLaunch(opening)
             }
-            // A held request waits for the flags too, so it does not open
-            // the Monitor just before they say Chat is primary. The hold's own
-            // deadline (`holdForCore`) still bounds it.
-            .onChange(of: snap.onboardingKnown && snap.chatPrimaryKnown) { _, known in
+            // A held request waits until the core says whether onboarding is required.
+            .onChange(of: snap.onboardingKnown) { _, known in
                 if known { releaseHeldRequest() }
             }
             .onChange(of: snap.creditArrivalCount) { _, count in
                 if count > 0 { DockCreditAnimator.shared.celebrate() }
             }
-            .onChange(of: snap.suiteEnabled, initial: true) { _, suiteEnabled in
-                syncSuiteHandoff(suiteEnabled: suiteEnabled)
-            }
     }
 
     @MainActor
-    private func syncSuiteHandoff(suiteEnabled: Bool) {
-        if NearAISuite.drawsSharedSurfaces(suiteEnabled: suiteEnabled) {
+    private func syncSuiteHandoff() {
+        if NearAISuite.drawsSharedSurfaces() {
             SuiteStatusItem.showOwn()
             EdgeRailController.shared.attach(model: model, navigation: navigation)
         } else {
@@ -692,9 +638,7 @@ private struct Launcher: View {
         }
         appDelegate.compute = compute
         appDelegate.model = model
-        // Fail closed at startup: keep Gateway's own rail until runtime flags
-        // confirm `near_ai_apps_suite` is enabled (`syncSuiteHandoff`).
-        EdgeRailController.shared.attach(model: model, navigation: navigation)
+        syncSuiteHandoff()
         navigation.registerServiceStart { startServices() }
         activateServices()
         // The only thing a digest action may do is open the Monitor at
@@ -784,17 +728,14 @@ private struct Launcher: View {
     }
 
     /// The launch's window (`LaunchRouting.launchOpening`), once, when the
-    /// core and the feature flags have said enough. An onboarded install
-    /// opens nothing on a quiet launch (R-44), and the primary window (Chat
-    /// when `chat_main_experience` is on, the Monitor otherwise) in front on
-    /// one the person started. First run opens activated, alone: a Monitor
-    /// SwiftUI may have opened at launch (macOS 14), or that opened before the
-    /// core answered (Inference, or a held request past its deadline), is
-    /// closed. A destination an earlier opener left keeps waiting in
-    /// `navigation.pending` for first run's hand-off: this plain request does
-    /// not clear it (`MainWindowNavigation.leave`). A refused daemon opens the
-    /// Monitor at the refusal, without taking focus. With Chat off every case
-    /// is the launch from before Chat.
+    /// core has said enough. An onboarded install opens nothing on a quiet
+    /// launch (R-44), and Chat in front on one the person started. First run
+    /// opens activated, alone: a Monitor SwiftUI may have opened at launch
+    /// (macOS 14), or that opened before the core answered (Inference, or a
+    /// held request past its deadline), is closed. A destination an earlier
+    /// opener left keeps waiting in `navigation.pending` for first run's
+    /// hand-off: this plain request does not clear it (`MainWindowNavigation.leave`).
+    /// A refused daemon opens the Monitor at the refusal, without taking focus.
     @MainActor
     private func openAtLaunch(_ opening: LaunchRouting.LaunchOpening) {
         guard opening != .wait, !openedAtLaunch else { return }
@@ -806,18 +747,9 @@ private struct Launcher: View {
             OpenMonitor.request()
         case .monitor:
             OpenMonitor.request(activate: false)
-        case .focusedMonitor:
-            // The person launched the app and is looking at it. The first
-            // activation's request (`AppDelegate`) can be lost at a cold
-            // launch, so the Monitor is asked for again here, once the
-            // core has answered, unless a titled window (the Monitor,
-            // first run, Settings) is already up. The status item and the
-            // edge rail are borderless, so they do not count.
-            guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-            OpenMonitor.request()
         case .focusedChat:
-            // As for the Monitor, except that the Monitor macOS 14 opened by
-            // itself gives way to Chat rather than counting as a window up.
+            // The Monitor macOS 14 opened by itself gives way to Chat rather
+            // than counting as a window up.
             let replaced = dismissAutoOpenedMonitor()
             guard !NSApp.windows.contains(where: {
                 $0.isVisible && $0.styleMask.contains(.titled)
@@ -825,10 +757,9 @@ private struct Launcher: View {
             }) else { return }
             OpenMonitor.request()
         case .nothing:
-            // A quiet launch opens nothing. On macOS 14 the Monitor SwiftUI
-            // opened stays up, as it did before Chat; with Chat primary,
-            // Chat takes its place, without taking focus.
-            if chatPrimary, dismissAutoOpenedMonitor() {
+            // A quiet launch opens nothing. On macOS 14 Chat takes the place
+            // of the Monitor SwiftUI opened, without taking focus.
+            if dismissAutoOpenedMonitor() {
                 OpenMonitor.request(activate: false)
             }
         case .wait:
@@ -837,9 +768,9 @@ private struct Launcher: View {
     }
 
     /// On macOS 14 SwiftUI opens the first window scene, the Monitor, by
-    /// itself at launch. With Chat primary that window is closed so Chat can
-    /// take its place; returns whether it was. On macOS 15 nothing opens by
-    /// itself, so a Monitor that is up was asked for, and stays.
+    /// itself at launch. Chat closes that window so it can take its place;
+    /// returns whether it was closed. On macOS 15 nothing opens by itself,
+    /// so a Monitor that is up was asked for, and stays.
     @MainActor
     private func dismissAutoOpenedMonitor() -> Bool {
         if #available(macOS 15, *) { return false }
@@ -850,7 +781,7 @@ private struct Launcher: View {
     }
 
     /// Waits for the core before opening a window, up to the deadline, after
-    /// which the active primary window opens in its waiting state.
+    /// which the primary window opens in its waiting state.
     @MainActor
     private func holdForCore() {
         guard !heldForCore else { return }
@@ -861,7 +792,7 @@ private struct Launcher: View {
             let destination = heldDestination
             heldForCore = false
             heldDestination = nil
-            let openChat = chatPrimary && (destination == nil || destination?.isChat == true)
+            let openChat = destination == nil || destination?.isChat == true
             openWindow(id: openChat ? WindowID.chat : WindowID.monitor)
         }
     }
@@ -877,7 +808,7 @@ private struct Launcher: View {
         switch LaunchRouting.windowAfterHold(
             startup: model.startup, statusAnswered: model.status.answered,
             requiresOnboarding: model.requiresOnboarding,
-            destination: destination, chatPrimary: chatPrimary)
+            destination: destination)
         {
         case .firstRun: openWindow(id: WindowID.firstRun)
         case .chat: openWindow(id: WindowID.chat)
@@ -892,10 +823,7 @@ private struct Launcher: View {
     /// has said waits for it (`holdForCore`).
     @MainActor
     private func open(_ destination: MonitorDestination?) {
-        if LaunchRouting.holdsForCore(
-            destination, onboardingKnown: model.onboardingKnown,
-            chatPrimaryKnown: model.launchChatPrimary != nil)
-        {
+        if LaunchRouting.holdsForCore(destination, onboardingKnown: model.onboardingKnown) {
             recordDestination(destination)
             heldDestination = destination
             holdForCore()
@@ -904,7 +832,7 @@ private struct Launcher: View {
         recordDestination(destination)
         let opening = LaunchRouting.opening(
             destination, startup: model.startup, requiresOnboarding: model.requiresOnboarding,
-            onboardingKnown: model.onboardingKnown, chatPrimary: chatPrimary)
+            onboardingKnown: model.onboardingKnown)
         switch opening.window {
         case .firstRun: openWindow(id: WindowID.firstRun)
         case .chat: openWindow(id: WindowID.chat)
@@ -930,7 +858,7 @@ private struct Launcher: View {
 }
 
 enum WindowID {
-    /// Near AI Gateway Chat, primary window when `chat_main_experience` is enabled.
+    /// Near AI Gateway Chat, primary window.
     static let chat = "trace-commons-chat"
     /// The glass monitor window (R5), secondary launchable window when Chat is primary.
     static let monitor = "trace-commons-monitor"

@@ -105,15 +105,6 @@ const MIN_CHAT_BALANCE_NANOS: i64 = 100_000_000;
 const FUNDS_CHECK_WITHIN: Duration = Duration::from_secs(5);
 const CATALOGUE_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Registry id of the rollout flag gating every `chat_*` IPC method. On by
-/// default since registry 10 (owner, 2026-12-09); off (a local override),
-/// the methods refuse with
-/// [`ERR_CHAT_FEATURE_DISABLED`] and `chat.sqlite` is never opened.
-pub const CHAT_MAIN_EXPERIENCE_FLAG: &str = "chat_main_experience";
-/// Fixed refusal label for a `chat_*` method while
-/// [`CHAT_MAIN_EXPERIENCE_FLAG`] is off.
-pub const ERR_CHAT_FEATURE_DISABLED: &str = "chat-feature-disabled";
-
 /// Combined cap on the inline bytes of one `chat_send_message` request
 /// (`content` plus every inline `content_text`), measured as JSON-escaped
 /// string length so the request always fits one `ipc::MAX_LINE_BYTES` socket
@@ -137,7 +128,7 @@ fn socket_framed() -> bool {
 /// Daemon-owned coordinator for Gateway Chat state, routing, and streaming.
 pub struct ChatService {
     /// State directory `chat.sqlite` lives in; opened lazily on the first
-    /// `chat_*` call while [`CHAT_MAIN_EXPERIENCE_FLAG`] is on.
+    /// `chat_*` call.
     state_dir: std::path::PathBuf,
     persistent: std::sync::OnceLock<Result<ChatStore, ChatStoreError>>,
     pub(crate) ephemeral: EphemeralStore,
@@ -166,9 +157,8 @@ impl ChatService {
     /// Prepare the idle `ChatRoute` + `ChatLedger` without touching disk.
     ///
     /// `chat.sqlite` is opened, and the ledger's SQLite fallback loaded, only
-    /// by [`ChatService::activate`] on the first `chat_*` call while
-    /// [`CHAT_MAIN_EXPERIENCE_FLAG`] is on. Until then every ledger read is
-    /// empty, so Monitor, Menu Bar and Insights merge nothing from Chat.
+    /// by [`ChatService::activate`] on the first `chat_*` call (or when a
+    /// background reader calls [`ChatService::arm_ledger`]).
     #[must_use]
     pub fn open(store: &ConfigStore) -> Self {
         let ledger = Arc::new(ChatLedger::new(store));
@@ -230,12 +220,10 @@ impl ChatService {
     }
 
     /// Arm the ledger for a background read path (network summary, Insights,
-    /// inference map) when Gateway Chat is enabled, so history on disk shows
-    /// even when no `chat_*` call has been made in this daemon run.
-    pub(crate) fn arm_ledger_if_enabled(&self, shared: &DaemonShared) {
-        if chat_enabled(shared) {
-            self.ledger.activate_and_load();
-        }
+    /// inference map), so history on disk shows even when no `chat_*` call has
+    /// been made in this daemon run.
+    pub(crate) fn arm_ledger(&self) {
+        self.ledger.activate_and_load();
     }
 
     #[must_use]
@@ -450,12 +438,7 @@ async fn check_chat_balance(shared: &DaemonShared) -> Result<(), IpcError> {
     Err(ipc_err(ERR_UNAVAILABLE, ERR_CHAT_BALANCE_TOO_LOW))
 }
 
-/// Whether the `chat_main_experience` rollout flag is on for this daemon.
-pub(crate) fn chat_enabled(shared: &DaemonShared) -> bool {
-    shared.feature_flags.is_enabled(CHAT_MAIN_EXPERIENCE_FLAG)
-}
-
-/// Dispatch all 9 canonical `chat_*` IPC methods (§2.3).
+/// Dispatch all canonical `chat_*` IPC methods (§2.3).
 pub async fn handle_async(
     shared: &DaemonShared,
     method: &str,
@@ -463,9 +446,6 @@ pub async fn handle_async(
 ) -> Result<Value, IpcError> {
     if !CHAT_METHODS.contains(&method) {
         return Err(ipc_err(ERR_UNKNOWN_METHOD, "unknown-method"));
-    }
-    if !chat_enabled(shared) {
-        return Err(ipc_err(ERR_UNAVAILABLE, ERR_CHAT_FEATURE_DISABLED));
     }
     shared.chat.activate();
     match method {
@@ -1650,33 +1630,15 @@ mod tests {
         );
     }
 
-    /// With `chat_main_experience` turned off every chat method refuses with
-    /// a fixed label and `chat.sqlite` is never created.
+    /// Gateway Chat is always enabled on a fresh daemon without any feature flag.
     #[tokio::test]
-    async fn chat_methods_refuse_and_touch_no_disk_while_the_flag_is_off() {
-        // On by default (registry 10): a daemon with no choice made has it.
+    async fn chat_list_threads_works_on_fresh_daemon_without_feature_flags() {
         let (_dir, s) = shared();
-        assert!(chat_enabled(&s), "on by default");
-        drop(s);
-        // The flag is latched at daemon start: persist the choice, then load.
-        let (_dir, store) = crate::config::tests_support::temp_store();
-        crate::feature_flags::Runtime::for_store(&store)
-            .unwrap()
-            .set_local_override(CHAT_MAIN_EXPERIENCE_FLAG, Some(false), chrono::Utc::now())
+        let res = handle_async(&s, "chat_list_threads", json!({}))
+            .await
             .unwrap();
-        let s = DaemonShared::load(store).unwrap();
-        assert!(!chat_enabled(&s));
-        for method in CHAT_METHODS {
-            let err = handle_async(&s, method, json!({})).await.unwrap_err();
-            assert_eq!(err.message, ERR_CHAT_FEATURE_DISABLED, "{method}");
-        }
-        assert!(
-            !s.store
-                .dir()
-                .join(crate::config::DAEMON_CHAT_DB_FILE)
-                .exists()
-        );
-        assert!(s.chat.opened_store().is_none());
+        assert_eq!(res["threads"], json!([]));
+        assert!(s.chat.opened_store().is_some());
     }
 
     /// Staging re-checks, under the lock delete and collect-off take, that

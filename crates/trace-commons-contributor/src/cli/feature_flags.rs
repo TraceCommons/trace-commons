@@ -348,8 +348,8 @@ mod tests {
     use super::*;
     use clap::Parser;
     /// A manifest naming a flag the profile does not let it reach is refused
-    /// before publishing: Chat ships on and is not a remote switch, so a
-    /// manifest turning it off would do nothing.
+    /// before publishing: Insights Skills is not permitted in production, so a
+    /// manifest naming it would be ignored there.
     #[test]
     fn a_manifest_naming_a_flag_outside_remote_enable_is_refused() {
         let now = chrono::Utc::now();
@@ -365,7 +365,7 @@ mod tests {
             .unwrap()
         };
         let refused = check_manifest(
-            &payload(serde_json::json!({"chat_main_experience": false})),
+            &payload(serde_json::json!({"insights_skills": true})),
             Environment::Production,
         )
         .unwrap_err();

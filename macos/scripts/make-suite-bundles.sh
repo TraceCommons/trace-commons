@@ -26,12 +26,6 @@ if [ ! -d "$SOURCE" ]; then
   exit 1
 fi
 
-feature_env="$(/usr/libexec/PlistBuddy -c "Print :TCFeatureEnvironment" "$SOURCE/Contents/Info.plist" 2>/dev/null || true)"
-if [ "$feature_env" = "production" ]; then
-  echo "FATAL: $SOURCE uses the production feature profile (near_ai_apps_suite_v1 omitted) -- build with TC_CHANNEL=staging" >&2
-  exit 1
-fi
-
 mkdir -p "$OUT"
 rm -rf "$OUT/$TC_BUNDLE_NAME.app"
 ditto "$SOURCE" "$OUT/$TC_BUNDLE_NAME.app"

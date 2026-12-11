@@ -14,12 +14,6 @@ import TCShellCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var featureFlags: FeatureFlagSnapshot?
-    /// Whether this daemon's first flag read has answered (or failed), or
-    /// `LaunchRouting.coreAnswerDeadline` has passed since it started. Until
-    /// then the launch cannot tell Chat-primary from the Monitor default, and
-    /// waits (`launchOpening`).
-    @Published var featureFlagsSettled = false
-    var featureFlagSettleDeadline: Task<Void, Never>?
     var featureFlagReadGeneration: UInt64 = 0
     private var featureFlagWake: AnyCancellable?
     var featureFlagClient: DaemonClient? { client }
@@ -1825,7 +1819,6 @@ final class AppModel: ObservableObject {
                 self.liveData = DaemonDataWiring.live(daemon)
                 self.startup = .running
                 self.featureFlags = nil
-                self.armFeatureFlagSettleDeadline()
                 self.featureFlagWake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                     .sink { [weak self] _ in Task { @MainActor in self?.refreshFeatureFlagsAfterWake() } }
                 self.subscribe()
@@ -1873,8 +1866,8 @@ final class AppModel: ObservableObject {
         let liveData = self.liveData
         // Feature changes are always accepted. `reengage_due` is declared
         // on this same subscription once the system's answer is known, only while a
-        // notification can be posted, and Gateway Chat's streaming events only
-        // while `chat_main_experience` is on (`refreshReengageDeclaration`).
+        // notification can be posted, alongside Gateway Chat's streaming events
+        // (`refreshReengageDeclaration`).
         let subscription = daemon.subscribe(accepts: ["feature_flags_changed"]) { json in
             liveData?.deliver(eventJSON: json)
             // Rust background thread. Nothing observable may be touched
@@ -1907,10 +1900,7 @@ final class AppModel: ObservableObject {
     /// may have changed it in System Settings).
     func refreshReengageDeclaration() async {
         let reengageEvents = await reengageAccepts()
-        // Read after the await: a call begun before the flags loaded must not
-        // finish last and withdraw the chat events a later call declared.
-        let chat = chatMainExperienceEnabled ? DaemonDataEvent.chatOptInEvents : []
-        let accepts = reengageEvents + ["feature_flags_changed"] + chat
+        let accepts = reengageEvents + ["feature_flags_changed"] + DaemonDataEvent.chatOptInEvents
         reengage?.update(accepts: accepts)
     }
 
@@ -2050,8 +2040,6 @@ final class AppModel: ObservableObject {
     func shutdown() {
         featureFlagWake = nil
         featureFlags = nil
-        featureFlagSettleDeadline?.cancel()
-        featureFlagSettleDeadline = nil
         featureFlagReadGeneration &+= 1
         daemonStartup.cancel()
         isStartingDaemon = false
@@ -3253,7 +3241,6 @@ final class AppModel: ObservableObject {
     var launchOpening: LaunchRouting.LaunchOpening {
         LaunchRouting.launchOpening(
             startup: startup, statusAnswered: status.answered, requiresOnboarding: requiresOnboarding,
-            chatPrimary: launchChatPrimary,
             kind: LaunchRouting.launchKind(
                 arguments: CommandLine.arguments, launchedAsLoginItem: LaunchRouting.launchedAsLoginItem,
                 active: NSApplication.shared.isActive))

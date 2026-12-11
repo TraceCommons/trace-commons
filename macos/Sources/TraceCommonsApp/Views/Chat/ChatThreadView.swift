@@ -14,7 +14,6 @@ struct ChatThreadView: View {
     var pendingApprovals: [DaemonData.ChatToolApprovalRequest] = []
     let onRegenerate: (String) -> Void
     let onInspectReceipt: (String) -> Void
-    var showsProofSeal: Bool = false
     var onResolveToolCall: (String, DaemonData.ChatToolDecision) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,7 +43,6 @@ struct ChatThreadView: View {
                                     message: message,
                                     isStreaming: isStreaming,
                                     isInspected: inspectedMessageId == message.id,
-                                    showsProofSeal: showsProofSeal,
                                     onRegenerate: { onRegenerate(message.id) },
                                     onInspectReceipt: { onInspectReceipt(message.id) })
                                     .id(message.id)
@@ -178,7 +176,6 @@ private struct ChatAssistantTurnRow: View {
     let message: DaemonData.ChatMessage
     let isStreaming: Bool
     let isInspected: Bool
-    let showsProofSeal: Bool
     let onRegenerate: () -> Void
     let onInspectReceipt: () -> Void
 
@@ -198,10 +195,6 @@ private struct ChatAssistantTurnRow: View {
 
     private var pillLabel: String {
         ChatTierTone.pillLabel(tier: effectiveTier, proof: proofLabel)
-    }
-
-    private var pillTone: GlassTag.Tone {
-        ChatTierTone.tagTone(tier: effectiveTier, proof: proofLabel)
     }
 
     var body: some View {
@@ -295,11 +288,7 @@ private struct ChatAssistantTurnRow: View {
 
             if message.receiptSummary != nil || message.status == .complete {
                 Button(action: onInspectReceipt) {
-                    if showsProofSeal {
-                        ChatProofTag(proof: ChatProof(label: proofLabel, tier: effectiveTier))
-                    } else {
-                        GlassTag(pillLabel, tone: pillTone)
-                    }
+                    ChatProofTag(proof: ChatProof(label: proofLabel, tier: effectiveTier))
                 }
                 .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(

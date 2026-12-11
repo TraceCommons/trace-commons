@@ -54,11 +54,9 @@ public enum ChatStartup
 
 /// <summary>
 /// What a foreground launch knows at one moment: the daemon's start, whether
-/// its status has answered, whether onboarding is required, and
-/// <see cref="ChatRouting.LaunchChatPrimary"/> (null while the flags have
-/// not settled).
+/// its status has answered, and whether onboarding is required.
 /// </summary>
-public readonly record struct LaunchFacts(ChatStartup Startup, bool StatusAnswered, bool RequiresOnboarding, bool? ChatPrimary);
+public readonly record struct LaunchFacts(ChatStartup Startup, bool StatusAnswered, bool RequiresOnboarding);
 
 /// <summary><c>LaunchRouting.Window</c> (MonitorNavigation.swift:157).</summary>
 public enum LaunchWindow
@@ -76,7 +74,6 @@ public enum LaunchOpening
     FirstRun,
     FocusedChat,
     Monitor,
-    FocusedMonitor,
 }
 
 /// <summary><c>LaunchRouting.LaunchKind</c> (MonitorNavigation.swift:200-210).</summary>
@@ -97,24 +94,22 @@ public enum LaunchKind
 public readonly record struct ChatOpening(LaunchWindow? Window, SettingsSection? Settings);
 
 /// <summary>
-/// The Mac's <c>LaunchRouting</c> (MonitorNavigation.swift:148-370), the
-/// pure rules for which window a request or a launch opens while
-/// <c>chat_main_experience</c> may make Chat the primary window. With
-/// <c>chatPrimary</c> false every rule is the rule from before Chat.
+/// The Mac's <c>LaunchRouting</c> (MonitorNavigation.swift), the pure rules
+/// for which window a request or a launch opens.
 /// </summary>
 public static class ChatRouting
 {
     /// <summary>
-    /// <c>coreAnswerDeadline</c> (MonitorNavigation.swift:291): how long a
-    /// launch waits on the core and the flags before the flags count as off.
+    /// <c>coreAnswerDeadline</c> (MonitorNavigation.swift): how long a launch
+    /// waits on the core before opening.
     /// </summary>
     public static readonly TimeSpan CoreAnswerDeadline = TimeSpan.FromSeconds(2);
 
     private static bool Generic(AppDestination? destination) => destination is null || destination.IsChat;
 
-    /// <summary><c>window(for:...)</c> (MonitorNavigation.swift:166-177).</summary>
+    /// <summary><c>window(for:...)</c> (MonitorNavigation.swift).</summary>
     public static LaunchWindow Window(
-        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown, bool chatPrimary = false)
+        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown)
     {
         if (startup == ChatStartup.Refused)
         {
@@ -128,23 +123,19 @@ public static class ChatRouting
 
         if (Generic(destination))
         {
-            return chatPrimary ? LaunchWindow.Chat : LaunchWindow.Monitor;
+            return LaunchWindow.Chat;
         }
 
         return LaunchWindow.Monitor;
     }
 
-    /// <summary><c>handOff(pending:chatPrimary:)</c> (MonitorNavigation.swift:181-183).</summary>
-    public static AppDestination HandOff(AppDestination? pending, bool chatPrimary = false) =>
-        pending ?? (chatPrimary ? new AppDestination.Chat(null) : new AppDestination.Monitor(MonitorDestination.Home));
+    /// <summary><c>handOff(pending:)</c> (MonitorNavigation.swift).</summary>
+    public static AppDestination HandOff(AppDestination? pending) =>
+        pending ?? new AppDestination.Chat(null);
 
-    /// <summary>
-    /// <c>launchOpening(...)</c> (MonitorNavigation.swift:249-266).
-    /// <paramref name="chatPrimary"/> is null while a running daemon's flags
-    /// have not settled.
-    /// </summary>
+    /// <summary><c>launchOpening(...)</c> (MonitorNavigation.swift).</summary>
     public static LaunchOpening LaunchOpeningFor(
-        ChatStartup startup, bool statusAnswered, bool requiresOnboarding, LaunchKind kind = LaunchKind.Quiet, bool? chatPrimary = false)
+        ChatStartup startup, bool statusAnswered, bool requiresOnboarding, LaunchKind kind = LaunchKind.Quiet)
     {
         if (kind == LaunchKind.Background)
         {
@@ -158,55 +149,31 @@ public static class ChatRouting
             ChatStartup.NeedsRoots => LaunchOpening.FirstRun,
             _ when !statusAnswered => LaunchOpening.Wait,
             _ when requiresOnboarding => LaunchOpening.FirstRun,
-            _ when chatPrimary is bool primary =>
-                kind == LaunchKind.Foreground ? (primary ? LaunchOpening.FocusedChat : LaunchOpening.FocusedMonitor) : LaunchOpening.Nothing,
-            _ => LaunchOpening.Wait,
+            _ => kind == LaunchKind.Foreground ? LaunchOpening.FocusedChat : LaunchOpening.Nothing,
         };
     }
 
-    /// <summary>
-    /// <c>launchChatPrimary</c> (AppModel+FeatureFlags.swift:43-48): false
-    /// unless the daemon runs, null while its flags have not settled (a
-    /// failed read settles too), then the flag.
-    /// </summary>
-    public static bool? LaunchChatPrimary(ChatStartup startup, bool flagsSettled, bool chatEnabled)
-    {
-        if (startup != ChatStartup.Running)
-        {
-            return false;
-        }
-
-        return flagsSettled ? chatEnabled : null;
-    }
-
-    /// <summary><c>opening(...)</c> (MonitorNavigation.swift:277-286): a Settings destination opens Settings alone.</summary>
+    /// <summary><c>opening(...)</c> (MonitorNavigation.swift): a Settings destination opens Settings alone.</summary>
     public static ChatOpening Opening(
-        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown, bool chatPrimary = false)
+        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown)
     {
         if (destination?.SettingsSection is SettingsSection section)
         {
             return new ChatOpening(null, section);
         }
 
-        return new ChatOpening(Window(destination, startup, requiresOnboarding, onboardingKnown, chatPrimary), null);
+        return new ChatOpening(Window(destination, startup, requiresOnboarding, onboardingKnown), null);
     }
 
-    /// <summary><c>holdsForCore(...)</c> (MonitorNavigation.swift:299-305).</summary>
-    public static bool HoldsForCore(AppDestination? destination, bool onboardingKnown, bool chatPrimaryKnown = true)
-    {
-        if (!onboardingKnown && !(destination is not null && destination.IsInference) && destination?.SettingsSection is null)
-        {
-            return true;
-        }
+    /// <summary><c>holdsForCore(...)</c> (MonitorNavigation.swift).</summary>
+    public static bool HoldsForCore(AppDestination? destination, bool onboardingKnown) =>
+        !onboardingKnown && !(destination is not null && destination.IsInference) && destination?.SettingsSection is null;
 
-        return !chatPrimaryKnown && Generic(destination);
-    }
-
-    /// <summary><c>windowAfterHold(...)</c> (MonitorNavigation.swift:311-324).</summary>
+    /// <summary><c>windowAfterHold(...)</c> (MonitorNavigation.swift).</summary>
     public static LaunchWindow WindowAfterHold(
-        ChatStartup startup, bool statusAnswered, bool requiresOnboarding, AppDestination? destination = null, bool chatPrimary = false)
+        ChatStartup startup, bool statusAnswered, bool requiresOnboarding, AppDestination? destination = null)
     {
-        LaunchWindow fallback = Generic(destination) ? (chatPrimary ? LaunchWindow.Chat : LaunchWindow.Monitor) : LaunchWindow.Monitor;
+        LaunchWindow fallback = Generic(destination) ? LaunchWindow.Chat : LaunchWindow.Monitor;
         return startup switch
         {
             ChatStartup.NeedsRoots => LaunchWindow.FirstRun,
@@ -247,7 +214,7 @@ public static class ChatRouting
     /// first run opens only from the Monitor, so here the Monitor opens.
     /// </summary>
     public static LaunchWindow? LaunchWindowAt(LaunchFacts facts, bool deadlinePassed) =>
-        LaunchOpeningFor(facts.Startup, facts.StatusAnswered, facts.RequiresOnboarding, LaunchKind.Foreground, facts.ChatPrimary) switch
+        LaunchOpeningFor(facts.Startup, facts.StatusAnswered, facts.RequiresOnboarding, LaunchKind.Foreground) switch
         {
             LaunchOpening.FirstRun => LaunchWindow.FirstRun,
             LaunchOpening.FocusedChat => LaunchWindow.Chat,
@@ -356,8 +323,8 @@ public sealed class ChatNavigation
 }
 
 /// <summary>
-/// The edge rail's peeks (<c>EdgeRailPeek</c>, EdgeRailController.swift:189-224):
-/// Private AI, Traces, and Chat only while <c>chat_main_experience</c> is on.
+/// The edge rail's peeks (<c>EdgeRailPeek</c>, EdgeRailController.swift):
+/// Private AI, Traces, Insights, and Chat.
 /// </summary>
 public enum EdgeRailPeek
 {
@@ -367,18 +334,11 @@ public enum EdgeRailPeek
     Chat,
 }
 
-/// <summary>The rail's peek rules (EdgeRailController.swift:196-224, EdgeRailView.swift:362-366).</summary>
+/// <summary>The rail's peek rules (EdgeRailController.swift, EdgeRailView.swift).</summary>
 public static class EdgeRailPeeks
 {
-    private static readonly EdgeRailPeek[] All = { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Insights, EdgeRailPeek.Chat };
-
-    /// <summary><c>shown(chat:)</c>: Chat's only with the flag on, so with it off the rail is the rail it was.</summary>
-    public static IReadOnlyList<EdgeRailPeek> Shown(bool chat) =>
-        chat ? All : All.Where(p => p != EdgeRailPeek.Chat).ToArray();
-
-    /// <summary><c>resolved(_:chat:)</c>: Private AI's when the selected peek is no longer shown.</summary>
-    public static EdgeRailPeek Resolved(EdgeRailPeek selected, bool chat) =>
-        Shown(chat).Contains(selected) ? selected : EdgeRailPeek.PrivateAI;
+    public static readonly IReadOnlyList<EdgeRailPeek> Shown =
+        new[] { EdgeRailPeek.PrivateAI, EdgeRailPeek.Traces, EdgeRailPeek.Insights, EdgeRailPeek.Chat };
 
     /// <summary>The Settings section each peek opens on macOS.</summary>
     public static SettingsSection SettingsSectionFor(EdgeRailPeek peek) => peek switch

@@ -321,9 +321,7 @@ struct SuiteMenuApps: View {
                 // The Gateway hosting the launcher: its own Chat, and the
                 // Apps window (owner, 2026-12-09). The panel's own button
                 // already opens the Gateway.
-                if AppsManagerCards.onThisMac(
-                    role: .gateway, installed: installed, chatInProcess: model.chatMainExperienceEnabled
-                ).contains(.chat) {
+                if AppsManagerCards.onThisMac(role: .gateway, installed: installed).contains(.chat) {
                     appRow(AppsManagerWords.chatName, line: AppsManagerWords.chatLine,
                            action: AppsManagerWords.actionOpen) {
                         if !NearAISuite.open(.chat) { OpenMonitor.request(.chat(threadId: nil)) }

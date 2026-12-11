@@ -169,7 +169,7 @@ final class DesignRulings20261022Tests: XCTestCase {
     /// Home's peek is gone; Private AI comes first, with its shield, then
     /// Traces with four nodes in a T. The app's tile is the blue N mark.
     func test_theRailHasPrivateAIAndTraces() throws {
-        XCTAssertEqual(EdgeRailPeek.shown(chat: false), [.privateAI, .traces, .insights])
+        XCTAssertEqual(EdgeRailPeek.shown, [.privateAI, .traces, .insights, .chat])
         XCTAssertEqual(EdgeRailState().peek, .privateAI)
         XCTAssertEqual(EdgeRailPeek.privateAI.icon, .symbol("shield"))
         XCTAssertEqual(EdgeRailPeek.traces.icon, .traceNodes)

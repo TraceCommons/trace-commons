@@ -213,29 +213,19 @@ final class EdgeRailState {
 
 /// The rail's icons, top to bottom (owner, 2026-10-11): one per tab of
 /// the app, each peek a compact summary of that tab. Home's is gone (owner,
-/// 2026-10-22). The app's own tile closes the rail. Chat appears
-/// only while `chat_main_experience` is on (owner, 2026-12-06).
+/// 2026-10-22). The app's own tile closes the rail.
 enum EdgeRailPeek: CaseIterable, Identifiable {
     case privateAI, traces, insights, chat
 
     var id: Self { self }
 
-    /// The peeks the rail draws: Chat's only with the flag on, so with it
-    /// off the rail is the rail it was.
-    static func shown(chat: Bool) -> [EdgeRailPeek] {
-        // In the Apps Manager Chat comes first, above Private AI (Ron,
-        // 2026-12-08), while still respecting `chat_main_experience` so the
-        // rail does not offer a composer the daemon refuses.
+    /// The peeks the rail draws.
+    static var shown: [EdgeRailPeek] {
+        // In the Apps Manager Chat comes first, above Private AI (Ron, 2026-12-08).
         if AppRole.current == .appsManager {
-            return chat ? [.chat, .privateAI, .traces, .insights] : [.privateAI, .traces, .insights]
+            return [.chat, .privateAI, .traces, .insights]
         }
-        return chat ? allCases : allCases.filter { $0 != .chat }
-    }
-
-    /// The peek to draw for `selected`: Private AI's when the selected one
-    /// is no longer shown (Chat's, after the flag turned off).
-    static func resolved(_ selected: EdgeRailPeek, chat: Bool) -> EdgeRailPeek {
-        shown(chat: chat).contains(selected) ? selected : .privateAI
+        return allCases
     }
 
     /// The icon: a shield for Private AI (owner, 2026-10-11, in place of

@@ -43,17 +43,15 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertFalse(sidebar.contains("private var headerRow"))
     }
 
-    /// When `near_ai_apps_suite` is enabled, Chat's sidebar shows the mini App
-    /// Launcher card with a link to the full Apps window and falls back to the
-    /// Gateway Monitor card when disabled.
-    func test_chatSidebarShowsMiniAppsLauncherWhenSuiteEnabled() throws {
+    /// Chat's sidebar always shows the mini App Launcher card with a link to
+    /// the full Apps window.
+    func test_chatSidebarShowsMiniAppsLauncher() throws {
         let chatWindow = try Self.text("Views/Chat/ChatWindowView.swift")
-        XCTAssertTrue(chatWindow.contains("onOpenApps: model.nearAiAppsSuiteEnabled"))
-        XCTAssertTrue(chatWindow.contains("NearAISuite.openLauncher(openWindow)"))
+        XCTAssertTrue(chatWindow.contains("onOpenApps: { NearAISuite.openLauncher(openWindow) }"))
 
         let sidebar = try Self.text("Views/Chat/ChatSidebarView.swift")
-        XCTAssertTrue(sidebar.contains("miniAppsLauncherCard(onOpenApps: onOpenApps)"))
-        XCTAssertTrue(sidebar.contains("monitorLauncherCard"))
+        XCTAssertTrue(sidebar.contains("miniAppsLauncherCard"))
+        XCTAssertFalse(sidebar.contains("monitorLauncherCard"))
         XCTAssertTrue(sidebar.contains("AppsManagerWords.shortName"))
         XCTAssertTrue(sidebar.contains("AppsManagerWords.open"))
         XCTAssertTrue(sidebar.contains("AppsManagerWords.gatewayName"))
@@ -471,21 +469,25 @@ final class MonitorNavigationTests: XCTestCase {
                     OpenMonitor.request()
                 case .monitor:
                     OpenMonitor.request(activate: false)
-                case .focusedMonitor:
+                case .focusedChat:
         """), "first run must open alone, and a refused daemon's Monitor quietly")
         XCTAssertTrue(main.contains("""
-                    guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+                    let replaced = dismissAutoOpenedMonitor()
+                    guard !NSApp.windows.contains(where: {
+                        $0.isVisible && $0.styleMask.contains(.titled)
+                            && !(replaced && Self.matchesWindowID($0, id: WindowID.monitor))
+                    }) else { return }
                     OpenMonitor.request()
-                case .focusedChat:
-        """), "a launch the person started opens the Monitor in front unless a window is up")
+                case .nothing:
+        """), "a foreground launch opens Chat unless another titled window is up")
         XCTAssertTrue(main.contains("""
-                    if chatPrimary, dismissAutoOpenedMonitor() {
+                    if dismissAutoOpenedMonitor() {
                         OpenMonitor.request(activate: false)
                     }
                 case .wait:
                     break
                 }
-        """), "a quiet launch opens nothing; with Chat off the Monitor macOS 14 opened stays, as before Chat")
+        """), "a quiet launch opens nothing; on macOS 14 the auto-opened Monitor gives way to Chat")
         XCTAssertTrue(main.contains("""
                 if #available(macOS 15, *) { return false }
         """), "only the Monitor macOS 14 opens by itself gives way to Chat")
@@ -521,11 +523,10 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertEqual(main.components(separatedBy: "Window(\"Monitor\", id: WindowID.monitor)").count - 1, 1,
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)
-        // New Chat and Chat exist only with `chat_main_experience` on; off,
-        // File > New is the system's own.
+        // New Chat and Chat are always installed in MonitorCommands.
         XCTAssertTrue(main.contains("""
-                if chatMenu.enabled {
-                    CommandGroup(replacing: .newItem) {
+                CommandGroup(replacing: .newItem) {
+                    Button(ChatWords.newChat) {
         """))
     }
 
@@ -534,10 +535,7 @@ final class MonitorNavigationTests: XCTestCase {
     func test_theLauncherHoldsARequestUntilTheCoreAnswers() throws {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
-                if LaunchRouting.holdsForCore(
-                    destination, onboardingKnown: model.onboardingKnown,
-                    chatPrimaryKnown: model.launchChatPrimary != nil)
-                {
+                if LaunchRouting.holdsForCore(destination, onboardingKnown: model.onboardingKnown) {
                     recordDestination(destination)
                     heldDestination = destination
                     holdForCore()
@@ -545,41 +543,43 @@ final class MonitorNavigationTests: XCTestCase {
                 }
         """), "a request before the core answers must wait, keeping its destination")
         XCTAssertTrue(main.contains("""
-                    .onChange(of: snap.onboardingKnown && snap.chatPrimaryKnown) { _, known in
+                    .onChange(of: snap.onboardingKnown) { _, known in
                         if known { releaseHeldRequest() }
                     }
-        """), "the core's answer, and the flags', must release a held request")
+        """), "the core's answer must release a held request")
         XCTAssertTrue(main.contains("""
                     try? await Task.sleep(for: LaunchRouting.coreAnswerDeadline)
                     guard heldForCore else { return }
                     let destination = heldDestination
                     heldForCore = false
                     heldDestination = nil
-                    let openChat = chatPrimary && (destination == nil || destination?.isChat == true)
+                    let openChat = destination == nil || destination?.isChat == true
                     openWindow(id: openChat ? WindowID.chat : WindowID.monitor)
         """), "a slow core must still put a window on screen")
     }
 
-    /// Before the core has said whether onboarding is required, the routing
-    /// answer is the Monitor, which waits on the core and then applies its
-    /// own gate; it is never routed from the placeholder status, which reads
-    /// as onboarding required. The Launcher holds most of these requests
-    /// first (`LaunchRouting.holdsForCore`).
-    func test_aRequestBeforeTheCoreAnswersOpensTheMonitor() {
+    /// Before the core has said whether onboarding is required, a plain
+    /// request opens Chat and Monitor tab requests open the Monitor; none is
+    /// routed from the placeholder status, which reads as onboarding required.
+    /// The Launcher holds most of these requests first (`LaunchRouting.holdsForCore`).
+    func test_aRequestBeforeTheCoreAnswersOpensTheActiveWindow() {
         for destination: MonitorDestination? in [nil, .traces(entryId: nil), .traces(entryId: "entry-7"),
                                                   .home(.history), .inference, .settings(.compute)] {
             let opening = LaunchRouting.opening(destination, startup: .running, requiresOnboarding: true, onboardingKnown: false)
-            XCTAssertEqual(opening.window, destination?.settingsSection == nil ? .monitor : nil, String(describing: destination))
+            let expected: LaunchRouting.Window? = destination?.settingsSection == nil
+                ? (destination == nil ? .chat : .monitor)
+                : nil
+            XCTAssertEqual(opening.window, expected, String(describing: destination))
             XCTAssertEqual(opening.settings, destination?.settingsSection, String(describing: destination))
         }
     }
 
     /// Finishing first run hands off to the destination an earlier opener
-    /// left waiting, and to Home only when none did.
+    /// left waiting, and to Chat only when none did.
     func test_theFirstRunHandOffKeepsAPendingDestination() {
         XCTAssertEqual(LaunchRouting.handOff(pending: .traces(entryId: "entry-7")), .traces(entryId: "entry-7"))
         XCTAssertEqual(LaunchRouting.handOff(pending: .inference), .inference)
-        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .home(.overview))
+        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .chat(threadId: nil))
     }
 
     /// With no request before it, installing the handler opens nothing.
@@ -611,8 +611,10 @@ final class MonitorNavigationTests: XCTestCase {
                            String(describing: destination))
             XCTAssertEqual(LaunchRouting.opening(destination, startup: .running, requiresOnboarding: true, onboardingKnown: true).window, window,
                            String(describing: destination))
-            XCTAssertEqual(LaunchRouting.window(for: destination, startup: .running, requiresOnboarding: false, onboardingKnown: true), .monitor,
-                           String(describing: destination))
+            XCTAssertEqual(
+                LaunchRouting.window(for: destination, startup: .running, requiresOnboarding: false, onboardingKnown: true),
+                destination == nil ? .chat : .monitor,
+                String(describing: destination))
         }
     }
 
@@ -651,7 +653,7 @@ final class MonitorNavigationTests: XCTestCase {
                 recordDestination(destination)
                 let opening = LaunchRouting.opening(
                     destination, startup: model.startup, requiresOnboarding: model.requiresOnboarding,
-                    onboardingKnown: model.onboardingKnown, chatPrimary: chatPrimary)
+                    onboardingKnown: model.onboardingKnown)
                 switch opening.window {
                 case .firstRun: openWindow(id: WindowID.firstRun)
                 case .chat: openWindow(id: WindowID.chat)
@@ -907,8 +909,8 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(window.contains("Self.inspectorAvailable(shownTab, homePage: homePage, insightsDetail:"))
     }
 
-    /// Finishing first run closes it and hands off to the active primary
-    /// window (Chat when `chat_main_experience` is enabled, else Monitor Home).
+    /// Finishing first run closes it and hands off to Chat (or any pending
+    /// Monitor destination).
     func test_finishingFirstRunOpensTheMonitor() throws {
         let firstRun = try Self.text("Views/Monitor/FirstRunViews.swift")
         XCTAssertTrue(firstRun.contains("dismissWindow(id: WindowID.firstRun)"))
@@ -916,9 +918,7 @@ final class MonitorNavigationTests: XCTestCase {
                 .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
                     guard !requires else { return }
                     dismissWindow(id: WindowID.firstRun)
-                    OpenMonitor.request(LaunchRouting.handOff(
-                        pending: navigation.pending,
-                        chatPrimary: model.featureIsEnabled("chat_main_experience")))
+                    OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
                 }
         """), "the hand-off must follow requiresOnboarding turning false, on the always-present container")
     }
