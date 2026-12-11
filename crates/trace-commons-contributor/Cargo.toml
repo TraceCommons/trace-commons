@@ -1,6 +1,6 @@
 [package]
 name = "trace-commons-contributor"
-version = "1.0.37"
+version = "1.0.38"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
