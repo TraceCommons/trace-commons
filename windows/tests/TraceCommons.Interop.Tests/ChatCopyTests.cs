@@ -119,69 +119,6 @@ public sealed class ChatCopyTests
     }
 
     [Fact]
-    public async Task ChatMainExperienceFlagFailsClosedAndReadsNextStartDecision()
-    {
-        Assert.Equal("chat_main_experience", FeatureFlagGate.ChatMainExperience);
-
-        var replies = new Queue<string>();
-        Task<DaemonResponse> Call(string method, string parameters) =>
-            Task.FromResult(DaemonResponse.Parse(replies.Dequeue()));
-
-        var gate = new FeatureFlagGate(Call, () => Build);
-        Assert.False(gate.IsChatMainExperienceEnabled);
-
-        static string Envelope(bool? enabled, ulong generation, string digest = Digest)
-        {
-            var flags = new JsonObject();
-            if (enabled is { } on)
-            {
-                flags[FeatureFlagGate.ChatMainExperience] = new JsonObject
-                {
-                    ["enabled"] = on,
-                    ["pending"] = false,
-                    ["capability_blocked"] = false,
-                    ["timing"] = "next_start",
-                };
-            }
-
-            var snapshot = new JsonObject
-            {
-                ["schema_version"] = 1,
-                ["environment"] = "testing",
-                ["profile_digest"] = digest,
-                ["instance_id"] = Instance,
-                ["generation"] = generation,
-                ["sampled_at"] = "2026-12-04T20:00:00Z",
-                ["source"] = "default",
-                ["fresh"] = false,
-                ["flags"] = flags,
-            };
-
-            return new JsonObject { ["id"] = 0, ["result"] = snapshot }.ToJsonString();
-        }
-
-        // Absent flag fails closed to false.
-        replies.Enqueue(Envelope(null, generation: 1));
-        await gate.RefreshAsync();
-        Assert.False(gate.IsChatMainExperienceEnabled);
-
-        // Explicit false stays false.
-        replies.Enqueue(Envelope(false, generation: 2));
-        await gate.RefreshAsync();
-        Assert.False(gate.IsChatMainExperienceEnabled);
-
-        // Matching build snapshot with enabled: true flips to true.
-        replies.Enqueue(Envelope(true, generation: 3));
-        await gate.RefreshAsync();
-        Assert.True(gate.IsChatMainExperienceEnabled);
-
-        // Mismatched build digest drops snapshot and fails closed to false.
-        replies.Enqueue(Envelope(true, generation: 4, digest: new string('b', 64)));
-        await gate.RefreshAsync();
-        Assert.False(gate.IsChatMainExperienceEnabled);
-    }
-
-    [Fact]
     public void GeneratedChatSizeTokensMatchSpecification()
     {
         Assert.Equal(256.0, GlassTokens.Size.ChatSidebarWidth);

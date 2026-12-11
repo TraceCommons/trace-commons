@@ -1,27 +1,7 @@
 {
   "schema_version": 1,
-  "registry_version": 10,
+  "registry_version": 11,
   "flags": {
-    "chat_main_experience": {
-      "description": "Make Near AI Gateway Chat the primary launch window while keeping Gateway Monitor launchable on demand.",
-      "owner": "private-ai",
-      "class": "product",
-      "default": true,
-      "required_capabilities": [
-        "chat_main_experience_v1"
-      ],
-      "timing": "next_start"
-    },
-    "chat_proof_seal": {
-      "description": "Show the NEAR AI proof seal, header verification popover, checklist, and public verifier link in Chat.",
-      "owner": "private-ai",
-      "class": "product",
-      "default": true,
-      "required_capabilities": [
-        "chat_proof_seal_v1"
-      ],
-      "timing": "live"
-    },
     "claude_desktop_private_ai": {
       "description": "Claude Desktop Code setup and dedicated Private AI routing",
       "owner": "private-ai",
@@ -51,16 +31,6 @@
         "insights_skills_v1"
       ],
       "timing": "live"
-    },
-    "near_ai_apps_suite": {
-      "description": "Enable the NEAR AI launcher: the Gateway's Apps window, the apps in its menu-bar panel and the rail mini chat, and the multi-bundle Apps Manager and standalone Chat handoff.",
-      "owner": "private-ai",
-      "class": "product",
-      "default": true,
-      "required_capabilities": [
-        "near_ai_apps_suite_v1"
-      ],
-      "timing": "next_start"
     },
     "skills_server_catalog": {
       "description": "Read the Skills catalog from the operator-signed server document instead of fetching publishers from GitHub; GitHub stays the fallback while no valid catalog is held.",

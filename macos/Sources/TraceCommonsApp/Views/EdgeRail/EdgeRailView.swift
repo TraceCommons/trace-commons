@@ -39,21 +39,18 @@ struct EdgeRailView: View {
         self.request = request
     }
 
-    /// Whether the Chat peek is on the rail (`chat_main_experience`).
-    private var chat: Bool { model.chatMainExperienceEnabled }
     /// Whether the pointer is over the rail.
     @State private var hovering = false
-    /// The peek drawn: the selected one, or Private AI's when it is gone.
-    private var peek: EdgeRailPeek { EdgeRailPeek.resolved(state.peek, chat: chat) }
+    /// The peek drawn.
+    private var peek: EdgeRailPeek { state.peek }
 
     private var rail: MonitorEdgeRailCopy? { MonitorWords.table?.edgeRail }
 
-    /// What the rail's reads hang on: the window's attachment, whether
-    /// the rail is open, and whether it has a Chat peek to read for.
+    /// What the rail's reads hang on: the window's attachment and whether
+    /// the rail is open.
     private struct Reading: Hashable {
         let attachment: MonitorWindowView.Attachment
         let open: Bool
-        let chat: Bool
     }
 
     var body: some View {
@@ -90,10 +87,10 @@ struct EdgeRailView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rail?.railLabel ?? "")
-        .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open, chat: chat)) {
+        .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open)) {
             guard state.open else { return }
             await data.run(MonitorWindowView.sampleClient() ?? model.daemonData,
-                           awaiting: MonitorWindowView.Attachment(model).awaiting, chat: chat)
+                           awaiting: MonitorWindowView.Attachment(model).awaiting)
         }
     }
 
@@ -126,7 +123,7 @@ struct EdgeRailView: View {
     /// then the app.
     private var icons: some View {
         VStack(spacing: GlassTokens.Space.s1) {
-            ForEach(EdgeRailPeek.shown(chat: chat)) { tile in
+            ForEach(EdgeRailPeek.shown) { tile in
                 EdgeRailTile(
                     icon: tile.icon,
                     label: tile.name(nav: MonitorWords.table?.settingsNav, shell: MonitorWords.table?.shell),
@@ -203,13 +200,12 @@ final class EdgeRailData {
         self.subscriptions = subscriptions
     }
 
-    /// Attaches the client and follows it until the calling task ends. The
-    /// Chat list is read only when the rail has a Chat peek.
-    func run(_ client: (any DaemonDataClient)?, awaiting: Bool, chat withChat: Bool = false) async {
+    /// Attaches the client and follows it until the calling task ends.
+    func run(_ client: (any DaemonDataClient)?, awaiting: Bool) async {
         traces.attach(client, awaiting: awaiting)
         inference.attach(client, awaiting: awaiting)
         home.attach(client, awaiting: awaiting)
-        if withChat { chat.attach(client, awaiting: awaiting) }
+        chat.attach(client, awaiting: awaiting)
         if let client, !awaiting {
             subscriptions = SubscriptionUsageModel(
                 reader: { @Sendable refresh, interactive, provider, login in
@@ -226,7 +222,7 @@ final class EdgeRailData {
         async let b: () = inference.run()
         async let c: () = home.run()
         async let d: () = observeSubscriptions()
-        async let e: () = runChat(withChat)
+        async let e: () = chat.run()
         _ = await (a, b, c, d, e)
     }
 
@@ -234,10 +230,6 @@ final class EdgeRailData {
         if let subscriptions {
             await subscriptions.observe(readOnOpen: true)
         }
-    }
-
-    private func runChat(_ on: Bool) async {
-        if on { await chat.run() }
     }
 }
 
@@ -299,8 +291,7 @@ private struct EdgeRailPeekCard: View {
         case .privateAI: privateAI
         case .traces: traces
         case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
-        case .chat where NearAISuite.hostsLauncher(
-                suiteEnabled: model.nearAiAppsSuiteEnabled, appsManagerInstalled: OpenAppsManagerMenuItem.available):
+        case .chat where NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available):
             EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, close: close)
         case .chat:
             EdgeRailChatPeek(list: data.chat) { $0.perform(navigation: navigation, close: close) }

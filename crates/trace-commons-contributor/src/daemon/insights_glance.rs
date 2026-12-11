@@ -155,7 +155,7 @@ pub fn handle_glance(shared: &DaemonShared, req: &Request) -> Response {
     if shared_ledger.is_some() && shared_updated.is_none() {
         return Response::ok(req.id, unreadable);
     }
-    shared.chat.arm_ledger_if_enabled(shared);
+    shared.chat.arm_ledger();
     let chat_ledger = shared.chat.ledger();
     let chat_rows = chat_ledger.rows_since(since);
     let chat_updated = (!chat_rows.is_empty())

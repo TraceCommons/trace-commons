@@ -57,18 +57,7 @@ The native tab consumes the same daemon snapshot. Disabling it hides the tab and
 blocks new Skills work while ordinary Insights remains available. This does not
 grant folder access, consent, or permission to update installed skills.
 
-Registry 10 (Gateway 1.0.36) ships three flags on: `chat_main_experience`
-(Chat as the main window, on macOS and Windows), `near_ai_apps_suite` (the
-NEAR AI launcher, which the Gateway hosts on macOS when no Apps Manager is
-installed) and `chat_proof_seal` (owner, 2026-12-09). Each defaults true,
-every profile carries its capability, and none is in a `remote_enable` list:
-the validator refuses a default-true flag there, since a failed fetch must
-fail closed. A flag outside a profile's `remote_enable` resolves to its
-compiled default (subject to capabilities) and ignores any manifest value, and
-`near-ai feature-flags` refuses to sign or publish a manifest naming one
-(`feature-not-remote`). A local choice (`near-ai feature-flags set <id> off`)
-still turns one off on one machine; turning one off everywhere takes a
-release.
+Registry 11 retires the always-on Chat and NEAR AI launcher flags (`chat_main_experience`, `near_ai_apps_suite`, and `chat_proof_seal`), which shipped on everywhere in Registry 10 (Gateway 1.0.36). Chat, the launcher, and the proof seal are now unconditional; those three flag IDs remain retired and must never be reused.
 
 Production builds use the production profile. Staging builds default to staging;
 the staging workflow also offers a testing profile. Testing uses the same staging

@@ -176,7 +176,6 @@ public sealed class FeatureFlagGate
     public const string RefreshMethod = "feature_flags_refresh";
     public const string ChangedEvent = "feature_flags_changed";
     public const string InsightsSkills = "insights_skills";
-    public const string ChatMainExperience = "chat_main_experience";
 
     private readonly Func<string, string, Task<DaemonResponse>>? _call;
     private readonly Func<BuildFeatureProfile?> _profile;
@@ -208,13 +207,6 @@ public sealed class FeatureFlagGate
     public event Action? Changed;
 
     public bool IsEnabled(string id) => Current?.IsEnabled(id) ?? false;
-
-    /// <summary>
-    /// Whether Near AI Gateway Chat is the primary launch window. Fails closed
-    /// to <c>false</c> until a snapshot from this build enables
-    /// <see cref="ChatMainExperience"/>.
-    /// </summary>
-    public bool IsChatMainExperienceEnabled => IsEnabled(ChatMainExperience);
 
     /// <summary>Clears the snapshot: the daemon (re)started and nothing is known yet.</summary>
     public void Reset()

@@ -81,8 +81,7 @@ struct EdgeRailMiniChat: View {
                 isStreaming: store.isStreaming,
                 inspectedMessageId: nil,
                 onRegenerate: { id in Task { await store.regenerate(messageId: id) } },
-                onInspectReceipt: { _ in },
-                showsProofSeal: model.chatProofSealEnabled)
+                onInspectReceipt: { _ in })
                 .id(store.activeThread?.id)
                 // As tall as the peek is wide.
                 .frame(height: GlassTokens.Size.edgeRailPeekWidth)

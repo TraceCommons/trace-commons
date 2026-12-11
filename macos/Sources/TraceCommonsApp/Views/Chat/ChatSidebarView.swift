@@ -17,14 +17,9 @@ struct ChatSidebarView: View {
     let onRequestDelete: (DaemonData.ChatThreadSummary) -> Void
     let onOpenMonitor: (MonitorDestination) -> Void
     let onOpenSettings: () -> Void
-    var onOpenApps: (() -> Void)? = nil
+    let onOpenApps: () -> Void
 
     private static let wordmarkHeight: CGFloat = 16
-
-    private static let monitorTabColumns = [
-        GridItem(.flexible(), spacing: GlassTokens.Space.s2),
-        GridItem(.flexible(), spacing: GlassTokens.Space.s2),
-    ]
 
     private var needsNearAiSignIn: Bool {
         NearAiSignInOffer.balanceOffers(
@@ -83,11 +78,7 @@ struct ChatSidebarView: View {
                 newChatButton
                 searchField
                 threadList
-                if let onOpenApps {
-                    miniAppsLauncherCard(onOpenApps: onOpenApps)
-                } else {
-                    monitorLauncherCard
-                }
+                miniAppsLauncherCard
                 GlassHairline(GlassTokens.Color.rule.color)
                 accountFooter
             }
@@ -196,9 +187,9 @@ struct ChatSidebarView: View {
         .frame(maxHeight: .infinity)
     }
 
-    // MARK: Pinned App Launcher / Gateway Monitor card
+    // MARK: Pinned App Launcher card
 
-    private func miniAppsLauncherCard(onOpenApps: @escaping () -> Void) -> some View {
+    private var miniAppsLauncherCard: some View {
         GlassCard(quiet: true) {
             VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                 HStack(spacing: GlassTokens.Space.s2) {
@@ -270,44 +261,6 @@ struct ChatSidebarView: View {
         }
     }
 
-    private var monitorLauncherCard: some View {
-        GlassCard(quiet: true) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Text(ChatWords.monitorLauncherTitle)
-                        .glassType(GlassTokens.TypeScale.eyebrow)
-                        .foregroundStyle(GlassColor.textTertiary)
-                        .lineLimit(1)
-                    Spacer(minLength: GlassTokens.Space.s2)
-                    monitorStatusBadge
-                }
-
-                PrivateAIStatusLabel {
-                    onOpenMonitor(.inference)
-                }
-
-                LazyVGrid(columns: Self.monitorTabColumns, spacing: GlassTokens.Space.s2) {
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.home.title,
-                        destination: .home(.overview),
-                        disabled: model.requiresOnboarding)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.inference.title,
-                        destination: .inference,
-                        disabled: false)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.traces.title,
-                        destination: .traces(entryId: nil),
-                        disabled: model.requiresOnboarding)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.insights.title,
-                        destination: .insights,
-                        disabled: model.requiresOnboarding)
-                }
-            }
-        }
-    }
-
     @ViewBuilder
     private var monitorStatusBadge: some View {
         if isCoreLoading {
@@ -319,20 +272,6 @@ struct ChatSidebarView: View {
         } else if model.decisionsOwed == nil {
             GlassBadge(count: nil, subtle: true)
         }
-    }
-
-    private func monitorTabPill(title: String, destination: MonitorDestination, disabled: Bool) -> some View {
-        Button {
-            onOpenMonitor(destination)
-        } label: {
-            Text(title)
-                .glassType(GlassTokens.TypeScale.caption.weight(.medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(GlassButtonStyle(.glass, size: .inline))
-        .disabled(disabled)
     }
 
     // MARK: Account footer

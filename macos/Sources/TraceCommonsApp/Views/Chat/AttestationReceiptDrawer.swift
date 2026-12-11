@@ -21,7 +21,6 @@ struct AttestationReceiptDrawer: View {
     let onClose: () -> Void
     var onVerifyAgain: (() -> Void)?
     let onOpenLedger: () -> Void
-    var showsProofSeal: Bool = false
 
     @State private var showTechnicalDetails = false
     @State private var showHardwareAttestation = true
@@ -59,8 +58,7 @@ struct AttestationReceiptDrawer: View {
                         VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
                             receiptHeader(
                                 proof: receipt.proofLabel,
-                                tier: receipt.tier,
-                                isVerifiedTEE: receipt.isVerifiedTEE)
+                                tier: receipt.tier)
 
                             responseCard(receipt)
 
@@ -82,8 +80,7 @@ struct AttestationReceiptDrawer: View {
                         VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
                             receiptHeader(
                                 proof: summary.proofLabel,
-                                tier: summary.tier,
-                                isVerifiedTEE: summary.isVerifiedTEE)
+                                tier: summary.tier)
                             fieldRow(label: ChatWords.receiptFieldStatus, value: InferenceWords.proof(summary.proofLabel))
                             fieldRow(label: ChatWords.receiptFieldModel, value: summary.modelId, mono: true)
                             fieldRow(label: ChatWords.receiptFieldTier, value: ChatWords.tierBadge(for: summary.tier))
@@ -228,9 +225,7 @@ struct AttestationReceiptDrawer: View {
 
     private var footerActions: some View {
         VStack(spacing: GlassTokens.Space.s2) {
-            if showsProofSeal {
-                ChatProofVerifyLink()
-            }
+            ChatProofVerifyLink()
 
             if let onVerifyAgain {
                 Button(action: onVerifyAgain) {
@@ -282,47 +277,16 @@ struct AttestationReceiptDrawer: View {
     }
 
     /// The seal, what it says and the checks behind it (fork; Ron,
-    /// 2026-12-08, Private Chat reference) when `chat_proof_seal` is on,
-    /// or the upstream tag + summary while off.
+    /// 2026-12-08, Private Chat reference).
     @ViewBuilder
-    private func receiptHeader(proof: DaemonData.ProofLabel, tier: String, isVerifiedTEE: Bool) -> some View {
-        if showsProofSeal {
-            let state = ChatProof(label: proof, tier: tier)
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
-                ChatProofHeader(proof: state)
-                if proof == .gatewayOnly || tier == "incognito" {
-                    GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
-                }
-                ChatProofChecklist(proof: state)
+    private func receiptHeader(proof: DaemonData.ProofLabel, tier: String) -> some View {
+        let state = ChatProof(label: proof, tier: tier)
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+            ChatProofHeader(proof: state)
+            if proof == .gatewayOnly || tier == "incognito" {
+                GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
             }
-        } else {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    GlassTag(
-                        InferenceWords.proof(proof),
-                        tone: ChatTierTone.tagTone(tier: tier, proof: proof))
-                    if proof == .gatewayOnly || tier == "incognito" {
-                        GlassTag(ChatWords.receiptNoProviderTee, tone: .ask)
-                    }
-                }
-                Text(summaryText(proof: proof, isVerifiedTEE: isVerifiedTEE))
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private func summaryText(proof: DaemonData.ProofLabel, isVerifiedTEE: Bool) -> String {
-        if isVerifiedTEE {
-            return ChatWords.receiptVerifiedSummary
-        }
-        switch proof {
-        case .gatewayOnly: return ChatWords.receiptGatewayOnlySummary
-        case .pending: return ChatWords.receiptPendingSummary
-        case .failed, .outside: return ChatWords.receiptFailedSummary
-        case .verified, .unattested, .unavailable, .unrecorded:
-            return ChatWords.receiptUnverifiedSummary
+            ChatProofChecklist(proof: state)
         }
     }
 

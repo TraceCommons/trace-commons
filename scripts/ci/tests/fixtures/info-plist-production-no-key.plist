@@ -17,7 +17,7 @@
          this key is missing (staging design, section 4.3). -->
     <key>TCChannel</key><string>production</string>
     <key>TCFeatureEnvironment</key><string>production</string>
-    <key>TCFeatureProfileDigest</key><string>d6a4d7a6b1f719378035bebc936f8666bba49487ac3d7021beecf9c2ac3b3122</string>
+    <key>TCFeatureProfileDigest</key><string>add9dffdd22f6070e08f333a24a3190a4cb7326284994f6eaf5bd40273f69a1d</string>
     <key>TCPrivateAICampaignURL</key><string>https://storage.googleapis.com/tracecommons-flatpak/updates/private-ai-campaign.json</string>
     <key>CFBundleExecutable</key><string>TraceCommonsApp</string>
     <key>CFBundlePackageType</key><string>APPL</string>

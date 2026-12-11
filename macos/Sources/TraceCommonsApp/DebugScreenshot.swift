@@ -179,7 +179,7 @@ enum DebugScreenshot {
             // The stores loaded above stand in for the rail's own, whose
             // attaching task never runs here.
             let railData = EdgeRailData(traces: traces, inference: inference, home: home)
-            for peek in EdgeRailPeek.shown(chat: model.chatMainExperienceEnabled) {
+            for peek in EdgeRailPeek.shown {
                 let state = EdgeRailState()
                 state.open = true
                 state.peek = peek

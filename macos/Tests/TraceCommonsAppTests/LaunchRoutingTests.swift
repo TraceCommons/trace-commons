@@ -97,14 +97,14 @@ final class LaunchRoutingTests: XCTestCase {
     }
 
     /// A launch the person started (Finder, the Dock, Spotlight, `open`)
-    /// and is still looking at opens the Monitor in front for an onboarded
-    /// install, so a cold launch never leaves only a menu-bar item (product
-    /// review of 0.24.0, 2026-11-04). Everything else is as on a quiet
-    /// launch: first run while onboarding is required, the refusal quietly,
-    /// and nothing decided before the status answers.
-    func test_aForegroundLaunchOpensTheMonitorInFront() {
+    /// and is still looking at opens Chat in front for an onboarded
+    /// install, so a cold launch never leaves only a menu-bar item.
+    /// Everything else is as on a quiet launch: first run while onboarding
+    /// is required, the refusal quietly, and nothing decided before the
+    /// status answers.
+    func test_aForegroundLaunchOpensChatInFront() {
         XCTAssertEqual(LaunchRouting.launchOpening(startup: .running, statusAnswered: true, requiresOnboarding: false,
-                                                   kind: .foreground), .focusedMonitor)
+                                                   kind: .foreground), .focusedChat)
         XCTAssertEqual(LaunchRouting.launchOpening(startup: .running, statusAnswered: true, requiresOnboarding: true,
                                                    kind: .foreground), .firstRun)
         XCTAssertEqual(LaunchRouting.launchOpening(startup: .needsRoots, statusAnswered: false, requiresOnboarding: true,
@@ -207,12 +207,12 @@ final class LaunchRoutingTests: XCTestCase {
 
     /// Where a held request goes once the core has said. A failed status
     /// read is known for the gates but is still the placeholder, so it
-    /// opens the Monitor and never sends an onboarded person to first run.
+    /// opens Chat and never sends an onboarded person to first run.
     func test_aHeldRequestOpensTheWindowTheCoreChose() {
         XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .running, statusAnswered: true, requiresOnboarding: true), .firstRun)
         XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .needsRoots, statusAnswered: false, requiresOnboarding: true), .firstRun)
-        XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .running, statusAnswered: true, requiresOnboarding: false), .monitor)
-        XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .running, statusAnswered: false, requiresOnboarding: true), .monitor,
+        XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .running, statusAnswered: true, requiresOnboarding: false), .chat)
+        XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .running, statusAnswered: false, requiresOnboarding: true), .chat,
                        "a failed status read is not an answer")
         XCTAssertEqual(LaunchRouting.windowAfterHold(startup: .refused("locked"), statusAnswered: false, requiresOnboarding: true), .monitor)
     }

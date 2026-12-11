@@ -159,37 +159,12 @@ public sealed class DaemonHost : IAsyncDisposable
     /// </summary>
     public event Action<ChatEvent>? ChatEventReceived;
 
-    private bool _chatEventsAccepted;
-
-    /// <summary>
-    /// Declares Chat's opt-in events while <c>chat_main_experience</c> is on,
-    /// and withdraws them when it goes off, on the live subscription
-    /// (<c>refreshReengageDeclaration</c>, AppModel.swift:1898-1905): the
-    /// whole list is declared again, <c>feature_flags_changed</c> and
-    /// <see cref="AcceptedEvents"/> included, never Chat's alone. On the UI
-    /// thread.
-    /// </summary>
-    public void SetChatEventsAccepted(bool on)
-    {
-        if (_chatEventsAccepted == on)
-        {
-            return;
-        }
-
-        _chatEventsAccepted = on;
-        if (_daemon is TcDaemon daemon && _subscription is not null)
-        {
-            daemon.Redeclare(CurrentAccepts());
-        }
-    }
-
-    /// <summary>Everything this app declares now: feature changes always, then <see cref="AcceptedEvents"/>, then Chat's while on.</summary>
+    /// <summary>Everything this app declares now: feature changes always, <see cref="AcceptedEvents"/>, and Chat's opt-in events.</summary>
     private IReadOnlyList<string> CurrentAccepts() =>
-        WithChat(new[] { DaemonProtocol.Events.FeatureFlagsChanged }.Concat(AcceptedEvents).ToArray());
-
-    /// <summary>The list given, then Chat's opt-in events while they are declared.</summary>
-    private string[] WithChat(string[] accepts) =>
-        _chatEventsAccepted ? accepts.Concat(ChatMethods.OptInEvents).ToArray() : accepts;
+        new[] { DaemonProtocol.Events.FeatureFlagsChanged }
+            .Concat(AcceptedEvents)
+            .Concat(ChatMethods.OptInEvents)
+            .ToArray();
 
     /// <summary>
     /// Raised on the UI thread when the daemon's preview scheduler finishes

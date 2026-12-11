@@ -42,12 +42,11 @@ enum AppsManagerCards {
         case chat, menuBar, gateway
     }
 
-    /// `installed` says which NEAR AI bundles are on this Mac;
-    /// `chatInProcess` whether this app has a Chat window of its own (a
-    /// Gateway with Chat on).
-    static func onThisMac(role: AppRole, installed: [AppRole: Bool], chatInProcess: Bool) -> [Card] {
+    /// `installed` says which NEAR AI bundles are on this Mac.
+    /// A Gateway always has Chat in-process.
+    static func onThisMac(role: AppRole, installed: [AppRole: Bool]) -> [Card] {
         var cards: [Card] = []
-        if installed[.chat] == true || (role == .gateway && chatInProcess) { cards.append(.chat) }
+        if installed[.chat] == true || role == .gateway { cards.append(.chat) }
         cards.append(.menuBar)
         if role == .gateway || installed[.gateway] == true { cards.append(.gateway) }
         return cards
