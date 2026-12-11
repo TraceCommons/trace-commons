@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TCDesign
 import TCShellCore
@@ -16,6 +17,7 @@ struct ChatSidebarView: View {
     let onRequestDelete: (DaemonData.ChatThreadSummary) -> Void
     let onOpenMonitor: (MonitorDestination) -> Void
     let onOpenSettings: () -> Void
+    var onOpenApps: (() -> Void)? = nil
 
     private static let wordmarkHeight: CGFloat = 16
 
@@ -63,12 +65,11 @@ struct ChatSidebarView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
+            chatHeader
             if AppRole.current == .chat {
-                // The Chat app (fork; Ron, 2026-12-08): the sidebar button
-                // sits level with the window's buttons, search leads its
+                // The Chat app (fork; Ron, 2026-12-08): search leads its
                 // row with a round New chat button after it, and no rule
                 // stands over the footer.
-                chatHeader
                 HStack(spacing: GlassTokens.Space.s3) {
                     searchField
                     GlassRoundButton(
@@ -79,22 +80,23 @@ struct ChatSidebarView: View {
                 threadList
                 accountFooter
             } else {
-                headerRow
                 newChatButton
                 searchField
                 threadList
-                monitorLauncherCard
+                if let onOpenApps {
+                    miniAppsLauncherCard(onOpenApps: onOpenApps)
+                } else {
+                    monitorLauncherCard
+                }
                 GlassHairline(GlassTokens.Color.rule.color)
                 accountFooter
             }
         }
-        .padding(
-            .top,
-            AppRole.current == .chat ? 0 : max(0, GlassTokens.Space.windowControlsInset - GlassTokens.Space.s5))
     }
 
-    /// The Chat app's header: the sidebar button on the window buttons'
-    /// row, then the wordmark clear of them.
+    /// Sidebar header shared by Gateway Chat and the Chat app (both draw under
+    /// the hidden title bar): the collapse button sits level with the traffic
+    /// lights, then the wordmark clear below them.
     private var chatHeader: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s9) {
             HStack {
@@ -115,19 +117,6 @@ struct ChatSidebarView: View {
     }
 
     // MARK: Header & search
-
-    private var headerRow: some View {
-        HStack(spacing: GlassTokens.Space.s3) {
-            GlassNearWordmark()
-                .frame(height: Self.wordmarkHeight)
-            Spacer(minLength: GlassTokens.Space.s2)
-            GlassRoundButton(
-                ChatWords.collapseSidebarAccessibility,
-                systemImage: "sidebar.left",
-                small: true,
-                action: onCollapse)
-        }
-    }
 
     private var newChatButton: some View {
         Button(action: onNewChat) {
@@ -207,7 +196,79 @@ struct ChatSidebarView: View {
         .frame(maxHeight: .infinity)
     }
 
-    // MARK: Pinned Gateway Monitor launcher card
+    // MARK: Pinned App Launcher / Gateway Monitor card
+
+    private func miniAppsLauncherCard(onOpenApps: @escaping () -> Void) -> some View {
+        GlassCard(quiet: true) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    Text(AppsManagerWords.shortName)
+                        .glassType(GlassTokens.TypeScale.eyebrow)
+                        .foregroundStyle(GlassColor.textTertiary)
+                        .lineLimit(1)
+                    Spacer(minLength: GlassTokens.Space.s2)
+                    Button(action: onOpenApps) {
+                        HStack(spacing: GlassTokens.Space.s1) {
+                            Text(AppsManagerWords.actionOpen)
+                                .glassType(GlassTokens.TypeScale.caption.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "arrow.up.right")
+                                .glassGlyph(9, weight: .semibold)
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(GlassColor.textSecondary)
+                    }
+                    .buttonStyle(GlassPressStyle())
+                    .accessibilityLabel(AppsManagerWords.open)
+                }
+
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                    MiniLauncherAppRow(
+                        systemImage: "point.3.connected.trianglepath.dotted",
+                        title: AppsManagerWords.gatewayName,
+                        accessibilityLabel: "\(AppsManagerWords.actionOpen) \(AppsManagerWords.gatewayName)",
+                        helpText: MenuPanelStatus.privateAISentence(model),
+                        action: {
+                            onOpenMonitor(model.requiresOnboarding ? .inference : .home(.overview))
+                        },
+                        trailing: {
+                            HStack(spacing: GlassTokens.Space.s2) {
+                                GlassStatusDot(
+                                    MenuPanelStatus.privateAIDot(MenuPanelStatus.privateAI(model)),
+                                    size: 6)
+                                monitorStatusBadge
+                            }
+                        })
+
+                    ForEach(AppsManagerEntry.partners.filter { $0.action != nil }) { entry in
+                        if let url = partnerURL(entry.action) {
+                            MiniLauncherAppRow(
+                                systemImage: entry.systemImage,
+                                title: entry.name,
+                                accessibilityLabel: "\(AppsManagerWords.actionOpen) \(entry.name)",
+                                helpText: entry.line,
+                                action: { NSWorkspace.shared.open(url) },
+                                trailing: {
+                                    Image(systemName: "arrow.up.right")
+                                        .glassGlyph(9, weight: .medium)
+                                        .foregroundStyle(GlassColor.textTertiary)
+                                        .accessibilityHidden(true)
+                                })
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func partnerURL(_ action: AppsManagerEntry.Action?) -> URL? {
+        switch action {
+        case .open(let url), .install(let url):
+            return url
+        case nil:
+            return nil
+        }
+    }
 
     private var monitorLauncherCard: some View {
         GlassCard(quiet: true) {
@@ -394,6 +455,48 @@ private struct ChatThreadRow: View {
             Button(ChatWords.delete, role: .destructive, action: onDelete)
                 .accessibilityLabel(ChatWords.deleteChatLabel(title: thread.title))
         }
+    }
+}
+
+private struct MiniLauncherAppRow<Trailing: View>: View {
+    let systemImage: String
+    let title: String
+    let accessibilityLabel: String
+    let helpText: String?
+    let action: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: GlassTokens.Space.s2) {
+                Image(systemName: systemImage)
+                    .glassGlyph(11, weight: .medium)
+                    .frame(width: 14)
+                    .foregroundStyle(GlassColor.textSecondary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .glassType(GlassTokens.TypeScale.label)
+                    .foregroundStyle(GlassColor.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: GlassTokens.Space.s2)
+                trailing()
+            }
+            .padding(.horizontal, GlassTokens.Space.s2)
+            .padding(.vertical, GlassTokens.Space.s2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .background(
+            RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous)
+                .fill(hovering ? GlassTokens.Color.rowHover.color : Color.clear)
+        )
+        .onHover { hovering = $0 }
+        .accessibilityLabel(accessibilityLabel)
+        .helpIfAny(helpText ?? "")
     }
 }
 
