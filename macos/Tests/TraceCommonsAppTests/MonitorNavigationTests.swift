@@ -30,6 +30,36 @@ final class MonitorNavigationTests: XCTestCase {
         }
     }
 
+    /// Both Gateway Chat and the Chat app use `chatHeader` so the collapse button
+    /// sits on the traffic-lights row and the `near AI` wordmark clears them.
+    func test_chatSidebarHeaderClearsTrafficLightsInBothRoles() throws {
+        let sidebar = try Self.text("Views/Chat/ChatSidebarView.swift")
+        let columnStart = try XCTUnwrap(sidebar.range(of: "private var sidebarColumn: some View {"))
+        let columnBody = sidebar[columnStart.lowerBound...]
+        let headerRange = try XCTUnwrap(columnBody.range(of: "chatHeader"))
+        let roleRange = try XCTUnwrap(columnBody.range(of: "if AppRole.current == .chat"))
+        XCTAssertLessThan(headerRange.lowerBound, roleRange.lowerBound)
+        XCTAssertFalse(sidebar.contains("windowControlsInset"))
+        XCTAssertFalse(sidebar.contains("private var headerRow"))
+    }
+
+    /// When `near_ai_apps_suite` is enabled, Chat's sidebar shows the mini App
+    /// Launcher card with a link to the full Apps window and falls back to the
+    /// Gateway Monitor card when disabled.
+    func test_chatSidebarShowsMiniAppsLauncherWhenSuiteEnabled() throws {
+        let chatWindow = try Self.text("Views/Chat/ChatWindowView.swift")
+        XCTAssertTrue(chatWindow.contains("onOpenApps: model.nearAiAppsSuiteEnabled"))
+        XCTAssertTrue(chatWindow.contains("NearAISuite.openLauncher(openWindow)"))
+
+        let sidebar = try Self.text("Views/Chat/ChatSidebarView.swift")
+        XCTAssertTrue(sidebar.contains("miniAppsLauncherCard(onOpenApps: onOpenApps)"))
+        XCTAssertTrue(sidebar.contains("monitorLauncherCard"))
+        XCTAssertTrue(sidebar.contains("AppsManagerWords.shortName"))
+        XCTAssertTrue(sidebar.contains("AppsManagerWords.open"))
+        XCTAssertTrue(sidebar.contains("AppsManagerWords.gatewayName"))
+        XCTAssertTrue(sidebar.contains("AppsManagerEntry.partners"))
+    }
+
     /// The screenshot hook pins its own appearance and draws the glass
     /// screens: no legacy palette, none of the views the cutover deletes.
     func test_screenshotsForceTheAppearanceWithoutTheLegacyPalette() throws {

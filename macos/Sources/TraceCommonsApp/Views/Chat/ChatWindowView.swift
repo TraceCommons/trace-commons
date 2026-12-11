@@ -101,7 +101,10 @@ struct ChatWindowView: View {
                     onOpenMonitor: { destination in
                         OpenMonitor.request(destination)
                     },
-                    onOpenSettings: openSettingsWindow)
+                    onOpenSettings: openSettingsWindow,
+                    onOpenApps: model.nearAiAppsSuiteEnabled
+                        ? { NearAISuite.openLauncher(openWindow) }
+                        : nil)
                     // The Chat app's sidebar meets the chat pane and runs
                     // under it (Ron, 2026-12-08); the Gateway's floats
                     // beside it with the pane gap.
