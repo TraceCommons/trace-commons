@@ -154,8 +154,7 @@ public sealed class DaemonHost : IAsyncDisposable
     /// Gateway Chat's events (<see cref="ChatMethods.OptInEvents"/>, and
     /// <c>snapshot</c>, <c>lagged</c> and <c>resync_required</c> as
     /// <see cref="ChatEvent.Resync"/>), raised on the UI thread. The five
-    /// opt-in events arrive only while <see cref="SetChatEventsAccepted"/>
-    /// declared them.
+    /// opt-in events are always declared on the daemon subscription.
     /// </summary>
     public event Action<ChatEvent>? ChatEventReceived;
 
@@ -340,11 +339,9 @@ public sealed class DaemonHost : IAsyncDisposable
         StartRefused = false;
         _daemon = daemon;
         ConnectionGeneration++;
-        // feature_flags_changed always, as the Mac does; reengage_due only
-        // while the tray can show it (AcceptedEvents).
-        _subscription = daemon.Subscribe(
-            OnDaemonEvent,
-            WithChat(new[] { DaemonProtocol.Events.FeatureFlagsChanged }.Concat(AcceptedEvents).ToArray()));
+        // feature_flags_changed and Chat opt-in events always, as the Mac does;
+        // reengage_due only while the tray can show it (AcceptedEvents).
+        _subscription = daemon.Subscribe(OnDaemonEvent, CurrentAccepts());
         Started?.Invoke();
     }
 
