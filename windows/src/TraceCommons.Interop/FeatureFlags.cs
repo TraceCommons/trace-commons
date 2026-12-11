@@ -198,8 +198,6 @@ public sealed class FeatureFlagGate
     /// <see cref="Reset"/> (<c>featureFlagsSettled</c>,
     /// AppModel+FeatureFlags.swift:18-22). With no daemon to ask (a sample
     /// window) there is nothing to wait for, so it is true from the start.
-    /// The launch waits on it before choosing Chat or the Monitor
-    /// (<see cref="Shell.ChatRouting.LaunchChatPrimary"/>).
     /// </summary>
     public bool Settled { get; private set; }
 

@@ -521,7 +521,8 @@ public class FeatureFlagsTests
         string host = ShellSource("TraceCommons.App/DaemonHost.cs");
         // feature_flags_changed is always declared; reengage_due joins it while
         // the tray can show one (W17-D2).
-        Assert.Contains("new[] { DaemonProtocol.Events.FeatureFlagsChanged }.Concat(AcceptedEvents).ToArray());", host, StringComparison.Ordinal);
+        Assert.Contains("new[] { DaemonProtocol.Events.FeatureFlagsChanged }\n            .Concat(AcceptedEvents)\n            .Concat(ChatMethods.OptInEvents)\n            .ToArray();", host, StringComparison.Ordinal);
+        Assert.Contains("_subscription = daemon.Subscribe(OnDaemonEvent, CurrentAccepts());", host, StringComparison.Ordinal);
         Assert.Contains("case DaemonProtocol.Events.FeatureFlagsChanged:\n                    FeatureFlagsChanged?.Invoke();", host, StringComparison.Ordinal);
         int lagged = host.IndexOf("case DaemonProtocol.Events.Lagged:", StringComparison.Ordinal);
         int resync = host.IndexOf("case DaemonProtocol.Events.ResyncRequired:", StringComparison.Ordinal);
