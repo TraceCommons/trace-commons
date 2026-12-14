@@ -456,8 +456,33 @@ fn metadata(
     search_list: Option<Ref>,
     context: &NoUiContext,
 ) -> Result<Option<Metadata>, &'static str> {
+    metadata_for(service, None, search_list, context)
+}
+/// Narrow a query to one account. The caller keeps `account` alive for as
+/// long as the query.
+fn with_account(mut entries: Vec<(Ref, Ref)>, account: Option<&Owned>) -> Vec<(Ref, Ref)> {
+    if let Some(account) = account {
+        // SAFETY: an immutable key exported by Security.
+        entries.push((unsafe { kSecAttrAccount }, account.0));
+    }
+    entries
+}
+/// The metadata query for a service, narrowed to one account when given:
+/// the Antigravity item shares its service name, "gemini", with any other
+/// tool's, so only the exact account is ever matched.
+fn metadata_for(
+    service: &str,
+    account: Option<&str>,
+    search_list: Option<Ref>,
+    context: &NoUiContext,
+) -> Result<Option<Metadata>, &'static str> {
     let service = string(service)?;
-    let query = query(Query::Metadata, service.0, search_list, Some(context))?;
+    let account = account.map(string).transpose()?;
+    let entries = with_account(
+        query_entries(Query::Metadata, service.0, search_list, context.0),
+        account.as_ref(),
+    );
+    let query = dictionary(&entries)?;
     let Some(rows) = execute(&query)? else {
         return Ok(None);
     };
@@ -864,6 +889,16 @@ pub(super) fn version(service: &str) -> Result<Option<ItemRevision>, &'static st
 pub(super) fn read(service: &str, allow_ui: bool) -> Result<Option<Vec<u8>>, &'static str> {
     read_in(service, None, allow_ui)
 }
+/// The one item of an exact service and account, with the same silent-first
+/// rules as `read`.
+#[cfg(not(test))]
+pub(super) fn read_account(
+    service: &str,
+    account: &str,
+    allow_ui: bool,
+) -> Result<Option<Vec<u8>>, &'static str> {
+    with_no_ui_context(|context| read_with_account(service, Some(account), None, allow_ui, context))
+}
 fn permission_label(reason: &'static str) -> &'static str {
     if reason == INTERACTION_REQUIRED {
         "keychain_needs_permission"
@@ -885,9 +920,18 @@ fn read_with(
     allow_ui: bool,
     context: &NoUiContext,
 ) -> Result<Option<Vec<u8>>, &'static str> {
+    read_with_account(service, None, search_list, allow_ui, context)
+}
+fn read_with_account(
+    service: &str,
+    account: Option<&str>,
+    search_list: Option<Ref>,
+    allow_ui: bool,
+    context: &NoUiContext,
+) -> Result<Option<Vec<u8>>, &'static str> {
     // A locked keychain can refuse even the attribute query. On a silent
     // read that is an interaction need; with UI allowed it is final.
-    let item = metadata(service, search_list, context).map_err(|reason| {
+    let item = metadata_for(service, account, search_list, context).map_err(|reason| {
         if allow_ui {
             permission_label(reason)
         } else {
@@ -916,7 +960,7 @@ fn read_with(
     let Some(result) = execute(&query)? else {
         return Ok(None);
     };
-    let after = metadata(service, search_list, context)
+    let after = metadata_for(service, account, search_list, context)
         .map_err(permission_label)?
         .map(|m| m.revision())
         .transpose()?;
@@ -953,6 +997,30 @@ mod tests {
                     .iter()
                     .any(|(key, _)| *key == kSecUseAuthenticationContext)
             );
+        }
+    }
+
+    /// Antigravity's item shares the service name "gemini": its metadata
+    /// query must also name the account, or another tool's item could match.
+    #[test]
+    fn an_account_scoped_metadata_query_names_service_and_account() {
+        let service = string(super::super::ANTIGRAVITY_SERVICE).unwrap();
+        let account = string(super::super::ANTIGRAVITY_ACCOUNT).unwrap();
+        let context = NoUiContext::new().unwrap();
+        let scoped = with_account(
+            query_entries(Query::Metadata, service.0, None, context.0),
+            Some(&account),
+        );
+        let unscoped = with_account(
+            query_entries(Query::Metadata, service.0, None, context.0),
+            None,
+        );
+        unsafe {
+            assert!(scoped.contains(&(kSecAttrService, service.0)));
+            assert!(scoped.contains(&(kSecAttrAccount, account.0)));
+            assert!(!scoped.iter().any(|(key, _)| *key == kSecReturnData));
+            assert!(scoped.contains(&(kSecUseAuthenticationUI, kSecUseAuthenticationUIFail)));
+            assert!(!unscoped.iter().any(|(key, _)| *key == kSecAttrAccount));
         }
     }
 

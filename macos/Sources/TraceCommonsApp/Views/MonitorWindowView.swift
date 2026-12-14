@@ -319,9 +319,14 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
-                onReturnToChat: model.chatMainExperienceEnabled
-                    ? { OpenMonitor.request(.chat(threadId: nil)) }
-                    : nil,
+                // Neither in this fork's Gateway, which has no Chat and does
+                // not host the launcher (`NearAISuite.gatewayHasChat`,
+                // `NearAISuite.hostsLauncher`; Ron, 2026-12-08 and 2026-12-09).
+                onReturnToChat: NearAISuite.gatewayHasChat ? { OpenMonitor.request(.chat(threadId: nil)) } : nil,
+                // The launcher, from the Monitor (owner, 2026-12-09: no
+                // navigation to the app launcher from here).
+                onOpenApps: NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available)
+                    ? { NearAISuite.openLauncher(openWindow) } : nil,
                 onSettings: {
                     navigation.requestSettings()
                     openWindow(id: WindowID.settings)
@@ -455,7 +460,7 @@ struct MonitorWindowView: View {
             // The whole column scrolls as one, prompts and selection together:
             // unscrolled, a column taller than the window grew the inspector
             // past it and pushed the other panes down.
-            GlassPane(padding: 0) {
+            GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
                 ScrollView {
                     inspectorContent
                         // Ron's inspector pane insets its content 16 across and 18
@@ -566,10 +571,10 @@ struct MonitorWindowView: View {
             async let c: () = home.run()
             _ = await (a, b, c)
         }
-        // Only while Chat is the main window; with it off, closing the
-        // Monitor behaves as it did before Chat.
         .background {
-            if model.chatMainExperienceEnabled {
+            // Only while Chat is the main window, never in this fork's
+            // Gateway: closing the Monitor behaves as it did before Chat.
+            if NearAISuite.gatewayHasChat {
                 MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
             }
         }
@@ -873,9 +878,9 @@ struct MonitorWindowView: View {
     }
 }
 
-/// The main pane, always shown: clearance for the traffic lights, the
-/// toolbar capsule (Graph, Map, Inspector) and the round Settings
-/// button on the top row (#1146 `monitor-toolbar.tsx`), then the tabs, the
+/// The main pane, always shown, under the window's bar: the toolbar capsule
+/// (Graph, Map, Inspector) and the round Settings button beside the traffic
+/// lights (#1146 `monitor-toolbar.tsx`). In the pane, the tabs, the
 /// breadcrumb for Home's pages, the tab's screen and, on Traces, the graph
 /// footer. The tabs' screens are R6 (Traces), R8 (Inference) and R9 (Home).
 private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View {
@@ -896,6 +901,7 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
     /// Home's History or Missions trail; nil for no breadcrumb.
     let breadcrumb: [GlassCrumb]?
     var onReturnToChat: (() -> Void)? = nil
+    var onOpenApps: (() -> Void)? = nil
     let onSettings: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
@@ -903,9 +909,6 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
     /// tab bar and pushing nothing down (`MonitorNotices`).
     @ViewBuilder let notices: () -> Notices
     @EnvironmentObject private var model: AppModel
-    /// Half the unified title bar's 52pt height.
-    static var lightsCentre: CGFloat { 26 }
-
     /// The Settings button's gap from the toolbar capsule: #1146's `gap-2`
     /// plus `ml-1.5`.
     static var settingsGap: CGFloat { GlassTokens.Space.s4 + GlassTokens.Space.s3 }
@@ -928,66 +931,82 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
 
     var body: some View {
         let shown = MonitorWindowView.shownTab(tab, requiresOnboarding: model.requiresOnboarding)
-        // The pane draws edge to edge; each row takes #1146's own insets.
-        GlassPane(padding: 0) {
+        VStack(spacing: 0) {
+            windowBar(shown)
+            pane(shown)
+        }
+    }
+
+    /// The window's bar over the pane (`GlassFramedWindow`; Ron,
+    /// 2026-12-09), on the window's backing, level with its buttons. It is as
+    /// wide as the main pane, so it stays put when a pane opens or closes.
+    private func windowBar(_ shown: MonitorWindowView.Tab) -> some View {
+        HStack(spacing: Self.settingsGap) {
+            if let onReturnToChat {
+                Button(ChatWords.returnToChat, action: onReturnToChat)
+                    .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                    .accessibilityLabel(ChatWords.returnToChatAccessibility)
+            }
+            if let onOpenApps {
+                Button(AppsManagerWords.shortName, action: onOpenApps)
+                    .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                    .accessibilityLabel(AppsManagerWords.open)
+            }
+            // A staging build's label (spec S7, 4.8), in the
+            // core's word; production has none. Neutral, so it
+            // never reads as a decision waiting.
+            if let label = BuildChannelGate.windowLabel {
+                GlassTag(label)
+            }
+            Spacer(minLength: 0)
+            // No View menu (owner, 2026-10-19): its one item,
+            // Show ignored folders, is in the Traces list's filter
+            // menu, beside what it filters.
+            GlassToolbarGroup {
+                // The graph is the Traces tab's (owner, 2026-10-19):
+                // elsewhere its toggle is disabled and reads as
+                // hidden, as the inspector's does where it cannot open.
+                GlassToolbarButton(
+                    MonitorShellWords.graphToggle(shown: showsGraph && MonitorWindowView.graphAvailable(shown)),
+                    icon: .glyph(.graph), pressed: showsGraph && MonitorWindowView.graphAvailable(shown)
+                ) {
+                    // #1146's footer opens and closes over .25s.
+                    withAnimation(GlassMotion.systemReducesMotion ? nil : .easeInOut(duration: 0.25)) {
+                        showsGraph.toggle()
+                    }
+                }
+                .disabled(!MonitorWindowView.graphAvailable(shown))
+                GlassToolbarButton(MonitorShellWords.mapToggle(shown: showsMap), icon: .glyph(.map), pressed: showsMap) {
+                    showsMap.toggle()
+                }
+                GlassToolbarButton(
+                    MonitorShellWords.inspectorToggle(shown: showsInspector && inspectorAvailable),
+                    icon: .glyph(.inspector), pressed: showsInspector && inspectorAvailable
+                ) {
+                    showsInspector.toggle()
+                }
+                .disabled(!inspectorAvailable)
+            }
+            // Open before onboarding too: Settings gates each section
+            // itself (R-43), so Connection, Startup, Notifications,
+            // Updates, Private AI and Compute are reachable, and a
+            // section that writes what first run asks draws the
+            // onboarding notice. #1146's 28pt round button and gear.
+            GlassRoundButton(MonitorWords.table?.settingsTitle ?? "", icon: .glyph(.gear), action: onSettings)
+        }
+        // Clear of the window's buttons.
+        .padding(.leading, GlassTokens.Space.windowControlsWidth - GlassFramedWindow.inset)
+        .padding(.trailing, GlassTokens.Space.s4)
+        .frame(height: GlassTokens.Size.control)
+        .padding(.top, GlassFramedWindow.barTop)
+        .frame(height: GlassFramedWindow.barHeight, alignment: .top)
+    }
+
+    /// The pane draws edge to edge; each row takes #1146's own insets.
+    private func pane(_ shown: MonitorWindowView.Tab) -> some View {
+        GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
-                    HStack(spacing: Self.settingsGap) {
-                        if let onReturnToChat {
-                            Button(ChatWords.returnToChat, action: onReturnToChat)
-                                .buttonStyle(GlassButtonStyle(.glass, size: .inline))
-                                .accessibilityLabel(ChatWords.returnToChatAccessibility)
-                        }
-                        // A staging build's label (spec S7, 4.8), in the
-                        // core's word; production has none. Neutral, so it
-                        // never reads as a decision waiting.
-                        if let label = BuildChannelGate.windowLabel {
-                            GlassTag(label)
-                        }
-                        Spacer(minLength: 0)
-                        // No View menu (owner, 2026-10-19): its one item,
-                        // Show ignored folders, is in the Traces list's filter
-                        // menu, beside what it filters.
-                        GlassToolbarGroup {
-                            // The graph is the Traces tab's (owner, 2026-10-19):
-                            // elsewhere its toggle is disabled and reads as
-                            // hidden, as the inspector's does where it cannot open.
-                            GlassToolbarButton(
-                                MonitorShellWords.graphToggle(shown: showsGraph && MonitorWindowView.graphAvailable(shown)),
-                                icon: .glyph(.graph), pressed: showsGraph && MonitorWindowView.graphAvailable(shown)
-                            ) {
-                                // #1146's footer opens and closes over .25s.
-                                withAnimation(GlassMotion.systemReducesMotion ? nil : .easeInOut(duration: 0.25)) {
-                                    showsGraph.toggle()
-                                }
-                            }
-                            .disabled(!MonitorWindowView.graphAvailable(shown))
-                            GlassToolbarButton(MonitorShellWords.mapToggle(shown: showsMap), icon: .glyph(.map), pressed: showsMap) {
-                                showsMap.toggle()
-                            }
-                            GlassToolbarButton(
-                                MonitorShellWords.inspectorToggle(shown: showsInspector && inspectorAvailable),
-                                icon: .glyph(.inspector), pressed: showsInspector && inspectorAvailable
-                            ) {
-                                showsInspector.toggle()
-                            }
-                            .disabled(!inspectorAvailable)
-                        }
-                        // Open before onboarding too: Settings gates each section
-                        // itself (R-43), so Connection, Startup, Notifications,
-                        // Updates, Private AI and Compute are reachable, and a
-                        // section that writes what first run asks draws the
-                        // onboarding notice. #1146's 28pt round button and gear.
-                        GlassRoundButton(MonitorWords.table?.settingsTitle ?? "", icon: .glyph(.gear), action: onSettings)
-                    }
-                    // Clearance for the real traffic lights, not an origin.
-                    .padding(.leading, GlassTokens.Space.windowControlsWidth - MonitorWindowView.mainInset)
-                    .frame(height: GlassTokens.Size.controlLarge)
-                    // Centre the row on the traffic lights, which the unified
-                    // title bar centres 26pt below the window's top edge.
-                    .padding(.top, Self.lightsCentre - GlassTokens.Space.windowPadding - GlassTokens.Space.panePadding
-                        - GlassTokens.Size.controlLarge / 2)
-                    .zIndex(1)
                     // The notices that sat here above the tabs (the shell's
                     // consent and account notices, a refused start, onboarding
                     // owed) are popover notices over the tab now (owner,
@@ -1155,8 +1174,8 @@ private struct MonitorMapPane: View {
         // The map is content, not chrome: its own field, so the selector,
         // zoom and node cards floating on it are its only glass (Apple: no
         // glass on glass; R14).
-        // #1146's map field and map edge, its view tabs 14pt in.
-        GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.mapEdge) {
+        // #1146's map field, its view tabs 14pt in, in the window's frame.
+        GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.chatPaneRidge) {
             GlassMapStage(alignment: .topTrailing) {
                 map
                 GlassFloatingGroup {

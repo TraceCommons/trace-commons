@@ -1,8 +1,8 @@
 import XCTest
 
 /// Every window that shows the contributor's traces carries the shared
-/// notices (grant voids, arming rewordings, a gate hold, the attached
-/// daemon and the legacy-invite migration). The monitor had none of them,
+/// notices (grant voids, arming rewordings, a gate hold and the
+/// legacy-invite migration). The monitor had none of them,
 /// so a void during monitor use was never told. The first-run pane tells a
 /// void too: one can arrive while someone is still setting up. Since
 /// 2026-10-19 the Monitor draws them as popover notices over its tabs
@@ -15,14 +15,19 @@ final class ShellNoticesPlacementTests: XCTestCase {
         XCTAssertTrue(try MonitorNavigationTests.text("Views/MonitorWindowView.swift").contains("MonitorNotices("),
                       "the Monitor does not draw the notices")
         let monitor = try MonitorNavigationTests.text("Views/Monitor/MonitorNotices.swift")
-        for notice in ["model.isAttachedDaemon", "model.status.grantVoids", "model.status.armingRewordings",
+        for notice in ["model.status.grantVoids", "model.status.armingRewordings",
                        "model.gateHeldNotice", "model.legacyMigrationNotice", "model.showsLegacyMigrationOfferCard",
                        "LegacyMigrationMoveControls(offer: offer, placement: .notice)"] {
             XCTAssertTrue(monitor.contains(notice), "the Monitor's notices lack \(notice)")
         }
         let notices = try MonitorNavigationTests.text("Views/ShellNotices.swift")
-        for card in ["AttachedDaemonNotice()", "GrantVoidNotices(", "ArmingRewordingNotices(", "GateHeldNoticeCard(", "LegacyMigrationNoticeCard(", "LegacyMigrationOfferCard("] {
+        for card in ["GrantVoidNotices(", "ArmingRewordingNotices(", "GateHeldNoticeCard(", "LegacyMigrationNoticeCard(", "LegacyMigrationOfferCard("] {
             XCTAssertTrue(notices.contains(card), "ShellNotices lacks \(card)")
+        }
+        // One app running the core for the others is how the NEAR AI apps
+        // work, so neither place says so (fork, Ron 2026-12-09).
+        for source in [monitor, notices] {
+            XCTAssertFalse(source.contains("attachedTitle"), "the other-copy notice is back")
         }
         XCTAssertNil(notices.range(of: #"\bTC\."#, options: .regularExpression))
         XCTAssertFalse(notices.contains("struct HealthBanner"), "the glass health banners live in TracesHealth.swift")
@@ -33,7 +38,7 @@ final class ShellNoticesPlacementTests: XCTestCase {
     /// that once defined them is gone: `LegacyShellRetiredTests`.)
     func test_theCardsAreDefinedOnce() throws {
         let notices = try MonitorNavigationTests.text("Views/ShellNotices.swift")
-        for name in ["ShellNotices", "AttachedDaemonNotice", "GrantVoidNotices", "GrantVoidNoticeCard",
+        for name in ["ShellNotices", "GrantVoidNotices", "GrantVoidNoticeCard",
                      "ArmingRewordingNotices", "ArmingRewordedNoticeCard", "GateHeldNoticeCard", "LegacyMigrationNoticeCard",
                      "LegacyMigrationOfferCard", "LegacyMigrationMoveControls"] {
             XCTAssertEqual(notices.components(separatedBy: "struct \(name): View").count - 1, 1, "\(name) is not defined once")
@@ -51,7 +56,6 @@ final class ShellNoticesPlacementTests: XCTestCase {
         let notices = try MonitorNavigationTests.text("Views/ShellNotices.swift")
         let acknowledge = "Button(notice.acknowledge, action: onAcknowledge)"
         let cards: [(name: String, buttons: [String])] = [
-            ("AttachedDaemonNotice", []),
             ("LegacyMigrationNoticeCard", [acknowledge]),
             ("LegacyMigrationOfferCard", []),
             ("LegacyMigrationMoveControls", [

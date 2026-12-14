@@ -355,6 +355,8 @@ const QUIESCE_POLL_MS: u64 = 200;
 /// until #777. Four members (`arming_suggestion`, `decline_arming`,
 /// `probe_routed_tools`, `search_original`) appear nowhere in it.
 pub const METHODS: &[&str] = &[
+    // Fork: whether this core can stop so the Gateway hosts it (`handover`).
+    "core_handover_ready",
     "chat_list_models",
     "chat_list_threads",
     "chat_get_thread",
@@ -364,6 +366,10 @@ pub const METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_list_tools",
+    "chat_set_tool_enabled",
+    "chat_resolve_tool_call",
+    "chat_set_tool_credential",
     "feature_flags_snapshot",
     "feature_flags_refresh",
     "feature_flags_override_set",
@@ -592,6 +598,7 @@ pub const METHODS: &[&str] = &[
 /// `skill_install_*` writes and `insights_analyze_session` (with `save` it
 /// writes the person's real Insights store, and can make its digest key).
 pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
+    "core_handover_ready",
     "chat_list_models",
     "chat_list_threads",
     "chat_get_thread",
@@ -600,6 +607,10 @@ pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_list_tools",
+    "chat_set_tool_enabled",
+    "chat_resolve_tool_call",
+    "chat_set_tool_credential",
     "feature_flags_snapshot",
     "hello",
     "status",
@@ -777,6 +788,9 @@ pub const OPT_IN_EVENTS: &[&str] = &[
     super::chat::EVENT_CHAT_STREAM_ERROR,
     super::chat::EVENT_CHAT_RECEIPT_UPDATED,
     super::chat::EVENT_CHAT_THREADS_CHANGED,
+    super::chat::EVENT_CHAT_TOOL_CALL_STARTED,
+    super::chat::EVENT_CHAT_TOOL_APPROVAL_REQUESTED,
+    super::chat::EVENT_CHAT_TOOL_CALL_FINISHED,
 ];
 
 /// Whether `event` is withheld from a subscriber that did not accept it.
@@ -4102,6 +4116,10 @@ const ASYNC_ONLY_METHODS: &[(&str, &str)] = &[
     ("chat_cancel_stream", "chat-requires-async"),
     ("chat_delete_thread", "chat-requires-async"),
     ("chat_get_receipt", "chat-requires-async"),
+    ("chat_list_tools", "chat-requires-async"),
+    ("chat_set_tool_enabled", "chat-requires-async"),
+    ("chat_resolve_tool_call", "chat-requires-async"),
+    ("chat_set_tool_credential", "chat-requires-async"),
     ("claude_desktop_status", "claude-desktop-requires-async"),
     ("claude_desktop_configure", "claude-desktop-requires-async"),
     ("claude_desktop_preset", "claude-desktop-requires-async"),
@@ -4389,6 +4407,7 @@ pub fn handle_request(shared: &DaemonShared, req: &Request) -> Response {
                 .expect("feature snapshot serialization"),
         ),
         "feature_flags_override_set" => handle_feature_flags_override(shared, req),
+        "core_handover_ready" => super::handover::handle(shared, req),
         "feature_flags_refresh" => {
             shared.feature_flags.request_refresh();
             Response::ok(req.id, serde_json::json!({"requested":true}))
@@ -4723,7 +4742,7 @@ pub fn handle_request(shared: &DaemonShared, req: &Request) -> Response {
         }
         "preview_settings" => {
             let settings = shared.settings.lock().expect("settings lock");
-            match super::agent_config::preview(&settings, &req.params) {
+            match super::agent_config::preview(&settings, &req.params, Some(shared.store.dir())) {
                 Ok(value) => Response::ok(req.id, value),
                 Err(label) => Response::err(req.id, ERR_BAD_PARAMS, label),
             }
@@ -7443,7 +7462,11 @@ pub(super) fn handle_set_settings(shared: &DaemonShared, req: &Request) -> Respo
         changed
     };
     candidate.cloud_credentials = persisted.cloud_credentials;
-    match super::settings::apply_settings_object(&mut candidate, &req.params) {
+    match super::settings::apply_settings_object_in(
+        &mut candidate,
+        &req.params,
+        Some(shared.store.dir()),
+    ) {
         // Only retired keys, such as an older shell's daily-limit control
         // sends: accepted with nothing to change, so nothing is saved or
         // rebuilt, and the reply is the settings as they stand.
@@ -7629,6 +7652,10 @@ pub async fn handle_request_async(shared: &DaemonShared, req: &Request) -> Respo
         "chat_cancel_stream" => handle_chat_async(shared, req).await,
         "chat_delete_thread" => handle_chat_async(shared, req).await,
         "chat_get_receipt" => handle_chat_async(shared, req).await,
+        "chat_list_tools" => handle_chat_async(shared, req).await,
+        "chat_set_tool_enabled" => handle_chat_async(shared, req).await,
+        "chat_resolve_tool_call" => handle_chat_async(shared, req).await,
+        "chat_set_tool_credential" => handle_chat_async(shared, req).await,
         "claude_desktop_status" => super::claude_desktop::handle(shared, req).await,
         "claude_desktop_configure" => super::claude_desktop::handle(shared, req).await,
         "claude_desktop_preset" => super::claude_desktop::handle(shared, req).await,
@@ -17655,6 +17682,14 @@ mod tests {
             handle_request_async(&s, &req("managed_session_report", report("running", None))).await;
         assert!(r.error.is_none());
         assert_eq!(routes(&s), 1);
+        // Fork: a running session holds the core (`handover`).
+        let holding = |s: &DaemonShared| {
+            handle_request(s, &req("core_handover_ready", serde_json::json!({})))
+                .result
+                .expect("handover answer")
+        };
+        assert_eq!(holding(&s)["coding_sessions"], 1);
+        assert_eq!(holding(&s)["ready"], false);
         let r = handle_request_async(
             &s,
             &req("managed_session_report", report("exited", Some(0))),
@@ -17662,6 +17697,7 @@ mod tests {
         .await;
         assert!(r.error.is_none());
         assert_eq!(routes(&s), 0);
+        assert_eq!(holding(&s)["coding_sessions"], 0);
 
         let state_of = async |id: &serde_json::Value| {
             let snapshot =
@@ -20725,7 +20761,7 @@ mod tests {
     #[test]
     fn every_async_only_method_is_advertised_and_refused_synchronously() {
         let s = shared();
-        assert_eq!(ASYNC_ONLY_METHODS.len(), 92);
+        assert_eq!(ASYNC_ONLY_METHODS.len(), 96);
         let mut seen = std::collections::BTreeSet::new();
         for &(method, label) in ASYNC_ONLY_METHODS {
             assert!(
@@ -21208,8 +21244,8 @@ mod tests {
             src,
             "pub async fn handle_request_async(shared",
         ));
-        assert_eq!(sync.len(), 118, "synchronous dispatcher arms: {sync:?}");
-        assert_eq!(asy.len(), 99, "asynchronous dispatcher arms: {asy:?}");
+        assert_eq!(sync.len(), 119, "synchronous dispatcher arms: {sync:?}");
+        assert_eq!(asy.len(), 103, "asynchronous dispatcher arms: {asy:?}");
 
         let dispatched: std::collections::BTreeSet<String> = sync.union(&asy).cloned().collect();
         let advertised: std::collections::BTreeSet<String> =
@@ -22844,6 +22880,9 @@ mod tests {
                     crate::daemon::chat::EVENT_CHAT_STREAM_ERROR,
                     crate::daemon::chat::EVENT_CHAT_RECEIPT_UPDATED,
                     crate::daemon::chat::EVENT_CHAT_THREADS_CHANGED,
+                    crate::daemon::chat::EVENT_CHAT_TOOL_CALL_STARTED,
+                    crate::daemon::chat::EVENT_CHAT_TOOL_APPROVAL_REQUESTED,
+                    crate::daemon::chat::EVENT_CHAT_TOOL_CALL_FINISHED,
                 ]
             );
             assert!(event_is_opt_in(EVENT_FEATURE_FLAGS_CHANGED));

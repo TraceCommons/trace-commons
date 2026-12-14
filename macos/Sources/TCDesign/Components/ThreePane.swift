@@ -1,12 +1,6 @@
 import AppKit
 import SwiftUI
 
-public extension EnvironmentValues {
-    /// Room the main pane leaves at its top for the window's controls (the
-    /// traffic lights): this tall, and `windowControlsWidth` wide.
-    @Entry var glassWindowControlsInset: CGFloat = 0
-}
-
 /// The widths of the window's panes for one window width (spec, "Panes",
 /// as the owner revised it on #1241, on 2026-10-08, and on 2026-10-15).
 ///
@@ -26,8 +20,9 @@ public extension EnvironmentValues {
 /// - Opening a pane grows the window to the right by that pane and its gap;
 ///   closing it shrinks the window by the same (`windowWidth(current:from:to:main:)`),
 ///   so no other pane moves or changes width.
-/// - No window padding (#1146 `.tc-window--floating`), 10pt gaps; a hidden
-///   pane reserves no space.
+/// - The panes are set into one window frame, `GlassFramedWindow.inset`
+///   in from its edges and apart (Ron, 2026-12-09); a hidden pane reserves
+///   no space.
 public struct GlassPaneLayout: Equatable, Sendable {
     public let main: CGFloat
     /// `nil` when the map is not drawn.
@@ -38,6 +33,9 @@ public struct GlassPaneLayout: Equatable, Sendable {
     /// opens or closes: then it is the first part of the map's room to
     /// appear and the last to go, so nothing jumps by a gap.
     public let mapGap: CGFloat
+
+    /// The frame between two panes.
+    static var gap: CGFloat { GlassFramedWindow.inset }
 
     /// The main pane's width (the owner, 2026-10-08: 400pt, a little wider
     /// than #1146's compact 360; 2026-10-09: a little wider again).
@@ -58,9 +56,9 @@ public struct GlassPaneLayout: Equatable, Sendable {
     public init(windowWidth width: CGFloat, showsMap: Bool, showsInspector: Bool, main: CGFloat = mainWidth) {
         let room = width - Self.othersWidth(showsInspector: showsInspector)
         self.inspector = showsInspector ? Self.inspectorWidth : nil
-        self.mapGap = GlassTokens.Space.paneGap
+        self.mapGap = Self.gap
         if showsMap {
-            let shared = room - GlassTokens.Space.paneGap
+            let shared = room - Self.gap
             self.main = min(max(main, Self.mainWidth), max(Self.mainWidth, shared - GlassTokens.Size.mapMinWidth))
             self.map = max(0, shared - self.main)
         } else {
@@ -86,7 +84,7 @@ public struct GlassPaneLayout: Equatable, Sendable {
         let showsInspector = transition.from.inspector || transition.to.inspector
         self.main = transition.mainWidth
         self.inspector = showsInspector ? Self.inspectorWidth : nil
-        let gap = GlassTokens.Space.paneGap
+        let gap = Self.gap
         switch (transition.from.map, transition.to.map) {
         case (true, true):
             self.map = transition.mapWidth ?? GlassTokens.Size.mapWidth
@@ -102,9 +100,9 @@ public struct GlassPaneLayout: Equatable, Sendable {
     }
 
     /// The window's width without the main pane, the map and the map's gap:
-    /// its padding and, when shown, the inspector and its gap.
+    /// its frame and, when shown, the inspector and its gap.
     static func othersWidth(showsInspector: Bool) -> CGFloat {
-        GlassTokens.Space.windowPadding * 2 + (showsInspector ? GlassTokens.Space.paneGap + inspectorWidth : 0)
+        GlassFramedWindow.inset * 2 + (showsInspector ? gap + inspectorWidth : 0)
     }
 
     /// The window's width with the main pane at its default and, when
@@ -122,7 +120,7 @@ public struct GlassPaneLayout: Equatable, Sendable {
         main: CGFloat = mainWidth
     ) -> CGFloat {
         fixedWidth(showsInspector: showsInspector) + (max(main, mainWidth) - mainWidth)
-            + (showsMap ? GlassTokens.Space.paneGap + max(GlassTokens.Size.mapMinWidth, mapWidth) : 0)
+            + (showsMap ? gap + max(GlassTokens.Size.mapMinWidth, mapWidth) : 0)
     }
 
     /// The main pane's width while the divider beside the map is dragged
@@ -140,7 +138,7 @@ public struct GlassPaneLayout: Equatable, Sendable {
     /// wider window gives the map, or without it the main pane, the room.
     public static func minimumWindowWidth(showsMap: Bool, showsInspector: Bool) -> CGFloat {
         fixedWidth(showsInspector: showsInspector)
-            + (showsMap ? GlassTokens.Space.paneGap + GlassTokens.Size.mapMinWidth : 0)
+            + (showsMap ? gap + GlassTokens.Size.mapMinWidth : 0)
     }
 
     /// The window's limits while it moves between two compositions: wide
@@ -167,7 +165,7 @@ public struct GlassPaneLayout: Equatable, Sendable {
         mapWidth: CGFloat = GlassTokens.Size.mapWidth
     ) -> CGFloat {
         let before = GlassPaneLayout(windowWidth: current, showsMap: old.map, showsInspector: old.inspector, main: main)
-        let gap = GlassTokens.Space.paneGap
+        let gap = Self.gap
         var width = current
         if old.map != new.map {
             let opened: CGFloat = max(GlassTokens.Size.mapMinWidth, mapWidth) + gap
@@ -246,17 +244,21 @@ public struct GlassPaneLayout: Equatable, Sendable {
     }
 }
 
-/// The window: the main pane (the tabs), the map, and the inspector,
-/// floating with a gap between them and no chrome around them (D9 as decided
-/// on #1173: #1146's floating layout). The map and the inspector hide
-/// independently; the main pane always stays and takes the window's
-/// controls through `glassWindowControlsInset`. Showing or hiding a pane
-/// grows or shrinks the window on its right (`GlassPaneLayout`).
+/// The window: the main pane (the tabs), the map, and the inspector, set
+/// into one window frame (`GlassFramedWindow`; Ron, 2026-12-09). The map and
+/// the inspector hide independently; the main pane always stays. Showing or
+/// hiding a pane grows or shrinks the window on its right
+/// (`GlassPaneLayout`).
 ///
-/// Showing or hiding a pane is one motion: the window's edge and the pane's
-/// fade run on the same clock and curve, the panes stay on the window's
-/// leading edge throughout, and the composition the panes are laid out for
-/// (`presented`) changes only when the window has arrived. Laid out for the
+/// `main` runs to the window's top: it draws the window's bar,
+/// `GlassFramedWindow.barHeight` tall, over its own pane, so the toolbar
+/// stays put when a pane opens or closes. The map and the inspector start
+/// under the bar.
+///
+/// Showing or hiding a pane is one motion: the window's edge covers or
+/// uncovers it, the panes stay on the window's leading edge throughout, and
+/// the composition the panes are laid out for (`presented`) changes only
+/// when the window has arrived. Laid out for the
 /// new composition at once, the panes used to jump to it and sit centred in
 /// the old width before the window caught up.
 public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
@@ -339,13 +341,13 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
             // row taller than the window, and the row centred the others in
             // it: they moved down off the traffic lights and lost their
             // bottoms. A pane that can outgrow the window scrolls inside.
-            let height = max(0, proxy.size.height - GlassTokens.Space.windowPadding * 2)
+            let height = max(0, proxy.size.height - GlassFramedWindow.inset)
+            let underBar = max(0, height - GlassFramedWindow.barHeight)
             // Each pane after the first carries its own leading gap, so a
             // pane growing from nothing grows its gap first.
             HStack(alignment: .top, spacing: 0) {
                 main
                     .frame(width: layout.main, height: height)
-                    .environment(\.glassWindowControlsInset, GlassTokens.Space.windowControlsInset)
                 if let width = layout.map {
                     // The gap before the map is the divider while no pane
                     // opens or closes (owner, 2026-10-20).
@@ -356,29 +358,37 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
                             Color.clear
                         }
                     }
-                    .frame(width: layout.mapGap, height: height)
+                    .frame(width: layout.mapGap, height: underBar)
+                    .padding(.top, GlassFramedWindow.barHeight)
                     // Above the map, so the divider's reach into it takes
                     // the pointer.
                     .zIndex(1)
                     map
-                        .frame(width: width, height: height)
-                        .clipped()
-                        .opacity(transition?.to.map == false ? 0 : 1)
-                        .transition(.opacity)
+                        // Never laid out under its minimum: opening or
+                        // closing, the window's edge uncovers it instead of
+                        // squeezing its labels.
+                        .frame(width: max(width, GlassTokens.Size.mapMinWidth), height: underBar)
+                        .frame(width: width, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: GlassTokens.Radius.pane, style: .continuous))
+                        .padding(.top, GlassFramedWindow.barHeight)
+                        // Never faded: the frame is cut away under a pane,
+                        // so a fading one would show the desktop.
+                        .transition(.identity)
                 }
                 if let width = layout.inspector {
                     inspector
-                        .frame(width: width, height: height)
-                        .opacity(transition?.to.inspector == false ? 0 : 1)
-                        .padding(.leading, GlassTokens.Space.paneGap)
-                        .transition(.opacity)
+                        .frame(width: width, height: underBar)
+                        .padding(.top, GlassFramedWindow.barHeight)
+                        .padding(.leading, GlassPaneLayout.gap)
+                        .transition(.identity)
                 }
             }
-            .padding(GlassTokens.Space.windowPadding)
+            .padding([.horizontal, .bottom], GlassFramedWindow.inset)
             // The leading edge, always: a row narrower or wider than the
             // window for a moment stays under the traffic lights, and a
             // pane past the window's trailing edge is simply covered by it.
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .background { GlassWindowBacking(panes: GlassThreePaneOutline(layout: layout)) }
         }
         // The width the panes were last laid out at: the window's width
         // before a pane opened or closed, whatever its size limits do next.
@@ -386,8 +396,7 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
             host.width = width
             remember(width)
         }
-        // The panes run to the window's top edge; the title bar's controls
-        // sit inside the main pane rather than in a strip above it.
+        // The frame runs to the window's top edge, under the title bar.
         .ignoresSafeArea(.container, edges: .top)
         .frame(
             minWidth: widthLimits.lowerBound, maxWidth: widthLimits.upperBound,
@@ -443,10 +452,7 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
     /// catch and looks no wider; it leaves the main pane's scroller its
     /// edge. A click that never drags changes nothing.
     private func divider(main: CGFloat, windowWidth: CGFloat) -> some View {
-        Capsule()
-            .fill(GlassColor.textTertiary)
-            .frame(width: 3, height: 36)
-            .opacity(overDivider || dragMain != nil ? 0.6 : 0)
+        GlassDividerGrip(shown: overDivider || dragMain != nil)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .allowsHitTesting(false)
             .overlay {
@@ -508,8 +514,7 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
     }
 
     /// Moves to `new`: grows or shrinks the window by the pane that opened
-    /// or closed, so no other pane changes width, with the panes faded on
-    /// the same clock. A full-screen window has no edge to move, and under
+    /// or closed, so no other pane changes width. A full-screen window has no edge to move, and under
     /// Reduce Motion the window and the panes change at once.
     private func move(to new: GlassPaneLayout.Visibility) {
         // A move that interrupts another starts from where that one was
@@ -571,6 +576,36 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
     }
 }
 
+/// The panes of a `GlassThreePane`, as its backing is cut round them.
+private struct GlassThreePaneOutline: Shape {
+    let layout: GlassPaneLayout
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        var x = rect.minX + GlassFramedWindow.inset
+        func add(_ width: CGFloat) {
+            guard width > 0 else { return }
+            path.addRoundedRect(
+                in: CGRect(
+                    x: x, y: rect.minY + GlassFramedWindow.barHeight, width: width,
+                    height: max(0, rect.height - GlassFramedWindow.barHeight - GlassFramedWindow.inset)),
+                cornerSize: CGSize(width: GlassTokens.Radius.pane, height: GlassTokens.Radius.pane),
+                style: .continuous)
+            x += width
+        }
+        add(layout.main)
+        if let map = layout.map {
+            x += layout.mapGap
+            add(map)
+        }
+        if let inspector = layout.inspector {
+            x += GlassPaneLayout.gap
+            add(inspector)
+        }
+        return path
+    }
+}
+
 /// The window a `GlassThreePane` is in, once it is in one. A reference, so
 /// learning it does not redraw the panes.
 @MainActor
@@ -585,6 +620,58 @@ private final class GlassWindowHost {
     /// Whether the window has been sized to its panes since it opened;
     /// until then a width it reports is the one it was put back at.
     var opened = false
+}
+
+/// The faint grip a divider shows while it is pointed at or dragged.
+private struct GlassDividerGrip: View {
+    let shown: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(GlassColor.textTertiary)
+            .frame(width: 3, height: 36)
+            .opacity(shown ? 0.6 : 0)
+    }
+}
+
+/// A divider that sets the width of the column before it, with the
+/// Monitor's grip, cursor and drag (`GlassThreePane`). Lay it over the seam;
+/// the drag never moves the window.
+public struct GlassColumnDivider: View {
+    @Binding private var width: CGFloat
+    private let range: ClosedRange<CGFloat>
+    private let onEnd: () -> Void
+    @State private var hovering = false
+    @State private var start: CGFloat?
+
+    /// `onEnd` runs once a drag that moved is let go.
+    public init(width: Binding<CGFloat>, in range: ClosedRange<CGFloat>, onEnd: @escaping () -> Void) {
+        _width = width
+        self.range = range
+        self.onEnd = onEnd
+    }
+
+    public var body: some View {
+        GlassDividerGrip(shown: hovering || start != nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .overlay {
+                if !GlassMaterial.paintsForCapture {
+                    GlassDividerHandle(
+                        onHover: { hovering = $0 },
+                        onDrag: { translation in
+                            let from = start ?? width
+                            start = from
+                            width = min(range.upperBound, max(range.lowerBound, from + translation))
+                        },
+                        onEnd: { _ in
+                            start = nil
+                            onEnd()
+                        })
+                }
+            }
+            .accessibilityHidden(true)
+    }
 }
 
 /// The divider's handle: the AppKit view under the gap beside the map that
@@ -672,16 +759,20 @@ final class GlassDividerHandleView: NSView {
 }
 
 /// Reports the window the view lands in.
-private struct GlassWindowProbe: NSViewRepresentable {
-    let onWindow: @MainActor (NSWindow) -> Void
+public struct GlassWindowProbe: NSViewRepresentable {
+    private let onWindow: @MainActor (NSWindow) -> Void
 
-    func makeNSView(context: Context) -> NSView {
+    public init(onWindow: @escaping @MainActor (NSWindow) -> Void) {
+        self.onWindow = onWindow
+    }
+
+    public func makeNSView(context: Context) -> NSView {
         let view = Probe()
         view.onWindow = onWindow
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {}
+    public func updateNSView(_ view: NSView, context: Context) {}
 
     private final class Probe: NSView {
         var onWindow: (@MainActor (NSWindow) -> Void)?

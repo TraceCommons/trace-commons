@@ -253,27 +253,19 @@ public sealed partial class MainWindow
         privateAI.Invoked += OnTogglePrivateInferenceAccelerator;
         WindowRoot.KeyboardAccelerators.Add(privateAI);
 
-        // Ctrl+N (new chat) and Ctrl+0 (Chat), only while
-        // chat_main_experience is on (TraceCommonsAppMain.swift:398-410); off,
-        // the keys are left unhandled, as before Chat.
+        // Ctrl+N (new chat) and Ctrl+0 (Chat) (TraceCommonsAppMain.swift).
         var newChat = new KeyboardAccelerator { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control };
         newChat.Invoked += (_, args) =>
         {
-            if (ChatOn)
-            {
-                args.Handled = true;
-                RequestNewChat();
-            }
+            args.Handled = true;
+            RequestNewChat();
         };
         WindowRoot.KeyboardAccelerators.Add(newChat);
         var focusChat = new KeyboardAccelerator { Key = VirtualKey.Number0, Modifiers = VirtualKeyModifiers.Control };
         focusChat.Invoked += (_, args) =>
         {
-            if (ChatOn)
-            {
-                args.Handled = true;
-                OpenApp(new AppDestination.Chat(null));
-            }
+            args.Handled = true;
+            OpenApp(new AppDestination.Chat(null));
         };
         WindowRoot.KeyboardAccelerators.Add(focusChat);
 
@@ -482,6 +474,7 @@ public sealed partial class MainWindow
                 break;
             case nameof(MainViewModel.IsInQueueFolder):
                 ApplyPaneAvailability();
+                ApplyInspectorContent();
                 break;
             case nameof(MainViewModel.PrivateInferenceDot):
             case nameof(MainViewModel.PrivateInferenceDotDescription):
@@ -613,18 +606,6 @@ public sealed partial class MainWindow
         MapDivider.CancelDrag();
         StopMoveTicks();
         _moveRun = null;
-        if (SplitViewHolds())
-        {
-            // Split view holds (MainWindow.Chat.cs): the panes change within
-            // the Monitor's half, which keeps its relaxed minimum, and the
-            // window does not grow over Chat.
-            _transition = null;
-            _presented = next;
-            ApplyMinimumSize();
-            LayoutPanes();
-            return;
-        }
-
         if (IsMaximized || ClientWidth <= 0)
         {
             _transition = null;
@@ -1028,12 +1009,6 @@ public sealed partial class MainWindow
     {
         bool reopened = _hiddenToTray && !hidden;
         _hiddenToTray = hidden;
-        if (hidden)
-        {
-            // AppWindow.Hide raises no visibility change: split view ends here.
-            EndSplitView();
-        }
-
         _clockGate.SetHiddenToTray(hidden);
         if (reopened)
         {
@@ -1554,7 +1529,6 @@ internal static class WindowMinimumSize
 {
     private const uint WM_GETMINMAXINFO = 0x0024;
     private const uint WM_POWERBROADCAST = 0x0218;
-    private const uint WM_ENTERSIZEMOVE = 0x0231;
     private const int PBT_APMRESUMEAUTOMATIC = 0x0012;
 
     /// <summary>
@@ -1564,14 +1538,7 @@ internal static class WindowMinimumSize
     /// </summary>
     public static event Action? Resumed;
 
-    /// <summary>
-    /// A person began moving or resizing the window (WM_ENTERSIZEMOVE), before
-    /// any frame changes: split view ends here, so a drag narrower than a
-    /// relaxed minimum meets the normal one.
-    /// </summary>
-    public static event Action<IntPtr>? SizeMoveStarted;
     private static readonly Dictionary<IntPtr, (int Width, int Height)> Minimums = new();
-    private static readonly Dictionary<IntPtr, int> TiledWidths = new();
     private static readonly SubclassProc Proc = WndProc;
     private static readonly HashSet<IntPtr> Installed = new();
 
@@ -1606,23 +1573,6 @@ internal static class WindowMinimumSize
         Watch(hwnd);
     }
 
-    /// <summary>
-    /// Split view placed <paramref name="hwnd"/> <paramref name="outerWidth"/>
-    /// wide: until <see cref="Untile"/>, its minimum width is no more than that
-    /// (<see cref="SplitViewGeometry.MinimumTrackWidth"/>).
-    /// </summary>
-    public static void Tile(IntPtr hwnd, int outerWidth)
-    {
-        TiledWidths[hwnd] = outerWidth;
-        Watch(hwnd);
-    }
-
-    /// <summary>
-    /// Split view ended: the normal minimum applies again from the next
-    /// resize. The window is not resized now, so it does not jump.
-    /// </summary>
-    public static void Untile(IntPtr hwnd) => TiledWidths.Remove(hwnd);
-
     /// <summary>Hears <see cref="Resumed"/> on <paramref name="hwnd"/>, with no minimum size yet.</summary>
     public static void Watch(IntPtr hwnd)
     {
@@ -1637,16 +1587,10 @@ internal static class WindowMinimumSize
         if (msg == WM_GETMINMAXINFO && Minimums.TryGetValue(hwnd, out (int Width, int Height) minimum))
         {
             var info = Marshal.PtrToStructure<MinMaxInfo>(lParam);
-            info.MinTrackSize.X = SplitViewGeometry.MinimumTrackWidth(
-                minimum.Width, TiledWidths.TryGetValue(hwnd, out int tiled) ? tiled : null);
+            info.MinTrackSize.X = minimum.Width;
             info.MinTrackSize.Y = minimum.Height;
             Marshal.StructureToPtr(info, lParam, false);
             return IntPtr.Zero;
-        }
-
-        if (msg == WM_ENTERSIZEMOVE)
-        {
-            SizeMoveStarted?.Invoke(hwnd);
         }
 
         if (msg == WM_POWERBROADCAST && (int)wParam == PBT_APMRESUMEAUTOMATIC)

@@ -291,7 +291,7 @@ public extension View {
     /// `hover` is the fill the tier takes under the pointer while enabled:
     /// it replaces the tier's own fill, as #1146's `:hover` background does
     /// (owner ruling, 2026-10-07: hover states from #1146), and never stacks
-    /// on it. `edge` replaces the tier's edge (the map's `mapEdge`).
+    /// on it. `edge` replaces the tier's edge (a framed window's `chatPaneRidge`).
     func glassTier(
         _ tier: GlassTier, radius: CGFloat? = nil, hover: GlassRGBA? = nil, edge: [GlassShadow]? = nil
     ) -> some View {

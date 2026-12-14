@@ -4,13 +4,13 @@ import TCDesign
 import TCShellCore
 
 /// The notices every window that shows the contributor's traces puts above
-/// everything else: the attached-daemon limits, grant voids, arming
+/// everything else: grant voids, arming
 /// rewordings, a gate hold, the offer to move a legacy invite identity and
 /// the notice after it moved. One view, so the
 /// monitor and the first-run pane cannot drift apart on what they tell.
 ///
 /// Every sentence, title and button label on these cards comes from the core
-/// across the ABI (`attach_copy`, `consent_copy`, `AppModel`'s notices); this
+/// across the ABI (`consent_copy`, `AppModel`'s notices); this
 /// file lays them out and writes none. A card whose words cannot be read is
 /// not drawn: a card with no words is worse than none.
 struct ShellNotices: View {
@@ -53,7 +53,6 @@ struct ShellNotices: View {
                         .lineLimit(1)
                 }
             }
-            if model.isAttachedDaemon { AttachedDaemonNotice() }
             // Above the shell for the same reason: a void changes what the
             // contributor agreed to, and they are told wherever they are.
             GrantVoidNotices(
@@ -112,29 +111,6 @@ private struct ShellNoticesHeightKey: PreferenceKey {
     }
 }
 
-/// Said when this shell is driving a watcher that belongs to another
-/// process.
-///
-/// Drawn rather than left silent because two of this window's controls stop
-/// working and a contributor who is not told meets them as dead buttons:
-/// the watcher cannot be stopped from here, and a trace's redacted body
-/// cannot be opened -- the socket carries the summary only, so showing one
-/// where a body was asked for would be a content promise the attached path
-/// cannot keep.
-struct AttachedDaemonNotice: View {
-    var body: some View {
-        // Both sentences come from `attach_copy` across the ABI. Drawing
-        // nothing when it cannot answer is deliberate: the controls it warns
-        // about still refuse with their own reasons.
-        if let copy = TCAttach.copy() {
-            GlassNotice(tone: .off, title: copy.attachedTitle) {
-                Text(copy.attachedDetail)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 /// One bullet in a notice's list of reasons. The dot is decoration: the
 /// reason's own words are the element.
 private struct NoticeBullet<Content: View>: View {
@@ -182,9 +158,8 @@ struct GrantVoidNotices: View {
                 ForEach(voids, id: \.id) { void in
                     // The ABI words every element, including one it cannot
                     // place, so nil here is a caught panic or a payload this
-                    // build cannot decode. Nothing is drawn then, as with
-                    // `AttachedDaemonNotice`, and no sentence is written in
-                    // this shell.
+                    // build cannot decode. Nothing is drawn then, and no
+                    // sentence is written in this shell.
                     if let notice = TCConsentCopy.voidNoticeJSON(forVoid: void.json)
                         .flatMap(GrantVoidNotice.decode(fromJSON:))
                     {

@@ -27,6 +27,12 @@ public static partial class GlassTokens
         public const double EaseY2 = 1.0;
         public const double Spin = 0.8;
         public const double Pulse = 1.6;
+        public const double ChatGlowDelay = 0.2;
+        public const double ChatGlowFade = 2.0;
+        public const double ChatGlowDim = 2.0;
+        public const double ChatGlowHue = 3.0;
+        public const double ThinkingTurn = 2.0;
+        public const double ThinkingChase = 1.1;
     }
 
     public static class Size
@@ -90,6 +96,14 @@ public static partial class GlassTokens
         public const double ChatWindowHeight = 760.0;
         public const double ChatWindowMinWidth = 760.0;
         public const double ChatWindowMinHeight = 560.0;
+        public const double ChatGlowHeight = 288.0;
+        public const double ChatGlowBlur = 16.0;
+        public const double ChatGlowHaloAspect = 2.5;
+        public const double ChatGlowCoreAspect = 7.0;
+        public const double ChatGlowHaloMidStop = 0.45;
+        public const double ChatGlowClearStop = 0.7;
+        public const double ProofSeal = 20.0;
+        public const double ProofSealLarge = 56.0;
     }
 
     public static class Radius
@@ -144,6 +158,9 @@ public static partial class GlassTokens
         public const double RowOff = 0.6;
         public const double SkeletonDim = 0.5;
         public const double ChartSeriesReduced = 0.75;
+        public const double ChatGlowHaloCenter = 0.7;
+        public const double ChatGlowHaloMid = 0.4;
+        public const double ThinkingDim = 0.24;
     }
 
     /// <summary>A type role: size, line height and weight (400 to 800).</summary>

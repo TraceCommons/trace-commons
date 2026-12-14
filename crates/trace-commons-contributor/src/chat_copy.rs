@@ -21,12 +21,13 @@ use crate::managed::models::ModelTier;
 pub const CHAT_PLACEHOLDERS: &[&str] = &[
     "model",
     "count",
-    "tool",
     "tier",
     "title",
     "language",
     "file_name",
     "proof",
+    "tool",
+    "target",
 ];
 
 /// Composer 1-line disclosure for [`ModelTier::NearAi`].
@@ -72,13 +73,8 @@ pub struct ChatStarterCopy {
     pub title: String,
     /// Short card subtitle. DRAFT, NEEDS APPROVAL.
     pub subtitle: String,
-    /// Prompt text inserted/sent for prompt starters; `None` for tool launchers.
-    /// DRAFT, NEEDS APPROVAL.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt: Option<String>,
-    /// Coding tool identifier (`"claude"`) when clicking launches Monitor -> Private AI.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub launch_tool: Option<String>,
+    /// Prompt text inserted/sent when the card is chosen. DRAFT, NEEDS APPROVAL.
+    pub prompt: String,
 }
 
 /// Complete Gateway Chat UI copy table exported across the C ABI.
@@ -98,10 +94,6 @@ pub struct ChatCopy {
     pub open_monitor: String,
     /// Accessible name for [`Self::open_monitor`]. DRAFT, NEEDS APPROVAL.
     pub open_monitor_accessibility: String,
-    /// Top-bar button tiling Chat and Monitor side by side. DRAFT, NEEDS APPROVAL.
-    pub split_view: String,
-    /// Accessible name for [`Self::split_view`]. DRAFT, NEEDS APPROVAL.
-    pub split_view_accessibility: String,
 
     // -- Sidebar: actions, search, groups, Monitor launcher, account --------
     /// Button starting a new chat thread. DRAFT, NEEDS APPROVAL.
@@ -142,6 +134,8 @@ pub struct ChatCopy {
     pub account_sign_in: String,
     /// Account footer settings gear accessible name. DRAFT, NEEDS APPROVAL.
     pub account_settings_accessibility: String,
+    /// Chat sidebar account footer title, above the NEAR AI balance. Approved by the owner 2026-12-07.
+    pub account_balance_title: String,
     /// Placeholder dash when a count or balance is unknown. DRAFT, NEEDS APPROVAL.
     pub unknown_value: String,
 
@@ -180,7 +174,7 @@ pub struct ChatCopy {
     /// Active model and tier summary while Temporary is on (`{model}`, `{tier}`).
     /// DRAFT, NEEDS APPROVAL.
     pub empty_subtitle_temporary: String,
-    /// Four starter cards (3 prompts + 1 coding tool launcher). DRAFT, NEEDS APPROVAL.
+    /// Three prompt starter cards. DRAFT, NEEDS APPROVAL.
     pub starters: Vec<ChatStarterCopy>,
 
     // -- Thread actions & Rule 5 accessible names ---------------------------
@@ -243,9 +237,39 @@ pub struct ChatCopy {
     pub receipt_gateway_only_summary: String,
     /// Summary sentence while receipt verification is pending. DRAFT, NEEDS APPROVAL.
     pub receipt_pending_summary: String,
-    /// Summary sentence when a receipt is unattested, unavailable, failed, or unrecorded.
+    /// Summary sentence when a receipt is unattested, unavailable, or unrecorded.
     /// DRAFT, NEEDS APPROVAL.
     pub receipt_unverified_summary: String,
+    /// Summary sentence when a verification check actively failed.
+    pub receipt_failed_summary: String,
+    /// Response card section heading.
+    pub receipt_section_response: String,
+    /// Hardware attestation collapsible section heading.
+    pub receipt_section_hardware: String,
+    /// Technical details collapsible section heading.
+    pub receipt_technical_details: String,
+    /// Receipt field label: signature scope.
+    pub receipt_field_scope: String,
+    /// Signature scope value for provider TEE.
+    pub receipt_scope_model_tee: String,
+    /// Signature scope value for NEAR AI gateway.
+    pub receipt_scope_gateway: String,
+    /// Receipt field label: completion ID.
+    pub receipt_field_completion_id: String,
+    /// Receipt field label: signing algorithm.
+    pub receipt_field_signing_algo: String,
+    /// Receipt field label: signing address.
+    pub receipt_field_signing_address: String,
+    /// Accessible name for copying signing address.
+    pub receipt_copy_signing_address_accessibility: String,
+    /// Receipt field label: verification timestamp.
+    pub receipt_field_verified_at: String,
+    /// Earlier tool rounds section heading (`{count}`).
+    pub receipt_earlier_rounds: String,
+    /// Re-verify receipt button label.
+    pub receipt_verify_again: String,
+    /// Accessible name for [`Self::receipt_verify_again`].
+    pub receipt_verify_again_accessibility: String,
     /// Receipt field label: proof status. DRAFT, NEEDS APPROVAL.
     pub receipt_field_status: String,
     /// Receipt field label: model. DRAFT, NEEDS APPROVAL.
@@ -284,12 +308,6 @@ pub struct ChatCopy {
     pub attach: String,
     /// Accessible name for [`Self::attach`]. DRAFT, NEEDS APPROVAL.
     pub attach_accessibility: String,
-    /// Visible Tools dropdown label. DRAFT, NEEDS APPROVAL.
-    pub tools: String,
-    /// Accessible name for [`Self::tools`]. DRAFT, NEEDS APPROVAL.
-    pub tools_accessibility: String,
-    /// Accessible name for a coding tool item (`{tool}`). DRAFT, NEEDS APPROVAL.
-    pub launch_tool_accessibility: String,
     /// Visible Collect trace toggle label (off by default). DRAFT, NEEDS APPROVAL.
     pub collect_trace: String,
     /// Accessible name for [`Self::collect_trace`]. DRAFT, NEEDS APPROVAL.
@@ -327,6 +345,56 @@ pub struct ChatCopy {
     pub delete_confirm_action: String,
     /// Delete chat confirmation cancel button. DRAFT, NEEDS APPROVAL.
     pub delete_confirm_cancel: String,
+
+    // -- Chat tools (menu, call lines, approval card, privacy note) ---------
+    /// Composer Tools menu button label.
+    pub tools_menu_title: String,
+    /// Accessible name for [`Self::tools_menu_title`].
+    pub tools_menu_accessibility: String,
+    /// Tool group label for local files.
+    pub tool_group_files: String,
+    /// Tool group label for web search and page fetch.
+    pub tool_group_web: String,
+    /// Tool group label for GitHub connector.
+    pub tool_group_github: String,
+    /// Setup hint when no local folder is picked.
+    pub tools_needs_folder: String,
+    /// Setup hint when no Brave Search key is stored.
+    pub tools_needs_brave_key: String,
+    /// Setup hint when no GitHub token is stored.
+    pub tools_needs_github_token: String,
+    /// Notice in Tools menu when the selected model rejected tools.
+    pub tools_model_unsupported: String,
+    /// Tool-call line while running (`{tool}`).
+    pub tool_line_running: String,
+    /// Tool-call line when completed (`{tool}`).
+    pub tool_line_done: String,
+    /// Tool-call line when declined (`{tool}`).
+    pub tool_line_declined: String,
+    /// Tool-call line on error (`{tool}`).
+    pub tool_line_error: String,
+    /// Write approval card title (`{tool}`, `{target}`).
+    pub approval_title: String,
+    /// Allow button on write approval card.
+    pub approval_allow: String,
+    /// Allow-for-this-chat button on write approval card.
+    pub approval_allow_for_chat: String,
+    /// Deny button on write approval card.
+    pub approval_deny: String,
+    /// Optional feedback placeholder when denying a write.
+    pub approval_deny_reason_placeholder: String,
+    /// Privacy note explaining where tool results go.
+    pub tools_privacy_note: String,
+    /// Settings help under the Brave key field.
+    pub settings_brave_key_help: String,
+    /// Settings help under the GitHub token field.
+    pub settings_github_token_help: String,
+    /// Placeholder in the Settings key and token fields.
+    pub settings_credential_placeholder: String,
+    /// Save button beside a Settings key or token field.
+    pub settings_save: String,
+    /// Button that picks a folder for the file tools in Settings.
+    pub settings_add_folder: String,
 
     // -- Fixed `chat-*` error messages --------------------------------------
     /// Map from fixed daemon `chat-*` error label to user-facing message.
@@ -385,6 +453,18 @@ const CHAT_ERROR_ENTRIES: &[(&str, &str)] = &[
         "chat-upstream-timeout",
         "The request to NEAR AI timed out. Try again.",
     ),
+    (
+        "chat-model-no-tools",
+        "This model can't use tools. Turn tools off or switch models.",
+    ),
+    (
+        "chat-tool-rounds-exceeded",
+        "Stopped after reaching the tool step limit for this turn.",
+    ),
+    (
+        "chat-tool-credential-unavailable",
+        "Couldn't reach the credential store on this computer.",
+    ),
 ];
 
 /// Fallback message for an unrecognised `chat-*` error label.
@@ -419,10 +499,6 @@ pub fn chat_copy() -> ChatCopy {
         open_monitor: "Monitor".to_owned(),
         // DRAFT, NEEDS APPROVAL
         open_monitor_accessibility: "Open Gateway Monitor".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        split_view: "Split view".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        split_view_accessibility: "Tile Chat and Monitor side by side".to_owned(),
 
         // DRAFT, NEEDS APPROVAL
         new_chat: "New chat".to_owned(),
@@ -462,6 +538,8 @@ pub fn chat_copy() -> ChatCopy {
         account_sign_in: "Sign in".to_owned(),
         // DRAFT, NEEDS APPROVAL
         account_settings_accessibility: "Open Settings".to_owned(),
+        // Approved by the owner 2026-12-07.
+        account_balance_title: "NEAR AI balance".to_owned(),
         // DRAFT, NEEDS APPROVAL
         unknown_value: "\u{2014}".to_owned(),
 
@@ -498,38 +576,22 @@ pub fn chat_copy() -> ChatCopy {
                 id: "audit".to_owned(),
                 title: "Audit webhook handler".to_owned(),
                 subtitle: "Check Rust code for idempotency races".to_owned(),
-                prompt: Some(
-                    "Review webhook_handler.rs for idempotency race conditions and missing signature verification."
-                        .to_owned(),
-                ),
-                launch_tool: None,
+                prompt: "Review webhook_handler.rs for idempotency race conditions and missing signature verification."
+                    .to_owned(),
             },
             ChatStarterCopy {
                 id: "tdx".to_owned(),
                 title: "Explain TDX attestation".to_owned(),
                 subtitle: "How MRTD and quote hashes verify enclaves".to_owned(),
-                prompt: Some(
-                    "How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?"
-                        .to_owned(),
-                ),
-                launch_tool: None,
+                prompt: "How does Intel TDX MRTD verification prove this chat ran inside an attested TEE?"
+                    .to_owned(),
             },
             ChatStarterCopy {
                 id: "sqlite".to_owned(),
                 title: "Write SQLite WAL test".to_owned(),
                 subtitle: "Generate an isolated Rust integration test".to_owned(),
-                prompt: Some(
-                    "Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers."
-                        .to_owned(),
-                ),
-                launch_tool: None,
-            },
-            ChatStarterCopy {
-                id: "claude-code".to_owned(),
-                title: "Launch Claude Code in Private AI".to_owned(),
-                subtitle: "Open coding session in Gateway Monitor".to_owned(),
-                prompt: None,
-                launch_tool: Some("claude".to_owned()),
+                prompt: "Write a minimal Rust test verifying SQLite WAL mode survives concurrent readers."
+                    .to_owned(),
             },
         ],
 
@@ -592,6 +654,22 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         receipt_unverified_summary:
             "This response does not have a verified provider TEE quote.".to_owned(),
+        receipt_failed_summary:
+            "A verification check failed. Treat this response as unverified.".to_owned(),
+        receipt_section_response: "Response".to_owned(),
+        receipt_section_hardware: "TDX Attestation (Intel)".to_owned(),
+        receipt_technical_details: "Technical details".to_owned(),
+        receipt_field_scope: "Signature scope".to_owned(),
+        receipt_scope_model_tee: "Model TEE".to_owned(),
+        receipt_scope_gateway: "Cloud gateway".to_owned(),
+        receipt_field_completion_id: "Completion ID".to_owned(),
+        receipt_field_signing_algo: "Signing algorithm".to_owned(),
+        receipt_field_signing_address: "Signing address".to_owned(),
+        receipt_copy_signing_address_accessibility: "Copy signing address".to_owned(),
+        receipt_field_verified_at: "Verified".to_owned(),
+        receipt_earlier_rounds: "Earlier rounds ({count})".to_owned(),
+        receipt_verify_again: "Verify again".to_owned(),
+        receipt_verify_again_accessibility: "Verify receipt again".to_owned(),
         // DRAFT, NEEDS APPROVAL
         receipt_field_status: "Proof".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -630,12 +708,6 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         attach_accessibility: "Attach local file".to_owned(),
         // DRAFT, NEEDS APPROVAL
-        tools: "Tools".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        tools_accessibility: "Launch coding tool in Private AI".to_owned(),
-        // DRAFT, NEEDS APPROVAL
-        launch_tool_accessibility: "Launch {tool} in Private AI".to_owned(),
-        // DRAFT, NEEDS APPROVAL
         collect_trace: "Collect trace".to_owned(),
         // DRAFT, NEEDS APPROVAL
         collect_trace_accessibility: "Collect trace from this chat".to_owned(),
@@ -672,6 +744,33 @@ pub fn chat_copy() -> ChatCopy {
         delete_confirm_action: "Delete".to_owned(),
         // DRAFT, NEEDS APPROVAL
         delete_confirm_cancel: "Cancel".to_owned(),
+
+        tools_menu_title: "Tools".to_owned(),
+        tools_menu_accessibility: "Choose tools for this chat".to_owned(),
+        tool_group_files: "Local files".to_owned(),
+        tool_group_web: "Web search".to_owned(),
+        tool_group_github: "GitHub".to_owned(),
+        tools_needs_folder: "Pick a folder in Settings first".to_owned(),
+        tools_needs_brave_key: "Add a Brave Search key in Settings first".to_owned(),
+        tools_needs_github_token: "Add a GitHub token in Settings first".to_owned(),
+        tools_model_unsupported: "This model can't use tools.".to_owned(),
+        tool_line_running: "Running {tool}\u{2026}".to_owned(),
+        tool_line_done: "Used {tool}".to_owned(),
+        tool_line_declined: "Declined {tool}".to_owned(),
+        tool_line_error: "{tool} failed".to_owned(),
+        approval_title: "Allow {tool} on {target}?".to_owned(),
+        approval_allow: "Allow".to_owned(),
+        approval_allow_for_chat: "Allow for this chat".to_owned(),
+        approval_deny: "Deny".to_owned(),
+        approval_deny_reason_placeholder: "Tell the model what to do instead".to_owned(),
+        tools_privacy_note:
+            "Tool results go to NEAR AI with this chat, and into collected traces when Collect trace is on."
+                .to_owned(),
+        settings_brave_key_help: "Web search uses your own Brave Search API key. Your search queries go from this computer straight to Brave, not through NEAR AI.".to_owned(),
+        settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you first.".to_owned(),
+        settings_credential_placeholder: "Paste here".to_owned(),
+        settings_save: "Save".to_owned(),
+        settings_add_folder: "Add folder".to_owned(),
 
         errors,
         error_generic: ERROR_GENERIC.to_owned(),
@@ -814,20 +913,9 @@ mod tests {
     }
 
     #[test]
-    fn chat_copy_includes_four_starters_with_three_prompts_and_one_tool_launcher() {
+    fn chat_copy_has_three_prompt_starters() {
         let copy = chat_copy();
-        assert_eq!(copy.starters.len(), 4);
-        let prompts = copy.starters.iter().filter(|s| s.prompt.is_some()).count();
-        let launchers = copy
-            .starters
-            .iter()
-            .filter(|s| s.launch_tool.is_some())
-            .count();
-        assert_eq!(prompts, 3);
-        assert_eq!(launchers, 1);
-        assert_eq!(
-            copy.starters.iter().find_map(|s| s.launch_tool.as_deref()),
-            Some("claude")
-        );
+        assert_eq!(copy.starters.len(), 3);
+        assert!(copy.starters.iter().all(|s| !s.prompt.is_empty()));
     }
 }

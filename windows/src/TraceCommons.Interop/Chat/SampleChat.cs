@@ -65,6 +65,14 @@ public static class SampleChat
                 return Create(p, now);
             case ChatMethods.UpdateThread:
                 return Update(p, empty, now);
+            case ChatMethods.ListTools:
+                return (Tools, null, string.Empty);
+            case ChatMethods.SetToolEnabled:
+                return ("{\"enabled_tools\":[]}", null, string.Empty);
+            case ChatMethods.ResolveToolCall:
+                return ("{\"resolved\":false}", null, string.Empty);
+            case ChatMethods.SetToolCredential:
+                return ("{\"stored\":false}", null, string.Empty);
             default:
                 return (null, UnrecordedLabel, "unavailable");
         }
@@ -75,6 +83,14 @@ public static class SampleChat
     /// <summary><c>chatModels</c> (the Mac sample data, DataContract:414-416), every set.</summary>
     public const string Models =
         "{\"_sample\":\"hand-written\",\"models\":[{\"id\":\"Qwen/Qwen3.8-27B\",\"name\":\"Qwen 3.8 27B\",\"tier\":\"near_ai\",\"context_length\":131072,\"max_output_length\":16384},{\"id\":\"z-ai/glm-5.3\",\"name\":\"GLM 5.3\",\"tier\":\"near_ai\",\"context_length\":131072,\"max_output_length\":16384},{\"id\":\"moonshotai/kimi-k3\",\"name\":\"Kimi K3\",\"tier\":\"external\",\"context_length\":131072,\"max_output_length\":16384},{\"id\":\"openai/gpt-6-sol\",\"name\":\"GPT-6 Sol\",\"tier\":\"incognito\",\"context_length\":200000,\"max_output_length\":32768}],\"default\":\"Qwen/Qwen3.8-27B\",\"tier_order\":[\"near_ai\",\"external\",\"incognito\"],\"favorites\":[\"Qwen/Qwen3.8-27B\"]}";
+
+    /// <summary>
+    /// <c>chatListTools</c> (the Mac sample data): the three groups,
+    /// none on and none ready, for a model that takes tools. The sample
+    /// changes nothing, so a group switched on reads off again.
+    /// </summary>
+    public const string Tools =
+        "{\"_sample\":\"hand-written\",\"groups\":[{\"group\":\"files\",\"enabled\":false,\"ready\":false,\"needs\":\"folder\",\"tools\":[\"list_files\",\"read_file\",\"search_text\",\"find_files\",\"write_file\",\"edit_file\",\"make_dir\",\"move_file\"]},{\"group\":\"web\",\"enabled\":false,\"ready\":false,\"needs\":\"brave_key\",\"tools\":[\"web_search\",\"fetch_page\"]},{\"group\":\"github\",\"enabled\":false,\"ready\":false,\"needs\":\"github_token\",\"tools\":[\"get_me\",\"list_issues\",\"issue_write\"]}],\"model_supports_tools\":true,\"folders\":[]}";
 
     /// <summary><c>ISO8601DateFormatter().string(from:)</c>: UTC, whole seconds, <c>Z</c>.</summary>
     public static string Iso(DateTimeOffset at) =>

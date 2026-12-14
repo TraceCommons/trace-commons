@@ -1007,7 +1007,7 @@ pub(crate) fn publish_added_calls(shared: &DaemonShared, added: &[RoutedExchange
 /// declared, Gateway Chat's ledger answers alone.
 fn ledger_rows(shared: &DaemonShared) -> Option<Vec<RoutedExchange>> {
     let since: DateTime<Utc> = Utc::now() - chrono::Duration::hours(ACTIVITY_WINDOW_HOURS);
-    shared.chat.arm_ledger_if_enabled(shared);
+    shared.chat.arm_ledger();
     let chat_rows = shared.chat.ledger().rows_since(since);
     match shared.routing_ledger() {
         Some(ledger) => {
@@ -1974,21 +1974,12 @@ mod tests {
         assert!(ledger_rows(&s).is_none());
     }
 
-    /// With `chat_main_experience` on and no `chat_*` call made in this
-    /// daemon run (a quiet login-item launch, a restart), background readers
-    /// still see Gateway Chat history already on disk.
+    /// With no `chat_*` call made in this daemon run (a quiet login-item
+    /// launch, a restart), background readers still see Gateway Chat history
+    /// already on disk.
     #[tokio::test]
     async fn chat_history_on_disk_reads_without_a_chat_call() {
-        // The flag is latched at daemon start: persist the choice, then load.
         let (_dir, store) = crate::config::tests_support::temp_store();
-        crate::feature_flags::Runtime::for_store(&store)
-            .unwrap()
-            .set_local_override(
-                crate::daemon::chat::CHAT_MAIN_EXPERIENCE_FLAG,
-                Some(true),
-                Utc::now(),
-            )
-            .unwrap();
         let s = DaemonShared::load(store).unwrap();
         let home = s.store.dir().join(crate::config::DAEMON_CHAT_ROUTE_DIR);
         std::fs::create_dir_all(&home).unwrap();

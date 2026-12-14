@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEAR AI Gateway</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/nearai/tokens.css">
+<link rel="stylesheet" href="ds/nearai/near-ai.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{text-decoration:none}
+.gw-ico{width:var(--space-16);height:var(--space-16);flex:none}
+</style>
+</helmet>
+<div class="nr-scene nr-compact" data-theme="{{theme}}" style="width: 1100px; height: 760px; box-sizing: border-box; padding: var(--space-24); display: flex; gap: var(--pane-gap); font-family: var(--font-apple); color: var(--text-primary)">
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+<g id="gear" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"></circle><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"></path></g>
+<g id="send" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5v-9M4 7.5l4-4 4 4"></path></g>
+<g id="check" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"></path></g>
+</defs></svg>
+
+<!-- Main pane -->
+<section class="nr-pane" aria-label="Gateway" style="width: var(--size-pane-main); flex: none; display: flex; flex-direction: column; gap: var(--card-gap); overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-control-large)">
+<span class="nr-toolbar__window-controls" aria-hidden="true"><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span></span>
+<div class="nr-search-field mac-label" role="search" style="flex: 1"><span class="nr-search-field__glyph" aria-hidden="true"></span><input class="nr-search-field__input" type="search" placeholder="Search tools and traces" aria-label="Search tools and traces" value="{{ query }}" onChange="{{ search }}"></div>
+<a class="nr-icon-button" href="Settings.dc.html" aria-label="Settings" title="Settings"><svg class="gw-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#gear"></use></svg></a>
+</div>
+<div class="nr-tabs nr-tabs--bleed" style="--nr-tabs-count: 4; --nr-tabs-index: {{ tabIndex }}">
+<div class="nr-tabs__list" role="tablist" aria-label="Sections">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button class="nr-tabs__tab mac-body" type="button" role="tab" aria-selected="{{ t.sel }}" onClick="{{ t.pick }}">{{ t.name }}</button></sc-for>
+<span class="nr-tabs__ember" aria-hidden="true"></span>
+</div>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--card-gap)">
+<sc-if value="{{ isPrivate }}" hint-placeholder-val="{{ true }}">
+<div class="nr-card" style="display: flex; flex-direction: column; gap: var(--space-10)">
+<div class="nr-spread"><span class="mac-title">Private AI</span><span class="nr-status-label mac-label"><span class="{{ dotCls }}"></span><span class="nr-status-label__text">{{ statusText }}</span></span></div>
+<span class="mac-body nr-text-secondary">Connected tools send their model calls to Private AI. Each answer shows its proof.</span>
+<div style="display: flex; align-items: center; gap: var(--space-8)">
+<sc-if value="{{ anyOff }}" hint-placeholder-val="{{ true }}"><button class="nr-button nr-button--primary mac-label" type="button" onClick="{{ connectAll }}">{{ connectLabel }}</button></sc-if>
+<sc-if value="{{ anyOn }}" hint-placeholder-val="{{ true }}"><button class="nr-button nr-button--link mac-label" type="button" onClick="{{ disconnectAll }}">Disconnect all</button></sc-if>
+</div>
+</div>
+<div class="mac-eyebrow nr-upper nr-text-tertiary">Tools on this Mac</div>
+<div class="nr-card" style="padding: var(--space-6)"><div class="nr-list-row-group" role="list">
+<sc-for list="{{ tools }}" as="t" hint-placeholder-count="4">
+<div class="nr-list-row" role="listitem"><span class="nr-list-row__tile mac-micro" aria-hidden="true" style="font-weight: 700">{{ t.letter }}</span><span class="nr-list-row__text"><span class="nr-list-row__title mac-body-strong">{{ t.name }}</span><span class="nr-list-row__sub mac-caption">{{ t.sub }}</span></span><span class="nr-list-row__trailing"><input class="nr-switch__track" type="checkbox" role="switch" aria-label="{{ t.name }}" checked="{{ t.on }}" onChange="{{ t.toggle }}"></span></div>
+</sc-for>
+</div></div>
+<sc-if value="{{ noTools }}" hint-placeholder-val="{{ false }}"><span class="mac-body nr-text-secondary">No tool matches that search.</span></sc-if>
+</sc-if>
+<sc-if value="{{ isTraces }}" hint-placeholder-val="{{ false }}">
+<div class="mac-body-strong">Watched Directories</div>
+<div class="nr-card" style="padding: var(--space-6)"><div class="nr-list-row-group" role="list">
+<sc-for list="{{ folders }}" as="f" hint-placeholder-count="3">
+<div class="nr-list-row" role="listitem"><span class="nr-list-row__text"><span class="nr-list-row__title mac-body-strong">{{ f.name }}</span><span class="nr-list-row__sub mac-caption">{{ f.sub }}</span></span><span class="nr-list-row__trailing"><sc-if value="{{ f.owed }}" hint-placeholder-val="{{ false }}"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ f.submit }}">{{ f.submitLabel }}</button></sc-if></span></div>
+</sc-for>
+</div></div>
+<span class="mac-caption nr-text-tertiary">Nothing is sent unless you say so.</span>
+</sc-if>
+<sc-if value="{{ isOther }}" hint-placeholder-val="{{ false }}">
+<div class="nr-card nr-card--quiet mac-body nr-text-secondary">{{ otherLine }}</div>
+</sc-if>
+</div>
+<hr class="nr-hairline" style="width: 100%">
+<div style="display: flex; align-items: center"><a class="nr-button nr-button--link mac-label" href="Main.dc.html">Apps Manager</a></div>
+</section>
+
+<!-- Content pane: chat about tools and traces -->
+<section class="nr-pane" aria-label="Chat" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--card-gap); overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-8); min-height: var(--size-control-large)">
+<span class="mac-heading" style="flex: 1">Ask about your tools and traces</span>
+<a class="nr-button nr-button--link mac-label" href="Chat.dc.html">Open in Chat</a>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-8) var(--space-4)">
+<div class="nr-message-thread" role="log">
+<sc-for list="{{ msgs }}" as="m" hint-placeholder-count="2">
+<sc-if value="{{ m.user }}" hint-placeholder-val="{{ false }}"><article class="nr-message nr-message--user"><div class="nr-card nr-message__bubble mac-body">{{ m.text }}</div></article></sc-if>
+<sc-if value="{{ m.ai }}" hint-placeholder-val="{{ true }}"><article class="nr-message nr-message--headless"><div class="nr-message__body mac-body"><p>{{ m.text }}</p></div><footer class="nr-message__foot"><span class="nr-proof-tag-group"><span class="nr-proof-tag nr-proof-tag--verified mac-micro"><svg class="gw-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#check"></use></svg>Verified</span></span><span class="nr-message__model mac-mono">deepseek-ai/DeepSeek-V3.1</span></footer></article></sc-if>
+</sc-for>
+</div>
+</div>
+<div class="nr-prompt-composer">
+<div class="nr-prompt-composer__box">
+<textarea class="nr-prompt-composer__input mac-body" rows="1" aria-label="Message Private AI" placeholder="Ask about a tool, a folder or a trace" value="{{ draft }}" onChange="{{ type }}" onKeyDown="{{ key }}"></textarea>
+<div class="nr-prompt-composer__bar"><div class="nr-prompt-composer__trail"><button class="nr-prompt-composer__send" type="button" aria-label="Send" onClick="{{ send }}"><svg class="nr-prompt-composer__glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="#send"></use></svg></button></div></div>
+</div>
+<div class="nr-prompt-composer__note mac-caption"><span>Reads your tool and trace lists on this Mac. Sample answers in this prototype.</span></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["gateway-dark","gateway-light"],"default":"gateway-dark"},"$preview":{"width":1100,"height":760}}'>
+class Component extends DCLogic {
+  state = {
+    tab: 1, query: '', draft: '',
+    tools: [
+      { id: 'cc', name: 'Claude Code', on: true, last: 'Last call: 2 minutes ago' },
+      { id: 'codex', name: 'Codex', on: true, last: 'Last call: 1 hour ago' },
+      { id: 'oc', name: 'OpenCode', on: false },
+      { id: 'gem', name: 'Gemini CLI', on: false },
+      { id: 'cd', name: 'Claude Desktop', on: false }
+    ],
+    folders: [
+      { id: 'a', name: 'near-agents', rule: 'Ask', owed: 3 },
+      { id: 'b', name: 'nearcore', rule: 'Automatic', owed: 0 },
+      { id: 'c', name: 'docs', rule: 'Never', owed: 0 }
+    ],
+    msgs: [{ role: 'user', text: 'Which of my tools send their calls to Private AI right now?' }, { role: 'ai', kind: 'tools' }]
+  };
+  toolsAnswer() {
+    const on = this.state.tools.filter((t) => t.on).map((t) => t.name);
+    if (!on.length) return 'None right now. Every tool on this Mac uses its own account. Connect all tools turns them on in one click.';
+    return on.length + (on.length === 1 ? ' tool sends' : ' tools send') + ' their calls to Private AI: ' + on.join(', ') + '.';
+  }
+  renderVals() {
+    const s = this.state;
+    const q = s.query.trim().toLowerCase();
+    const onCount = s.tools.filter((t) => t.on).length, total = s.tools.length;
+    const setTools = (fn) => this.setState((st) => ({ tools: st.tools.map(fn) }));
+    const send = () => {
+      const text = s.draft.trim();
+      if (!text) return;
+      const ai = /tool|connect|call/i.test(text) ? { role: 'ai', kind: 'tools' }
+        : /trace|folder|submit|share/i.test(text) ? { role: 'ai', text: 'near-agents has 3 traces waiting for your answer. nearcore shares on its own, and docs never shares.' }
+        : { role: 'ai', text: 'This is a prototype, so the answer is a sample. In the app this chat can read your tool and trace lists and answer from them.' };
+      this.setState((st) => ({ draft: '', msgs: [...st.msgs, { role: 'user', text }, ai] }));
+    };
+    const names = ['Home', 'Private AI', 'Traces', 'Insights'];
+    const shown = s.tools.filter((t) => !q || t.name.toLowerCase().includes(q));
+    return {
+      theme: this.props.theme ?? 'gateway-dark',
+      query: s.query, search: (e) => this.setState({ query: e.target.value }),
+      tabIndex: s.tab,
+      tabs: names.map((name, i) => ({ name, sel: i === s.tab ? 'true' : 'false', pick: () => this.setState({ tab: i }) })),
+      isPrivate: s.tab === 1, isTraces: s.tab === 2, isOther: s.tab === 0 || s.tab === 3,
+      otherLine: s.tab === 0 ? 'Home is unchanged from the shipping app: credit, history and getting started.' : 'Insights is unchanged from the shipping app.',
+      dotCls: 'nr-status-label__dot ' + (onCount ? 'nr-status-label__dot--positive' : 'nr-status-label__dot--neutral'),
+      statusText: onCount ? 'On · ' + onCount + ' of ' + total + ' tools' : 'Off',
+      anyOff: onCount < total, anyOn: onCount > 0,
+      connectLabel: onCount ? 'Connect the other ' + (total - onCount) : 'Connect all tools',
+      connectAll: () => setTools((t) => ({ ...t, on: true, last: t.last || 'No calls yet.' })),
+      disconnectAll: () => setTools((t) => ({ ...t, on: false })),
+      tools: shown.map((t) => ({ name: t.name, letter: t.name[0], on: t.on, sub: t.on ? 'Connected · ' + (t.last || 'No calls yet.') : 'Off',
+        toggle: () => setTools((x) => (x.id === t.id ? { ...x, on: !x.on } : x)) })),
+      noTools: shown.length === 0,
+      folders: s.folders.filter((f) => !q || f.name.includes(q)).map((f) => ({ name: f.name, owed: f.owed > 0,
+        sub: f.rule + (f.owed ? ' · ' + f.owed + ' traces waiting' : ' · Nothing is waiting.'), submitLabel: 'Submit ' + f.owed,
+        submit: () => this.setState((st) => ({ folders: st.folders.map((x) => (x.id === f.id ? { ...x, owed: 0 } : x)) })) })),
+      msgs: s.msgs.map((m) => ({ user: m.role === 'user', ai: m.role === 'ai', text: m.kind === 'tools' ? this.toolsAnswer() : m.text })),
+      draft: s.draft, type: (e) => this.setState({ draft: e.target.value }),
+      key: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } },
+      send
+    };
+  }
+}
+</script>
+</body>
+</html>

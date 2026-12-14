@@ -3,14 +3,13 @@ import TCDesign
 import TCShellCore
 
 /// Centered empty-thread state: NEAR mark, short heading, active model/tier
-/// subtitle, and the 2x2 starter card grid (3 prompts + 1 coding-tool launcher).
+/// subtitle, and the two-column starter card grid (three prompts).
 struct ChatEmptyStateView: View {
     let activeModelName: String
     let activeTier: String
     let isTemporary: Bool
     let disabled: Bool
     let onSelectPrompt: (String) -> Void
-    let onLaunchTool: (String) -> Void
 
     private static let columns = [
         GridItem(.flexible(), spacing: GlassTokens.Space.s4),
@@ -25,12 +24,14 @@ struct ChatEmptyStateView: View {
                 GlassNearMark()
                     .frame(width: 36, height: 36)
 
-                Text(ChatWords.emptyHeading)
+                Text(AppRole.current == .chat ? ChatAppWords.emptyHeading : ChatWords.emptyHeading)
                     .glassType(GlassTokens.TypeScale.display)
                     .foregroundStyle(GlassColor.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
 
+                // The Chat app shows no tier line here (Ron, 2026-12-08).
+                if AppRole.current != .chat {
                 HStack(spacing: GlassTokens.Space.s3) {
                     GlassTag(
                         ChatWords.tierBadge(for: activeTier),
@@ -44,10 +45,12 @@ struct ChatEmptyStateView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
+                }
             }
 
             LazyVGrid(columns: Self.columns, spacing: GlassTokens.Space.s4) {
-                ForEach(ChatWords.starters) { starter in
+                // The Chat app has no starter prompts (Private Chat reference).
+                ForEach(AppRole.current == .chat ? [] : ChatWords.starters) { starter in
                     starterCard(starter)
                 }
             }
@@ -61,10 +64,8 @@ struct ChatEmptyStateView: View {
 
     private func starterCard(_ starter: ChatStarterCopy) -> some View {
         Button {
-            if let tool = starter.launchTool, !tool.isEmpty {
-                onLaunchTool(tool)
-            } else if let prompt = starter.prompt, !prompt.isEmpty {
-                onSelectPrompt(prompt)
+            if !starter.prompt.isEmpty {
+                onSelectPrompt(starter.prompt)
             }
         } label: {
             GlassCard(quiet: true, interactive: true) {
@@ -82,17 +83,10 @@ struct ChatEmptyStateView: View {
                             .multilineTextAlignment(.leading)
                     }
                     Spacer(minLength: 0)
-                    if starter.launchTool != nil {
-                        Image(systemName: "arrow.up.right")
-                            .glassGlyph(11, weight: .semibold)
-                            .foregroundStyle(GlassColor.textTertiary)
-                            .padding(.top, 2)
-                            .accessibilityHidden(true)
-                    }
                 }
             }
         }
         .buttonStyle(GlassPressStyle())
-        .disabled(starter.launchTool == nil && disabled)
+        .disabled(disabled)
     }
 }

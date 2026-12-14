@@ -10,9 +10,8 @@ import TCShellCore
 ///
 /// Where each one goes:
 /// - Every tab: what is about this app or this account, not a tab's
-///   subject -- a daemon that refused to start, onboarding owed, the
-///   attached-daemon limits, first run's last word, the legacy invite move
-///   and its notice -- and, in front, a failed or finished action, which
+///   subject -- a daemon that refused to start, onboarding owed, first
+///   run's last word, the legacy invite move and its notice -- and, in front, a failed or finished action, which
 ///   may come from any tab.
 /// - Traces (the tree and History): the traces moving now, the undos, the
 ///   core's health, the consent notices about folders (grant voids,
@@ -210,15 +209,8 @@ struct MonitorNotices: View {
         case .awaiting, .open:
             break
         }
-        if model.isAttachedDaemon, let copy = TCAttach.copy() {
-            items.append(GlassPopoverItem(id: "attached") {
-                GlassPopoverNotice(title: copy.attachedTitle) {
-                    GlassNoticeMark(.off)
-                } summary: {
-                    Text(copy.attachedDetail)
-                } details: { EmptyView() } actions: { EmptyView() }
-            })
-        }
+        // No notice for a core another NEAR AI app runs (fork, Ron
+        // 2026-12-09): sharing one is how the apps work.
         if let notice = model.firstRunNotice {
             items.append(GlassPopoverItem(id: "first-run") {
                 GlassPopoverNotice(title: notice, closeLabel: closeWord, onClose: { model.firstRunNotice = nil }) {

@@ -7,10 +7,10 @@ using System.Text.Json;
 namespace TraceCommons.Interop.Chat;
 
 /// <summary>
-/// One empty-state starter (<c>ChatStarterCopy</c>, ChatCopy.swift:5-46): a
-/// prompt to send, or a tool to launch when <see cref="LaunchTool"/> is set.
+/// One empty-state starter (<c>ChatStarterCopy</c>, ChatCopy.swift): a
+/// prompt to send.
 /// </summary>
-public sealed record ChatStarter(string Id, string Title, string Subtitle, string? Prompt, string? LaunchTool);
+public sealed record ChatStarter(string Id, string Title, string Subtitle, string Prompt);
 
 /// <summary>
 /// The Chat words, decoded all or nothing from <c>tc_chat_copy_json</c> as
@@ -25,13 +25,13 @@ public sealed class ChatWords
     public static readonly IReadOnlyList<string> RequiredWords = new[]
     {
         "window_title", "return_to_chat", "return_to_chat_accessibility",
-        "open_monitor", "open_monitor_accessibility", "split_view", "split_view_accessibility",
+        "open_monitor", "open_monitor_accessibility",
         "new_chat", "new_chat_accessibility", "collapse_sidebar_accessibility",
         "expand_sidebar_accessibility", "search_placeholder", "search_accessibility",
         "group_pinned", "group_today", "group_yesterday", "group_previous_7_days",
         "group_older", "no_matching_chats", "no_chats_yet", "monitor_launcher_title",
         "monitor_waiting_one", "monitor_waiting_many", "monitor_paused",
-        "account_sign_in", "account_settings_accessibility", "unknown_value",
+        "account_sign_in", "account_settings_accessibility", "account_balance_title", "unknown_value",
         "rail_chat", "rail_open_chat",
         "model_picker_accessibility", "tier_badge_near_ai", "tier_badge_external",
         "tier_badge_incognito", "tier_badge_unknown", "temporary_toggle",
@@ -46,6 +46,13 @@ public sealed class ChatWords
         "receipt_title", "receipt_close_accessibility", "receipt_no_provider_tee",
         "receipt_verified_summary", "receipt_gateway_only_summary",
         "receipt_pending_summary", "receipt_unverified_summary",
+        "receipt_failed_summary", "receipt_section_response",
+        "receipt_section_hardware", "receipt_technical_details",
+        "receipt_field_scope", "receipt_scope_model_tee", "receipt_scope_gateway",
+        "receipt_field_completion_id", "receipt_field_signing_algo",
+        "receipt_field_signing_address", "receipt_copy_signing_address_accessibility",
+        "receipt_field_verified_at", "receipt_earlier_rounds",
+        "receipt_verify_again", "receipt_verify_again_accessibility",
         "receipt_field_status", "receipt_field_model", "receipt_field_tier",
         "receipt_field_quote_hash", "receipt_field_mrtd", "receipt_field_prompt_hash",
         "receipt_field_response_hash", "receipt_field_usage",
@@ -53,14 +60,22 @@ public sealed class ChatWords
         "receipt_copy_prompt_hash_accessibility", "receipt_copy_response_hash_accessibility",
         "receipt_open_ledger", "receipt_open_ledger_accessibility",
         "composer_placeholder", "composer_accessibility",
-        "attach", "attach_accessibility", "tools", "tools_accessibility",
-        "launch_tool_accessibility", "collect_trace", "collect_trace_accessibility",
+        "attach", "attach_accessibility", "collect_trace", "collect_trace_accessibility",
         "collect_trace_hint", "collect_trace_disabled_temporary_hint",
         "send", "send_accessibility", "stop", "stop_accessibility",
         "tier_disclosure_near_ai", "tier_disclosure_external",
         "tier_disclosure_incognito", "tier_disclosure_temporary",
         "delete_confirm_title", "delete_confirm_body", "delete_confirm_temporary_body",
         "delete_confirm_action", "delete_confirm_cancel",
+        "tools_menu_title", "tools_menu_accessibility",
+        "tool_group_files", "tool_group_web", "tool_group_github",
+        "tools_needs_folder", "tools_needs_brave_key", "tools_needs_github_token",
+        "tools_model_unsupported",
+        "tool_line_running", "tool_line_done", "tool_line_declined", "tool_line_error",
+        "approval_title", "approval_allow", "approval_allow_for_chat",
+        "approval_deny", "approval_deny_reason_placeholder", "tools_privacy_note",
+        "settings_brave_key_help", "settings_github_token_help", "settings_credential_placeholder",
+        "settings_save", "settings_add_folder",
         "error_generic",
     };
 
@@ -179,7 +194,7 @@ public sealed class ChatWords
         }
     }
 
-    /// <summary>One starter: id, title and subtitle required and non-empty; prompt and tool optional (ChatCopy.swift:43-45).</summary>
+    /// <summary>One starter: id, title, subtitle and prompt, each required and non-empty (ChatCopy.swift).</summary>
     private static ChatStarter? Starter(JsonElement item)
     {
         if (item.ValueKind != JsonValueKind.Object)
@@ -190,34 +205,13 @@ public sealed class ChatWords
         string? Req(string key) =>
             item.TryGetProperty(key, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-        bool OptOk(string key, out string? value)
-        {
-            value = null;
-            if (!item.TryGetProperty(key, out JsonElement v) || v.ValueKind == JsonValueKind.Null)
-            {
-                return true;
-            }
-
-            if (v.ValueKind != JsonValueKind.String)
-            {
-                return false;
-            }
-
-            value = v.GetString();
-            return true;
-        }
-
-        if (Req("id") is not { Length: > 0 } id || Req("title") is not { Length: > 0 } title || Req("subtitle") is not { Length: > 0 } subtitle)
+        if (Req("id") is not { Length: > 0 } id || Req("title") is not { Length: > 0 } title || Req("subtitle") is not { Length: > 0 } subtitle
+            || Req("prompt") is not { Length: > 0 } prompt)
         {
             return null;
         }
 
-        if (!OptOk("prompt", out string? prompt) || !OptOk("launch_tool", out string? tool))
-        {
-            return null;
-        }
-
-        return new ChatStarter(id, title, subtitle, prompt, tool);
+        return new ChatStarter(id, title, subtitle, prompt);
     }
 
     /// <summary>The core's table, read once across the C ABI; null when it is unreadable.</summary>
@@ -313,5 +307,46 @@ public sealed class ChatWords
     public string InspectReceiptLabel(string proof, string model) =>
         Format(Word("inspect_receipt_accessibility"), ("proof", proof), ("model", model));
 
-    public string LaunchToolLabel(string tool) => Format(Word("launch_tool_accessibility"), ("tool", tool));
+    public string ToolGroupLabel(string group) => group switch
+    {
+        "files" => Word("tool_group_files"),
+        "web" => Word("tool_group_web"),
+        "github" => Word("tool_group_github"),
+        _ => group,
+    };
+
+    public string? ToolNeedsHint(string? needs) => needs switch
+    {
+        "folder" => Word("tools_needs_folder"),
+        "brave_key" => Word("tools_needs_brave_key"),
+        "github_token" => Word("tools_needs_github_token"),
+        _ => null,
+    };
+
+    /// <summary>
+    /// <paramref name="outcome"/> is the daemon's ToolOutcome (ran, declined,
+    /// error, cancelled), or null while the call runs. Anything else,
+    /// including an empty or missing outcome, never reads as success.
+    /// </summary>
+    public string ToolLineText(string tool, string? outcome) => outcome switch
+    {
+        null => Format(Word("tool_line_running"), ("tool", tool)),
+        "ran" => Format(Word("tool_line_done"), ("tool", tool)),
+        "declined" or "cancelled" => Format(Word("tool_line_declined"), ("tool", tool)),
+        _ => Format(Word("tool_line_error"), ("tool", tool)),
+    };
+
+    public string ApprovalTitleText(string tool, string? target) =>
+        Format(Word("approval_title"), ("tool", tool), ("target", target ?? string.Empty)).Trim();
+
+    public string? SignatureScopeLabel(string? signatureKind) => signatureKind switch
+    {
+        "provider_tee" => Word("receipt_scope_model_tee"),
+        "gateway" => Word("receipt_scope_gateway"),
+        _ => null,
+    };
+
+    public string EarlierRoundsHeading(int count) =>
+        Format(Word("receipt_earlier_rounds"), ("count", count.ToString(CultureInfo.InvariantCulture)));
+
 }

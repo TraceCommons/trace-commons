@@ -1638,7 +1638,9 @@ mod tests {
             "../../../../macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailView.swift"
         );
         assert!(mac.contains("case .privateAI: .privateAI"));
-        assert!(mac.contains("case .traces: .general"));
+        assert!(
+            mac.contains("case .traces: .general") || mac.contains("case .traces, .chat: .general")
+        );
         let settings = include_str!("settings.rs");
         assert!(
             settings.contains("sections.body(Section::General).append(&edge_rail.card)"),

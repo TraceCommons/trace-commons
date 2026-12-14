@@ -49,7 +49,7 @@ internal sealed class ChatReceiptDrawer
         ChatReceiptSummary? fallback = store.ReceiptMessageId is { } id
             ? store.Messages.FirstOrDefault(m => m.Id == id)?.ReceiptSummary
             : null;
-        string key = $"{store.ReceiptMessageId}|{store.ReceiptLoading}|{store.Receipt}|{fallback}|{ThemeBrushes.Dark}|{SystemSettingWatch.HighContrast}";
+        string key = $"{store.ReceiptMessageId}|{store.ReceiptLoading}|{store.Receipt}|{store.EarlierRounds.Count}|{fallback}|{ThemeBrushes.Dark}|{SystemSettingWatch.HighContrast}";
         if (key == _key)
         {
             return;
@@ -83,7 +83,7 @@ internal sealed class ChatReceiptDrawer
         }
         else if (store.Receipt is { } receipt)
         {
-            body = Scroll(ReceiptFields(receipt));
+            body = Scroll(ReceiptFields(receipt, store.EarlierRounds));
         }
         else if (fallback is not null)
         {
@@ -98,11 +98,20 @@ internal sealed class ChatReceiptDrawer
         Place(body, 2);
         Place(ChatLook.Hairline("TcGlassRuleBrush"), 3);
 
+        var footer = new StackPanel { Spacing = GlassTokens.Space.S2 };
+        var verifyLabel = ChatLook.Label(ChatLook.Glyph("arrow.clockwise", 10, "TcInkPrimaryBrush"), new TextBlock { Text = Words.Word("receipt_verify_again") });
+        verifyLabel.HorizontalAlignment = HorizontalAlignment.Center;
+        Button verifyAgain = ChatLook.InlineButton(verifyLabel, Words.Word("receipt_verify_again_accessibility"), () => _ = store.VerifyReceiptAgainAsync());
+        verifyAgain.IsEnabled = !store.ReceiptLoading;
+        verifyAgain.HorizontalAlignment = HorizontalAlignment.Stretch;
+        footer.Children.Add(verifyAgain);
+
         var ledgerLabel = ChatLook.Label(new TextBlock { Text = Words.Word("receipt_open_ledger") }, ChatLook.Glyph("arrow.up.right", 10, "TcInkPrimaryBrush"));
         ledgerLabel.HorizontalAlignment = HorizontalAlignment.Center;
         Button ledger = ChatLook.InlineButton(ledgerLabel, Words.Word("receipt_open_ledger_accessibility"), _context.Host.OpenLedger);
         ledger.HorizontalAlignment = HorizontalAlignment.Stretch;
-        Place(ledger, 4);
+        footer.Children.Add(ledger);
+        Place(footer, 4);
         ChatLook.Refocus(_stack, focused);
     }
 
@@ -119,21 +128,97 @@ internal sealed class ChatReceiptDrawer
         HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
     };
 
-    /// <summary>The header, then Status, Model, Tier, the hashes present, and Usage (:47-91).</summary>
-    private UIElement ReceiptFields(ChatReceipt receipt)
+    /// <summary>Aligned with NEAR AI Verification Center: Header, Response card, Hardware Expander, Earlier rounds.</summary>
+    private UIElement ReceiptFields(ChatReceipt receipt, System.Collections.Generic.IReadOnlyList<ChatReceipt> earlierRounds)
     {
         var stack = new StackPanel { Spacing = GlassTokens.Space.S5 };
         ProofLabel proof = receipt.ProofLabel;
         string proofWord = _context.ProofWord(proof);
         stack.Children.Add(Header(proof, proofWord, receipt.Tier, receipt.IsVerifiedTee));
-        stack.Children.Add(Field(Words.Word("receipt_field_status"), proofWord));
-        stack.Children.Add(Field(Words.Word("receipt_field_model"), receipt.ModelId, mono: true));
-        stack.Children.Add(Field(Words.Word("receipt_field_tier"), Words.TierBadge(receipt.Tier)));
-        AddHash(stack, "receipt_field_quote_hash", receipt.VerifiedQuoteSha256, "receipt_copy_quote_accessibility");
-        AddHash(stack, "receipt_field_mrtd", receipt.VerifiedMrtd, "receipt_copy_mrtd_accessibility");
-        AddHash(stack, "receipt_field_prompt_hash", receipt.RequestSha256, "receipt_copy_prompt_hash_accessibility");
-        AddHash(stack, "receipt_field_response_hash", receipt.ResponseSha256, "receipt_copy_response_hash_accessibility");
-        stack.Children.Add(Field(Words.Word("receipt_field_usage"), ChatPresentation.UsageLine(receipt, _context.Host.InsightsWord, _context.Unknown), mono: true));
+
+        var responseBody = new StackPanel { Spacing = GlassTokens.Space.S4 };
+        responseBody.Children.Add(ChatLook.Text(Words.Word("receipt_section_response"), GlassTokens.Type.Eyebrow, "TcInkSecondaryBrush"));
+        responseBody.Children.Add(Field(Words.Word("receipt_field_status"), proofWord));
+        if (Words.SignatureScopeLabel(receipt.SignatureKind) is { Length: > 0 } scope)
+        {
+            responseBody.Children.Add(Field(Words.Word("receipt_field_scope"), scope));
+        }
+
+        responseBody.Children.Add(Field(Words.Word("receipt_field_model"), receipt.ModelId, mono: true));
+        responseBody.Children.Add(Field(Words.Word("receipt_field_tier"), Words.TierBadge(receipt.Tier)));
+        if (!string.IsNullOrEmpty(receipt.ChatId))
+        {
+            responseBody.Children.Add(Field(Words.Word("receipt_field_completion_id"), receipt.ChatId!, mono: true));
+        }
+
+        if (!string.IsNullOrEmpty(receipt.SigningAlgo))
+        {
+            responseBody.Children.Add(Field(Words.Word("receipt_field_signing_algo"), receipt.SigningAlgo!.ToUpperInvariant(), mono: true));
+        }
+
+        AddHash(responseBody, "receipt_field_signing_address", receipt.SigningAddress, "receipt_copy_signing_address_accessibility");
+        responseBody.Children.Add(Field(Words.Word("receipt_field_usage"), ChatPresentation.UsageLine(receipt, _context.Host.InsightsWord, _context.Unknown), mono: true));
+
+        if (!string.IsNullOrEmpty(receipt.RequestSha256) || !string.IsNullOrEmpty(receipt.ResponseSha256))
+        {
+            var techBody = new StackPanel { Spacing = GlassTokens.Space.S4 };
+            AddHash(techBody, "receipt_field_prompt_hash", receipt.RequestSha256, "receipt_copy_prompt_hash_accessibility");
+            AddHash(techBody, "receipt_field_response_hash", receipt.ResponseSha256, "receipt_copy_response_hash_accessibility");
+            responseBody.Children.Add(new Expander
+            {
+                Header = ChatLook.Text(Words.Word("receipt_technical_details"), GlassTokens.Type.Eyebrow, "TcInkSecondaryBrush"),
+                Content = techBody,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            });
+        }
+
+        stack.Children.Add(ChatLook.Card(responseBody, quiet: true));
+
+        if (receipt.IsVerifiedTee && (!string.IsNullOrEmpty(receipt.VerifiedQuoteSha256) || !string.IsNullOrEmpty(receipt.VerifiedMrtd)))
+        {
+            var hwBody = new StackPanel { Spacing = GlassTokens.Space.S4 };
+            AddHash(hwBody, "receipt_field_quote_hash", receipt.VerifiedQuoteSha256, "receipt_copy_quote_accessibility");
+            AddHash(hwBody, "receipt_field_mrtd", receipt.VerifiedMrtd, "receipt_copy_mrtd_accessibility");
+            if (receipt.VerifiedAt is { } verifiedAt)
+            {
+                hwBody.Children.Add(Field(Words.Word("receipt_field_verified_at"), verifiedAt.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture), mono: true));
+            }
+
+            stack.Children.Add(new Expander
+            {
+                Header = ChatLook.Text(Words.Word("receipt_section_hardware"), GlassTokens.Type.Eyebrow, "TcInkSecondaryBrush"),
+                Content = hwBody,
+                IsExpanded = true,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            });
+        }
+
+        if (earlierRounds.Count > 0)
+        {
+            var roundsBody = new StackPanel { Spacing = GlassTokens.Space.S3 };
+            foreach (ChatReceipt round in earlierRounds)
+            {
+                var row = new Grid { ColumnSpacing = GlassTokens.Space.S2 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.Children.Add(ChatLook.Text(round.ModelId, GlassTokens.Type.Mono, "TcInkSecondaryBrush"));
+                FrameworkElement tag = ChatLook.Tag(_context.ProofWord(round.ProofLabel), ChatPresentation.Tone(round.Tier, round.ProofLabel));
+                Grid.SetColumn(tag, 1);
+                row.Children.Add(tag);
+                roundsBody.Children.Add(row);
+            }
+
+            stack.Children.Add(new Expander
+            {
+                Header = ChatLook.Text(Words.EarlierRoundsHeading(earlierRounds.Count), GlassTokens.Type.Eyebrow, "TcInkSecondaryBrush"),
+                Content = roundsBody,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            });
+        }
+
         return stack;
     }
 
@@ -173,6 +258,7 @@ internal sealed class ChatReceiptDrawer
             {
                 ProofLabel.GatewayOnly => "receipt_gateway_only_summary",
                 ProofLabel.Pending => "receipt_pending_summary",
+                ProofLabel.Failed or ProofLabel.Outside => "receipt_failed_summary",
                 _ => "receipt_unverified_summary",
             };
         stack.Children.Add(ChatLook.Text(Words.Word(summary), GlassTokens.Type.Caption, "TcInkSecondaryBrush", wrap: true));

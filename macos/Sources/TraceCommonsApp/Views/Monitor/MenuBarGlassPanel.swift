@@ -42,6 +42,9 @@ struct MenuBarGlassPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
+            // Where the launcher is hosted (the Apps Manager, or a Gateway
+            // with no Apps Manager installed), the NEAR AI apps come first.
+            if NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available) { SuiteMenuApps() }
             privateAI
             termsHoldRow
             nudgeRow
@@ -263,7 +266,7 @@ struct MenuBarGlassPanel: View {
             // 2026-10-11): closing it left no way back but the Dock.
             // Settings and Quit are icon buttons in the top row, and
             // Manage rules is gone (owner, 2026-10-19).
-            Button(MenuWords.openApp) { open(nil) }
+            Button(AppRole.current == .appsManager ? AppsManagerWords.open : MenuWords.openApp) { open(nil) }
             // Only where Sparkle runs; Homebrew-managed and other modes have
             // no updater (owner, 2026-10-29). Sparkle's window belongs to a
             // menu-bar app that is not frontmost, so raise the app first.
@@ -390,9 +393,13 @@ private struct PanelSurface: ViewModifier {
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGSize.self, of: \.size) { contentSize = $0 }
                 .background {
-                    // Full bleed, rounded as the window is.
+                    // Full bleed and square, with no edge of its own: the
+                    // system window rounds it and draws the only rim. A
+                    // pane rounded here never matched the window's corner,
+                    // and the window's glass showed round it as a second
+                    // container (Ron, 2026-12-09).
                     Color.clear
-                        .glassTier(.pane, radius: GlassTokens.Radius.menuPanel)
+                        .glassTier(.pane, radius: 0, edge: [])
                         .ignoresSafeArea()
                 }
                 .background(MenuBarMaterialMask().frame(width: 0, height: 0))
@@ -657,9 +664,6 @@ final class MenuBarLabelModel: ObservableObject {
     struct Snapshot: Equatable {
         let launchOpening: LaunchRouting.LaunchOpening
         let onboardingKnown: Bool
-        /// Whether Chat-or-Monitor is known (`AppModel.launchChatPrimary`), so
-        /// a held request does not open the Monitor before the flags say.
-        let chatPrimaryKnown: Bool
         let creditArrivalCount: Int
         let available: Bool
         let decisionsOwed: Int?
@@ -673,7 +677,6 @@ final class MenuBarLabelModel: ObservableObject {
             Self(
                 launchOpening: model.launchOpening,
                 onboardingKnown: model.onboardingKnown,
-                chatPrimaryKnown: model.launchChatPrimary != nil,
                 creditArrivalCount: model.creditArrivalCount,
                 available: model.startup == .running,
                 decisionsOwed: model.decisionsOwed,

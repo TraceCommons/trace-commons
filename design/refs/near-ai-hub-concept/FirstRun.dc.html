@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEAR AI first run</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/nearai/tokens.css">
+<link rel="stylesheet" href="ds/nearai/near-ai.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{text-decoration:none}
+.fr-tile{width:var(--space-64);height:var(--space-64);border-radius:var(--radius-card);background:var(--card);display:grid;place-items:center;color:var(--text-primary)}
+.fr-tile svg{width:var(--space-32);height:var(--space-32)}
+.fr-n{width:calc(var(--space-64) + var(--space-32));height:calc(var(--space-64) + var(--space-32));border-radius:var(--radius-pane);background:var(--brand-tile);color:var(--brand-paper);display:grid;place-items:center}
+.fr-n svg{width:var(--space-48);height:var(--space-48)}
+.fr-link{width:var(--space-48);border-top:1px dashed var(--rule)}
+.fr-link--on{border-top:2px solid var(--accent-soft)}
+</style>
+</helmet>
+<div class="nr-scene nr-compact" data-theme="gateway-dark" style="width: 860px; height: 760px; box-sizing: border-box; padding: var(--space-32) var(--space-40); display: flex; flex-direction: column; align-items: center; gap: var(--space-24); font-family: var(--font-apple); color: var(--text-primary)">
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+<path id="nMark" fill="currentColor" d="M292.106 82.1357C283.445 82.1357 275.379 86.5848 270.847 93.9047L221.912 165.811C220.318 168.188 220.971 171.382 223.353 172.96C225.292 174.234 227.866 174.082 229.633 172.58L277.799 131.227C278.605 130.504 279.834 130.581 280.545 131.379C280.872 131.74 281.044 132.216 281.044 132.691V262.169C281.044 263.233 280.18 264.089 279.085 264.089C278.509 264.089 277.952 263.842 277.587 263.404L132.014 90.8817C127.271 85.3489 120.318 82.1548 112.982 82.1357H107.893C94.1229 82.1357 82.9648 93.1822 82.9648 106.814V289.167C82.9648 302.799 94.1229 313.846 107.893 313.846C116.554 313.846 124.62 309.397 129.153 302.077L178.087 230.17C179.681 227.793 179.028 224.599 176.646 223.021C174.707 221.747 172.133 221.899 170.366 223.401L122.2 264.754C121.394 265.477 120.165 265.401 119.454 264.602C119.128 264.241 118.955 263.766 118.955 263.29V133.775C118.955 132.71 119.819 131.854 120.914 131.854C121.49 131.854 122.047 132.102 122.412 132.539L267.966 305.1C272.709 310.632 279.662 313.827 286.998 313.846H292.087C305.857 313.846 317.034 302.799 317.034 289.167V106.833C317.034 93.2012 305.876 82.1548 292.106 82.1548V82.1357Z"></path>
+<g id="bubble" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15A2.5 2.5 0 0 1 5 12.5z"></path></g>
+<g id="gateway" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M12 7v10"></path><circle cx="5" cy="7" r="2" fill="currentColor"></circle><circle cx="12" cy="7" r="2" fill="currentColor"></circle><circle cx="19" cy="7" r="2" fill="currentColor"></circle><circle cx="12" cy="18" r="2" fill="currentColor"></circle></g>
+<g id="bar" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect><path d="M3.5 9h17M16 13v3"></path></g>
+<g id="rail" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect><path d="M16.5 9v6"></path></g>
+<g id="cog" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M6 18l1.7-1.7M16.3 7.7 18 6"></path></g>
+<g id="term" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect><path d="M7.5 10l3 2.5-3 2.5M13 15h3.5"></path></g>
+</defs></svg>
+
+<!-- Step thread -->
+<div style="min-height: var(--size-control-large); display: flex; align-items: center">
+<sc-if value="{{ showThread }}" hint-placeholder-val="{{ false }}">
+<ol class="nr-steps nr-steps--thread" aria-label="Setup progress" style="width: 360px">
+<sc-for list="{{ steps }}" as="st" hint-placeholder-count="3">
+<li class="{{ st.cls }}" aria-current="{{ st.cur }}">
+<sc-if value="{{ st.done }}" hint-placeholder-val="{{ false }}"><button class="nr-steps__label nr-steps__back" type="button" onClick="{{ st.go }}">{{ st.name }}</button></sc-if>
+<sc-if value="{{ st.todo }}" hint-placeholder-val="{{ true }}"><span class="nr-steps__label">{{ st.name }}</span></sc-if>
+</li>
+</sc-for>
+</ol>
+</sc-if>
+</div>
+
+<!-- Welcome -->
+<sc-if value="{{ isWelcome }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-24); text-align: center">
+<svg viewBox="82.96 82.13 234.08 231.72" role="img" aria-label="NEAR AI" style="width: 128px; height: 128px; color: var(--brand-blue)"><use href="#nMark"></use></svg>
+<h1 class="mac-display" style="margin: 0">Welcome to NEAR AI</h1>
+<p class="mac-title nr-text-secondary" style="margin: 0; max-width: 460px; font-weight: 400">Private AI solutions that put you in control of your data.</p>
+</div>
+<div style="display: flex; gap: var(--space-8)"><button class="nr-button nr-button--primary mac-label" type="button" onClick="{{ next }}">Continue</button></div>
+</sc-if>
+
+<!-- Apps: what installs by default -->
+<sc-if value="{{ isApps }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-8)">
+<div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#bubble"></use></svg></div><span class="fr-link fr-link--on" aria-hidden="true"></span>
+<div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#bar"></use></svg></div><span class="fr-link fr-link--on" aria-hidden="true"></span>
+<div class="fr-n" aria-hidden="true"><svg viewBox="82.96 82.13 234.08 231.72"><use href="#nMark"></use></svg></div>
+<span class="fr-link fr-link--on" aria-hidden="true"></span><div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#rail"></use></svg></div>
+<span class="fr-link fr-link--on" aria-hidden="true"></span><div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#cog"></use></svg></div>
+</div>
+<h1 class="mac-heading" style="margin: 0; text-align: center">NEAR AI stays in your menu bar</h1>
+<div class="nr-card" style="width: 520px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-12)">
+<div style="display: flex; gap: var(--space-12); align-items: baseline"><span class="mac-body-strong" style="width: 150px; flex: none">Chat</span><span class="mac-body nr-text-secondary" style="flex: 1">Its own app. Answered by Private AI, with proof on every reply.</span></div>
+<hr class="nr-hairline" style="width: 100%">
+<div style="display: flex; gap: var(--space-12); align-items: baseline"><span class="mac-body-strong" style="width: 150px; flex: none">Menu bar and edge rail</span><span class="mac-body nr-text-secondary" style="flex: 1">Ask a question or open an app from anywhere on your Mac.</span></div>
+<hr class="nr-hairline" style="width: 100%">
+<div style="display: flex; gap: var(--space-12); align-items: baseline"><span class="mac-body-strong" style="width: 150px; flex: none">Settings</span><span class="mac-body nr-text-secondary" style="flex: 1">One account, appearance and updates for every NEAR AI app.</span></div>
+<span class="mac-caption" style="color: var(--positive-text)">Included with NEAR AI.</span>
+</div>
+<div style="display: flex; gap: var(--space-8)"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ back }}">Back</button><button class="nr-button nr-button--primary mac-label" type="button" onClick="{{ next }}">Continue</button></div>
+</sc-if>
+
+<!-- Gateway: offered, off by default -->
+<sc-if value="{{ isGateway }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-8)">
+<div style="display: flex; flex-direction: column; gap: var(--space-8)"><div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#term"></use></svg></div><div class="fr-tile" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#term"></use></svg></div></div>
+<span class="{{ gwLink }}" aria-hidden="true"></span>
+<div class="fr-tile" aria-hidden="true" style="width: calc(var(--space-64) + var(--space-16)); height: calc(var(--space-64) + var(--space-16))"><svg viewBox="0 0 24 24"><use href="#gateway"></use></svg></div>
+<span class="{{ gwLink }}" aria-hidden="true"></span>
+<div class="fr-n" aria-hidden="true"><svg viewBox="82.96 82.13 234.08 231.72"><use href="#nMark"></use></svg></div>
+</div>
+<h1 class="mac-heading" style="margin: 0; text-align: center">Use coding tools? Add Gateway</h1>
+<div class="nr-card" style="width: 520px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-12)">
+<label class="nr-switch nr-switch--row mac-label"><span class="nr-switch__text"><span class="nr-switch__title">Add Gateway</span><span class="nr-switch__sub mac-caption">Connect Claude Code, Codex and other coding tools to Private AI, and choose which coding sessions to share for credit.</span></span><input class="nr-switch__track" type="checkbox" role="switch" checked="{{ addGw }}" onChange="{{ toggleGw }}"></label>
+<span class="mac-caption nr-text-tertiary">A separate app with its own short setup. You can add it later from NEAR AI.</span>
+</div>
+<div style="display: flex; gap: var(--space-8)"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ back }}">Back</button><button class="nr-button nr-button--primary mac-label" type="button" onClick="{{ next }}">{{ gwNext }}</button></div>
+</sc-if>
+
+<!-- Join: sign-in is last -->
+<sc-if value="{{ isJoin }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; align-items: center; justify-content: center">
+<div class="fr-n" aria-hidden="true"><svg viewBox="82.96 82.13 234.08 231.72"><use href="#nMark"></use></svg></div>
+</div>
+<h1 class="mac-heading" style="margin: 0; text-align: center">Sign in to start</h1>
+<div class="nr-card" style="width: 520px; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-12)">
+<span class="mac-body nr-text-secondary">One near.ai account signs you in to Chat{{ joinApps }} and every NEAR AI app you add later.</span>
+<span class="mac-caption nr-text-tertiary">Your browser opens to sign in, then brings you back here.</span>
+</div>
+<div style="display: flex; gap: var(--space-8)"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ back }}">Back</button><button class="nr-button nr-button--primary mac-label" type="button" onClick="{{ next }}">Sign in</button></div>
+</sc-if>
+
+<!-- Ready -->
+<sc-if value="{{ isReady }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-16)">
+<div class="nr-floating mac-body" style="display: flex; align-items: center; gap: var(--space-16); padding: var(--space-6) var(--space-16)"><span class="nr-text-tertiary">Wi-Fi</span><span class="nr-text-tertiary">Battery</span><span style="display: inline-flex; padding: var(--space-4) var(--space-6); border-radius: var(--radius-tile); background: var(--control-hover)"><svg viewBox="82.96 82.13 234.08 231.72" style="width: var(--space-14); height: var(--space-14)" aria-hidden="true"><use href="#nMark"></use></svg></span><span class="nr-text-tertiary">Mon 7 Dec 10:00</span></div>
+<span class="mac-caption nr-text-secondary">Select the N in your menu bar, or move the pointer to the right edge of the screen.</span>
+</div>
+<h1 class="mac-heading" style="margin: 0; text-align: center">NEAR AI is ready</h1>
+<sc-if value="{{ addGw }}" hint-placeholder-val="{{ false }}"><div class="nr-card" style="width: 520px; box-sizing: border-box; display: flex; align-items: center; gap: var(--space-12)"><span class="mac-body nr-text-secondary" style="flex: 1">Gateway is installed. Open it to connect your coding tools.</span><a class="nr-button nr-button--glass mac-label" href="Gateway.dc.html">Open Gateway</a></div></sc-if>
+<div style="display: flex; gap: var(--space-8)"><a class="nr-button nr-button--glass mac-label" href="Main.dc.html">Open Apps Manager</a><a class="nr-button nr-button--primary mac-label" href="Chat.dc.html">Start chatting</a></div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"startStep":{"editor":"enum","options":["welcome","apps","gateway","join","ready"],"default":"welcome"},"$preview":{"width":860,"height":760}}'>
+class Component extends DCLogic {
+  state = { step: null, addGw: false };
+  renderVals() {
+    const order = ['welcome', 'apps', 'gateway', 'join', 'ready'];
+    const s = this.state;
+    const i = s.step ?? Math.max(0, order.indexOf(this.props.startStep ?? 'welcome'));
+    const go = (n) => () => this.setState({ step: Math.max(0, Math.min(order.length - 1, n)) });
+    const names = ['Apps', 'Gateway', 'Join'];
+    const steps = names.map((name, k) => {
+      const at = k + 1, done = at < i, cur = at === i;
+      return { name, done, todo: !done, cur: cur ? 'step' : null, go: go(at),
+        cls: 'nr-steps__step mac-label' + (done ? ' nr-steps__step--done' : '') };
+    });
+    return {
+      steps, showThread: i >= 1 && i <= 3,
+      isWelcome: i === 0, isApps: i === 1, isGateway: i === 2, isJoin: i === 3, isReady: i === 4,
+      addGw: s.addGw, toggleGw: () => this.setState({ addGw: !s.addGw }),
+      gwNext: s.addGw ? 'Continue' : 'Skip',
+      gwLink: s.addGw ? 'fr-link fr-link--on' : 'fr-link',
+      joinApps: s.addGw ? ', Gateway' : '',
+      next: go(i + 1), back: go(i - 1)
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -39,7 +39,10 @@ final class PopoverTextContrastTests: XCTestCase {
         let components = try DesignSources.components()
         let info = try XCTUnwrap(components.first { $0.0 == "InfoButton.swift" }?.1)
         XCTAssertTrue(info.contains("func glassPopoverText()"))
-        XCTAssertTrue(info.contains(".background(GlassTokens.Color.popoverFill.color)"))
+        // The fill tints the system popover's whole frame (Ron, 2026-12-09).
+        XCTAssertTrue(info.contains(".glassPopoverSurface()"))
+        let surface = try XCTUnwrap(components.first { $0.0 == "GlassPopoverFill.swift" }?.1)
+        XCTAssertTrue(surface.contains("GlassTokens.Color.popoverFill"))
         XCTAssertTrue(info.contains("Text(text).glassPopoverText()"))
         let containers = try XCTUnwrap(components.first { $0.0 == "Containers.swift" }?.1)
         XCTAssertTrue(containers.contains("Text(info).glassPopoverText()"))

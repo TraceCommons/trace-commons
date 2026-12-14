@@ -7,16 +7,21 @@ import UniformTypeIdentifiers
 
 /// Floating 720pt bottom composer with auto-growing `NSTextView` (`Return` sends,
 /// `Shift+Return` newline), local UTF-8 attachment picker (`NSOpenPanel`),
-/// `Tools` launcher menu, opt-in `Collect trace` toggle (off by default,
+/// opt-in `Collect trace` toggle (off by default,
 /// disabled in Temporary / pre-onboarding), inline sign-in / add-funds recovery,
-/// and the 1-line Rust tier disclosure beneath.
+/// and the 1-line Rust tier disclosure beneath. In the Chat app the
+/// `Collect trace` toggle is in the composer's settings menu instead.
 struct ChatComposerView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var store: ChatStore
     let isDisabledByCore: Bool
-    let onLaunchTool: (String) -> Void
+    var onOpenSettings: () -> Void = {}
 
-    private static let toolSlugs = ["claude", "codex", "opencode"]
+    @State private var settingsOpen = false
+
+    /// The Chat app's composer is compact (Ron, 2026-12-09): 6 round its
+    /// content and small controls.
+    private let compact = AppRole.current == .chat
 
     private var balanceOffersSignIn: Bool {
         NearAiSignInOffer.balanceOffers(
@@ -57,15 +62,18 @@ struct ChatComposerView: View {
         VStack(alignment: .center, spacing: GlassTokens.Space.s3) {
             inlineRecoveryBar
 
-            GlassCard {
-                VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+            GlassCard(flush: compact) {
+                VStack(alignment: .leading, spacing: compact ? GlassTokens.Space.s2 : GlassTokens.Space.s3) {
                     if !store.pendingAttachments.isEmpty {
                         attachmentRow
+                            .padding([.horizontal, .top], compact ? GlassTokens.Space.s3 : 0)
                     }
 
                     ChatGrowingTextView(
                         text: $store.draftText,
-                        placeholder: ChatWords.composerPlaceholder,
+                        placeholder: AppRole.current == .chat
+                            ? ChatAppWords.placeholder(model: store.activeModelDisplayName)
+                            : ChatWords.composerPlaceholder,
                         accessibilityLabel: ChatWords.composerAccessibility,
                         isEditable: !isInputDisabled,
                         onSubmit: {
@@ -75,28 +83,37 @@ struct ChatComposerView: View {
                         .id(store.composerID)
 
                     toolbarRow
+                        // One height while Send and Stop change places.
+                        .frame(height: compact ? GlassTokens.Size.control : nil)
 
-                    if store.isCollectTraceOn {
+                    // The Chat app draws neither line (Ron, 2026-12-08 and
+                    // 2026-12-09); the switch's tooltip says the same.
+                    if store.isCollectTraceOn, AppRole.current != .chat {
                         Text(ChatWords.collectTraceHint)
                             .glassType(GlassTokens.TypeScale.caption)
                             .foregroundStyle(GlassColor.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
-                    } else if store.isTemporaryActive {
+                    } else if store.isTemporaryActive, AppRole.current != .chat {
                         Text(ChatWords.collectTraceDisabledTemporaryHint)
                             .glassType(GlassTokens.TypeScale.caption)
                             .foregroundStyle(GlassColor.textTertiary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .padding(compact ? GlassTokens.Space.s3 : 0)
             }
             .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
 
-            Text(composerTierDisclosure)
-                .glassType(GlassTokens.TypeScale.caption)
-                .foregroundStyle(GlassColor.textTertiary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
+            // The Chat app draws no line under the composer (Ron,
+            // 2026-12-08); the Gateway's chat keeps its disclosure.
+            if AppRole.current != .chat {
+                Text(composerTierDisclosure)
+                    .glassType(GlassTokens.TypeScale.caption)
+                    .foregroundStyle(GlassColor.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
+            }
         }
         .padding(.horizontal, GlassTokens.Space.s8)
         .padding(.top, GlassTokens.Space.s3)
@@ -180,64 +197,60 @@ struct ChatComposerView: View {
     }
 
     private var toolbarRow: some View {
-        HStack(spacing: GlassTokens.Space.s3) {
-            Button(action: pickAttachment) {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: "plus")
-                        .glassGlyph(11, weight: .semibold)
-                        .accessibilityHidden(true)
-                    Text(ChatWords.attach)
-                        .lineLimit(1)
-                }
-            }
-            .buttonStyle(GlassButtonStyle(.glass, size: .inline))
-            .disabled(isInputDisabled || store.isStreaming)
-            .accessibilityLabel(ChatWords.attachAccessibility)
-
-            Menu {
-                ForEach(Self.toolSlugs, id: \.self) { slug in
-                    let toolTitle = model.managedText(slug)
-                    Button(toolTitle) {
-                        onLaunchTool(slug)
+        HStack(spacing: compact ? GlassTokens.Space.s1 : GlassTokens.Space.s3) {
+            if AppRole.current == .chat {
+                // Icon only in the Chat app (Ron, 2026-12-08): a round "+",
+                // like the round button beside it; the words are its name.
+                GlassRoundButton(ChatWords.attachAccessibility, systemImage: "plus", small: true, action: pickAttachment)
+                    .disabled(isInputDisabled || store.isStreaming)
+            } else {
+                Button(action: pickAttachment) {
+                    HStack(spacing: GlassTokens.Space.s2) {
+                        Image(systemName: "plus")
+                            .glassGlyph(11, weight: .semibold)
+                            .accessibilityHidden(true)
+                        Text(ChatWords.attach)
+                            .lineLimit(1)
                     }
-                    .accessibilityLabel(ChatWords.launchToolLabel(tool: toolTitle))
                 }
-            } label: {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: "terminal")
-                        .glassGlyph(11, weight: .medium)
-                        .accessibilityHidden(true)
-                    Text(ChatWords.tools)
-                        .lineLimit(1)
-                }
-                .glassType(GlassTokens.TypeScale.label.weight(.semibold))
-                .foregroundStyle(GlassColor.textPrimary)
-                .padding(.horizontal, GlassTokens.Space.s5)
-                .frame(minHeight: GlassTokens.Size.controlLarge)
-                .glassSurface(.control, hover: GlassTokens.Color.controlHover)
+                .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                .disabled(isInputDisabled || store.isStreaming)
+                .accessibilityLabel(ChatWords.attachAccessibility)
             }
-            .menuStyle(.button)
-            .buttonStyle(GlassPressStyle())
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(ChatWords.toolsAccessibility)
 
-            Toggle(
-                ChatWords.collectTrace,
-                isOn: Binding(
-                    get: { store.isCollectTraceOn },
-                    set: { next in Task { await store.setCollectTrace(next) } })
-            )
-            .toggleStyle(GlassToggleStyle(.standard))
-            .glassType(GlassTokens.TypeScale.caption)
-            .foregroundStyle(GlassColor.textSecondary)
-            .disabled(collectTraceDisabled)
-            .accessibilityLabel(ChatWords.collectTraceAccessibility)
-            .helpIfAny(store.isTemporaryActive ? ChatWords.collectTraceDisabledTemporaryHint : ChatWords.collectTraceHint)
+            // The Chat app picks its model here (Private Chat reference),
+            // after its settings (Ron, 2026-12-09).
+            if AppRole.current == .chat {
+                composerSettingsButton
+                ChatModelPickerView(
+                    catalog: store.catalog,
+                    selectedModelId: store.activeModelId,
+                    activeDisplayName: store.activeModelDisplayName,
+                    activeTier: store.activeTier,
+                    isDisabled: store.isStreaming,
+                    onSelect: { store.selectModel($0) },
+                    onOpen: { Task { await store.loadModels(cacheOnly: true) } })
+            }
+
+            // The chat's own tools (#2379), after the model picker in the
+            // Chat app, whose settings button sits before it (Ron, 2026-12-09).
+            // The coding-tool launchers are gone (owner, 2026-12-07, #2378).
+            if AppRole.current == .chat {
+                toolsMenu
+            } else {
+                toolsMenu
+                collectTraceToggle
+                    .glassType(GlassTokens.TypeScale.caption)
+                    .foregroundStyle(GlassColor.textSecondary)
+            }
 
             Spacer(minLength: GlassTokens.Space.s3)
 
-            GlassStatusDot(ChatTierTone.dotStatus(tier: store.activeTier), size: GlassTokens.Size.dot)
+            // The model's tier dot. Not in the Chat app (Ron, 2026-12-08):
+            // its model picker, beside Attach, already leads with it.
+            if AppRole.current != .chat {
+                GlassStatusDot(ChatTierTone.dotStatus(tier: store.activeTier), size: GlassTokens.Size.dot)
+            }
 
             if store.isStreaming {
                 Button(action: { Task { await store.stopStreaming() } }) {
@@ -252,6 +265,22 @@ struct ChatComposerView: View {
                 .buttonStyle(GlassButtonStyle(.destructive, size: .inline))
                 .disabled(store.isStopping)
                 .accessibilityLabel(ChatWords.stopAccessibility)
+            } else if AppRole.current == .chat {
+                // The Chat app's Send is the arrow alone, with no container
+                // (Ron, 2026-12-09), in the accent; the words are its name.
+                Button {
+                    Task { await store.send() }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .glassGlyph(13, weight: .medium)
+                        .foregroundStyle(canSend ? GlassTokens.Color.controlSelected.color : GlassColor.textPrimary)
+                        .frame(width: GlassTokens.Size.control, height: GlassTokens.Size.control)
+                        .glassBareControl(in: Circle())
+                        .opacity(canSend ? 1 : GlassTokens.Opacity.disabled)
+                }
+                .buttonStyle(GlassPressStyle())
+                .disabled(!canSend)
+                .accessibilityLabel(ChatWords.sendAccessibility)
             } else {
                 Button {
                     Task { await store.send() }
@@ -271,9 +300,99 @@ struct ChatComposerView: View {
         }
     }
 
+    /// Collect trace, off by default. Its tooltip says what it does, or why
+    /// a temporary chat cannot.
+    private var collectTraceToggle: some View {
+        Toggle(
+            ChatWords.collectTrace,
+            isOn: Binding(
+                get: { store.isCollectTraceOn },
+                set: { next in Task { await store.setCollectTrace(next) } })
+        )
+        .toggleStyle(GlassToggleStyle(.standard))
+        .disabled(collectTraceDisabled)
+        .accessibilityLabel(ChatWords.collectTraceAccessibility)
+        .helpIfAny(store.isTemporaryActive ? ChatWords.collectTraceDisabledTemporaryHint : ChatWords.collectTraceHint)
+    }
+
+    /// The Chat app's composer settings (Ron, 2026-12-08): Collect trace
+    /// sits in this menu rather than in the row, which keeps room for the
+    /// model's name. Named with the core's "Settings"; the sliders, not the
+    /// gear, which opens the Settings window from the sidebar.
+    private var composerSettingsButton: some View {
+        GlassRoundButton(
+            MonitorWords.table?.settingsTitle ?? "",
+            systemImage: "slider.horizontal.3",
+            small: true,
+            action: { settingsOpen.toggle() })
+            // Above the button: the composer is at the window's foot. The
+            // system's own popover, with no glass card inside it (Ron,
+            // 2026-12-08), so the label takes the system's text colour; the
+            // popover closes itself on Escape.
+            .popover(isPresented: $settingsOpen, arrowEdge: .top) {
+                collectTraceToggle
+                    .glassType(GlassTokens.TypeScale.label)
+                    .foregroundStyle(.primary)
+                    .padding(GlassTokens.Space.s5)
+                    .fixedSize()
+            }
+    }
+
     private func pickAttachment() {
         for url in FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText]) {
             store.addAttachment(from: url)
+        }
+    }
+
+    @ViewBuilder
+    private var toolsMenu: some View {
+        if let list = store.toolList, !list.groups.isEmpty {
+            let activeCount = store.activeEnabledTools.count
+            Menu {
+                if !list.modelSupportsTools {
+                    Text(ChatWords.toolsModelUnsupported)
+                    Divider()
+                }
+                ForEach(list.groups) { group in
+                    let isOn = store.activeEnabledTools.contains(group.group)
+                    let title = ChatWords.toolGroupLabel(for: group.group)
+                    if group.ready {
+                        Button {
+                            Task { await store.setToolEnabled(group: group.group, enabled: !isOn) }
+                        } label: {
+                            if isOn {
+                                Label(title, systemImage: "checkmark")
+                            } else {
+                                Text(title)
+                            }
+                        }
+                        .disabled(!list.modelSupportsTools)
+                    } else if let hint = ChatWords.toolNeedsHint(for: group.needs) {
+                        Button {
+                            onOpenSettings()
+                        } label: {
+                            Text(verbatim: "\(title) \u{00b7} \(hint)")
+                        }
+                    }
+                }
+                Divider()
+                Text(ChatWords.toolsPrivacyNote)
+            } label: {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .glassGlyph(11, weight: .semibold)
+                        .accessibilityHidden(true)
+                    Text(activeCount > 0 ? "\(ChatWords.toolsMenuTitle) (\(activeCount))" : ChatWords.toolsMenuTitle)
+                        .lineLimit(1)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(isInputDisabled || store.isStreaming)
+            .accessibilityLabel(ChatWords.toolsMenuAccessibility)
+            .onAppear {
+                Task { await store.loadTools() }
+            }
         }
     }
 }

@@ -391,8 +391,7 @@ public static class DaemonProtocol
         /// </summary>
         public const string Lagged = "lagged";
 
-        // Gateway Chat's opt-in events, declared through tc_subscribe_with_accepts
-        // only while chat_main_experience is on (DaemonDataClient.swift:524-531).
+        // Gateway Chat's opt-in events, declared through tc_subscribe_with_accepts.
         public const string ChatStreamDelta = Chat.ChatMethods.StreamDelta;
         public const string ChatStreamDone = Chat.ChatMethods.StreamDone;
         public const string ChatStreamError = Chat.ChatMethods.StreamError;

@@ -18,8 +18,6 @@ enum ChatWords {
     static var returnToChatAccessibility: String { table?.returnToChatAccessibility ?? "" }
     static var openMonitor: String { table?.openMonitor ?? "" }
     static var openMonitorAccessibility: String { table?.openMonitorAccessibility ?? "" }
-    static var splitView: String { table?.splitView ?? "" }
-    static var splitViewAccessibility: String { table?.splitViewAccessibility ?? "" }
 
     // MARK: Sidebar
 
@@ -35,7 +33,15 @@ enum ChatWords {
     static var monitorPaused: String { table?.monitorPaused ?? "" }
     static var accountSignIn: String { table?.accountSignIn ?? "" }
     static var accountSettingsAccessibility: String { table?.accountSettingsAccessibility ?? "" }
+    static var accountBalanceTitle: String { table?.accountBalanceTitle ?? "" }
     static var unknownValue: String { table?.unknownValue ?? "" }
+
+    /// The account footer's title line: the core's balance title, or the unknown
+    /// value when the table has not decoded.
+    static var accountFooterTitle: String {
+        guard let title = table?.accountBalanceTitle, !title.isEmpty else { return unknownValue }
+        return title
+    }
 
     // MARK: Edge rail Chat peek
 
@@ -79,6 +85,20 @@ enum ChatWords {
     static var receiptGatewayOnlySummary: String { table?.receiptGatewayOnlySummary ?? "" }
     static var receiptPendingSummary: String { table?.receiptPendingSummary ?? "" }
     static var receiptUnverifiedSummary: String { table?.receiptUnverifiedSummary ?? "" }
+    static var receiptFailedSummary: String { table?.receiptFailedSummary ?? "" }
+    static var receiptSectionResponse: String { table?.receiptSectionResponse ?? "" }
+    static var receiptSectionHardware: String { table?.receiptSectionHardware ?? "" }
+    static var receiptTechnicalDetails: String { table?.receiptTechnicalDetails ?? "" }
+    static var receiptFieldScope: String { table?.receiptFieldScope ?? "" }
+    static var receiptScopeModelTee: String { table?.receiptScopeModelTee ?? "" }
+    static var receiptScopeGateway: String { table?.receiptScopeGateway ?? "" }
+    static var receiptFieldCompletionId: String { table?.receiptFieldCompletionId ?? "" }
+    static var receiptFieldSigningAlgo: String { table?.receiptFieldSigningAlgo ?? "" }
+    static var receiptFieldSigningAddress: String { table?.receiptFieldSigningAddress ?? "" }
+    static var receiptCopySigningAddressAccessibility: String { table?.receiptCopySigningAddressAccessibility ?? "" }
+    static var receiptFieldVerifiedAt: String { table?.receiptFieldVerifiedAt ?? "" }
+    static var receiptVerifyAgain: String { table?.receiptVerifyAgain ?? "" }
+    static var receiptVerifyAgainAccessibility: String { table?.receiptVerifyAgainAccessibility ?? "" }
     static var receiptFieldStatus: String { table?.receiptFieldStatus ?? "" }
     static var receiptFieldModel: String { table?.receiptFieldModel ?? "" }
     static var receiptFieldTier: String { table?.receiptFieldTier ?? "" }
@@ -100,8 +120,6 @@ enum ChatWords {
     static var composerAccessibility: String { table?.composerAccessibility ?? "" }
     static var attach: String { table?.attach ?? "" }
     static var attachAccessibility: String { table?.attachAccessibility ?? "" }
-    static var tools: String { table?.tools ?? "" }
-    static var toolsAccessibility: String { table?.toolsAccessibility ?? "" }
     static var collectTrace: String { table?.collectTrace ?? "" }
     static var collectTraceAccessibility: String { table?.collectTraceAccessibility ?? "" }
     static var collectTraceHint: String { table?.collectTraceHint ?? "" }
@@ -118,6 +136,28 @@ enum ChatWords {
     static var deleteConfirmTemporaryBody: String { table?.deleteConfirmTemporaryBody ?? "" }
     static var deleteConfirmAction: String { table?.deleteConfirmAction ?? "" }
     static var deleteConfirmCancel: String { table?.deleteConfirmCancel ?? "" }
+
+    // MARK: Chat tools
+
+    static var toolsMenuTitle: String { table?.toolsMenuTitle ?? "" }
+    static var toolsMenuAccessibility: String { table?.toolsMenuAccessibility ?? "" }
+    static var toolGroupFiles: String { table?.toolGroupFiles ?? "" }
+    static var toolGroupWeb: String { table?.toolGroupWeb ?? "" }
+    static var toolGroupGithub: String { table?.toolGroupGithub ?? "" }
+    static var toolsNeedsFolder: String { table?.toolsNeedsFolder ?? "" }
+    static var toolsNeedsBraveKey: String { table?.toolsNeedsBraveKey ?? "" }
+    static var toolsNeedsGithubToken: String { table?.toolsNeedsGithubToken ?? "" }
+    static var toolsModelUnsupported: String { table?.toolsModelUnsupported ?? "" }
+    static var approvalAllow: String { table?.approvalAllow ?? "" }
+    static var approvalAllowForChat: String { table?.approvalAllowForChat ?? "" }
+    static var approvalDeny: String { table?.approvalDeny ?? "" }
+    static var approvalDenyReasonPlaceholder: String { table?.approvalDenyReasonPlaceholder ?? "" }
+    static var toolsPrivacyNote: String { table?.toolsPrivacyNote ?? "" }
+    static var settingsBraveKeyHelp: String { table?.settingsBraveKeyHelp ?? "" }
+    static var settingsGithubTokenHelp: String { table?.settingsGithubTokenHelp ?? "" }
+    static var settingsCredentialPlaceholder: String { table?.settingsCredentialPlaceholder ?? "" }
+    static var settingsSave: String { table?.settingsSave ?? "" }
+    static var settingsAddFolder: String { table?.settingsAddFolder ?? "" }
 
     // MARK: Parameterized helpers
 
@@ -175,12 +215,32 @@ enum ChatWords {
         table?.inspectReceiptLabel(proof: proof, model: model) ?? ""
     }
 
-    static func launchToolLabel(tool: String) -> String {
-        table?.launchToolLabel(tool: tool) ?? ""
-    }
-
     static func errorMessage(for label: String?) -> String {
         table?.errorMessage(for: label) ?? ""
+    }
+
+    static func toolGroupLabel(for group: String) -> String {
+        table?.toolGroupLabel(for: group) ?? ""
+    }
+
+    static func toolNeedsHint(for needs: String?) -> String? {
+        table?.toolNeedsHint(for: needs)
+    }
+
+    static func toolLineText(tool: String, outcome: String?) -> String {
+        table?.toolLineText(tool: tool, outcome: outcome) ?? ""
+    }
+
+    static func approvalTitleText(tool: String, target: String?) -> String {
+        table?.approvalTitleText(tool: tool, target: target) ?? ""
+    }
+
+    static func signatureScopeLabel(for signatureKind: String?) -> String? {
+        table?.signatureScopeLabel(for: signatureKind)
+    }
+
+    static func earlierRoundsHeading(count: Int) -> String {
+        table?.earlierRoundsHeading(count: count) ?? ""
     }
 }
 

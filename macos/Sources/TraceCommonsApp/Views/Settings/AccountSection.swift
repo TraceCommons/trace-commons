@@ -142,6 +142,8 @@ struct AccountSection: View {
 /// #1912's "Set up again" behind its confirmation. Sign out is drawn while
 /// there is something to sign out of: an account session or a NEAR AI login.
 struct AccountLeaveCard: View {
+    /// Off in the Chat app, which has no first run to open.
+    var offersSetUpAgain = true
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var change = AccountLoginChangeModel.shared
 
@@ -151,7 +153,7 @@ struct AccountLeaveCard: View {
     }
 
     private var showsSetUpAgain: Bool {
-        SetUpAgainSurface.showsInAccountSection(
+        offersSetUpAgain && SetUpAgainSurface.showsInAccountSection(
             loggedIn: model.status.loggedIn, needsAttention: model.accountAttention != nil)
             && model.setUpAgainCopy != nil
     }
@@ -181,7 +183,9 @@ struct AccountLeaveCard: View {
                     }
                     // Clear this computer's sign-in and start over (owner,
                     // 2026-11-04), behind the attention block's confirmation.
-                    SetUpAgainControl()
+                    if offersSetUpAgain {
+                        SetUpAgainControl()
+                    }
                 }
             }
             .task { if model.accountSession == .unread { model.refreshAccountSession() } }

@@ -87,7 +87,7 @@ final class WindowResizeLoopTests: XCTestCase {
         let visible = CGRect(x: 0, y: 0, width: 3000, height: 1000)
         let old = CGRect(x: 100, y: 200, width: GlassPaneLayout.windowWidth(showsMap: true, showsInspector: false),
                          height: 700)
-        let pane = GlassPaneLayout.inspectorWidth + GlassTokens.Space.paneGap
+        let pane = GlassPaneLayout.inspectorWidth + GlassFramedWindow.inset
         let mapOnly = GlassPaneLayout.Visibility(map: true, inspector: false)
         let both = GlassPaneLayout.Visibility(map: true, inspector: true)
         let opened = GlassPaneLayout.windowFrame(
@@ -123,9 +123,9 @@ final class WindowResizeLoopTests: XCTestCase {
         XCTAssertEqual(withMap.maxX, screen.maxX)
         XCTAssertEqual(withMap.minX, flush.minX - (withMap.width - flush.width))
         let withBoth = step(withMap, mapOnly, both)
-        XCTAssertEqual(withBoth.width, withMap.width + GlassPaneLayout.inspectorWidth + GlassTokens.Space.paneGap)
+        XCTAssertEqual(withBoth.width, withMap.width + GlassPaneLayout.inspectorWidth + GlassFramedWindow.inset)
         XCTAssertEqual(withBoth.maxX, screen.maxX)
-        XCTAssertEqual(withBoth.minX, withMap.minX - GlassPaneLayout.inspectorWidth - GlassTokens.Space.paneGap)
+        XCTAssertEqual(withBoth.minX, withMap.minX - GlassPaneLayout.inspectorWidth - GlassFramedWindow.inset)
         let inspectorClosed = step(withBoth, both, mapOnly)
         XCTAssertEqual(inspectorClosed.minX, withBoth.minX)
         XCTAssertEqual(inspectorClosed.width, withMap.width)
@@ -236,9 +236,11 @@ final class WindowResizeLoopTests: XCTestCase {
             WindowBreadcrumb.Scene.allCases.map(\.label),
             ["chat", "monitor", "menu-bar panel", "settings", "first run", "edge rail"])
         let app = try Self.text(Self.appSource)
-        for scene in [".windowBreadcrumb(.chat)", ".windowBreadcrumb(.monitor)", ".windowBreadcrumb(.settings)", ".windowBreadcrumb(.firstRun)"] {
+        for scene in [".windowBreadcrumb(.monitor)", ".windowBreadcrumb(.settings)", ".windowBreadcrumb(.firstRun)"] {
             XCTAssertTrue(app.contains(scene), scene)
         }
+        // The chat window is the Chat app's alone (Ron, 2026-12-09).
+        XCTAssertTrue(try Self.text("TraceCommonsApp/Suite/SuiteApps.swift").contains(".windowBreadcrumb(.chat)"))
         XCTAssertTrue(try Self.text(Self.panelSource).contains(".windowBreadcrumb(.menuBarPanel)"))
         XCTAssertTrue(try Self.text(Self.railSource).contains(".windowBreadcrumb(.edgeRail)"))
     }

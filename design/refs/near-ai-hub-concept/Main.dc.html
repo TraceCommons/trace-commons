@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEAR AI Apps Manager on the desktop</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/nearai/tokens.css">
+<link rel="stylesheet" href="ds/nearai/near-ai.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.hb-ico{width:var(--space-16);height:var(--space-16);flex:none}
+.hb-tile svg{width:var(--space-16);height:var(--space-16)}
+.hb-menurow{display:flex;align-items:center;justify-content:space-between;min-height:var(--size-control-large);padding:0 var(--space-8);border:0;border-radius:var(--radius-tile);background:transparent;color:var(--text-primary);text-align:left;cursor:pointer;width:100%}
+.hb-menurow:hover{background:var(--menu-hover)}
+.hb-dock{width:var(--space-48);height:var(--space-48);border:0;border-radius:var(--radius-card-quiet);display:grid;place-items:center;background:var(--brand-tile);color:var(--brand-paper);cursor:pointer;position:relative}
+.hb-dock svg{width:var(--space-24);height:var(--space-24)}
+.hb-dock[aria-current="true"]::after{content:"";position:absolute;bottom:calc(-1 * var(--space-6));width:var(--space-4);height:var(--space-4);border-radius:50%;background:var(--text-primary)}
+.hb-app{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-12)}
+.hb-appicon{flex:none;width:var(--space-32);height:var(--space-32);border-radius:var(--radius-control);display:grid;place-items:center;background:var(--neutral-tint);color:var(--text-primary)}
+.hb-appicon svg{width:var(--space-16);height:var(--space-16)}
+.hb-qr{flex-basis:100%;display:flex;align-items:center;gap:var(--space-12);padding-top:var(--space-4)}
+</style>
+</helmet>
+<div class="nr-scene nr-compact" data-theme="{{theme}}" style="position: relative; width: 1440px; height: 900px; overflow: hidden; font-family: var(--font-apple); color: var(--text-primary)">
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+<path id="nMark" fill="currentColor" d="M292.106 82.1357C283.445 82.1357 275.379 86.5848 270.847 93.9047L221.912 165.811C220.318 168.188 220.971 171.382 223.353 172.96C225.292 174.234 227.866 174.082 229.633 172.58L277.799 131.227C278.605 130.504 279.834 130.581 280.545 131.379C280.872 131.74 281.044 132.216 281.044 132.691V262.169C281.044 263.233 280.18 264.089 279.085 264.089C278.509 264.089 277.952 263.842 277.587 263.404L132.014 90.8817C127.271 85.3489 120.318 82.1548 112.982 82.1357H107.893C94.1229 82.1357 82.9648 93.1822 82.9648 106.814V289.167C82.9648 302.799 94.1229 313.846 107.893 313.846C116.554 313.846 124.62 309.397 129.153 302.077L178.087 230.17C179.681 227.793 179.028 224.599 176.646 223.021C174.707 221.747 172.133 221.899 170.366 223.401L122.2 264.754C121.394 265.477 120.165 265.401 119.454 264.602C119.128 264.241 118.955 263.766 118.955 263.29V133.775C118.955 132.71 119.819 131.854 120.914 131.854C121.49 131.854 122.047 132.102 122.412 132.539L267.966 305.1C272.709 310.632 279.662 313.827 286.998 313.846H292.087C305.857 313.846 317.034 302.799 317.034 289.167V106.833C317.034 93.2012 305.876 82.1548 292.106 82.1548V82.1357Z"></path>
+<g id="gear" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><circle cx="8" cy="8" r="2.2"></circle><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"></path></g>
+<g id="close" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></g>
+<g id="power" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2v5.5"></path><path d="M4.6 4.2a5 5 0 1 0 6.8 0"></path></g>
+<g id="send" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5v-9M4 7.5l4-4 4 4"></path></g>
+<g id="check" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5l3 3 6-7"></path></g>
+<g id="bubble" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15A2.5 2.5 0 0 1 5 12.5z"></path></g>
+<g id="gateway" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 7h14M12 7v10"></path><circle cx="5" cy="7" r="2" fill="currentColor"></circle><circle cx="12" cy="7" r="2" fill="currentColor"></circle><circle cx="19" cy="7" r="2" fill="currentColor"></circle><circle cx="12" cy="18" r="2" fill="currentColor"></circle></g>
+<g id="bar" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"></rect><path d="M3.5 9h17M16 13v3"></path></g>
+<g id="cog" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"></circle><path d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4M6 6l1.7 1.7M16.3 16.3 18 18M6 18l1.7-1.7M16.3 7.7 18 6"></path></g>
+<g id="mic" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3.5" width="6" height="10" rx="3"></rect><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3"></path></g>
+<g id="phone" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5"></rect><path d="M11 18h2"></path></g>
+<g id="market" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9.5 6 4.5h12l1.5 5M5.5 10.5V19a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-8.5M4.5 9.5a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"></path></g>
+<g id="chart" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16M7 16v-4M12 16V7M17 16v-6"></path></g>
+<g id="cloud" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7.5 18a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.5A3.3 3.3 0 0 1 17 18z"></path></g>
+</defs></svg>
+
+<!-- Menu bar -->
+<div class="mac-body" style="position: absolute; inset: 0 0 auto 0; height: var(--space-24); display: flex; align-items: center; gap: var(--space-16); padding: 0 var(--space-12); background: var(--pane-base); z-index: var(--z-sticky)">
+<svg viewBox="82.96 82.13 234.08 231.72" style="width: var(--space-14); height: var(--space-14)" aria-hidden="true"><use href="#nMark"></use></svg>
+<span class="mac-body-strong">NEAR AI Apps Manager</span><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span>
+<span style="flex: 1"></span>
+<button type="button" onClick="{{ togglePanel }}" aria-expanded="{{ panelOpen }}" aria-label="NEAR AI menu" style="display: inline-flex; align-items: center; height: calc(var(--space-20) + var(--space-2)); padding: 0 var(--space-6); border: 0; border-radius: var(--radius-tile); background: {{ statusFill }}; color: inherit; cursor: pointer">
+<span class="nr-status-item"><svg class="nr-status-item__mark" viewBox="82.96 82.13 234.08 231.72" aria-hidden="true"><use href="#nMark"></use></svg>
+<sc-if value="{{ gwInstalled }}" hint-placeholder-val="{{ false }}"><svg class="nr-status-item__graph" viewBox="0 0 17 17" aria-hidden="true"><rect class="nr-status-item__axis" x="0" y="8" width="17" height="1"></rect><rect class="nr-status-item__verified" x="0" y="6" width="1" height="2"></rect><rect class="nr-status-item__calls" x="0" y="9" width="1" height="1"></rect><rect class="nr-status-item__verified" x="3" y="4" width="1" height="4"></rect><rect class="nr-status-item__calls" x="3" y="9" width="1" height="2"></rect><rect class="nr-status-item__verified" x="6" y="1" width="1" height="7"></rect><rect class="nr-status-item__calls" x="6" y="9" width="1" height="5"></rect><rect class="nr-status-item__verified" x="9" y="2" width="1" height="6"></rect><rect class="nr-status-item__calls" x="9" y="9" width="1" height="3"></rect><rect class="nr-status-item__verified" x="12" y="5" width="1" height="3"></rect><rect class="nr-status-item__calls" x="12" y="9" width="1" height="2"></rect><rect class="nr-status-item__verified" x="15" y="3" width="1" height="5"></rect><rect class="nr-status-item__calls" x="15" y="9" width="1" height="4"></rect></svg></sc-if>
+</span></button>
+<span>Mon 7 Dec 10:00</span>
+</div>
+
+<!-- Apps Manager window: one window, an inset panel on the left, app cards on the right -->
+<section class="nr-pane" aria-label="NEAR AI Apps Manager" style="position: absolute; top: var(--space-48); left: var(--space-64); width: 900px; height: 740px; display: flex; gap: var(--space-24)">
+<aside class="nr-card" aria-label="Account" style="width: var(--size-modal-nav); flex: none; display: flex; flex-direction: column; gap: var(--space-8)">
+<span class="nr-toolbar__window-controls" aria-hidden="true"><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span></span>
+<div style="margin-top: var(--space-16); display: flex; flex-direction: column; gap: var(--space-6)"><img class="nr-logo nr-logo--for-light" src="/_blob/08158dd1ba3e0dbfeba8de92714085ea" alt="NEAR AI"><img class="nr-logo nr-logo--for-dark" src="/_blob/9e7dc634db30f4b2ee08a417713121ad" alt="NEAR AI"><span class="mac-label nr-text-secondary">Apps Manager</span></div>
+<span style="flex: 1"></span>
+<hr class="nr-hairline" style="width: 100%">
+<span class="mac-label">sample@near.ai</span>
+<a class="nr-button nr-button--link mac-label" href="Settings.dc.html" style="align-self: flex-start">Settings</a>
+<button class="nr-button nr-button--link mac-label" type="button" style="align-self: flex-start">Profile</button>
+<span class="mac-caption nr-text-tertiary">Version 1.0.0 · Sample data</span>
+</aside>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-16) var(--space-12) var(--space-4) 0">
+<div style="display: flex; flex-direction: column; gap: var(--space-4)">
+<h1 class="mac-display" style="margin: 0">Welcome back</h1>
+<span class="mac-body nr-text-secondary">Your NEAR AI apps in one place.</span>
+</div>
+<div style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--card-gap)">
+<div class="mac-eyebrow nr-upper nr-text-tertiary">On this Mac</div>
+<article class="nr-card hb-app"><span class="hb-appicon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#bubble"></use></svg></span><div class="nr-card__heading" style="flex: 1"><div class="nr-card__title mac-body-strong">Chat</div><div class="nr-card__sub mac-caption">Answered by Private AI, with proof on every reply.</div></div><div class="nr-card__accessory"><a class="nr-button nr-button--glass mac-label" href="Chat.dc.html">Open</a></div></article>
+<article class="nr-card hb-app"><span class="hb-appicon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#bar"></use></svg></span><div class="nr-card__heading" style="flex: 1"><div class="nr-card__title mac-body-strong">Menu bar and edge rail</div><div class="nr-card__sub mac-caption">Ask a question or open an app from anywhere.</div></div><div class="nr-card__accessory"><span class="nr-status-label mac-label"><span class="nr-status-label__dot nr-status-label__dot--positive"></span><span class="nr-status-label__text">On</span></span></div></article>
+<sc-if value="{{ gwInstalled }}" hint-placeholder-val="{{ false }}"><article class="nr-card hb-app"><span class="hb-appicon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#gateway"></use></svg></span><div class="nr-card__heading" style="flex: 1"><div class="nr-card__title mac-body-strong">Gateway</div><div class="nr-card__sub mac-caption">No tools connected yet.</div></div><div class="nr-card__accessory"><a class="nr-button nr-button--glass mac-label" href="Gateway.dc.html">Open</a></div></article></sc-if>
+<div class="mac-eyebrow nr-upper nr-text-tertiary" style="margin-top: var(--space-8)">More apps</div>
+<sc-for list="{{ apps }}" as="app" hint-placeholder-count="6">
+<article class="nr-card hb-app"><span class="hb-appicon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="{{ app.glyph }}"></use></svg></span><div class="nr-card__heading" style="flex: 1"><div class="nr-card__title mac-body-strong">{{ app.name }}</div><div class="nr-card__sub mac-caption">{{ app.blurb }}</div></div><div class="nr-card__accessory"><span class="mac-caption nr-text-secondary">{{ app.state }}</span><sc-if value="{{ app.partner }}" hint-placeholder-val="{{ false }}"><span class="nr-tag mac-micro">Partner</span></sc-if><sc-if value="{{ app.hasQr }}" hint-placeholder-val="{{ false }}"><button class="nr-button nr-button--glass mac-label" type="button" aria-expanded="{{ app.qrOpen }}" onClick="{{ app.toggleQr }}">QR code</button></sc-if><sc-if value="{{ app.hasAction }}" hint-placeholder-val="{{ true }}"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ app.act }}">{{ app.action }}</button></sc-if></div>
+<sc-if value="{{ app.qrShown }}" hint-placeholder-val="{{ false }}"><div class="hb-qr"><svg viewBox="0 0 21 21" role="img" aria-label="QR code, sample" shape-rendering="crispEdges" style="width: var(--space-64); height: var(--space-64); flex: none; padding: var(--space-6); border-radius: var(--radius-tile); background: var(--brand-paper); color: var(--brand-ink)"><path fill="currentColor" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM9 0h1v2H9zM11 1h2v1h-2zM9 4h2v1H9zM12 3h1v3h-1zM8 6h1v2H8zM10 7h3v1h-3zM0 9h2v1H0zM3 8h1v3H3zM5 10h3v1H5zM9 9h2v2H9zM12 10h1v2h-1zM14 8h2v1h-2zM17 9h1v2h-1zM19 8h2v1h-2zM19 11h1v2h-1zM8 12h2v1H8zM10 14h1v3h-1zM12 13h3v1h-3zM8 16h1v3H8zM9 19h3v1H9zM13 16h2v2h-2zM16 14h1v2h-1zM18 15h3v1h-3zM16 18h2v1h-2zM19 18h1v3h-1zM14 20h3v1h-3z"></path></svg><span class="mac-caption nr-text-secondary">Scan with your phone's camera. Sample code in this prototype.</span></div></sc-if>
+</article>
+</sc-for>
+<span class="mac-caption nr-text-tertiary">Partner apps install and sign in on their own. Sites open in your browser.</span>
+</div>
+</div>
+</section>
+
+<!-- Menu bar panel -->
+<sc-if value="{{ panelOpen }}" hint-placeholder-val="{{ true }}">
+<div class="nr-floating" aria-label="NEAR AI menu bar panel" style="position: absolute; top: calc(var(--space-24) + var(--space-4)); right: calc(var(--space-64) + var(--space-20)); width: 285px; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-8); z-index: var(--z-floating)">
+<div style="display: flex; align-items: center; gap: var(--space-4)"><span style="margin-right: auto"><img class="nr-logo nr-logo--for-light" src="/_blob/08158dd1ba3e0dbfeba8de92714085ea" alt="NEAR AI" style="height: var(--space-16)"><img class="nr-logo nr-logo--for-dark" src="/_blob/9e7dc634db30f4b2ee08a417713121ad" alt="NEAR AI" style="height: var(--space-16)"></span>
+<a class="nr-icon-button" href="Settings.dc.html" aria-label="Settings" title="Settings"><svg class="hb-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#gear"></use></svg></a>
+<button class="nr-icon-button" type="button" aria-label="Quit" title="Quit"><svg class="hb-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#power"></use></svg></button></div>
+<div class="nr-card nr-stack"><div class="nr-spread"><span class="mac-body-strong">Chat</span><a class="nr-button nr-button--link mac-label" href="Chat.dc.html">Open</a></div>
+<div class="nr-prompt-composer"><div class="nr-prompt-composer__box"><textarea class="nr-prompt-composer__input mac-body" rows="1" aria-label="Message Private AI" placeholder="Ask Private AI"></textarea><div class="nr-prompt-composer__bar"><div class="nr-prompt-composer__trail"><a class="nr-prompt-composer__send" href="Chat.dc.html" aria-label="Send"><svg class="nr-prompt-composer__glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="#send"></use></svg></a></div></div></div></div></div>
+<sc-if value="{{ gwInstalled }}" hint-placeholder-val="{{ false }}"><div class="nr-card nr-stack"><div class="nr-spread"><span class="mac-body-strong">Gateway</span><a class="nr-button nr-button--link mac-label" href="Gateway.dc.html">Open</a></div><span class="nr-status-label mac-label"><span class="nr-status-label__dot nr-status-label__dot--neutral"></span><span class="nr-status-label__text">Off · no tools connected</span></span></div></sc-if>
+<sc-if value="{{ gwMissing }}" hint-placeholder-val="{{ true }}"><div class="nr-card nr-card--quiet" style="display: flex; align-items: center; gap: var(--space-8)"><span style="flex: 1"><span class="mac-body">Gateway</span><br><span class="mac-caption nr-text-secondary">{{ gwLine }}</span></span><sc-if value="{{ gwNone }}" hint-placeholder-val="{{ true }}"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ install }}">Install</button></sc-if></div></sc-if>
+<div style="display: flex; flex-direction: column">
+<button class="hb-menurow mac-body" type="button" onClick="{{ togglePanel }}">Open Apps Manager</button>
+<button class="hb-menurow mac-body" type="button" style="box-shadow: 0 -1px 0 var(--hairline)">Check for updates</button>
+</div>
+</div>
+</sc-if>
+
+<!-- Edge rail -->
+<div style="position: absolute; right: 0; top: 462px; transform: translateY(-50%); display: flex; align-items: center; z-index: var(--z-floating)">
+<sc-if value="{{ railClosed }}" hint-placeholder-val="{{ true }}"><button type="button" class="nr-edge-rail__zone" aria-label="Open the edge rail" onClick="{{ openRail }}" style="border: 0; background: transparent; padding: 0; width: var(--space-16); cursor: pointer"><span class="nr-edge-rail__handle" aria-hidden="true"></span></button></sc-if>
+<sc-if value="{{ railOpen }}" hint-placeholder-val="{{ false }}">
+<div class="nr-edge-rail">
+<section class="nr-edge-rail__peek nr-pane" aria-label="Peek">
+<div class="nr-edge-rail__head"><h2 class="nr-edge-rail__title mac-heading">{{ peekTitle }}</h2><a class="nr-icon-button" href="Settings.dc.html" aria-label="Settings"><svg class="hb-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#gear"></use></svg></a><button class="nr-icon-button" type="button" aria-label="Close" onClick="{{ closeRail }}"><svg class="hb-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#close"></use></svg></button></div>
+<sc-if value="{{ peekChat }}" hint-placeholder-val="{{ true }}">
+<div class="nr-message-thread" role="log">
+<article class="nr-message nr-message--user"><div class="nr-card nr-message__bubble mac-body">Summarize the three open questions from yesterday's review.</div></article>
+<article class="nr-message nr-message--headless"><div class="nr-message__body mac-body"><p>Which screen opens after install, what the button that connects every tool is called, and whether traces stay in the main tabs.</p></div><footer class="nr-message__foot"><span class="nr-proof-tag-group"><span class="nr-proof-tag nr-proof-tag--verified mac-micro"><svg class="hb-ico" viewBox="0 0 16 16" aria-hidden="true"><use href="#check"></use></svg>Verified</span></span><span class="mac-caption nr-tabular">1.8 s</span></footer></article>
+</div>
+<div class="nr-prompt-composer"><div class="nr-prompt-composer__box"><textarea class="nr-prompt-composer__input mac-body" rows="1" aria-label="Message Private AI" placeholder="Ask Private AI"></textarea><div class="nr-prompt-composer__bar"><div class="nr-prompt-composer__trail"><a class="nr-prompt-composer__send" href="Chat.dc.html" aria-label="Send"><svg class="nr-prompt-composer__glyph" viewBox="0 0 16 16" aria-hidden="true"><use href="#send"></use></svg></a></div></div></div></div>
+</sc-if>
+<sc-if value="{{ peekGw }}" hint-placeholder-val="{{ false }}">
+<span class="nr-status-label mac-label"><span class="nr-status-label__dot nr-status-label__dot--neutral"></span><span class="nr-status-label__text">Off · no tools connected</span></span>
+<div class="nr-card nr-card--quiet mac-body nr-text-secondary">Connect a coding tool in Gateway and it shows here, with a switch for each.</div>
+</sc-if>
+</section>
+<nav class="nr-edge-rail__rail nr-pane" aria-label="Edge rail">
+<button class="nr-edge-rail__tile" type="button" aria-label="Chat" title="Chat" aria-current="{{ chatCur }}" onClick="{{ tileChat }}"><svg class="nr-edge-rail__glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#bubble"></use></svg></button>
+<sc-if value="{{ gwInstalled }}" hint-placeholder-val="{{ false }}"><button class="nr-edge-rail__tile" type="button" aria-label="Gateway" title="Gateway" aria-current="{{ gwCur }}" onClick="{{ tileGw }}"><svg class="nr-edge-rail__glyph" viewBox="0 0 24 24" aria-hidden="true"><use href="#gateway"></use></svg></button></sc-if>
+<span class="nr-edge-rail__rule" aria-hidden="true"></span>
+<button class="nr-edge-rail__tile nr-edge-rail__app" type="button" aria-label="Open Apps Manager" title="Open Apps Manager" onClick="{{ closeRail }}"><svg class="nr-edge-rail__glyph" viewBox="82.96 82.13 234.08 231.72" aria-hidden="true"><use href="#nMark"></use></svg></button>
+</nav>
+</div>
+</sc-if>
+</div>
+
+<!-- Dock -->
+<nav class="nr-pane" aria-label="Dock" style="position: absolute; left: 50%; bottom: var(--space-12); transform: translateX(-50%); display: flex; gap: var(--space-8); padding: var(--space-8); z-index: var(--z-floating)">
+<button class="hb-dock" type="button" aria-label="NEAR AI Apps Manager" title="NEAR AI Apps Manager" aria-current="true"><svg viewBox="82.96 82.13 234.08 231.72" aria-hidden="true"><use href="#nMark"></use></svg></button>
+<a class="hb-dock" href="Chat.dc.html" aria-label="NEAR AI Chat" title="NEAR AI Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#bubble"></use></svg></a>
+<sc-if value="{{ gwInstalled }}" hint-placeholder-val="{{ false }}"><a class="hb-dock" href="Gateway.dc.html" aria-label="NEAR AI Gateway" title="NEAR AI Gateway"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#gateway"></use></svg></a></sc-if>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["gateway-dark","gateway-light"],"default":"gateway-dark"},"gatewayInstalled":{"editor":"boolean","default":false},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { panel: true, rail: false, tile: 'chat', gw: null, sent: false, rec: 'none', qr: false };
+  renderVals() {
+    const s = this.state;
+    const theme = this.props.theme ?? 'gateway-dark';
+    const gw = s.gw ?? (this.props.gatewayInstalled ? 'installed' : 'none');
+    const installed = gw === 'installed';
+    const install = () => {
+      this.setState({ gw: 'installing' });
+      setTimeout(() => this.setState({ gw: 'installed' }), 1600);
+    };
+    const recInstall = () => {
+      if (s.rec !== 'none') return;
+      this.setState({ rec: 'installing' });
+      setTimeout(() => this.setState({ rec: 'installed' }), 1600);
+    };
+    const apps = [
+      { id: 'gw', show: !installed, glyph: '#gateway', name: 'Gateway', blurb: 'Connect coding tools to Private AI and share the traces you choose.',
+        action: 'Install', hasAction: gw === 'none', state: gw === 'installing' ? 'Installing' : '', act: install },
+      { id: 'rec', glyph: '#mic', name: 'Recordless', partner: true, blurb: 'Meeting notes for your Mac, recorded and summarized on private models.',
+        action: s.rec === 'installed' ? 'Open' : 'Install', hasAction: s.rec !== 'installing', state: s.rec === 'installing' ? 'Installing' : '', act: recInstall },
+      { id: 'phone', glyph: '#phone', name: 'NEAR AI for iPhone', blurb: 'Chat on your phone. Scan the code or send yourself the link.',
+        action: 'Send link', hasAction: true, state: s.sent ? 'Link copied' : '', act: () => this.setState({ sent: true }),
+        hasQr: true, qrOpen: s.qr ? 'true' : 'false', qrShown: s.qr, toggleQr: () => this.setState({ qr: !s.qr }) },
+      { id: 'market', glyph: '#market', name: 'Agent Market', partner: true, blurb: 'Hire an agent for a task. Your payment is held until you accept the work.',
+        action: 'Open', hasAction: true, state: '', act: () => {} },
+      { id: 'fin', glyph: '#chart', name: 'Financial Agent', blurb: '[One-line description to come]',
+        action: 'Open', hasAction: true, state: '', act: () => {} },
+      { id: 'cloud', glyph: '#cloud', name: 'NEAR AI Cloud', blurb: 'API keys, credit and usage for Private AI.',
+        action: 'Open', hasAction: true, state: '', act: () => {} }
+    ].filter((x) => x.show !== false);
+    return {
+      theme,
+      logo: theme === 'gateway-light' ? 'ds/nearai/logos/near-ai-primary-color.svg' : 'ds/nearai/logos/near-ai-primary-white-color.svg',
+      panelOpen: s.panel, statusFill: s.panel ? 'var(--control-hover)' : 'transparent',
+      railOpen: s.rail, railClosed: !s.rail,
+      gwNone: gw === 'none', gwInstalling: gw === 'installing', gwInstalled: installed, gwMissing: !installed,
+      gwLine: gw === 'installing' ? 'Installing' : 'Coding tools and traces',
+      peekChat: s.tile === 'chat' || !installed, peekGw: s.tile === 'gw' && installed,
+      peekTitle: s.tile === 'gw' && installed ? 'Gateway' : 'Chat',
+      chatCur: s.tile === 'chat' || !installed ? 'true' : null, gwCur: s.tile === 'gw' && installed ? 'true' : null,
+      apps, install,
+      togglePanel: () => this.setState({ panel: !s.panel, rail: false }),
+      openRail: () => this.setState({ rail: true, panel: false }),
+      closeRail: () => this.setState({ rail: false }),
+      tileChat: () => this.setState({ tile: 'chat' }),
+      tileGw: () => this.setState({ tile: 'gw' })
+    };
+  }
+}
+</script>
+</body>
+</html>

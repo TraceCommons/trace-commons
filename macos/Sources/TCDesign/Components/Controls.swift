@@ -258,6 +258,15 @@ private struct GlassButtonBody: View {
 public enum GlassIcon: Sendable, Equatable {
     case symbol(String)
     case glyph(GlassGlyph)
+    /// A chat bubble drawn with a dashed outline: a temporary chat (fork;
+    /// Ron, 2026-12-08). No SF Symbol draws one.
+    case temporaryChat
+    /// A window with a sidebar, in outline: a rounded frame and its divider,
+    /// without the SF Symbol's rows of detail (fork; Ron, 2026-12-09).
+    case sidebar
+    /// The temporary chat's bubble with a whole outline and a plus in it: a
+    /// new chat (fork; Ron, 2026-12-09).
+    case newChat
 }
 
 /// The icon inside an icon-only control: an SF Symbol at `symbolSize`, or a
@@ -271,6 +280,11 @@ private struct GlassIconView: View {
         switch icon {
         case let .symbol(name): Image(systemName: name).glassGlyph(symbolSize, weight: weight)
         case let .glyph(glyph): GlassGlyphView(glyph)
+        case .temporaryChat: GlassTemporaryChatGlyph(side: symbolSize + 2)
+        // Drawn on 16 units, wider than tall; at +4 it stands as tall as
+        // the symbols beside it.
+        case .sidebar: GlassSidebarGlyph(side: symbolSize + 4)
+        case .newChat: GlassNewChatGlyph(side: symbolSize + 4)
         }
     }
 }
@@ -295,7 +309,58 @@ public struct GlassRoundButton: View {
     private let opticalOffset: CGSize
     private let symbolRotation: Angle
     private let action: () -> Void
+    @Environment(\.glassBareControls) private var bare
 
+    /// The glyph's size at each button size.
+    static func symbolSize(small: Bool) -> CGFloat { small ? 11 : 13 }
+
+    public var body: some View {
+        let side = small ? GlassTokens.Size.control : GlassTokens.Size.controlLarge
+        let scale = Self.symbolSize(small: small) / Self.symbolSize(small: false)
+        Button(action: action) {
+            let glyph = GlassIconView(icon: icon, symbolSize: Self.symbolSize(small: small), weight: .medium)
+                .rotationEffect(symbolRotation)
+                .offset(x: opticalOffset.width * scale, y: opticalOffset.height * scale)
+            if bare {
+                glyph
+                    .foregroundStyle(isOn == true ? GlassTokens.Color.controlSelected.color : GlassColor.textPrimary)
+                    .frame(width: side, height: side)
+                    .glassBareControl(in: Circle())
+            } else {
+                glyph
+                    .foregroundStyle(Self.onGlyph(isOn: isOn)?.color ?? GlassColor.textPrimary)
+                    .frame(width: side, height: side)
+                    .background(Circle().fill(Self.fill(isOn: isOn)?.color ?? .clear))
+                    .glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
+            }
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(Self.traits(isOn: isOn))
+        .help(help ?? label)
+    }
+}
+
+public extension EnvironmentValues {
+    /// Round buttons drawn as their icon alone, with no fill at rest (the
+    /// Chat app; Ron, 2026-12-09). A toggle that is on takes the accent as
+    /// its ink instead of the selected fill.
+    @Entry var glassBareControls: Bool = false
+}
+
+public extension View {
+    /// A control with no container: nothing at rest, the control hover in
+    /// `shape` under the pointer, and the press wash.
+    func glassBareControl<S: Shape>(in shape: S) -> some View {
+        glassPressedWash(shape)
+            .glassHover(GlassTokens.Color.controlHover, in: shape)
+            .contentShape(shape)
+    }
+}
+
+/// A round button's initializers and its toggle state (`isOn`),
+/// kept apart so the button's own body reads first.
+extension GlassRoundButton {
     init(
         _ label: String, icon: GlassIcon, small: Bool, opticalOffset: CGSize, symbolRotation: Angle = .zero,
         isOn: Bool? = nil, help: String? = nil, action: @escaping () -> Void
@@ -310,31 +375,6 @@ public struct GlassRoundButton: View {
         self.action = action
     }
 
-    /// The glyph's size at each button size.
-    static func symbolSize(small: Bool) -> CGFloat { small ? 11 : 13 }
-
-    public var body: some View {
-        let side = small ? GlassTokens.Size.control : GlassTokens.Size.controlLarge
-        let scale = Self.symbolSize(small: small) / Self.symbolSize(small: false)
-        Button(action: action) {
-            GlassIconView(icon: icon, symbolSize: Self.symbolSize(small: small), weight: .medium)
-                .rotationEffect(symbolRotation)
-                .offset(x: opticalOffset.width * scale, y: opticalOffset.height * scale)
-                .foregroundStyle(Self.onGlyph(isOn: isOn)?.color ?? GlassColor.textPrimary)
-                .frame(width: side, height: side)
-                .background(Circle().fill(Self.fill(isOn: isOn)?.color ?? .clear))
-                .glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
-        }
-        .buttonStyle(GlassPressStyle())
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(Self.traits(isOn: isOn))
-        .help(help ?? label)
-    }
-}
-
-/// A round button's public initializers and its toggle state (`isOn`),
-/// kept apart so the button's own body reads first.
-extension GlassRoundButton {
     public init(
         _ label: String, systemImage: String, small: Bool = false, isOn: Bool? = nil, help: String? = nil,
         action: @escaping () -> Void
@@ -1357,5 +1397,93 @@ public extension View {
                     shape.strokeBorder(ring.color, lineWidth: 1)
                 }
             }
+    }
+}
+
+/// A speech bubble whose outline is dashed, the mark of a chat that is not
+/// kept. Its shape, stroke and dash are artwork, on a 16 grid; it takes the
+/// foreground style like the other glyphs.
+struct GlassTemporaryChatGlyph: View {
+    let side: CGFloat
+
+    var body: some View {
+        let unit = side / 16
+        GlassChatBubble()
+            .stroke(style: StrokeStyle(
+                lineWidth: 1.4 * unit, lineCap: .round, lineJoin: .round,
+                // Seven dashes to the 42.6 outline, so they meet evenly where it
+                // closes. The round caps take 1.4 of each gap: drawn, a dash
+                // is 4.2 long and a gap 1.9 (Ron, 2026-12-09).
+                dash: [2.8 * unit, 3.284 * unit]))
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The new chat button's icon (`GlassIcon.newChat`).
+struct GlassNewChatGlyph: View {
+    let side: CGFloat
+
+    var body: some View {
+        GlassChatBubble(plus: true)
+            .stroke(style: StrokeStyle(lineWidth: 1.3 * side / 16, lineCap: .round, lineJoin: .round))
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A chat bubble on a 16 grid: a rounded body with a tail at its lower
+/// left, and a plus in the body when asked.
+private struct GlassChatBubble: Shape {
+    var plus = false
+
+    func path(in rect: CGRect) -> Path {
+        let unit = rect.width / 16
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit)
+        }
+        let (left, right, top, bottom, radius): (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (1.5, 14.5, 2, 12, 4.5)
+        var path = Path()
+        path.move(to: p(left + radius, top))
+        path.addArc(tangent1End: p(right, top), tangent2End: p(right, bottom), radius: radius * unit)
+        path.addArc(tangent1End: p(right, bottom), tangent2End: p(left, bottom), radius: radius * unit)
+        path.addLine(to: p(7, bottom))
+        path.addLine(to: p(3, 14.8))
+        path.addQuadCurve(to: p(left, bottom - radius + 1), control: p(left + 0.4, bottom))
+        path.addArc(tangent1End: p(left, top), tangent2End: p(right, top), radius: radius * unit)
+        path.closeSubpath()
+        if plus {
+            let (x, y, arm): (CGFloat, CGFloat, CGFloat) = ((left + right) / 2, (top + bottom) / 2, 2.4)
+            path.move(to: p(x - arm, y))
+            path.addLine(to: p(x + arm, y))
+            path.move(to: p(x, y - arm))
+            path.addLine(to: p(x, y + arm))
+        }
+        return path
+    }
+}
+
+/// The sidebar button's icon: a rounded frame with a divider, nothing more
+/// (`GlassIcon.sidebar`).
+struct GlassSidebarGlyph: View {
+    let side: CGFloat
+
+    var body: some View {
+        Frame()
+            .stroke(style: StrokeStyle(lineWidth: 1.3 * side / 16, lineCap: .round, lineJoin: .round))
+            .frame(width: side, height: side)
+            .accessibilityHidden(true)
+    }
+
+    private struct Frame: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = rect.width / 16
+            let box = CGRect(
+                x: rect.minX + 1.5 * unit, y: rect.minY + 3 * unit, width: 13 * unit, height: 10 * unit)
+            var path = Path(roundedRect: box, cornerRadius: 2.75 * unit, style: .continuous)
+            path.move(to: CGPoint(x: box.minX + 4.5 * unit, y: box.minY))
+            path.addLine(to: CGPoint(x: box.minX + 4.5 * unit, y: box.maxY))
+            return path
+        }
     }
 }

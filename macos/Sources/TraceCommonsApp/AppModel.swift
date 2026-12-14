@@ -14,12 +14,6 @@ import TCShellCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var featureFlags: FeatureFlagSnapshot?
-    /// Whether this daemon's first flag read has answered (or failed), or
-    /// `LaunchRouting.coreAnswerDeadline` has passed since it started. Until
-    /// then the launch cannot tell Chat-primary from the Monitor default, and
-    /// waits (`launchOpening`).
-    @Published var featureFlagsSettled = false
-    var featureFlagSettleDeadline: Task<Void, Never>?
     var featureFlagReadGeneration: UInt64 = 0
     private var featureFlagWake: AnyCancellable?
     var featureFlagClient: DaemonClient? { client }
@@ -556,6 +550,7 @@ final class AppModel: ObservableObject {
     /// Whether quitting would stop Private AI answering model calls.
     var privateInferenceQuitStops: Bool {
         PrivateInferenceSurface.quitStops(on: daemonSettings?.privateInferenceOn ?? false,
+            attached: daemon?.isAttached ?? false,
             state: privateInferenceState, calls: privateInferenceCalls)
     }
 
@@ -1759,6 +1754,10 @@ final class AppModel: ObservableObject {
     /// contributor who is not told that meets it as a dead control.
     var isAttachedDaemon: Bool { daemon?.isAttached ?? false }
 
+    /// Whether this app runs the shared core in process (fork): the other
+    /// NEAR AI apps attach to it (`CoreHandover`).
+    var hostsCore: Bool { daemon.map { !$0.isAttached } ?? false }
+
     var traceNavigationReady: Bool {
         guard case .running = startup else { return false }
         return !requiresOnboarding
@@ -1807,14 +1806,20 @@ final class AppModel: ObservableObject {
     /// `settingsJSON` is the roots screen's mechanism: the C ABI persists it
     /// and only then evaluates whether both session roots are declared, so
     /// one call both records the contributor's answer and starts the watcher.
+    ///
+    /// `preference` (fork): which core to start on when the NEAR AI apps
+    /// pass it between them (`DaemonStartup.Preference`).
     func startDaemon(
         at path: String,
         settingsJSON: String?,
+        preference: DaemonStartup.Preference = .either,
         completion: (@MainActor @Sendable (Startup) -> Void)? = nil
     ) {
         guard daemon == nil, !daemonStartup.isStarting else { return }
         isStartingDaemon = true
-        daemonStartup.start(configDirectory: path, settingsJSON: settingsJSON) { [weak self] result in
+        daemonStartup.start(
+            configDirectory: path, settingsJSON: settingsJSON, preference: preference
+        ) { [weak self] result in
             guard let self else { return false }
             self.isStartingDaemon = false
             switch result {
@@ -1824,7 +1829,6 @@ final class AppModel: ObservableObject {
                 self.liveData = DaemonDataWiring.live(daemon)
                 self.startup = .running
                 self.featureFlags = nil
-                self.armFeatureFlagSettleDeadline()
                 self.featureFlagWake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                     .sink { [weak self] _ in Task { @MainActor in self?.refreshFeatureFlagsAfterWake() } }
                 self.subscribe()
@@ -1872,9 +1876,11 @@ final class AppModel: ObservableObject {
         let liveData = self.liveData
         // Feature changes are always accepted. `reengage_due` is declared
         // on this same subscription once the system's answer is known, only while a
-        // notification can be posted, and Gateway Chat's streaming events only
-        // while `chat_main_experience` is on (`refreshReengageDeclaration`).
-        let subscription = daemon.subscribe(accepts: ["feature_flags_changed"]) { json in
+        // notification can be posted, and Chat's streaming events only in an
+        // app that draws a chat (`chatEvents(for:)`).
+        let subscription = daemon.subscribe(
+            accepts: ["feature_flags_changed"] + Self.chatEvents(for: AppRole.current)
+        ) { json in
             liveData?.deliver(eventJSON: json)
             // Rust background thread. Nothing observable may be touched
             // here; hop first, always.
@@ -1900,16 +1906,26 @@ final class AppModel: ObservableObject {
         // rather than from waiting on a snapshot that will never arrive.
     }
 
+    /// Chat's live events (a reply's text as it streams, its end and its
+    /// proof), for the apps that draw a chat: the Chat app, and the Apps
+    /// Manager for the edge rail's mini chat. The Gateway has no chat (Ron,
+    /// 2026-12-09), so it never takes their text. Declared from the first
+    /// subscription, whatever the feature flags say: without them a reply is
+    /// written to disk and never appears.
+    nonisolated static func chatEvents(for role: AppRole) -> [String] {
+        switch role {
+        case .chat, .appsManager: DaemonDataEvent.chatOptInEvents
+        case .gateway: []
+        }
+    }
+
     /// Declares `reengage_due` when a notification can be posted now, and
     /// withdraws it when one cannot. Called at start, when the permission
     /// prompt is answered, and when the app comes forward (the contributor
     /// may have changed it in System Settings).
     func refreshReengageDeclaration() async {
         let reengageEvents = await reengageAccepts()
-        // Read after the await: a call begun before the flags loaded must not
-        // finish last and withdraw the chat events a later call declared.
-        let chat = chatMainExperienceEnabled ? DaemonDataEvent.chatOptInEvents : []
-        let accepts = reengageEvents + ["feature_flags_changed"] + chat
+        let accepts = reengageEvents + ["feature_flags_changed"] + Self.chatEvents(for: AppRole.current)
         reengage?.update(accepts: accepts)
     }
 
@@ -2047,10 +2063,14 @@ final class AppModel: ObservableObject {
     /// a few seconds in the bad case; that is the correct trade against
     /// freeing memory another thread is reading.
     func shutdown() {
+        _ = tearDown()
+    }
+
+    /// `shutdown`, saying what became of the handle: nil when there was no
+    /// core, `.leaked` when it is still running (`TCDaemon.shutdown`).
+    private func tearDown() -> TCDaemon.ShutdownOutcome? {
         featureFlagWake = nil
         featureFlags = nil
-        featureFlagSettleDeadline?.cancel()
-        featureFlagSettleDeadline = nil
         featureFlagReadGeneration &+= 1
         daemonStartup.cancel()
         isStartingDaemon = false
@@ -2070,12 +2090,83 @@ final class AppModel: ObservableObject {
         // subscription that is about to be cancelled.
         self.liveData?.finishEvents()
         self.liveData = nil
-        guard let daemon else { return }
-        if case .leaked(let reason) = daemon.shutdown(unsubscribing: subscription) {
+        guard let daemon else { return nil }
+        let outcome = daemon.shutdown(unsubscribing: subscription)
+        if case .leaked(let reason) = outcome {
             // A fixed label, no path or token, per this repo's logging rule.
             // The handle stayed allocated on purpose; the process is exiting.
             lastActionError = "shutdown: handle-leaked-\(reason)"
         }
+        return outcome
+    }
+
+    /// Takes the core over after another NEAR AI app quit, if that app was
+    /// hosting it (fork): this app hosts it, or attaches to whichever app
+    /// got there first (`DaemonStartup`). Without this an attached app,
+    /// Chat above all, stays cut off until it is opened again.
+    ///
+    /// Asks the core first, since the app that quit may have been attached
+    /// too. Only a connection that is gone counts; a core that answers with
+    /// a refusal is still there.
+    ///
+    /// `waitForAnotherHost`: attach to the core another app hosts, waiting
+    /// up to that long, before hosting it here. Passed while the Gateway
+    /// runs, so the Gateway hosts it (`CoreHandover`).
+    func takeOverCoreIfHostQuit(waitForAnotherHost: TimeInterval? = nil) async {
+        guard isAttachedDaemon, !configDirectory.isEmpty, let asked = liveData else { return }
+        do {
+            _ = try await asked.status()
+            return
+        } catch DaemonDataError.unreachable {
+            // The host is gone.
+        } catch {
+            return
+        }
+        guard liveData === asked else { return }
+        shutdown()
+        startup = .starting
+        startDaemon(
+            at: configDirectory, settingsJSON: nil,
+            preference: waitForAnotherHost.map { .attachFirst($0) } ?? .either)
+    }
+
+    /// Whether the core this app hosts can stop now without cutting off a
+    /// chat reply, a temporary chat or a coding session (fork,
+    /// `core_handover_ready`). Nil when this app does not host the core or
+    /// the core did not answer.
+    func coreHandoverReady() async -> Bool? {
+        guard hostsCore, let client else { return nil }
+        return await Task.detached { try? client.coreHandoverReady() }.value
+    }
+
+    /// Stops the core this app hosts, for the Gateway to take (fork,
+    /// `CoreHandover`). True once it is stopping; false when there was none
+    /// or teardown left it running (`.leaked`). Start again with
+    /// `restartCore`.
+    func stopCoreForHandover() -> Bool {
+        guard hostsCore, !configDirectory.isEmpty else { return false }
+        let stopping = tearDown() == .freed
+        startup = .starting
+        return stopping
+    }
+
+    /// Lets go of the core another app runs, which that app is stopping
+    /// (fork, `CoreHandover`). Start again with `restartCore`.
+    func dropAttachedCore() {
+        guard isAttachedDaemon else { return }
+        shutdown()
+        startup = .starting
+    }
+
+    /// Starts again on the shared core after `stopCoreForHandover` or
+    /// `dropAttachedCore` (fork, `CoreHandover`).
+    func restartCore(
+        preferring preference: DaemonStartup.Preference,
+        completion: (@MainActor @Sendable (Startup) -> Void)? = nil
+    ) {
+        guard daemon == nil, !configDirectory.isEmpty else { return }
+        startup = .starting
+        startDaemon(at: configDirectory, settingsJSON: nil, preference: preference, completion: completion)
     }
 
     // MARK: - Publishing
@@ -3252,7 +3343,6 @@ final class AppModel: ObservableObject {
     var launchOpening: LaunchRouting.LaunchOpening {
         LaunchRouting.launchOpening(
             startup: startup, statusAnswered: status.answered, requiresOnboarding: requiresOnboarding,
-            chatPrimary: launchChatPrimary,
             kind: LaunchRouting.launchKind(
                 arguments: CommandLine.arguments, launchedAsLoginItem: LaunchRouting.launchedAsLoginItem,
                 active: NSApplication.shared.isActive))

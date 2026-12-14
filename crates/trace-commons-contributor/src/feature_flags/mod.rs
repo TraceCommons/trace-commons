@@ -85,6 +85,14 @@ pub fn build_profile_identity() -> anyhow::Result<BuildProfileIdentity> {
         profile_digest: p.digest()?,
     })
 }
+
+/// Whether this build's embedded feature profile declares `capability`.
+/// Synchronous, in-memory only (no networking or disk access).
+pub fn build_profile_has_capability(capability: &str) -> bool {
+    embedded_profile()
+        .map(|p| p.capabilities.contains(capability))
+        .unwrap_or(false)
+}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {

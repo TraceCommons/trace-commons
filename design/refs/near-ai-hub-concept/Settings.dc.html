@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NEAR AI Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/nearai/tokens.css">
+<link rel="stylesheet" href="ds/nearai/near-ai.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{text-decoration:none}
+</style>
+</helmet>
+<div class="nr-scene nr-compact" data-theme="{{theme}}" style="width: 760px; height: 560px; box-sizing: border-box; padding: var(--space-24); display: flex; gap: var(--pane-gap); font-family: var(--font-apple); color: var(--text-primary)">
+
+<section class="nr-pane" aria-label="Settings sections" style="width: var(--size-modal-nav); flex: none; display: flex; flex-direction: column; gap: var(--space-4); overflow: hidden">
+<div style="display: flex; align-items: center; min-height: var(--size-control-large)"><span class="nr-toolbar__window-controls" aria-hidden="true"><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span><span class="nr-toolbar__window-light"></span></span></div>
+<nav class="nr-sidebar nr-sidebar--sections" aria-label="Sections" style="width: 100%">
+<sc-for list="{{ sections }}" as="s" hint-placeholder-count="5">
+<sc-if value="{{ s.on }}" hint-placeholder-val="{{ false }}"><button class="nr-sidebar__item mac-body" type="button" aria-current="page"><span class="nr-sidebar__label">{{ s.name }}</span></button></sc-if>
+<sc-if value="{{ s.off }}" hint-placeholder-val="{{ true }}"><button class="nr-sidebar__item mac-body" type="button" onClick="{{ s.pick }}"><span class="nr-sidebar__label">{{ s.name }}</span></button></sc-if>
+</sc-for>
+</nav>
+<span style="flex: 1"></span>
+<a class="nr-button nr-button--link mac-label" href="Main.dc.html">Open Apps Manager</a>
+</section>
+
+<section class="nr-pane" aria-label="{{ title }}" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--card-gap); overflow-y: auto">
+<div style="display: flex; align-items: center; min-height: var(--size-control-large)"><span class="mac-heading">{{ title }}</span></div>
+<sc-if value="{{ isAccount }}" hint-placeholder-val="{{ false }}">
+<div class="nr-card" style="display: flex; flex-direction: column; gap: var(--space-10)">
+<div class="nr-spread"><span class="nr-list-row__text"><span class="mac-body-strong">ron.near</span><span class="mac-caption nr-text-secondary">Signed in with near.ai</span></span><button class="nr-button nr-button--glass mac-label" type="button">Sign out</button></div>
+<span class="mac-caption nr-text-tertiary">One account for Chat, Gateway and NEAR AI on your phone.</span>
+</div>
+</sc-if>
+<sc-if value="{{ isApps }}" hint-placeholder-val="{{ false }}">
+<div class="nr-card" style="padding: var(--space-6)"><div class="nr-list-row-group" role="list">
+<sc-for list="{{ apps }}" as="a" hint-placeholder-count="3">
+<div class="nr-list-row" role="listitem"><span class="nr-list-row__text"><span class="nr-list-row__title mac-body-strong">{{ a.name }}</span><span class="nr-list-row__sub mac-caption">{{ a.sub }}</span></span><span class="nr-list-row__trailing"><sc-if value="{{ a.canInstall }}" hint-placeholder-val="{{ false }}"><button class="nr-button nr-button--glass mac-label" type="button" onClick="{{ a.install }}">Install</button></sc-if><sc-if value="{{ a.canRemove }}" hint-placeholder-val="{{ false }}"><button class="nr-button nr-button--link mac-label" type="button" onClick="{{ a.remove }}">Remove</button></sc-if></span></div>
+</sc-for>
+</div></div>
+<span class="mac-caption nr-text-tertiary">Chat and the menu bar app come with NEAR AI. Gateway is optional.</span>
+</sc-if>
+<sc-if value="{{ isRows }}" hint-placeholder-val="{{ true }}">
+<div class="nr-card" style="padding: var(--space-6)"><div class="nr-list-row-group" role="list">
+<sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+<div class="nr-list-row" role="listitem"><span class="nr-list-row__text"><span class="nr-list-row__title mac-body-strong">{{ r.name }}</span><span class="nr-list-row__sub mac-caption">{{ r.sub }}</span></span><span class="nr-list-row__trailing"><input class="nr-switch__track" type="checkbox" role="switch" aria-label="{{ r.name }}" checked="{{ r.on }}" onChange="{{ r.toggle }}"></span></div>
+</sc-for>
+</div></div>
+</sc-if>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["gateway-dark","gateway-light"],"default":"gateway-dark"},"gatewayInstalled":{"editor":"boolean","default":false},"$preview":{"width":760,"height":560}}'>
+class Component extends DCLogic {
+  state = {
+    sec: 0, gw: null,
+    on: { login: true, updates: true, menubar: true, rail: true, peek: true, hotkey: true, history: true, proof: true }
+  };
+  renderVals() {
+    const s = this.state;
+    const gw = s.gw === null ? !!this.props.gatewayInstalled : s.gw;
+    const names = ['General', 'Account', 'Menu bar and edge rail', 'Apps', 'Chat'];
+    const defs = {
+      0: [['login', 'Open at login', 'NEAR AI starts in the menu bar when you sign in to this Mac.'], ['updates', 'Update automatically', 'Updates install when NEAR AI is not in use.']],
+      2: [['menubar', 'Show in menu bar', 'Chat and your apps from the menu bar.'], ['rail', 'Show edge rail', 'A handle on the right edge of the screen.'], ['peek', 'Open on hover', 'The rail opens when the pointer rests on the handle.']],
+      4: [['hotkey', 'Quick chat shortcut', 'Option-Space opens a chat from anywhere.'], ['history', 'Keep chat history', 'Chats stay in the sidebar until you delete them.'], ['proof', 'Show proof on answers', 'Each answer shows whether its model was verified.']]
+    };
+    const rows = (defs[s.sec] || []).map(([id, name, sub]) => ({ name, sub, on: s.on[id],
+      toggle: () => this.setState((st) => ({ on: { ...st.on, [id]: !st.on[id] } })) }));
+    return {
+      theme: this.props.theme ?? 'gateway-dark',
+      title: names[s.sec],
+      sections: names.map((name, i) => ({ name, on: i === s.sec, off: i !== s.sec, pick: () => this.setState({ sec: i }) })),
+      isAccount: s.sec === 1, isApps: s.sec === 3, isRows: rows.length > 0, rows,
+      apps: [
+        { name: 'Chat', sub: 'Installed', canInstall: false, canRemove: false },
+        { name: 'Menu bar and edge rail', sub: 'Installed', canInstall: false, canRemove: false },
+        { name: 'Gateway', sub: gw ? 'Installed' : 'Connects coding tools to Private AI and shares traces you choose.', canInstall: !gw, canRemove: gw,
+          install: () => this.setState({ gw: true }), remove: () => this.setState({ gw: false }) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

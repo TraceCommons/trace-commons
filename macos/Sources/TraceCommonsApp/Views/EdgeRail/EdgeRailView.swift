@@ -39,26 +39,27 @@ struct EdgeRailView: View {
         self.request = request
     }
 
-    /// Whether the Chat peek is on the rail (`chat_main_experience`).
-    private var chat: Bool { model.chatMainExperienceEnabled }
-    /// The peek drawn: the selected one, or Private AI's when it is gone.
-    private var peek: EdgeRailPeek { EdgeRailPeek.resolved(state.peek, chat: chat) }
+    /// Whether the pointer is over the rail.
+    @State private var hovering = false
+    /// The peek drawn.
+    private var peek: EdgeRailPeek { state.peek }
 
     private var rail: MonitorEdgeRailCopy? { MonitorWords.table?.edgeRail }
 
-    /// What the rail's reads hang on: the window's attachment, whether
-    /// the rail is open, and whether it has a Chat peek to read for.
+    /// What the rail's reads hang on: the window's attachment and whether
+    /// the rail is open.
     private struct Reading: Hashable {
         let attachment: MonitorWindowView.Attachment
         let open: Bool
-        let chat: Bool
     }
 
     var body: some View {
         Group {
             if state.open {
                 HStack(alignment: .center, spacing: GlassTokens.Space.edgeRailGap) {
-                    EdgeRailPeekCard(peek: peek, data: data, navigation: navigation, close: { setOpen(false) })
+                    EdgeRailPeekCard(
+                        peek: peek, data: data, navigation: navigation, close: { setOpen(false) },
+                        pin: { state.pinned = $0 })
                         .frame(width: GlassTokens.Size.edgeRailPeekWidth)
                     icons
                 }
@@ -69,25 +70,37 @@ struct EdgeRailView: View {
                 handle
             }
         }
+        // Let go of (the mini chat lost the keyboard, or its reply ended)
+        // with the pointer elsewhere: close as leaving the rail does.
+        .onChange(of: state.pinned) { _, pinned in
+            if !pinned, !hovering, state.open { closeSoon() }
+        }
         .onHover { inside in
+            hovering = inside
             if inside {
                 closing?.cancel()
                 closing = nil
                 if !state.open { setOpen(true) }
-            } else if state.open {
-                closing = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(300))
-                    guard !Task.isCancelled else { return }
-                    setOpen(false)
-                }
+            } else if state.open, !state.pinned {
+                closeSoon()
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rail?.railLabel ?? "")
-        .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open, chat: chat)) {
+        .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open)) {
             guard state.open else { return }
             await data.run(MonitorWindowView.sampleClient() ?? model.daemonData,
-                           awaiting: MonitorWindowView.Attachment(model).awaiting, chat: chat)
+                           awaiting: MonitorWindowView.Attachment(model).awaiting)
+        }
+    }
+
+    private func closeSoon() {
+        guard EdgeRailController.reviewPeek == nil else { return }
+        closing?.cancel()
+        closing = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, !state.pinned else { return }
+            setOpen(false)
         }
     }
 
@@ -110,7 +123,7 @@ struct EdgeRailView: View {
     /// then the app.
     private var icons: some View {
         VStack(spacing: GlassTokens.Space.s1) {
-            ForEach(EdgeRailPeek.shown(chat: chat)) { tile in
+            ForEach(EdgeRailPeek.shown) { tile in
                 EdgeRailTile(
                     icon: tile.icon,
                     label: tile.name(nav: MonitorWords.table?.settingsNav, shell: MonitorWords.table?.shell),
@@ -187,13 +200,12 @@ final class EdgeRailData {
         self.subscriptions = subscriptions
     }
 
-    /// Attaches the client and follows it until the calling task ends. The
-    /// Chat list is read only when the rail has a Chat peek.
-    func run(_ client: (any DaemonDataClient)?, awaiting: Bool, chat withChat: Bool = false) async {
+    /// Attaches the client and follows it until the calling task ends.
+    func run(_ client: (any DaemonDataClient)?, awaiting: Bool) async {
         traces.attach(client, awaiting: awaiting)
         inference.attach(client, awaiting: awaiting)
         home.attach(client, awaiting: awaiting)
-        if withChat { chat.attach(client, awaiting: awaiting) }
+        chat.attach(client, awaiting: awaiting)
         if let client, !awaiting {
             subscriptions = SubscriptionUsageModel(
                 reader: { @Sendable refresh, interactive, provider, login in
@@ -210,7 +222,7 @@ final class EdgeRailData {
         async let b: () = inference.run()
         async let c: () = home.run()
         async let d: () = observeSubscriptions()
-        async let e: () = runChat(withChat)
+        async let e: () = chat.run()
         _ = await (a, b, c, d, e)
     }
 
@@ -218,10 +230,6 @@ final class EdgeRailData {
         if let subscriptions {
             await subscriptions.observe(readOnOpen: true)
         }
-    }
-
-    private func runChat(_ on: Bool) async {
-        if on { await chat.run() }
     }
 }
 
@@ -233,6 +241,7 @@ private struct EdgeRailPeekCard: View {
     let data: EdgeRailData
     let navigation: MainWindowNavigation?
     let close: () -> Void
+    var pin: (Bool) -> Void = { _ in }
 
     @EnvironmentObject private var model: AppModel
 
@@ -282,6 +291,8 @@ private struct EdgeRailPeekCard: View {
         case .privateAI: privateAI
         case .traces: traces
         case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
+        case .chat where NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available):
+            EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, close: close)
         case .chat:
             EdgeRailChatPeek(list: data.chat) { $0.perform(navigation: navigation, close: close) }
                 // Read again each time the peek is shown; the rail's open

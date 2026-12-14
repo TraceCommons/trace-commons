@@ -87,6 +87,17 @@ public sealed class ChatWindow : Window
         ThemeBrushes.RedrawOnChange(_root, RedrawAll);
 
         Closed += OnClosed;
+
+        // Coming back to Chat, from Settings' chat tools card above all,
+        // reads the tool groups again, so a folder or key added there makes
+        // its group ready here (the Mac reads them as the menu appears).
+        Activated += (_, args) =>
+        {
+            if (!_closed && args.WindowActivationState != WindowActivationState.Deactivated)
+            {
+                _ = _store.LoadToolsAsync();
+            }
+        };
         _root.Loaded += (_, _) =>
         {
             if (_root.XamlRoot is not null)
@@ -265,6 +276,9 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Messages):
+            case nameof(ChatStore.ActiveRunningToolCalls):
+            case nameof(ChatStore.ActivePendingApprovals):
+            case nameof(ChatStore.ResolvingToolCallIds):
                 // Every streamed delta: only the transcript's changed rows,
                 // the receipt fallback, and the pill when it changes (O2, O3).
                 RefreshBody();
@@ -284,6 +298,7 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Receipt):
+            case nameof(ChatStore.EarlierRounds):
             case nameof(ChatStore.ReceiptLoading):
                 _drawer.Refresh();
                 break;
@@ -317,6 +332,8 @@ public sealed class ChatWindow : Window
             case nameof(ChatStore.ErrorLabel):
             case nameof(ChatStore.IsSignInRequiredError):
             case nameof(ChatStore.IsBalanceTooLow):
+            case nameof(ChatStore.ToolList):
+            case nameof(ChatStore.ActiveEnabledTools):
                 _composer.Refresh();
                 break;
             default:
@@ -448,7 +465,12 @@ public sealed class ChatWindow : Window
             _body.Child = _thread.Root;
         }
 
-        _thread.Refresh(_store.Messages, _store.IsStreaming, _store.ReceiptMessageId);
+        _thread.Refresh(
+            _store.Messages,
+            _store.IsStreaming,
+            _store.ReceiptMessageId,
+            _store.ActiveRunningToolCalls,
+            _store.ActivePendingApprovals);
     }
 
     private void RefreshDrawer()

@@ -8,7 +8,6 @@ import TCShellCore
 /// choice applies at once and is kept for the next launch. Then the edge
 /// rail's switch, and the Traces map's style.
 struct GeneralSection: View {
-    @State private var appearance = GlassAppearance.stored
     /// The edge rail's switch: a shell preference, read once and written
     /// through `EdgeRailController`, which shows or removes the rail at once.
     @State private var edgeRailOn = EdgeRailPreference.isEnabled()
@@ -23,7 +22,7 @@ struct GeneralSection: View {
     @AppStorage(BalanceArrival.IconAnimation.preferenceKey) private var creditIconAnimationOn = true
 
     var body: some View {
-        appearanceCard
+        AppearanceCard()
         edgeRailCard
         mapStyleCard
         promotionsCard
@@ -89,7 +88,11 @@ struct GeneralSection: View {
     /// The edge rail and its discovery tutorial.
     @ViewBuilder
     private var edgeRailCard: some View {
-        if let rail = MonitorWords.table?.edgeRail {
+        // Only in the app that draws the rail (fork: the Apps Manager when
+        // it is installed).
+        if NearAISuite.drawsSharedSurfaces(),
+           let rail = MonitorWords.table?.edgeRail
+        {
             GlassEyebrowCard(SettingsLegacyWords.desktopEyebrow, title: rail.railLabel) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
                     Toggle(rail.settingToggle, isOn: Binding(
@@ -107,8 +110,14 @@ struct GeneralSection: View {
             }
         }
     }
+}
 
-    private var appearanceCard: some View {
+/// Light, Dark or the system's: in the Gateway's General section and the
+/// Chat app's Settings.
+struct AppearanceCard: View {
+    @State private var appearance = GlassAppearance.stored
+
+    var body: some View {
         GlassEyebrowCard(SettingsWords.appearance) {
             GlassSegmentedTabs(
                 SettingsWords.appearance,

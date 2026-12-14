@@ -307,3 +307,56 @@ fn unsigned_or_foreign_signed_manifests_are_refused() {
     rt.accept(&sign(&payload), now()).unwrap();
     assert!(rt.snapshot().flags["live"].enabled);
 }
+
+/// Registry 11 retires the always-on Chat, NEAR AI launcher, and proof seal
+/// flags so they are no longer declared in the registry or profiles (never
+/// reuse their IDs).
+#[test]
+fn chat_suite_and_proof_seal_flags_are_retired_everywhere() {
+    let reg = registry().expect("registry parses");
+    let retired_ids = [
+        "chat_main_experience",
+        "near_ai_apps_suite",
+        "chat_proof_seal",
+    ];
+    let retired_caps = [
+        "chat_main_experience_v1",
+        "near_ai_apps_suite_v1",
+        "chat_proof_seal_v1",
+    ];
+    for id in retired_ids {
+        assert!(!reg.flags.contains_key(id), "{id} must remain retired");
+    }
+    for env in [
+        Environment::Production,
+        Environment::Staging,
+        Environment::Testing,
+    ] {
+        let profile = profile_for_environment(env).expect("profile");
+        for cap in retired_caps {
+            assert!(!profile.capabilities.contains(cap), "{cap} in {env:?}");
+            assert!(!build_profile_has_capability(cap), "{cap} in build");
+        }
+        for id in retired_ids {
+            assert!(
+                !profile.remote_enable.contains(id),
+                "{id} remote in {env:?}"
+            );
+        }
+    }
+    assert!(build_profile_has_capability("claude_desktop_private_ai_v1"));
+    assert!(!build_profile_has_capability("nonexistent_capability_v1"));
+}
+
+#[test]
+fn a_fresh_install_snapshot_omits_retired_chat_and_launcher_flags() {
+    let (_dir, store) = crate::config::tests_support::temp_store();
+    let snapshot = Runtime::for_store(&store).unwrap().snapshot();
+    for id in [
+        "chat_main_experience",
+        "near_ai_apps_suite",
+        "chat_proof_seal",
+    ] {
+        assert!(!snapshot.flags.contains_key(id), "{id} should be retired");
+    }
+}

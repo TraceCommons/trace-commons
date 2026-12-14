@@ -4,53 +4,34 @@ import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
 
-/// The edge rail's Chat peek (owner, 2026-12-06): an extra peek only with
-/// `chat_main_experience` on, listing up to five saved chats in the Chat
-/// sidebar's order, each opening its thread; New chat as Cmd-N; and a
-/// failed read shown as unknown, never as an empty list.
+/// The edge rail's Chat peek (owner, 2026-12-06), which in this fork only
+/// the Apps Manager's rail has (Ron, 2026-12-09), listing up to five saved
+/// chats in the Chat sidebar's order, each opening its thread; New chat as
+/// Cmd-N; and a failed read shown as unknown, never as an empty list.
 @MainActor
 final class EdgeRailChatPeekTests: XCTestCase {
-    // MARK: The flag
+    // MARK: The peek
 
-    private func model(chat: Bool?) throws -> AppModel {
-        let profile = try JSONDecoder().decode(BuildFeatureProfile.self,
-            from: Data(try XCTUnwrap(TCFeatureFlags.buildProfileJSON()).utf8))
-        var flags: [String: Any] = [:]
-        if let chat {
-            flags["chat_main_experience"] = [
-                "enabled": chat, "pending": chat, "capability_blocked": false, "timing": "live",
-            ]
-        }
-        let object: [String: Any] = [
-            "schema_version": 1, "environment": profile.environment, "profile_digest": profile.profileDigest,
-            "instance_id": "5b0f2f7c-0a43-4b52-9a8f-3c1d2e4f5a6b", "generation": 1,
-            "sampled_at": ISO8601DateFormatter().string(from: Date()), "source": "remote", "revision": 1,
-            "fresh": true, "flags": flags,
-        ]
-        let app = AppModel()
-        app.featureFlags = try JSONDecoder().decode(FeatureFlagSnapshot.self,
-            from: JSONSerialization.data(withJSONObject: object))
-        return app
+    /// The Gateway has no chat window in this fork (Ron, 2026-12-09), so
+    /// its rail keeps the peeks it had: no Chat peek. (Tests run as the
+    /// Gateway.)
+    func test_theGatewayRailHasNoChatPeek() {
+        XCTAssertEqual(AppRole.current, .gateway)
+        XCTAssertFalse(NearAISuite.gatewayHasChat)
+        XCTAssertEqual(EdgeRailPeek.shown, [.privateAI, .traces, .insights])
     }
 
-    /// Off (or never read), the rail has exactly the peeks it had, and a
-    /// Chat peek selected before the flag went off draws Private AI's.
-    func test_flagOffTheRailHasOnlyItsExistingPeeks() throws {
-        for chat in [false, nil] as [Bool?] {
-            let app = try model(chat: chat)
-            XCTAssertFalse(app.chatMainExperienceEnabled)
-            XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces, .insights])
-            XCTAssertEqual(EdgeRailPeek.resolved(.chat, chat: app.chatMainExperienceEnabled), .privateAI)
-            XCTAssertEqual(EdgeRailPeek.resolved(.traces, chat: app.chatMainExperienceEnabled), .traces)
-        }
+    /// The apps that draw a chat take its live events, or a reply never
+    /// appears; the Gateway never takes them.
+    func test_theAppsWithAChatTakeItsLiveEvents() {
+        XCTAssertEqual(AppModel.chatEvents(for: .chat), DaemonDataEvent.chatOptInEvents)
+        XCTAssertEqual(AppModel.chatEvents(for: .appsManager), DaemonDataEvent.chatOptInEvents)
+        XCTAssertEqual(AppModel.chatEvents(for: .gateway), [])
     }
 
-    /// On, Chat is the last peek, its tile named with its peek's title.
-    func test_flagOnTheRailShowsTheChatPeek() throws {
-        let app = try model(chat: true)
-        XCTAssertTrue(app.chatMainExperienceEnabled)
-        XCTAssertEqual(EdgeRailPeek.shown(chat: app.chatMainExperienceEnabled), [.privateAI, .traces, .insights, .chat])
-        XCTAssertEqual(EdgeRailPeek.resolved(.chat, chat: true), .chat)
+    /// Where the rail has Chat (the Apps Manager's), its tile is named with
+    /// its peek's title.
+    func test_theChatPeekIsNamedByItsTitle() {
         XCTAssertEqual(EdgeRailPeek.chat.name(nav: nil, shell: nil), ChatWords.railChat)
         XCTAssertFalse(ChatWords.railChat.isEmpty, "the tile's label is the core's")
     }

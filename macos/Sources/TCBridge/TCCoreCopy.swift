@@ -225,6 +225,12 @@ public enum TCCoreCopy {
         take(tc_shell_words_copy_json())
     }
 
+    /// `tc_apps_manager_copy`: the NEAR AI launcher's words. Decoded by
+    /// `TCShellCore.AppsManagerCopy`.
+    public static func appsManagerCopyJSON() -> String? {
+        take(tc_apps_manager_copy())
+    }
+
     /// `tc_automatic_grant_copy_json`: the words for the disclosure an armed
     /// folder's `list_projects` row names (`automatic_disclosure`). Decoded
     /// by `TCShellCore.AutomaticGrantCopy`. Nil for a name the core does

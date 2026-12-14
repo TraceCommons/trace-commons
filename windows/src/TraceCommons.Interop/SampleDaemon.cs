@@ -130,10 +130,8 @@ public sealed class SampleDaemon
     public const string SkillsHomeExtra = "skillsHome";
 
     /// <summary>
-    /// The Gateway Chat window: a flag snapshot with
-    /// <c>chat_main_experience</c> on for this build's profile. The chat
-    /// replies themselves are the Mac's hand-written sample
-    /// (<see cref="Chat.SampleChat"/>), served in every set.
+    /// The Gateway Chat window: a sample snapshot for this build's profile
+    /// alongside the Mac's hand-written chat replies (<see cref="Chat.SampleChat"/>).
     /// </summary>
     public const string ChatExtra = "chat";
 

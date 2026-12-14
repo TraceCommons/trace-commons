@@ -218,7 +218,7 @@ public sealed partial class MainWindow : Window
         // keyboard map and clocks (MainWindow.Shell.cs).
         InitializeShell();
 
-        // Gateway Chat's routing, behind chat_main_experience (MainWindow.Chat.cs).
+        // Gateway Chat's routing (MainWindow.Chat.cs).
         InitializeChat();
 
         // Last, once every handler on the host's events is in place.
@@ -275,15 +275,14 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Hide to a reachable tray; otherwise, with <c>chat_main_experience</c>
-    /// off, confirm before stopping the daemon, as before Chat; with it on,
-    /// keep running hidden (owner, 2026-12-07, <see cref="CloseBehavior"/>).
+    /// Hide to a reachable tray; otherwise keep running hidden
+    /// (<see cref="CloseBehavior"/>).
     /// </summary>
     private async void OnAppWindowClosing(
         Microsoft.UI.Windowing.AppWindow sender,
         Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
-        var outcome = CloseBehavior.OnWindowClose(_quitConfirmed, _tray.IsPresent, _quitDialogOpen, ChatVisible, ChatOn);
+        var outcome = CloseBehavior.OnWindowClose(_quitConfirmed, _tray.IsPresent, _quitDialogOpen, ChatVisible);
         if (outcome == CloseRequestOutcome.Quit)
         {
             return;
@@ -313,8 +312,7 @@ public sealed partial class MainWindow : Window
                 AppWindow.Hide();
                 if (outcome == CloseRequestOutcome.CloseThisWindowOnly)
                 {
-                    // Chat visible (chat_main_experience only): Chat takes the
-                    // keyboard (MonitorWindowView.swift:1306-1358).
+                    // Chat visible: Chat takes the keyboard (MonitorWindowView.swift:1306-1358).
                     ReturnFocusToChat();
                 }
 
@@ -894,7 +892,6 @@ public sealed partial class MainWindow : Window
     {
         // Marshalled onto the UI thread: the tray's window procedure runs on
         // whichever thread pumped its message, which is not this one.
-        // The generic open: Chat while chat_main_experience is on.
         _host.Dispatcher.TryEnqueue(() => OpenApp(null));
     }
 
@@ -976,8 +973,7 @@ public sealed partial class MainWindow : Window
         if (_closed) return;
         if (invite is null)
         {
-            // A second launch is the generic open, as the Mac's Dock reopen is
-            // (AppDelegate.swift:124): Chat while chat_main_experience is on.
+            // A second launch is the generic open, as the Mac's Dock reopen is.
             OpenApp(null);
         }
         else
