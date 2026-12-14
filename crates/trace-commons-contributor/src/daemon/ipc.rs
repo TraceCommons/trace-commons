@@ -355,6 +355,8 @@ const QUIESCE_POLL_MS: u64 = 200;
 /// until #777. Four members (`arming_suggestion`, `decline_arming`,
 /// `probe_routed_tools`, `search_original`) appear nowhere in it.
 pub const METHODS: &[&str] = &[
+    // Fork: whether this core can stop so the Gateway hosts it (`handover`).
+    "core_handover_ready",
     "chat_list_models",
     "chat_list_threads",
     "chat_get_thread",
@@ -596,6 +598,7 @@ pub const METHODS: &[&str] = &[
 /// `skill_install_*` writes and `insights_analyze_session` (with `save` it
 /// writes the person's real Insights store, and can make its digest key).
 pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
+    "core_handover_ready",
     "chat_list_models",
     "chat_list_threads",
     "chat_get_thread",
@@ -4404,6 +4407,7 @@ pub fn handle_request(shared: &DaemonShared, req: &Request) -> Response {
                 .expect("feature snapshot serialization"),
         ),
         "feature_flags_override_set" => handle_feature_flags_override(shared, req),
+        "core_handover_ready" => super::handover::handle(shared, req),
         "feature_flags_refresh" => {
             shared.feature_flags.request_refresh();
             Response::ok(req.id, serde_json::json!({"requested":true}))
@@ -17678,6 +17682,14 @@ mod tests {
             handle_request_async(&s, &req("managed_session_report", report("running", None))).await;
         assert!(r.error.is_none());
         assert_eq!(routes(&s), 1);
+        // Fork: a running session holds the core (`handover`).
+        let holding = |s: &DaemonShared| {
+            handle_request(s, &req("core_handover_ready", serde_json::json!({})))
+                .result
+                .expect("handover answer")
+        };
+        assert_eq!(holding(&s)["coding_sessions"], 1);
+        assert_eq!(holding(&s)["ready"], false);
         let r = handle_request_async(
             &s,
             &req("managed_session_report", report("exited", Some(0))),
@@ -17685,6 +17697,7 @@ mod tests {
         .await;
         assert!(r.error.is_none());
         assert_eq!(routes(&s), 0);
+        assert_eq!(holding(&s)["coding_sessions"], 0);
 
         let state_of = async |id: &serde_json::Value| {
             let snapshot =
@@ -21231,7 +21244,7 @@ mod tests {
             src,
             "pub async fn handle_request_async(shared",
         ));
-        assert_eq!(sync.len(), 118, "synchronous dispatcher arms: {sync:?}");
+        assert_eq!(sync.len(), 119, "synchronous dispatcher arms: {sync:?}");
         assert_eq!(asy.len(), 103, "asynchronous dispatcher arms: {asy:?}");
 
         let dispatched: std::collections::BTreeSet<String> = sync.union(&asy).cloned().collect();

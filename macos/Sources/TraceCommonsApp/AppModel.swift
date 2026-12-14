@@ -1754,6 +1754,10 @@ final class AppModel: ObservableObject {
     /// contributor who is not told that meets it as a dead control.
     var isAttachedDaemon: Bool { daemon?.isAttached ?? false }
 
+    /// Whether this app runs the shared core in process (fork): the other
+    /// NEAR AI apps attach to it (`CoreHandover`).
+    var hostsCore: Bool { daemon.map { !$0.isAttached } ?? false }
+
     var traceNavigationReady: Bool {
         guard case .running = startup else { return false }
         return !requiresOnboarding
@@ -1802,14 +1806,20 @@ final class AppModel: ObservableObject {
     /// `settingsJSON` is the roots screen's mechanism: the C ABI persists it
     /// and only then evaluates whether both session roots are declared, so
     /// one call both records the contributor's answer and starts the watcher.
+    ///
+    /// `preference` (fork): which core to start on when the NEAR AI apps
+    /// pass it between them (`DaemonStartup.Preference`).
     func startDaemon(
         at path: String,
         settingsJSON: String?,
+        preference: DaemonStartup.Preference = .either,
         completion: (@MainActor @Sendable (Startup) -> Void)? = nil
     ) {
         guard daemon == nil, !daemonStartup.isStarting else { return }
         isStartingDaemon = true
-        daemonStartup.start(configDirectory: path, settingsJSON: settingsJSON) { [weak self] result in
+        daemonStartup.start(
+            configDirectory: path, settingsJSON: settingsJSON, preference: preference
+        ) { [weak self] result in
             guard let self else { return false }
             self.isStartingDaemon = false
             switch result {
@@ -2053,6 +2063,12 @@ final class AppModel: ObservableObject {
     /// a few seconds in the bad case; that is the correct trade against
     /// freeing memory another thread is reading.
     func shutdown() {
+        _ = tearDown()
+    }
+
+    /// `shutdown`, saying what became of the handle: nil when there was no
+    /// core, `.leaked` when it is still running (`TCDaemon.shutdown`).
+    private func tearDown() -> TCDaemon.ShutdownOutcome? {
         featureFlagWake = nil
         featureFlags = nil
         featureFlagReadGeneration &+= 1
@@ -2074,12 +2090,14 @@ final class AppModel: ObservableObject {
         // subscription that is about to be cancelled.
         self.liveData?.finishEvents()
         self.liveData = nil
-        guard let daemon else { return }
-        if case .leaked(let reason) = daemon.shutdown(unsubscribing: subscription) {
+        guard let daemon else { return nil }
+        let outcome = daemon.shutdown(unsubscribing: subscription)
+        if case .leaked(let reason) = outcome {
             // A fixed label, no path or token, per this repo's logging rule.
             // The handle stayed allocated on purpose; the process is exiting.
             lastActionError = "shutdown: handle-leaked-\(reason)"
         }
+        return outcome
     }
 
     /// Takes the core over after another NEAR AI app quit, if that app was
@@ -2090,7 +2108,11 @@ final class AppModel: ObservableObject {
     /// Asks the core first, since the app that quit may have been attached
     /// too. Only a connection that is gone counts; a core that answers with
     /// a refusal is still there.
-    func takeOverCoreIfHostQuit() async {
+    ///
+    /// `waitForAnotherHost`: attach to the core another app hosts, waiting
+    /// up to that long, before hosting it here. Passed while the Gateway
+    /// runs, so the Gateway hosts it (`CoreHandover`).
+    func takeOverCoreIfHostQuit(waitForAnotherHost: TimeInterval? = nil) async {
         guard isAttachedDaemon, !configDirectory.isEmpty, let asked = liveData else { return }
         do {
             _ = try await asked.status()
@@ -2103,7 +2125,48 @@ final class AppModel: ObservableObject {
         guard liveData === asked else { return }
         shutdown()
         startup = .starting
-        startDaemon(at: configDirectory, settingsJSON: nil)
+        startDaemon(
+            at: configDirectory, settingsJSON: nil,
+            preference: waitForAnotherHost.map { .attachFirst($0) } ?? .either)
+    }
+
+    /// Whether the core this app hosts can stop now without cutting off a
+    /// chat reply, a temporary chat or a coding session (fork,
+    /// `core_handover_ready`). Nil when this app does not host the core or
+    /// the core did not answer.
+    func coreHandoverReady() async -> Bool? {
+        guard hostsCore, let client else { return nil }
+        return await Task.detached { try? client.coreHandoverReady() }.value
+    }
+
+    /// Stops the core this app hosts, for the Gateway to take (fork,
+    /// `CoreHandover`). True once it is stopping; false when there was none
+    /// or teardown left it running (`.leaked`). Start again with
+    /// `restartCore`.
+    func stopCoreForHandover() -> Bool {
+        guard hostsCore, !configDirectory.isEmpty else { return false }
+        let stopping = tearDown() == .freed
+        startup = .starting
+        return stopping
+    }
+
+    /// Lets go of the core another app runs, which that app is stopping
+    /// (fork, `CoreHandover`). Start again with `restartCore`.
+    func dropAttachedCore() {
+        guard isAttachedDaemon else { return }
+        shutdown()
+        startup = .starting
+    }
+
+    /// Starts again on the shared core after `stopCoreForHandover` or
+    /// `dropAttachedCore` (fork, `CoreHandover`).
+    func restartCore(
+        preferring preference: DaemonStartup.Preference,
+        completion: (@MainActor @Sendable (Startup) -> Void)? = nil
+    ) {
+        guard daemon == nil, !configDirectory.isEmpty else { return }
+        startup = .starting
+        startDaemon(at: configDirectory, settingsJSON: nil, preference: preference, completion: completion)
     }
 
     // MARK: - Publishing

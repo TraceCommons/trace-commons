@@ -73,3 +73,9 @@ Kept on purpose through every upstream merge; each has a line in
 - No notice that another app runs the core
   (`macos/Sources/TraceCommonsApp/Views/Monitor/MonitorNotices.swift`,
   `macos/Sources/TraceCommonsApp/Views/ShellNotices.swift`).
+- The Gateway takes the shared core when it opens: the app running it hands
+  it over once no chat reply is streaming, no temporary chat is open and no
+  coding session runs on the NEAR AI sign-in, and the rest attach to the
+  Gateway. Upstream's core stays with whichever app opened first
+  (`macos/Sources/TraceCommonsApp/Suite/CoreHandover.swift`,
+  `crates/trace-commons-contributor/src/daemon/handover.rs`).

@@ -158,16 +158,27 @@ enum NearAISuite {
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
     }
 
+    /// This app's part in handing the core to the Gateway (`CoreHandover`).
+    private static var handover: CoreHandover?
+
     /// Watches for another NEAR AI app quitting: it may have been hosting
     /// the core this app is attached to (`AppModel.takeOverCoreIfHostQuit`).
+    /// While the Gateway runs the others wait for it to host the core, since
+    /// only the app that runs the core can open a trace's full text. Also
+    /// starts this app's part in handing the core to the Gateway
+    /// (`CoreHandover`).
     static func followCoreHost(_ model: AppModel) {
+        let handover = CoreHandover(model: model)
+        Self.handover = handover
         let siblings = Set(AppRole.allCases.filter { $0 != AppRole.current }.compactMap(identifier(for:)))
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
         ) { [weak model] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             guard let quit = app?.bundleIdentifier, siblings.contains(quit) else { return }
-            Task { @MainActor in await model?.takeOverCoreIfHostQuit() }
+            Task { @MainActor in
+                await model?.takeOverCoreIfHostQuit(waitForAnotherHost: handover.waitForHost())
+            }
         }
     }
 
