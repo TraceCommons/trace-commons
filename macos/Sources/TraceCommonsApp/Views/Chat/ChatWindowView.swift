@@ -226,7 +226,8 @@ struct ChatWindowView: View {
                     onOpenMonitor: { destination in
                         OpenMonitor.request(destination)
                     },
-                    onOpenSettings: openSettingsWindow)
+                    onOpenSettings: openSettingsWindow,
+                    onOpenApps: { NearAISuite.openLauncher(openWindow) })
                     .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
 
@@ -273,9 +274,11 @@ struct ChatWindowView: View {
     private var receiptPanel: some View {
         AttestationReceiptDrawer(
             receipt: store.inspectedReceiptMessageId == nil ? closingReceipt : store.inspectedReceipt,
+            earlierRounds: store.inspectedEarlierRounds,
             fallbackSummary: inspectedFallbackSummary,
             isLoading: store.receiptLoading,
             onClose: { closeReceiptDrawer() },
+            onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
             onOpenLedger: { OpenMonitor.request(.inference) })
     }
 
@@ -303,8 +306,7 @@ struct ChatWindowView: View {
                     onOpenModelPicker: { Task { await store.loadModels(cacheOnly: true) } },
                     onInspectReceipt: inspectTopBarReceipt,
                     onToggleTemporary: { store.setTemporaryChat(!store.isTemporaryActive) },
-                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) },
-                    onSplitView: tileWithMonitor)
+                    onOpenMonitor: { OpenMonitor.request(.home(.overview)) })
 
                 statusBannerLayer
 
@@ -324,18 +326,22 @@ struct ChatWindowView: View {
                             disabled: isCoreUnavailable,
                             onSelectPrompt: { prompt in
                                 Task { await store.send(promptOverride: prompt) }
-                            },
-                            onLaunchTool: launchTool)
+                            })
                     } else {
                         ChatThreadView(
                             messages: store.messages,
                             isStreaming: store.isStreaming,
                             inspectedMessageId: store.inspectedReceiptMessageId,
+                            runningToolCalls: store.activeRunningToolCalls,
+                            pendingApprovals: store.activePendingApprovals,
                             onRegenerate: { messageId in
                                 Task { await store.regenerate(messageId: messageId) }
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
+                            },
+                            onResolveToolCall: { callId, decision in
+                                Task { await store.resolveToolCall(callId: callId, decision: decision) }
                             })
                         .id(store.activeThread?.id)
                     }
@@ -345,7 +351,7 @@ struct ChatWindowView: View {
                 ChatComposerView(
                     store: store,
                     isDisabledByCore: isCoreUnavailable,
-                    onLaunchTool: launchTool)
+                    onOpenSettings: openSettingsWindow)
             }
             // A new chat in the Chat app glows from the base of the pane,
             // behind the composer (Private Chat reference; fork).
@@ -405,11 +411,6 @@ struct ChatWindowView: View {
         }
     }
 
-    private func launchTool(_ slug: String) {
-        model.pendingManagedLaunch = slug
-        OpenMonitor.request(.inference)
-    }
-
     private func openSettingsWindow() {
         navigation.requestSettings(at: .privateAI)
         // The Chat app's Settings is the dialog over this window.
@@ -420,24 +421,5 @@ struct ChatWindowView: View {
         guard let threadId = navigation.pendingChatThreadId, !threadId.isEmpty else { return }
         navigation.pendingChatThreadId = nil
         Task { await store.openThread(threadId) }
-    }
-
-    private func tileWithMonitor() {
-        OpenMonitor.request(.home(.overview))
-        GlassWindowFrame.onNextTurn {
-            guard let screen = NSScreen.main?.visibleFrame else { return }
-            let gap = GlassTokens.Space.s5
-            let halfWidth = floor((screen.width - gap) / 2)
-            let chatFrame = NSRect(x: screen.minX, y: screen.minY, width: halfWidth, height: screen.height)
-            let monitorFrame = NSRect(x: screen.minX + halfWidth + gap, y: screen.minY, width: halfWidth, height: screen.height)
-            for window in NSApp.windows {
-                guard let id = window.identifier?.rawValue else { continue }
-                if id == WindowID.chat || id.hasPrefix("\(WindowID.chat)-") {
-                    window.setFrame(chatFrame, display: true)
-                } else if id == WindowID.monitor || id.hasPrefix("\(WindowID.monitor)-") {
-                    window.setFrame(monitorFrame, display: true)
-                }
-            }
-        }
     }
 }

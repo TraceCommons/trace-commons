@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Foundation
 
 /// Which NEAR AI app this bundle is (fork, Ron 2026-12-08).
@@ -17,19 +18,25 @@ enum AppRole: String, CaseIterable, Sendable {
 
     static let infoKey = "NearAIAppRole"
 
-    /// This process's role, read once: it is fixed for the process.
-    static let current: AppRole = {
+    /// Resolves the app role from environment override (debug builds) or `Info.plist`.
+    static func resolve(infoRole: String?, envRole: String?) -> AppRole {
+        if let envRole, let role = AppRole(rawValue: envRole) { return role }
+        return infoRole.flatMap(AppRole.init(rawValue:)) ?? .gateway
+    }
+
+    private static var debugEnvRole: String? {
         #if DEBUG
         // `swift run` has no bundle to carry the key.
-        if let raw = ProcessInfo.processInfo.environment["NEAR_AI_APP_ROLE"],
-           let role = AppRole(rawValue: raw)
-        {
-            return role
-        }
+        ProcessInfo.processInfo.environment["NEAR_AI_APP_ROLE"]
+        #else
+        nil
         #endif
-        let raw = Bundle.main.object(forInfoDictionaryKey: infoKey) as? String
-        return raw.flatMap(AppRole.init(rawValue:)) ?? .gateway
-    }()
+    }
+
+    /// This process's role, read once: it is fixed for the process.
+    static let current: AppRole = resolve(
+        infoRole: Bundle.main.object(forInfoDictionaryKey: infoKey) as? String,
+        envRole: debugEnvRole)
 
     /// What follows the Gateway's bundle identifier in this role's.
     var identifierSuffix: String {
@@ -91,15 +98,49 @@ enum NearAISuite {
 
     /// Whether this app draws the NEAR AI menu-bar item and the edge rail.
     /// They are shared by every NEAR AI app and belong to the Apps Manager
-    /// (Ron, 2026-12-08). A Gateway with no Apps Manager on this Mac, the
-    /// upstream install, keeps drawing its own.
-    static let drawsSharedSurfaces: Bool = {
-        switch AppRole.current {
-        case .appsManager: true
-        case .gateway: !isInstalled(.appsManager)
-        case .chat: false
+    /// when it is installed (Ron, 2026-12-08); a Gateway with no Apps
+    /// Manager on this Mac keeps drawing its own.
+    static func drawsSharedSurfaces(
+        role: AppRole = AppRole.current,
+        appsManagerInstalled: Bool? = nil
+    ) -> Bool {
+        switch role {
+        case .appsManager:
+            return true
+        case .chat:
+            return false
+        case .gateway:
+            return !(appsManagerInstalled ?? isInstalled(.appsManager))
         }
-    }()
+    }
+
+    /// Whether this app hosts the NEAR AI launcher: the Apps window, the
+    /// apps in its menu-bar panel and the rail's mini chat. The Apps Manager
+    /// always does; Chat never. Upstream's Gateway does while no Apps
+    /// Manager is installed (owner, 2026-12-09, #2389); in this fork it never
+    /// does (Ron, 2026-12-08): the launcher is the Apps Manager's, the
+    /// Gateway has no chat (`gatewayHasChat`), and a Gateway with no Apps
+    /// Manager keeps its own menu-bar item and rail as they were. Upstream's
+    /// Gateway launcher code reads this and stays in place, off.
+    static func hostsLauncher(
+        role: AppRole = AppRole.current,
+        appsManagerInstalled: Bool? = nil
+    ) -> Bool {
+        switch role {
+        case .appsManager:
+            return true
+        case .chat, .gateway:
+            return false
+        }
+    }
+
+    /// Whether the Gateway has a chat window of its own: upstream's Gateway
+    /// Chat (#2369), its main window since #2389. Never in this fork (Ron,
+    /// 2026-12-09): Chat is an app of its own, and the Gateway keeps the
+    /// Monitor as its main window, with no Chat menu items, no Return to Chat
+    /// and no chat on its rail. Upstream's Gateway chat code reads this and
+    /// stays in place, off, so the daily upstream merge stays small.
+    nonisolated static let gatewayHasChat = false
 
     /// Starts the Apps Manager behind this app when it is installed and
     /// not running, so the menu-bar item and the rail are there whichever
@@ -141,6 +182,18 @@ enum NearAISuite {
         #else
         [:]
         #endif
+    }
+
+    /// Opens the launcher: the Apps window in this app when it hosts the
+    /// launcher, the Apps Manager when that is installed. `openWindow` is
+    /// the caller's, since a window opens from a view's environment.
+    static func openLauncher(_ openWindow: OpenWindowAction) {
+        if AppRole.current == .appsManager || !isInstalled(.appsManager) {
+            NSApp.activate(ignoringOtherApps: true)
+            openWindow(id: SuiteWindowID.appsManager)
+        } else {
+            open(.appsManager)
+        }
     }
 
     /// Opens the app, or brings it forward when it is running. Returns

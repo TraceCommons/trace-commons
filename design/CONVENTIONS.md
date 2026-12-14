@@ -57,11 +57,19 @@ Kept on purpose through every upstream merge; each has a line in
   `macos/Tests/TraceCommonsAppTests/TabOrderTests.swift`).
 - The flow map's wrapped dash phase
   (`macos/Sources/TraceCommonsApp/Views/Monitor/FlowMapView.swift`).
-- The Gateway has no chat window; Chat is its own app, on upstream's chat
-  backend, which answers without `chat_main_experience`
-  (`macos/Sources/TraceCommonsApp/AppModel+FeatureFlags.swift`,
-  `macos/Sources/TraceCommonsApp/TraceCommonsAppMain.swift`, `chat_enabled`
-  in `crates/trace-commons-contributor/src/daemon/chat/mod.rs`).
+- The Gateway has no chat window; Chat is its own app. Upstream's Gateway
+  chat code (Chat as the main window, New Chat, the rail's Chat peek, Return
+  to Chat) stays in the tree, off, behind `NearAISuite.gatewayHasChat = false`
+  (`macos/Sources/TraceCommonsApp/Suite/AppRole.swift`), read through
+  `LaunchRouting.chatPrimary` (`MonitorNavigation.swift`). Flip that one
+  switch, never delete upstream's branches.
+- The NEAR AI launcher lives in the Apps Manager only:
+  `NearAISuite.hostsLauncher` is false for the Gateway, so it never shows the
+  Apps window, the apps in its menu-bar panel, the rail's mini chat or a
+  launcher button in the Monitor's bar.
+- The launcher is called "Apps Manager" ("Open Apps Manager"), in the core's
+  `crates/trace-commons-contributor/src/apps_manager_copy.rs`; upstream says
+  "Apps".
 - No notice that another app runs the core
   (`macos/Sources/TraceCommonsApp/Views/Monitor/MonitorNotices.swift`,
   `macos/Sources/TraceCommonsApp/Views/ShellNotices.swift`).

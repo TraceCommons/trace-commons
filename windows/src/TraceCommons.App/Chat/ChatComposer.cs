@@ -254,7 +254,7 @@ internal sealed class ChatComposer
     }
 
     /// <summary>
-    /// The toolbar (:180-266), spaced s3: Attach, Tools, Collect trace, a
+    /// The toolbar (:180-266), spaced s3: Attach, Collect trace, a
     /// spacer, the tier's dot, then Stop while a reply streams or Send.
     /// </summary>
     private void RefreshToolbar()
@@ -279,32 +279,54 @@ internal sealed class ChatComposer
         attach.IsEnabled = !_context.IsInputDisabled && !store.IsStreaming;
         Add(attach);
 
-        // Tools: terminal at 11 and the word, padded s5, at least 28 high,
-        // on the control fill; a menu of the three tools by their managed titles.
-        var tools = new Button
+        // Tools menu flyout when the daemon reports chat tool groups.
+        if (store.ToolList is { Groups.Count: > 0 } toolList)
         {
-            Content = ChatLook.Label(
-                ChatLook.Glyph("terminal", 11, "TcInkPrimaryBrush"),
-                ChatLook.Text(Words.Word("tools"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600)),
-            Padding = new Thickness(GlassTokens.Space.S5, 0, GlassTokens.Space.S5, 0),
-            MinHeight = GlassTokens.Size.ControlLarge,
-            CornerRadius = new CornerRadius(GlassTokens.Radius.Control),
-            Background = ThemeBrushes.Get("TcGlassControlBrush"),
-            BorderThickness = new Thickness(0),
-        };
-        AutomationProperties.SetName(tools, Words.Word("tools_accessibility"));
-        var menu = new MenuFlyout();
-        foreach (string slug in ChatPresentation.ToolSlugs)
-        {
-            string title = _context.Host.ManagedText(slug);
-            var item = new MenuFlyoutItem { Text = title };
-            AutomationProperties.SetName(item, Words.LaunchToolLabel(title));
-            item.Click += (_, _) => _context.Host.LaunchTool(slug);
-            menu.Items.Add(item);
-        }
+            int activeCount = store.ActiveEnabledTools.Count;
+            string menuTitle = Words.Word("tools_menu_title");
+            string labelText = activeCount > 0 ? $"{menuTitle} ({activeCount})" : menuTitle;
+            var flyout = new MenuFlyout();
+            if (!toolList.ModelSupportsTools)
+            {
+                flyout.Items.Add(new MenuFlyoutItem { Text = Words.Word("tools_model_unsupported"), IsEnabled = false });
+                flyout.Items.Add(new MenuFlyoutSeparator());
+            }
 
-        tools.Flyout = menu;
-        Add(tools);
+            foreach (ChatToolGroupStatus group in toolList.Groups)
+            {
+                string groupName = group.Group;
+                string title = Words.ToolGroupLabel(groupName);
+                bool isOn = System.Linq.Enumerable.Contains(store.ActiveEnabledTools, groupName, StringComparer.Ordinal);
+                if (group.Ready)
+                {
+                    var item = new ToggleMenuFlyoutItem
+                    {
+                        Text = title,
+                        IsChecked = isOn,
+                        IsEnabled = toolList.ModelSupportsTools,
+                    };
+                    item.Click += (_, _) => _ = store.SetToolEnabledAsync(groupName, !isOn);
+                    flyout.Items.Add(item);
+                }
+                else if (Words.ToolNeedsHint(group.Needs) is { Length: > 0 } needsHint)
+                {
+                    var item = new MenuFlyoutItem { Text = $"{title} \u00b7 {needsHint}" };
+                    item.Click += (_, _) => _context.Host.OpenSettings();
+                    flyout.Items.Add(item);
+                }
+            }
+
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(new MenuFlyoutItem { Text = Words.Word("tools_privacy_note"), IsEnabled = false });
+
+            Button toolsButton = ChatLook.InlineButton(
+                new TextBlock { Text = labelText },
+                Words.Word("tools_menu_accessibility"),
+                () => { });
+            toolsButton.Flyout = flyout;
+            toolsButton.IsEnabled = !_context.IsInputDisabled && !store.IsStreaming;
+            Add(toolsButton);
+        }
 
         // Collect trace: the word in secondary caption and the glass switch;
         // off while the core is out, a temporary chat, or onboarding (:39-43).

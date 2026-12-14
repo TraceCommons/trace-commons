@@ -26,6 +26,12 @@ public abstract record ChatEvent
 
     public sealed record ThreadsChanged(ChatThreadsChanged Value) : ChatEvent;
 
+    public sealed record ToolCallStarted(ChatToolCallStarted Value) : ChatEvent;
+
+    public sealed record ToolApprovalRequested(ChatToolApprovalRequest Value) : ChatEvent;
+
+    public sealed record ToolCallFinished(ChatToolCallFinished Value) : ChatEvent;
+
     public sealed record Resync : ChatEvent;
 
     /// <summary>The Chat reading of <paramref name="e"/>, or null for any other event.</summary>
@@ -52,6 +58,9 @@ public abstract record ChatEvent
                 ChatMethods.StreamError => new Error(ChatStreamError.Decode(data)),
                 ChatMethods.ReceiptUpdated => new ReceiptUpdated(ChatReceiptUpdated.Decode(data)),
                 ChatMethods.ThreadsChanged => new ThreadsChanged(ChatThreadsChanged.Decode(data)),
+                ChatMethods.ToolCallStarted => new ToolCallStarted(ChatToolCallStarted.Decode(data)),
+                ChatMethods.ToolApprovalRequested => new ToolApprovalRequested(ChatToolApprovalRequest.Decode(data)),
+                ChatMethods.ToolCallFinished => new ToolCallFinished(ChatToolCallFinished.Decode(data)),
                 _ => null,
             };
         }

@@ -111,9 +111,18 @@ struct InsightsUsageCards: View {
             if let banked = row.banked {
                 InsightsUsageRow(label: text("analytics_subscriptions_banked"), value: banked)
             }
-            if !row.measured { Text(text("analytics_limits_refresh_to_see")).insightsCaption() }
+            if !row.measured { Text(Self.unmeasuredLine(row, copy: copy)).insightsCaption() }
             if let freshness = row.freshness { Text(freshness).insightsCaption() }
         })
+    }
+
+    /// The line under an unmeasured login's card. A Gemini card says why it
+    /// has no figures (signed out, Keychain access needed), as its Edge Rail
+    /// card does, since Refresh alone cannot fix a sign-in. Claude and Codex
+    /// keep "Refresh to see limits" (owner, 2026-10-28).
+    static func unmeasuredLine(_ row: InsightsLimitsRows.Row, copy: [String: String]) -> String {
+        if row.provider == "gemini", let state = row.state, !state.isEmpty { return state }
+        return copy["analytics_limits_refresh_to_see"] ?? ""
     }
 
     private func refreshButton(_ row: InsightsLimitsRows.Row) -> some View {

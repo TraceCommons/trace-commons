@@ -38,9 +38,7 @@ public sealed partial class MainWindow
                 CreateSubscriptionUsageModel(),
                 tab =>
                 {
-                    // The app's tile (tab null) is OpenMonitor.request(nil)
-                    // (EdgeRailView.swift:119-122): Chat while
-                    // chat_main_experience is on, the Monitor otherwise.
+                    // The app's tile (tab null) is OpenMonitor.request(nil): Chat.
                     if (tab is MonitorTab t)
                     {
                         BringForward();
@@ -52,7 +50,6 @@ public sealed partial class MainWindow
                     }
                 },
                 ShowSettingsWindow,
-                () => ChatOn,
                 RailChatList,
                 () => _chatWords ??= ChatWords.Load(),
                 route => route.Perform(_chatNavigation, () => { }, OpenApp),
@@ -72,7 +69,6 @@ public sealed partial class MainWindow
             return;
         }
 
-        // The flyout's open is the generic open: Chat while chat_main_experience is on.
         _flyout ??= new TrayFlyoutWindow(() => OpenApp(null), ShowSettingsWindow);
         _flyout.ShowAt(anchor, _tray.HeaderLine, _tray.WeekLine, _tray.PrivateAILine, _tray.MarkTooltip);
     }

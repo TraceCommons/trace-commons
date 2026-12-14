@@ -295,7 +295,8 @@ final class MenuPanelStore {
                 await load()
             case .digestDue, .reengageDue, .previewReady,
                  .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
-                 .chatThreadsChanged, .unknown:
+                 .chatThreadsChanged, .chatToolCallStarted, .chatToolApprovalRequested,
+                 .chatToolCallFinished, .unknown:
                 break
             case .usageChanged:
                 await loadGlance()

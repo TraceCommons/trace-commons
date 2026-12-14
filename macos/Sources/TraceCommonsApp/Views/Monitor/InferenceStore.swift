@@ -108,7 +108,8 @@ final class InferenceStore {
                 _ = await (destinations, summary)
             case .queueChanged, .digestDue, .reengageDue, .previewReady, .usageChanged,
                  .chatStreamDelta, .chatStreamDone, .chatStreamError, .chatReceiptUpdated,
-                 .chatThreadsChanged, .unknown:
+                 .chatThreadsChanged, .chatToolCallStarted, .chatToolApprovalRequested,
+                 .chatToolCallFinished, .unknown:
                 break
             }
         }

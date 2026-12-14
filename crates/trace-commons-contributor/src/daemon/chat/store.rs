@@ -28,6 +28,7 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::config::{ConfigStore, DAEMON_CHAT_DB_FILE};
+use crate::daemon::chat::tools::ToolGroup;
 
 /// Maximum UTF-8 byte length for a single chat attachment (256 KiB).
 pub const MAX_ATTACHMENT_BYTES: usize = 256 * 1024;
@@ -46,7 +47,7 @@ pub const DEFAULT_LIST_LIMIT: u32 = 50;
 /// Maximum page size for `chat_list_threads`.
 pub const MAX_LIST_LIMIT: u32 = 200;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const DEFAULT_THREAD_TITLE: &str = "New chat";
 const MAX_MEDIA_TYPE_BYTES: usize = 128;
 const MAX_DISPLAY_NAME_BYTES: usize = 255;
@@ -72,20 +73,29 @@ CREATE TABLE IF NOT EXISTS chat_threads (
     model_id       TEXT NOT NULL,
     pinned         INTEGER NOT NULL DEFAULT 0,
     collect_trace  INTEGER NOT NULL DEFAULT 0,
+    enabled_tools  TEXT NOT NULL DEFAULT '[]',
     created_at     TEXT NOT NULL,
     updated_at     TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS chat_messages (
-    id             TEXT PRIMARY KEY,
-    thread_id      TEXT NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
-    seq            INTEGER NOT NULL,
-    role           TEXT NOT NULL,
-    content        TEXT NOT NULL,
-    model_id       TEXT,
-    tier           TEXT,
-    status         TEXT NOT NULL,
-    error_label    TEXT,
-    created_at     TEXT NOT NULL,
+    id                TEXT PRIMARY KEY,
+    thread_id         TEXT NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
+    seq               INTEGER NOT NULL,
+    role              TEXT NOT NULL,
+    content           TEXT NOT NULL,
+    model_id          TEXT,
+    tier              TEXT,
+    status            TEXT NOT NULL,
+    error_label       TEXT,
+    created_at        TEXT NOT NULL,
+    turn_id           TEXT,
+    reasoning_content TEXT,
+    tool_calls_json   TEXT,
+    tool_call_id      TEXT,
+    tool_name         TEXT,
+    tool_class        TEXT,
+    tool_target       TEXT,
+    tool_outcome      TEXT,
     UNIQUE(thread_id, seq)
 );
 CREATE TABLE IF NOT EXISTS chat_attachments (
@@ -311,6 +321,25 @@ impl ChatReceipt {
     }
 }
 
+/// Serialized tool call requested by an assistant message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolCallView {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
+/// Metadata attached to a `role: "tool"` message row.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolResultView {
+    pub tool_call_id: String,
+    pub name: String,
+    pub class: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    pub outcome: String,
+}
+
 /// Canonical wire shape for a message in `chat_get_thread`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
@@ -325,6 +354,12 @@ pub struct ChatMessage {
     pub created_at: String,
     pub attachments: Vec<ChatAttachmentView>,
     pub receipt_summary: Option<ChatReceiptSummary>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_calls: Option<Vec<ToolCallView>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<ToolResultView>,
 }
 
 /// Internal message view carrying bounded attachment text for model context
@@ -333,6 +368,7 @@ pub struct ChatMessage {
 pub struct ChatMessageWithAttachments {
     pub message: ChatMessage,
     pub attachment_contents: Vec<(String, String)>,
+    pub reasoning_content: Option<String>,
 }
 
 /// Canonical wire shape for a thread summary across list/get/create/update.
@@ -345,6 +381,8 @@ pub struct ChatThreadSummary {
     pub pinned: bool,
     pub collect_trace: bool,
     pub temporary: bool,
+    #[serde(default)]
+    pub enabled_tools: Vec<ToolGroup>,
     pub message_count: i64,
     pub created_at: String,
     pub updated_at: String,
@@ -647,7 +685,7 @@ impl ChatStore {
             }
         }
 
-        let conn = Connection::open_with_flags(
+        let mut conn = Connection::open_with_flags(
             &sqlite_path,
             OpenFlags::SQLITE_OPEN_READ_WRITE
                 | OpenFlags::SQLITE_OPEN_CREATE
@@ -671,6 +709,22 @@ impl ChatStore {
             0 => {
                 conn.execute_batch(SCHEMA_SQL)?;
                 conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+            }
+            1 => {
+                let tx = conn.transaction()?;
+                tx.execute_batch(
+                    "ALTER TABLE chat_threads  ADD COLUMN enabled_tools TEXT NOT NULL DEFAULT '[]';
+                     ALTER TABLE chat_messages ADD COLUMN turn_id TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN reasoning_content TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_calls_json TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_call_id TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_name TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_class TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_target TEXT;
+                     ALTER TABLE chat_messages ADD COLUMN tool_outcome TEXT;",
+                )?;
+                tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+                tx.commit()?;
             }
             SCHEMA_VERSION => {}
             _ => return Err(ChatStoreError::StorageUnavailable),
@@ -737,6 +791,7 @@ impl ChatStore {
             pinned: false,
             collect_trace,
             temporary: false,
+            enabled_tools: Vec::new(),
             message_count: 0,
             created_at: now.clone(),
             updated_at: now,
@@ -814,7 +869,8 @@ impl ChatStore {
                      JOIN chat_receipts r ON r.message_id = m.id
                      WHERE m.thread_id = t.id
                      ORDER BY m.seq DESC
-                     LIMIT 1) AS last_proof
+                     LIMIT 1) AS last_proof,
+                    t.enabled_tools
              FROM chat_threads t
              WHERE 1=1",
         );
@@ -949,6 +1005,7 @@ impl ChatStore {
     pub fn append_turn(
         &self,
         thread_id: Uuid,
+        turn_id: Uuid,
         user_content: &str,
         attachments: &[ValidatedAttachment],
         model_id: &str,
@@ -979,14 +1036,15 @@ impl ChatStore {
         let now = now_rfc3339();
 
         tx.execute(
-            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at)
-             VALUES (?1, ?2, ?3, 'user', ?4, NULL, NULL, 'complete', NULL, ?5)",
+            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at, turn_id)
+             VALUES (?1, ?2, ?3, 'user', ?4, NULL, NULL, 'complete', NULL, ?5, ?6)",
             params![
                 user_id.to_string(),
                 thread_id.to_string(),
                 user_seq,
                 user_content,
                 &now,
+                turn_id.to_string(),
             ],
         )?;
 
@@ -1007,8 +1065,8 @@ impl ChatStore {
         }
 
         tx.execute(
-            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at)
-             VALUES (?1, ?2, ?3, 'assistant', '', ?4, ?5, 'streaming', NULL, ?6)",
+            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at, turn_id)
+             VALUES (?1, ?2, ?3, 'assistant', '', ?4, ?5, 'streaming', NULL, ?6, ?7)",
             params![
                 assistant_id.to_string(),
                 thread_id.to_string(),
@@ -1016,6 +1074,7 @@ impl ChatStore {
                 model_id,
                 tier,
                 &now,
+                turn_id.to_string(),
             ],
         )?;
 
@@ -1047,6 +1106,7 @@ impl ChatStore {
     pub fn prepare_regenerate(
         &self,
         thread_id: Uuid,
+        turn_id: Uuid,
         regenerate_message_id: Uuid,
         model_id: &str,
         tier: &str,
@@ -1089,8 +1149,8 @@ impl ChatStore {
         let assistant_id = Uuid::new_v4();
         let now = now_rfc3339();
         tx.execute(
-            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at)
-             VALUES (?1, ?2, ?3, 'assistant', '', ?4, ?5, 'streaming', NULL, ?6)",
+            "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at, turn_id)
+             VALUES (?1, ?2, ?3, 'assistant', '', ?4, ?5, 'streaming', NULL, ?6, ?7)",
             params![
                 assistant_id.to_string(),
                 thread_id.to_string(),
@@ -1098,6 +1158,7 @@ impl ChatStore {
                 model_id,
                 tier,
                 &now,
+                turn_id.to_string(),
             ],
         )?;
         tx.execute(
@@ -1141,6 +1202,225 @@ impl ChatStore {
         }
         tx.commit()?;
         Ok(updated > 0)
+    }
+
+    /// Finalize an assistant message that requested tool calls (plus optional
+    /// `reasoning_content`).
+    pub fn finalize_assistant_tool_calls(
+        &self,
+        message_id: Uuid,
+        content: &str,
+        reasoning: Option<&str>,
+        calls: &[ToolCallView],
+    ) -> Result<(), ChatStoreError> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let calls_json =
+            serde_json::to_string(calls).map_err(|_| ChatStoreError::StorageUnavailable)?;
+        let thread_id: Option<String> = tx
+            .query_row(
+                "SELECT thread_id FROM chat_messages WHERE id = ?1",
+                params![message_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let Some(tid) = thread_id else {
+            return Err(ChatStoreError::MessageNotFound);
+        };
+        tx.execute(
+            "UPDATE chat_messages
+             SET content = ?1, reasoning_content = ?2, tool_calls_json = ?3, status = 'complete', error_label = NULL
+             WHERE id = ?4",
+            params![content, reasoning, calls_json, message_id.to_string()],
+        )?;
+        let now = now_rfc3339();
+        tx.execute(
+            "UPDATE chat_threads SET updated_at = ?1 WHERE id = ?2",
+            params![now, tid],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Append a `role: "tool"` message row for a completed, declined, failed,
+    /// or cancelled tool call.
+    pub fn append_tool_result(
+        &self,
+        thread_id: Uuid,
+        turn_id: Uuid,
+        view: &ToolResultView,
+        content: &str,
+    ) -> Result<ChatMessage, ChatStoreError> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM chat_threads WHERE id = ?1",
+                params![thread_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(ChatStoreError::ThreadNotFound);
+        }
+        let max_seq: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM chat_messages WHERE thread_id = ?1",
+            params![thread_id.to_string()],
+            |row| row.get(0),
+        )?;
+        let seq = max_seq + 1;
+        let id = Uuid::new_v4();
+        let now = now_rfc3339();
+        tx.execute(
+            "INSERT INTO chat_messages (
+                id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at,
+                turn_id, tool_call_id, tool_name, tool_class, tool_target, tool_outcome
+             ) VALUES (?1, ?2, ?3, 'tool', ?4, NULL, NULL, 'complete', NULL, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                id.to_string(),
+                thread_id.to_string(),
+                seq,
+                content,
+                &now,
+                turn_id.to_string(),
+                &view.tool_call_id,
+                &view.name,
+                &view.class,
+                &view.target,
+                &view.outcome,
+            ],
+        )?;
+        tx.execute(
+            "UPDATE chat_threads SET updated_at = ?1 WHERE id = ?2",
+            params![&now, thread_id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(ChatMessage {
+            id,
+            seq,
+            role: "tool".to_string(),
+            content: content.to_string(),
+            model_id: None,
+            tier: None,
+            status: ChatMessageStatus::Complete,
+            error_label: None,
+            created_at: now,
+            attachments: Vec::new(),
+            receipt_summary: None,
+            turn_id: Some(turn_id),
+            tool_calls: None,
+            tool: Some(view.clone()),
+        })
+    }
+
+    /// Append a fresh `'streaming'` assistant placeholder row for the next
+    /// round trip within the same turn.
+    pub fn append_assistant_placeholder(
+        &self,
+        thread_id: Uuid,
+        turn_id: Uuid,
+        model_id: &str,
+        tier: &str,
+    ) -> Result<Uuid, ChatStoreError> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM chat_threads WHERE id = ?1",
+                params![thread_id.to_string()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Err(ChatStoreError::ThreadNotFound);
+        }
+        let max_seq: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(seq), 0) FROM chat_messages WHERE thread_id = ?1",
+            params![thread_id.to_string()],
+            |row| row.get(0),
+        )?;
+        let seq = max_seq + 1;
+        let id = Uuid::new_v4();
+        let now = now_rfc3339();
+        tx.execute(
+            "INSERT INTO chat_messages (
+                id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at, turn_id
+             ) VALUES (?1, ?2, ?3, 'assistant', '', ?4, ?5, 'streaming', NULL, ?6, ?7)",
+            params![
+                id.to_string(),
+                thread_id.to_string(),
+                seq,
+                model_id,
+                tier,
+                &now,
+                turn_id.to_string(),
+            ],
+        )?;
+        tx.execute(
+            "UPDATE chat_threads SET updated_at = ?1 WHERE id = ?2",
+            params![&now, thread_id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Replace the enabled tool groups for a persistent thread.
+    pub fn set_enabled_tools(
+        &self,
+        thread_id: Uuid,
+        groups: &[ToolGroup],
+    ) -> Result<(), ChatStoreError> {
+        let conn = self.lock()?;
+        let json = serde_json::to_string(groups).map_err(|_| ChatStoreError::StorageUnavailable)?;
+        let now = now_rfc3339();
+        let updated = conn.execute(
+            "UPDATE chat_threads SET enabled_tools = ?1, updated_at = ?2 WHERE id = ?3",
+            params![json, now, thread_id.to_string()],
+        )?;
+        if updated == 0 {
+            return Err(ChatStoreError::ThreadNotFound);
+        }
+        Ok(())
+    }
+
+    /// Return receipt summaries for earlier assistant round trips that share
+    /// the same `turn_id` as `message_id`, oldest first.
+    pub fn get_turn_earlier_receipts(
+        &self,
+        message_id: Uuid,
+    ) -> Result<Vec<ChatReceiptSummary>, ChatStoreError> {
+        let conn = self.lock()?;
+        let meta: Option<(String, Option<String>, i64)> = conn
+            .query_row(
+                "SELECT thread_id, turn_id, seq FROM chat_messages WHERE id = ?1",
+                params![message_id.to_string()],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()?;
+        let Some((thread_id, Some(turn_id), seq)) = meta else {
+            return Ok(Vec::new());
+        };
+        let mut stmt = conn.prepare(
+            "SELECT r.proof_status, r.model_id, r.tier, r.priced_micros, r.input_tokens, r.output_tokens
+             FROM chat_messages m
+             JOIN chat_receipts r ON r.message_id = m.id
+             WHERE m.thread_id = ?1 AND m.turn_id = ?2 AND m.role = 'assistant' AND m.seq < ?3
+             ORDER BY m.seq ASC",
+        )?;
+        let mut rows = stmt.query(params![thread_id, turn_id, seq])?;
+        let mut out = Vec::new();
+        while let Some(row) = rows.next()? {
+            let priced_raw: Option<i64> = row.get(3)?;
+            out.push(ChatReceiptSummary {
+                proof: row.get(0)?,
+                model_id: row.get(1)?,
+                tier: row.get(2)?,
+                priced_micros: priced_raw.and_then(|v| u64::try_from(v).ok()),
+                input_tokens: row.get(4)?,
+                output_tokens: row.get(5)?,
+            });
+        }
+        Ok(out)
     }
 
     /// Persist (insert or replace) an attestation receipt for a message.
@@ -1281,7 +1561,8 @@ fn read_thread_summary(
                      JOIN chat_receipts r ON r.message_id = m.id
                      WHERE m.thread_id = t.id
                      ORDER BY m.seq DESC
-                     LIMIT 1) AS last_proof
+                     LIMIT 1) AS last_proof,
+                    t.enabled_tools
              FROM chat_threads t
              WHERE t.id = ?1",
             params![thread_id.to_string()],
@@ -1305,6 +1586,8 @@ fn row_to_thread_summary(
     })?;
     let model_id: String = row.get(2)?;
     let tier = tier_for_model(&model_id);
+    let enabled_raw: String = row.get(9)?;
+    let enabled_tools: Vec<ToolGroup> = serde_json::from_str(&enabled_raw).unwrap_or_default();
     Ok(ChatThreadSummary {
         id,
         title: row.get(1)?,
@@ -1313,6 +1596,7 @@ fn row_to_thread_summary(
         pinned: row.get::<_, i64>(3)? != 0,
         collect_trace: row.get::<_, i64>(4)? != 0,
         temporary: false,
+        enabled_tools,
         created_at: row.get(5)?,
         updated_at: row.get(6)?,
         message_count: row.get(7)?,
@@ -1358,7 +1642,9 @@ fn read_thread_messages_with_attachments(
 ) -> Result<Vec<ChatMessageWithAttachments>, ChatStoreError> {
     let mut stmt = conn.prepare(
         "SELECT m.id, m.seq, m.role, m.content, m.model_id, m.tier, m.status, m.error_label, m.created_at,
-                r.proof_status, r.model_id, r.tier, r.priced_micros, r.input_tokens, r.output_tokens
+                r.proof_status, r.model_id, r.tier, r.priced_micros, r.input_tokens, r.output_tokens,
+                m.turn_id, m.reasoning_content, m.tool_calls_json,
+                m.tool_call_id, m.tool_name, m.tool_class, m.tool_target, m.tool_outcome
          FROM chat_messages m
          LEFT JOIN chat_receipts r ON r.message_id = m.id
          WHERE m.thread_id = ?1
@@ -1392,6 +1678,25 @@ fn read_thread_messages_with_attachments(
                     output_tokens: row.get(14)?,
                 })
             }
+            None => None,
+        };
+
+        let turn_id_raw: Option<String> = row.get(15)?;
+        let turn_id = turn_id_raw.and_then(|s| Uuid::parse_str(&s).ok());
+        let reasoning_content: Option<String> = row.get(16)?;
+        let tool_calls_raw: Option<String> = row.get(17)?;
+        let tool_calls: Option<Vec<ToolCallView>> = tool_calls_raw
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok());
+        let tool_call_id: Option<String> = row.get(18)?;
+        let tool = match tool_call_id {
+            Some(call_id) => Some(ToolResultView {
+                tool_call_id: call_id,
+                name: row.get::<_, Option<String>>(19)?.unwrap_or_default(),
+                class: row.get::<_, Option<String>>(20)?.unwrap_or_default(),
+                target: row.get(21)?,
+                outcome: row.get::<_, Option<String>>(22)?.unwrap_or_default(),
+            }),
             None => None,
         };
 
@@ -1430,8 +1735,12 @@ fn read_thread_messages_with_attachments(
                 created_at: row.get(8)?,
                 attachments,
                 receipt_summary,
+                turn_id,
+                tool_calls,
+                tool,
             },
             attachment_contents,
+            reasoning_content,
         });
     }
     Ok(out)
@@ -1450,6 +1759,10 @@ struct EphemeralMessage {
     created_at: String,
     attachments: Vec<ValidatedAttachment>,
     receipt: Option<ChatReceipt>,
+    turn_id: Option<Uuid>,
+    reasoning_content: Option<String>,
+    tool_calls: Option<Vec<ToolCallView>>,
+    tool: Option<ToolResultView>,
 }
 
 #[derive(Debug, Clone)]
@@ -1459,6 +1772,7 @@ struct EphemeralThread {
     model_id: String,
     tier: String,
     pinned: bool,
+    enabled_tools: Vec<ToolGroup>,
     created_at: String,
     updated_at: String,
     next_seq: i64,
@@ -1480,6 +1794,7 @@ impl EphemeralThread {
             pinned: self.pinned,
             collect_trace: false,
             temporary: true,
+            enabled_tools: self.enabled_tools.clone(),
             message_count: self.messages.len() as i64,
             created_at: self.created_at.clone(),
             updated_at: self.updated_at.clone(),
@@ -1507,12 +1822,16 @@ impl EphemeralThread {
                         .map(ValidatedAttachment::to_view)
                         .collect(),
                     receipt_summary: m.receipt.as_ref().map(ChatReceipt::to_summary),
+                    turn_id: m.turn_id,
+                    tool_calls: m.tool_calls.clone(),
+                    tool: m.tool.clone(),
                 },
                 attachment_contents: m
                     .attachments
                     .iter()
                     .map(|a| (a.display_name.clone(), a.content_text.clone()))
                     .collect(),
+                reasoning_content: m.reasoning_content.clone(),
             })
             .collect()
     }
@@ -1578,6 +1897,7 @@ impl EphemeralStore {
             model_id: model_id.to_string(),
             tier: tier.to_string(),
             pinned: false,
+            enabled_tools: Vec::new(),
             created_at: now.clone(),
             updated_at: now,
             next_seq: 1,
@@ -1672,6 +1992,7 @@ impl EphemeralStore {
     pub fn append_turn(
         &self,
         thread_id: Uuid,
+        turn_id: Uuid,
         user_content: &str,
         attachments: &[ValidatedAttachment],
         model_id: &str,
@@ -1701,6 +2022,10 @@ impl EphemeralStore {
             created_at: now.clone(),
             attachments: attachments.to_vec(),
             receipt: None,
+            turn_id: Some(turn_id),
+            reasoning_content: None,
+            tool_calls: None,
+            tool: None,
         });
         thread.messages.push(EphemeralMessage {
             id: assistant_id,
@@ -1714,6 +2039,10 @@ impl EphemeralStore {
             created_at: now.clone(),
             attachments: Vec::new(),
             receipt: None,
+            turn_id: Some(turn_id),
+            reasoning_content: None,
+            tool_calls: None,
+            tool: None,
         });
 
         if is_first && thread.title == DEFAULT_THREAD_TITLE {
@@ -1736,6 +2065,7 @@ impl EphemeralStore {
     pub fn prepare_regenerate(
         &self,
         thread_id: Uuid,
+        turn_id: Uuid,
         regenerate_message_id: Uuid,
         model_id: &str,
         tier: &str,
@@ -1777,6 +2107,10 @@ impl EphemeralStore {
             created_at: now.clone(),
             attachments: Vec::new(),
             receipt: None,
+            turn_id: Some(turn_id),
+            reasoning_content: None,
+            tool_calls: None,
+            tool: None,
         });
         thread.next_seq = target_seq + 1;
         thread.model_id = model_id.to_string();
@@ -1805,6 +2139,150 @@ impl EphemeralStore {
         msg.error_label = error_label.map(str::to_string);
         thread.updated_at = now_rfc3339();
         true
+    }
+
+    pub fn finalize_assistant_tool_calls(
+        &self,
+        message_id: Uuid,
+        content: &str,
+        reasoning: Option<&str>,
+        calls: &[ToolCallView],
+    ) -> Result<(), ChatStoreError> {
+        let mut map = self.lock();
+        for thread in map.values_mut() {
+            if let Some(msg) = thread.messages.iter_mut().find(|m| m.id == message_id) {
+                msg.content = content.to_string();
+                msg.reasoning_content = reasoning.map(str::to_string);
+                msg.tool_calls = Some(calls.to_vec());
+                msg.status = ChatMessageStatus::Complete;
+                msg.error_label = None;
+                thread.updated_at = now_rfc3339();
+                return Ok(());
+            }
+        }
+        Err(ChatStoreError::MessageNotFound)
+    }
+
+    pub fn append_tool_result(
+        &self,
+        thread_id: Uuid,
+        turn_id: Uuid,
+        view: &ToolResultView,
+        content: &str,
+    ) -> Result<ChatMessage, ChatStoreError> {
+        let mut map = self.lock();
+        let thread = map
+            .get_mut(&thread_id.to_string())
+            .ok_or(ChatStoreError::ThreadNotFound)?;
+        let seq = thread.next_seq;
+        thread.next_seq = seq + 1;
+        let id = Uuid::new_v4();
+        let now = now_rfc3339();
+        thread.messages.push(EphemeralMessage {
+            id,
+            seq,
+            role: "tool".to_string(),
+            content: content.to_string(),
+            model_id: None,
+            tier: None,
+            status: ChatMessageStatus::Complete,
+            error_label: None,
+            created_at: now.clone(),
+            attachments: Vec::new(),
+            receipt: None,
+            turn_id: Some(turn_id),
+            reasoning_content: None,
+            tool_calls: None,
+            tool: Some(view.clone()),
+        });
+        thread.updated_at = now.clone();
+        Ok(ChatMessage {
+            id,
+            seq,
+            role: "tool".to_string(),
+            content: content.to_string(),
+            model_id: None,
+            tier: None,
+            status: ChatMessageStatus::Complete,
+            error_label: None,
+            created_at: now,
+            attachments: Vec::new(),
+            receipt_summary: None,
+            turn_id: Some(turn_id),
+            tool_calls: None,
+            tool: Some(view.clone()),
+        })
+    }
+
+    pub fn append_assistant_placeholder(
+        &self,
+        thread_id: Uuid,
+        turn_id: Uuid,
+        model_id: &str,
+        tier: &str,
+    ) -> Result<Uuid, ChatStoreError> {
+        let mut map = self.lock();
+        let thread = map
+            .get_mut(&thread_id.to_string())
+            .ok_or(ChatStoreError::ThreadNotFound)?;
+        let seq = thread.next_seq;
+        thread.next_seq = seq + 1;
+        let id = Uuid::new_v4();
+        let now = now_rfc3339();
+        thread.messages.push(EphemeralMessage {
+            id,
+            seq,
+            role: "assistant".to_string(),
+            content: String::new(),
+            model_id: Some(model_id.to_string()),
+            tier: Some(tier.to_string()),
+            status: ChatMessageStatus::Streaming,
+            error_label: None,
+            created_at: now.clone(),
+            attachments: Vec::new(),
+            receipt: None,
+            turn_id: Some(turn_id),
+            reasoning_content: None,
+            tool_calls: None,
+            tool: None,
+        });
+        thread.updated_at = now;
+        Ok(id)
+    }
+
+    pub fn set_enabled_tools(
+        &self,
+        thread_id: Uuid,
+        groups: &[ToolGroup],
+    ) -> Result<(), ChatStoreError> {
+        let mut map = self.lock();
+        let thread = map
+            .get_mut(&thread_id.to_string())
+            .ok_or(ChatStoreError::ThreadNotFound)?;
+        thread.enabled_tools = groups.to_vec();
+        thread.updated_at = now_rfc3339();
+        Ok(())
+    }
+
+    #[must_use]
+    pub fn get_turn_earlier_receipts(&self, message_id: Uuid) -> Vec<ChatReceiptSummary> {
+        let map = self.lock();
+        for thread in map.values() {
+            if let Some(target) = thread.messages.iter().find(|m| m.id == message_id) {
+                let Some(turn_id) = target.turn_id else {
+                    return Vec::new();
+                };
+                return thread
+                    .messages
+                    .iter()
+                    .filter(|m| {
+                        m.turn_id == Some(turn_id) && m.role == "assistant" && m.seq < target.seq
+                    })
+                    .filter_map(|m| m.receipt.as_ref().map(ChatReceipt::to_summary))
+                    .collect();
+            }
+        }
+        Vec::new()
     }
 
     pub fn save_receipt(&self, thread_id: Uuid, receipt: &ChatReceipt) -> bool {
@@ -1870,7 +2348,7 @@ mod tests {
         let user_version: i64 = conn
             .query_row("PRAGMA user_version;", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(user_version, 1);
+        assert_eq!(user_version, SCHEMA_VERSION);
 
         for table in [
             "chat_threads",
@@ -1984,6 +2462,7 @@ mod tests {
         let (_u1, a1) = store
             .append_turn(
                 t1.id,
+                Uuid::new_v4(),
                 "First line title for quantum widget\nsecond line",
                 &att,
                 "Qwen/Qwen3.8-27B",
@@ -2081,7 +2560,7 @@ mod tests {
 
         // Regenerate truncates and replaces the assistant message.
         let (_u_prev, a2) = store
-            .prepare_regenerate(t1.id, a1, "Qwen/Qwen3.8-27B", "near_ai")
+            .prepare_regenerate(t1.id, Uuid::new_v4(), a1, "Qwen/Qwen3.8-27B", "near_ai")
             .unwrap();
         assert_ne!(a1, a2);
         assert!(store.get_receipt(a1).unwrap().is_none());
@@ -2103,7 +2582,14 @@ mod tests {
             .create_thread("Qwen/Qwen3.8-27B", "near_ai", false)
             .unwrap();
         let (_u, a) = store
-            .append_turn(t.id, marker, &[], "Qwen/Qwen3.8-27B", "near_ai")
+            .append_turn(
+                t.id,
+                Uuid::new_v4(),
+                marker,
+                &[],
+                "Qwen/Qwen3.8-27B",
+                "near_ai",
+            )
             .unwrap();
         store
             .finalize_assistant_message(t.id, a, marker, ChatMessageStatus::Complete, None)
@@ -2144,6 +2630,7 @@ mod tests {
         let (_u, a) = ephemeral
             .append_turn(
                 t.id,
+                Uuid::new_v4(),
                 "Secret temporary prompt",
                 &[],
                 "Qwen/Qwen3.8-27B",
@@ -2188,6 +2675,7 @@ mod tests {
         ephemeral
             .append_turn(
                 streaming.id,
+                Uuid::new_v4(),
                 "in flight",
                 &[],
                 "Qwen/Qwen3.8-27B",
@@ -2318,5 +2806,251 @@ mod tests {
                 ChatStoreError::AttachmentInvalid
             );
         }
+    }
+
+    #[test]
+    fn migrates_v1_database_to_v2_keeping_rows() {
+        const V1_SCHEMA: &str = r#"
+CREATE TABLE chat_threads (
+    id             TEXT PRIMARY KEY,
+    title          TEXT NOT NULL,
+    model_id       TEXT NOT NULL,
+    pinned         INTEGER NOT NULL DEFAULT 0,
+    collect_trace  INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL
+);
+CREATE TABLE chat_messages (
+    id             TEXT PRIMARY KEY,
+    thread_id      TEXT NOT NULL REFERENCES chat_threads(id) ON DELETE CASCADE,
+    seq            INTEGER NOT NULL,
+    role           TEXT NOT NULL,
+    content        TEXT NOT NULL,
+    model_id       TEXT,
+    tier           TEXT,
+    status         TEXT NOT NULL,
+    error_label    TEXT,
+    created_at     TEXT NOT NULL,
+    UNIQUE(thread_id, seq)
+);
+CREATE TABLE chat_attachments (
+    id             TEXT PRIMARY KEY,
+    message_id     TEXT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+    display_name   TEXT NOT NULL,
+    media_type     TEXT NOT NULL,
+    byte_len       INTEGER NOT NULL,
+    content_sha256 TEXT NOT NULL,
+    content_text   TEXT NOT NULL
+);
+CREATE TABLE chat_receipts (
+    message_id      TEXT PRIMARY KEY REFERENCES chat_messages(id) ON DELETE CASCADE,
+    chat_id         TEXT,
+    ledger_row_id   INTEGER,
+    model_id        TEXT NOT NULL,
+    tier            TEXT NOT NULL,
+    proof_status    TEXT NOT NULL,
+    signature_kind  TEXT,
+    signing_algo    TEXT,
+    signing_address TEXT,
+    quote_sha256    TEXT,
+    mrtd            TEXT,
+    request_sha256  TEXT,
+    response_sha256 TEXT,
+    input_tokens    INTEGER,
+    output_tokens   INTEGER,
+    priced_micros   INTEGER,
+    verified_at     TEXT
+);
+CREATE TABLE chat_trace_exports (
+    thread_id         TEXT PRIMARY KEY REFERENCES chat_threads(id) ON DELETE CASCADE,
+    last_exported_seq INTEGER NOT NULL,
+    staged_filename   TEXT NOT NULL,
+    exported_at       TEXT NOT NULL
+);
+"#;
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join(DAEMON_CHAT_DB_FILE);
+        let thread_id = Uuid::new_v4();
+        let u_id = Uuid::new_v4();
+        let a_id = Uuid::new_v4();
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(V1_SCHEMA).unwrap();
+            conn.pragma_update(None, "user_version", 1_i64).unwrap();
+            conn.execute(
+                "INSERT INTO chat_threads (id, title, model_id, pinned, collect_trace, created_at, updated_at)
+                 VALUES (?1, 'Legacy chat', 'Qwen/Qwen3.8-27B', 0, 0, '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+                params![thread_id.to_string()],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at)
+                 VALUES (?1, ?2, 1, 'user', 'hi', NULL, NULL, 'complete', NULL, '2026-12-01T00:00:01Z')",
+                params![u_id.to_string(), thread_id.to_string()],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO chat_messages (id, thread_id, seq, role, content, model_id, tier, status, error_label, created_at)
+                 VALUES (?1, ?2, 2, 'assistant', 'hello', 'Qwen/Qwen3.8-27B', 'near_ai', 'complete', NULL, '2026-12-01T00:00:02Z')",
+                params![a_id.to_string(), thread_id.to_string()],
+            )
+            .unwrap();
+        }
+
+        let store = ChatStore::open_in_dir(dir.path()).unwrap();
+        {
+            let conn = store.lock().unwrap();
+            let uv: i64 = conn
+                .query_row("PRAGMA user_version;", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(uv, 2);
+        }
+        let (summary, msgs) = store.get_thread(thread_id, &tier_lookup).unwrap().unwrap();
+        assert_eq!(summary.title, "Legacy chat");
+        assert!(summary.enabled_tools.is_empty());
+        assert_eq!(msgs.len(), 2);
+        assert!(msgs[0].turn_id.is_none());
+        assert!(msgs[1].turn_id.is_none());
+        assert_eq!(msgs[0].content, "hi");
+        assert_eq!(msgs[1].content, "hello");
+    }
+
+    #[test]
+    fn replay_drops_tool_calls_without_results_and_keeps_complete_rounds() {
+        use crate::daemon::chat::stream::build_openai_messages;
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = ChatStore::open_in_dir(dir.path()).unwrap();
+        let t = store
+            .create_thread("Qwen/Qwen3.8-27B", "near_ai", false)
+            .unwrap();
+
+        // Case 1: Complete round with 2 calls + reasoning + 2 tool rows.
+        let turn1 = Uuid::new_v4();
+        let (_u1, a1) = store
+            .append_turn(
+                t.id,
+                turn1,
+                "check files",
+                &[],
+                "Qwen/Qwen3.8-27B",
+                "near_ai",
+            )
+            .unwrap();
+        store
+            .finalize_assistant_tool_calls(
+                a1,
+                "",
+                Some("Let me inspect both files."),
+                &[
+                    ToolCallView {
+                        id: "call_1".into(),
+                        name: "read_file".into(),
+                        arguments: r#"{"folder":"abcd1234","path":"a.txt"}"#.into(),
+                    },
+                    ToolCallView {
+                        id: "call_2".into(),
+                        name: "read_file".into(),
+                        arguments: r#"{"folder":"abcd1234","path":"b.txt"}"#.into(),
+                    },
+                ],
+            )
+            .unwrap();
+        store
+            .append_tool_result(
+                t.id,
+                turn1,
+                &ToolResultView {
+                    tool_call_id: "call_1".into(),
+                    name: "read_file".into(),
+                    class: "read".into(),
+                    target: Some("proj".into()),
+                    outcome: "ran".into(),
+                },
+                "1: alpha",
+            )
+            .unwrap();
+        store
+            .append_tool_result(
+                t.id,
+                turn1,
+                &ToolResultView {
+                    tool_call_id: "call_2".into(),
+                    name: "read_file".into(),
+                    class: "read".into(),
+                    target: Some("proj".into()),
+                    outcome: "cancelled".into(),
+                },
+                "The call was cancelled.",
+            )
+            .unwrap();
+
+        // Case 2: Orphaned round with 2 calls but only 1 tool row (dropped).
+        let turn2 = Uuid::new_v4();
+        let (_u2, a2) = store
+            .append_turn(t.id, turn2, "do more", &[], "Qwen/Qwen3.8-27B", "near_ai")
+            .unwrap();
+        store
+            .finalize_assistant_tool_calls(
+                a2,
+                "",
+                None,
+                &[
+                    ToolCallView {
+                        id: "orphan_1".into(),
+                        name: "read_file".into(),
+                        arguments: "{}".into(),
+                    },
+                    ToolCallView {
+                        id: "orphan_2".into(),
+                        name: "read_file".into(),
+                        arguments: "{}".into(),
+                    },
+                ],
+            )
+            .unwrap();
+        store
+            .append_tool_result(
+                t.id,
+                turn2,
+                &ToolResultView {
+                    tool_call_id: "orphan_1".into(),
+                    name: "read_file".into(),
+                    class: "read".into(),
+                    target: None,
+                    outcome: "ran".into(),
+                },
+                "partial",
+            )
+            .unwrap();
+
+        let (_, history) = store
+            .get_thread_with_attachment_contents(t.id, &tier_lookup)
+            .unwrap()
+            .unwrap();
+        let replayed = build_openai_messages(&history, Uuid::nil());
+
+        // Expect: user1, assistant1 (with reasoning + 2 tool_calls), tool(call_1), tool(call_2), user2.
+        // assistant2 and orphan_1 must be dropped.
+        assert_eq!(replayed.len(), 5);
+        assert_eq!(replayed[0]["role"], "user");
+        assert_eq!(replayed[1]["role"], "assistant");
+        assert_eq!(
+            replayed[1]["reasoning_content"],
+            "Let me inspect both files."
+        );
+        assert_eq!(replayed[1]["tool_calls"].as_array().unwrap().len(), 2);
+        assert_eq!(replayed[1]["tool_calls"][0]["type"], "function");
+        assert_eq!(
+            replayed[1]["tool_calls"][0]["function"]["name"],
+            "read_file"
+        );
+        assert_eq!(replayed[2]["role"], "tool");
+        assert_eq!(replayed[2]["tool_call_id"], "call_1");
+        assert_eq!(replayed[3]["role"], "tool");
+        assert_eq!(replayed[3]["tool_call_id"], "call_2");
+        assert_eq!(replayed[3]["content"], "The call was cancelled.");
+        assert_eq!(replayed[4]["role"], "user");
+        assert_eq!(replayed[4]["content"], "do more");
     }
 }

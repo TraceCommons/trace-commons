@@ -107,6 +107,7 @@ extension DaemonData {
         public let createdAt: Date
         public var updatedAt: Date
         public var lastProof: String?
+        public var enabledTools: [String]
 
         public init(
             id: String,
@@ -119,7 +120,8 @@ extension DaemonData {
             messageCount: Int = 0,
             createdAt: Date,
             updatedAt: Date,
-            lastProof: String? = nil
+            lastProof: String? = nil,
+            enabledTools: [String] = []
         ) {
             self.id = id
             self.title = title
@@ -132,6 +134,7 @@ extension DaemonData {
             self.createdAt = createdAt
             self.updatedAt = updatedAt
             self.lastProof = lastProof
+            self.enabledTools = enabledTools
         }
 
         public enum CodingKeys: String, CodingKey {
@@ -142,6 +145,23 @@ extension DaemonData {
             case createdAt = "created_at"
             case updatedAt = "updated_at"
             case lastProof = "last_proof"
+            case enabledTools = "enabled_tools"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            title = try container.decode(String.self, forKey: .title)
+            modelId = try container.decode(String.self, forKey: .modelId)
+            tier = try container.decode(String.self, forKey: .tier)
+            pinned = try container.decode(Bool.self, forKey: .pinned)
+            collectTrace = try container.decode(Bool.self, forKey: .collectTrace)
+            temporary = try container.decode(Bool.self, forKey: .temporary)
+            messageCount = try container.decode(Int.self, forKey: .messageCount)
+            createdAt = try container.decode(Date.self, forKey: .createdAt)
+            updatedAt = try container.decode(Date.self, forKey: .updatedAt)
+            lastProof = try container.decodeIfPresent(String.self, forKey: .lastProof)
+            enabledTools = try container.decodeIfPresent([String].self, forKey: .enabledTools) ?? []
         }
 
         public var lastProofLabel: ProofLabel? {
@@ -288,6 +308,9 @@ extension DaemonData {
         public let createdAt: Date
         public let attachments: [ChatAttachment]
         public var receiptSummary: ChatReceiptSummary?
+        public let turnId: String?
+        public let toolCalls: [ChatToolCallView]?
+        public let tool: ChatToolResultView?
 
         public init(
             id: String,
@@ -300,7 +323,10 @@ extension DaemonData {
             errorLabel: String? = nil,
             createdAt: Date,
             attachments: [ChatAttachment] = [],
-            receiptSummary: ChatReceiptSummary? = nil
+            receiptSummary: ChatReceiptSummary? = nil,
+            turnId: String? = nil,
+            toolCalls: [ChatToolCallView]? = nil,
+            tool: ChatToolResultView? = nil
         ) {
             self.id = id
             self.seq = seq
@@ -313,14 +339,19 @@ extension DaemonData {
             self.createdAt = createdAt
             self.attachments = attachments
             self.receiptSummary = receiptSummary
+            self.turnId = turnId
+            self.toolCalls = toolCalls
+            self.tool = tool
         }
 
         public enum CodingKeys: String, CodingKey {
-            case id, seq, role, content, tier, status, attachments
+            case id, seq, role, content, tier, status, attachments, tool
             case modelId = "model_id"
             case errorLabel = "error_label"
             case createdAt = "created_at"
             case receiptSummary = "receipt_summary"
+            case turnId = "turn_id"
+            case toolCalls = "tool_calls"
         }
 
         public init(from decoder: Decoder) throws {
@@ -336,6 +367,9 @@ extension DaemonData {
             createdAt = try container.decode(Date.self, forKey: .createdAt)
             attachments = try container.decodeIfPresent([ChatAttachment].self, forKey: .attachments) ?? []
             receiptSummary = try container.decodeIfPresent(ChatReceiptSummary.self, forKey: .receiptSummary)
+            turnId = try container.decodeIfPresent(String.self, forKey: .turnId)
+            toolCalls = try container.decodeIfPresent([ChatToolCallView].self, forKey: .toolCalls)
+            tool = try container.decodeIfPresent(ChatToolResultView.self, forKey: .tool)
         }
     }
 
@@ -508,10 +542,17 @@ extension DaemonData {
     public struct ChatReceiptLookup: Codable, Equatable, Sendable {
         public let found: Bool
         public let receipt: ChatReceipt?
+        public let earlierRounds: [ChatReceipt]?
 
-        public init(found: Bool, receipt: ChatReceipt?) {
+        public init(found: Bool, receipt: ChatReceipt?, earlierRounds: [ChatReceipt]? = nil) {
             self.found = found
             self.receipt = receipt
+            self.earlierRounds = earlierRounds
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case found, receipt
+            case earlierRounds = "earlier_rounds"
         }
     }
 
@@ -684,6 +725,392 @@ extension DaemonData {
         public enum CodingKeys: String, CodingKey {
             case reason
             case threadId = "thread_id"
+        }
+    }
+
+    // MARK: Chat tools wire models
+
+    /// Tool group wire identifier (`"files"`, `"web"`, `"github"`).
+    public enum ChatToolGroup: String, Codable, Equatable, Sendable, CaseIterable, Identifiable {
+        case files
+        case web
+        case github
+
+        public var id: String { rawValue }
+    }
+
+    /// Single tool group status returned by `chat_list_tools`.
+    public struct ChatToolGroupStatus: Codable, Equatable, Sendable, Identifiable {
+        public let group: String
+        public let enabled: Bool
+        public let ready: Bool
+        public let needs: String?
+        public let tools: [String]
+
+        public var id: String { group }
+
+        public init(
+            group: String,
+            enabled: Bool,
+            ready: Bool,
+            needs: String? = nil,
+            tools: [String] = []
+        ) {
+            self.group = group
+            self.enabled = enabled
+            self.ready = ready
+            self.needs = needs
+            self.tools = tools
+        }
+    }
+
+    /// Short folder reference returned by `chat_list_tools` (no full host path).
+    public struct ChatToolFolderRef: Codable, Equatable, Sendable, Identifiable {
+        public let id: String
+        public let displayName: String
+
+        public init(id: String, displayName: String) {
+            self.id = id
+            self.displayName = displayName
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case id
+            case displayName = "display_name"
+        }
+    }
+
+    /// Full folder entry returned in `get_settings` (`chat_tool_folders`).
+    public struct ChatToolFolder: Codable, Equatable, Sendable, Identifiable {
+        public let id: String
+        public let displayName: String
+        public let path: String
+
+        public init(id: String, displayName: String, path: String) {
+            self.id = id
+            self.displayName = displayName
+            self.path = path
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case id, path
+            case displayName = "display_name"
+        }
+    }
+
+    /// `chat_list_tools` response payload.
+    public struct ChatToolList: Codable, Equatable, Sendable {
+        public let groups: [ChatToolGroupStatus]
+        public let modelSupportsTools: Bool
+        public let folders: [ChatToolFolderRef]
+
+        public init(
+            groups: [ChatToolGroupStatus],
+            modelSupportsTools: Bool = true,
+            folders: [ChatToolFolderRef] = []
+        ) {
+            self.groups = groups
+            self.modelSupportsTools = modelSupportsTools
+            self.folders = folders
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case groups, folders
+            case modelSupportsTools = "model_supports_tools"
+        }
+    }
+
+    /// `chat_set_tool_enabled` response payload.
+    public struct ChatToolSetEnabledResult: Codable, Equatable, Sendable {
+        public let enabledTools: [String]
+
+        public init(enabledTools: [String]) {
+            self.enabledTools = enabledTools
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case enabledTools = "enabled_tools"
+        }
+    }
+
+    /// `chat_resolve_tool_call` response payload.
+    public struct ChatToolResolveResult: Codable, Equatable, Sendable {
+        public let resolved: Bool
+
+        public init(resolved: Bool) {
+            self.resolved = resolved
+        }
+    }
+
+    /// `chat_set_tool_credential` response payload.
+    public struct ChatToolCredentialResult: Codable, Equatable, Sendable {
+        public let stored: Bool
+
+        public init(stored: Bool) {
+            self.stored = stored
+        }
+    }
+
+    /// One tool call requested by an assistant message.
+    public struct ChatToolCallView: Codable, Equatable, Sendable, Identifiable {
+        public let id: String
+        public let name: String
+        public let arguments: String
+
+        public init(id: String, name: String, arguments: String) {
+            self.id = id
+            self.name = name
+            self.arguments = arguments
+        }
+    }
+
+    /// Tool metadata attached to a `role == "tool"` message.
+    public struct ChatToolResultView: Codable, Equatable, Sendable {
+        public let toolCallId: String
+        public let name: String
+        public let `class`: String
+        public let target: String?
+        public let outcome: String
+
+        public init(
+            toolCallId: String,
+            name: String,
+            class: String,
+            target: String? = nil,
+            outcome: String
+        ) {
+            self.toolCallId = toolCallId
+            self.name = name
+            self.class = `class`
+            self.target = target
+            self.outcome = outcome
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case name, target, outcome
+            case toolCallId = "tool_call_id"
+            case `class`
+        }
+    }
+
+    /// Decision sent to `chat_resolve_tool_call`.
+    public enum ChatToolDecision: Equatable, Sendable {
+        case allow
+        case allowForChat
+        case deny(feedback: String?)
+
+        var wireValue: String {
+            switch self {
+            case .allow: return "allow"
+            case .allowForChat: return "allow_for_chat"
+            case .deny: return "deny"
+            }
+        }
+
+        var feedback: String? {
+            if case .deny(let fb) = self { return fb }
+            return nil
+        }
+    }
+
+    /// `chat_tool_call_started` event payload.
+    public struct ChatToolCallStarted: Codable, Equatable, Sendable, Identifiable {
+        public let streamId: String
+        public let threadId: String
+        public let messageId: String
+        public let callId: String
+        public let tool: String
+        public let group: String
+        public let `class`: String
+        public let target: String?
+
+        public var id: String { callId }
+
+        public init(
+            streamId: String,
+            threadId: String,
+            messageId: String,
+            callId: String,
+            tool: String,
+            group: String,
+            class: String,
+            target: String? = nil
+        ) {
+            self.streamId = streamId
+            self.threadId = threadId
+            self.messageId = messageId
+            self.callId = callId
+            self.tool = tool
+            self.group = group
+            self.class = `class`
+            self.target = target
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case tool, group, target
+            case `class`
+            case streamId = "stream_id"
+            case threadId = "thread_id"
+            case messageId = "message_id"
+            case callId = "call_id"
+        }
+    }
+
+    /// `chat_tool_approval_requested` event payload.
+    public struct ChatToolApprovalRequest: Codable, Equatable, Sendable, Identifiable {
+        public struct Field: Codable, Equatable, Sendable, Identifiable {
+            public let name: String
+            public let value: String
+
+            public var id: String { name }
+
+            public init(name: String, value: String) {
+                self.name = name
+                self.value = value
+            }
+        }
+
+        public enum Preview: Codable, Equatable, Sendable {
+            case fileNew(path: String, content: String)
+            case fileDiff(path: String, diff: String)
+            case fileMkdir(path: String)
+            case fileMove(from: String, to: String)
+            case fields([Field])
+            case unsupported(kind: String)
+
+            private enum CodingKeys: String, CodingKey {
+                case kind, path, content, diff, from, to, fields
+            }
+
+            public init(from decoder: Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                let kind = try container.decodeIfPresent(String.self, forKey: .kind) ?? "unknown"
+                switch kind {
+                case "file_new":
+                    let path = try container.decode(String.self, forKey: .path)
+                    let content = try container.decode(String.self, forKey: .content)
+                    self = .fileNew(path: path, content: content)
+                case "file_diff":
+                    let path = try container.decode(String.self, forKey: .path)
+                    let diff = try container.decode(String.self, forKey: .diff)
+                    self = .fileDiff(path: path, diff: diff)
+                case "file_mkdir":
+                    let path = try container.decode(String.self, forKey: .path)
+                    self = .fileMkdir(path: path)
+                case "file_move":
+                    let from = try container.decode(String.self, forKey: .from)
+                    let to = try container.decode(String.self, forKey: .to)
+                    self = .fileMove(from: from, to: to)
+                case "fields":
+                    let fields = try container.decodeIfPresent([Field].self, forKey: .fields) ?? []
+                    self = .fields(fields)
+                default:
+                    self = .unsupported(kind: kind)
+                }
+            }
+
+            public func encode(to encoder: Encoder) throws {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                switch self {
+                case .fileNew(let path, let content):
+                    try container.encode("file_new", forKey: .kind)
+                    try container.encode(path, forKey: .path)
+                    try container.encode(content, forKey: .content)
+                case .fileDiff(let path, let diff):
+                    try container.encode("file_diff", forKey: .kind)
+                    try container.encode(path, forKey: .path)
+                    try container.encode(diff, forKey: .diff)
+                case .fileMkdir(let path):
+                    try container.encode("file_mkdir", forKey: .kind)
+                    try container.encode(path, forKey: .path)
+                case .fileMove(let from, let to):
+                    try container.encode("file_move", forKey: .kind)
+                    try container.encode(from, forKey: .from)
+                    try container.encode(to, forKey: .to)
+                case .fields(let fields):
+                    try container.encode("fields", forKey: .kind)
+                    try container.encode(fields, forKey: .fields)
+                case .unsupported(let kind):
+                    try container.encode(kind, forKey: .kind)
+                }
+            }
+        }
+
+        public let streamId: String
+        public let threadId: String
+        public let callId: String
+        public let tool: String
+        public let action: String
+        public let `class`: String
+        public let target: String?
+        public let offerAllowForChat: Bool
+        public let preview: Preview
+
+        public var id: String { callId }
+
+        public init(
+            streamId: String,
+            threadId: String,
+            callId: String,
+            tool: String,
+            action: String,
+            class: String,
+            target: String? = nil,
+            offerAllowForChat: Bool,
+            preview: Preview
+        ) {
+            self.streamId = streamId
+            self.threadId = threadId
+            self.callId = callId
+            self.tool = tool
+            self.action = action
+            self.class = `class`
+            self.target = target
+            self.offerAllowForChat = offerAllowForChat
+            self.preview = preview
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case tool, action, target, preview
+            case `class`
+            case streamId = "stream_id"
+            case threadId = "thread_id"
+            case callId = "call_id"
+            case offerAllowForChat = "offer_allow_for_chat"
+        }
+    }
+
+    /// `chat_tool_call_finished` event payload.
+    public struct ChatToolCallFinished: Codable, Equatable, Sendable {
+        public let streamId: String
+        public let threadId: String
+        public let callId: String
+        public let tool: String
+        public let outcome: String
+        public let toolMessageId: String
+
+        public init(
+            streamId: String,
+            threadId: String,
+            callId: String,
+            tool: String,
+            outcome: String,
+            toolMessageId: String
+        ) {
+            self.streamId = streamId
+            self.threadId = threadId
+            self.callId = callId
+            self.tool = tool
+            self.outcome = outcome
+            self.toolMessageId = toolMessageId
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case tool, outcome
+            case streamId = "stream_id"
+            case threadId = "thread_id"
+            case callId = "call_id"
+            case toolMessageId = "tool_message_id"
         }
     }
 }

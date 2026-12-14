@@ -51,7 +51,7 @@ pub(super) async fn collect_with(
     match login.provider {
         Provider::Codex => collect_codex(login, interactive, lease).await,
         Provider::Claude => super::claude::collect(login, interactive, lease, claude).await,
-        Provider::Gemini => super::gemini::collect(login, &lease).await,
+        Provider::Gemini => super::gemini::collect(login, interactive, &lease).await,
     }
 }
 

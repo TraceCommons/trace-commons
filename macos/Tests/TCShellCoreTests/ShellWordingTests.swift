@@ -113,9 +113,6 @@ final class ShellWordingTests: XCTestCase {
         // 2026-12-08): the menu bar and edge rail's name and line are
         // written once, here, and Financial Agent has a line; the total
         // is unchanged.
-        // 15 -> 14 (Ron, 2026-12-09): the window's subtitle is gone.
-        "TraceCommonsApp/Suite/AppsManagerCatalog.swift": 14,
-        "TraceCommonsApp/Suite/EdgeRailMiniChat.swift": 2,
         "TraceCommonsApp/Suite/SuiteFirstRun.swift": 16,
         "TraceCommonsApp/Views/Chat/ChatProofViews.swift": 4,
     ]
@@ -154,6 +151,8 @@ final class ShellWordingTests: XCTestCase {
         "TraceCommonsApp/Views/Chat/ChatThreadView.swift",
         "TraceCommonsApp/Views/Chat/AttestationReceiptDrawer.swift",
         "TraceCommonsApp/Views/Chat/ChatComposerView.swift",
+        "TraceCommonsApp/Views/Chat/ChatToolApprovalCard.swift",
+        "TraceCommonsApp/Views/Settings/ChatToolsSettingsSection.swift",
     ]
 
     /// Words a sentence has and an identifier, a wire key, a symbol name or

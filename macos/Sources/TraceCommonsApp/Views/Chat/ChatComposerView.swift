@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 /// Floating 720pt bottom composer with auto-growing `NSTextView` (`Return` sends,
 /// `Shift+Return` newline), local UTF-8 attachment picker (`NSOpenPanel`),
-/// `Tools` launcher menu, opt-in `Collect trace` toggle (off by default,
+/// opt-in `Collect trace` toggle (off by default,
 /// disabled in Temporary / pre-onboarding), inline sign-in / add-funds recovery,
 /// and the 1-line Rust tier disclosure beneath. In the Chat app the
 /// `Collect trace` toggle is in the composer's settings menu instead.
@@ -15,15 +15,13 @@ struct ChatComposerView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var store: ChatStore
     let isDisabledByCore: Bool
-    let onLaunchTool: (String) -> Void
+    var onOpenSettings: () -> Void = {}
 
     @State private var settingsOpen = false
 
     /// The Chat app's composer is compact (Ron, 2026-12-09): 6 round its
     /// content and small controls.
     private let compact = AppRole.current == .chat
-
-    private static let toolSlugs = ["claude", "codex", "opencode"]
 
     private var balanceOffersSignIn: Bool {
         NearAiSignInOffer.balanceOffers(
@@ -234,38 +232,13 @@ struct ChatComposerView: View {
                     onOpen: { Task { await store.loadModels(cacheOnly: true) } })
             }
 
-            // Coding tools launch in the Gateway (fork).
-            if AppRole.current != .chat {
-            Menu {
-                ForEach(Self.toolSlugs, id: \.self) { slug in
-                    let toolTitle = model.managedText(slug)
-                    Button(toolTitle) {
-                        onLaunchTool(slug)
-                    }
-                    .accessibilityLabel(ChatWords.launchToolLabel(tool: toolTitle))
-                }
-            } label: {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: "terminal")
-                        .glassGlyph(11, weight: .medium)
-                        .accessibilityHidden(true)
-                    Text(ChatWords.tools)
-                        .lineLimit(1)
-                }
-                .glassType(GlassTokens.TypeScale.label.weight(.semibold))
-                .foregroundStyle(GlassColor.textPrimary)
-                .padding(.horizontal, GlassTokens.Space.s5)
-                .frame(minHeight: GlassTokens.Size.controlLarge)
-                .glassSurface(.control, hover: GlassTokens.Color.controlHover)
-            }
-            .menuStyle(.button)
-            .buttonStyle(GlassPressStyle())
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .accessibilityLabel(ChatWords.toolsAccessibility)
-            }
-
-            if AppRole.current != .chat {
+            // The chat's own tools (#2379), after the model picker in the
+            // Chat app, whose settings button sits before it (Ron, 2026-12-09).
+            // The coding-tool launchers are gone (owner, 2026-12-07, #2378).
+            if AppRole.current == .chat {
+                toolsMenu
+            } else {
+                toolsMenu
                 collectTraceToggle
                     .glassType(GlassTokens.TypeScale.caption)
                     .foregroundStyle(GlassColor.textSecondary)
@@ -368,6 +341,58 @@ struct ChatComposerView: View {
     private func pickAttachment() {
         for url in FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText]) {
             store.addAttachment(from: url)
+        }
+    }
+
+    @ViewBuilder
+    private var toolsMenu: some View {
+        if let list = store.toolList, !list.groups.isEmpty {
+            let activeCount = store.activeEnabledTools.count
+            Menu {
+                if !list.modelSupportsTools {
+                    Text(ChatWords.toolsModelUnsupported)
+                    Divider()
+                }
+                ForEach(list.groups) { group in
+                    let isOn = store.activeEnabledTools.contains(group.group)
+                    let title = ChatWords.toolGroupLabel(for: group.group)
+                    if group.ready {
+                        Button {
+                            Task { await store.setToolEnabled(group: group.group, enabled: !isOn) }
+                        } label: {
+                            if isOn {
+                                Label(title, systemImage: "checkmark")
+                            } else {
+                                Text(title)
+                            }
+                        }
+                        .disabled(!list.modelSupportsTools)
+                    } else if let hint = ChatWords.toolNeedsHint(for: group.needs) {
+                        Button {
+                            onOpenSettings()
+                        } label: {
+                            Text(verbatim: "\(title) \u{00b7} \(hint)")
+                        }
+                    }
+                }
+                Divider()
+                Text(ChatWords.toolsPrivacyNote)
+            } label: {
+                HStack(spacing: GlassTokens.Space.s2) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .glassGlyph(11, weight: .semibold)
+                        .accessibilityHidden(true)
+                    Text(activeCount > 0 ? "\(ChatWords.toolsMenuTitle) (\(activeCount))" : ChatWords.toolsMenuTitle)
+                        .lineLimit(1)
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(isInputDisabled || store.isStreaming)
+            .accessibilityLabel(ChatWords.toolsMenuAccessibility)
+            .onAppear {
+                Task { await store.loadTools() }
+            }
         }
     }
 }

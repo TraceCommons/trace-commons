@@ -86,6 +86,36 @@ pub fn read(service: &str, allow_ui: bool) -> Result<Option<SecretBytes>, &'stat
     }
 }
 
+/// Antigravity's Gemini sign-in: the one generic password Antigravity keeps
+/// with go-keyring, service "gemini", account "antigravity". This is the only
+/// item of Antigravity's that is ever read, and nothing is ever written.
+pub const ANTIGRAVITY_SERVICE: &str = "gemini";
+pub const ANTIGRAVITY_ACCOUNT: &str = "antigravity";
+
+/// Read Antigravity's item, with the same rules as `read`: with `allow_ui`
+/// false the query refuses to show a dialog. Only the exact service and
+/// account are queried, so another tool's "gemini" item is never matched.
+pub fn read_antigravity(allow_ui: bool) -> Result<Option<SecretBytes>, &'static str> {
+    #[cfg(any(test, feature = "test-credential-store"))]
+    {
+        let _ = allow_ui;
+        Err("keychain_needs_permission")
+    }
+    #[cfg(all(target_os = "macos", not(any(test, feature = "test-credential-store"))))]
+    {
+        native::read_account(ANTIGRAVITY_SERVICE, ANTIGRAVITY_ACCOUNT, allow_ui)
+            .map(|bytes| bytes.map(SecretBytes::new))
+    }
+    #[cfg(all(
+        not(target_os = "macos"),
+        not(any(test, feature = "test-credential-store"))
+    ))]
+    {
+        let _ = allow_ui;
+        Ok(None)
+    }
+}
+
 /// An item's attribute-only revision, in two parts. `item` names the item
 /// itself (its persistent reference, creation date and account), so it
 /// changes when the item is deleted and recreated, as a Claude Code logout

@@ -4818,7 +4818,7 @@ pub(crate) fn any_ledger(shared: &DaemonShared) -> bool {
     shared.routing_ledger().is_some()
         || matches!(super::managed_history::snapshot(shared), Ok(Some(_)))
         || {
-            shared.chat.arm_ledger_if_enabled(shared);
+            shared.chat.arm_ledger();
             shared.chat.ledger().has_rows()
         }
 }

@@ -56,12 +56,9 @@ public sealed class ChatPresentationTests
         Assert.Equal(ChatRecovery.Plain, ChatPresentation.Recovery("chat-upstream-failed"));
         Assert.Equal(ChatRecovery.None, ChatPresentation.Recovery(null));
 
-        var prompt = new ChatStarter("s", "T", "S", "do it", null);
-        var tool = new ChatStarter("t", "T", "S", null, "claude");
+        var prompt = new ChatStarter("s", "T", "S", "do it");
         Assert.False(ChatPresentation.StarterEnabled(prompt, coreUnavailable: true));
-        Assert.True(ChatPresentation.StarterEnabled(tool, coreUnavailable: true));
-        Assert.Equal(("claude", (string?)null), ChatPresentation.StarterAction(tool));
-        Assert.Equal(((string?)null, "do it"), ChatPresentation.StarterAction(prompt));
+        Assert.True(ChatPresentation.StarterEnabled(prompt, coreUnavailable: false));
     }
 
     /// <summary>The picker's groups (ChatModelPickerView.swift:22-41) and the receipt's usage line (AttestationReceiptDrawer.swift:186-209).</summary>
@@ -237,11 +234,11 @@ public sealed class ChatPresentationTests
 
     /// <summary>
     /// The stateful chat fake answers every method by name (checklist item 7),
-    /// and the sample's <c>chat</c> extra answers <c>feature_flags_snapshot</c>
-    /// with <c>chat_main_experience</c> on, read through the real flag parser.
+    /// and the sample's <c>chat</c> extra answers <c>feature_flags_snapshot</c>,
+    /// read through the real flag parser.
     /// </summary>
     [Fact]
-    public async Task TheFakeAnswersEveryMethodAndTheChatExtraTurnsChatOn()
+    public async Task TheFakeAnswersEveryMethodAndTheChatExtraAnswersFlags()
     {
         SynchronizationContext.SetSynchronizationContext(null);
         var fake = new ChatFakeDaemon(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
@@ -265,7 +262,7 @@ public sealed class ChatPresentationTests
         DaemonResponse flags = DaemonResponse.Parse(sample.Call(FeatureFlagGate.SnapshotMethod));
         FeatureFlagSnapshot? snapshot = FeatureFlagSnapshot.Parse(flags.Result!.Value);
         Assert.NotNull(snapshot);
-        Assert.True(snapshot!.IsEnabled(FeatureFlagGate.ChatMainExperience));
+        Assert.Empty(snapshot!.Flags);
         Assert.False(SampleDaemon.FromValue("normalDay", root, _ => { }, null)!.AnswersFlags);
     }
 
@@ -278,6 +275,7 @@ public sealed class ChatPresentationTests
             case ChatMethods.GetThread: Assert.Equal(2, ChatThread.Decode(result).Messages.Count); break;
             case ChatMethods.CreateThread or ChatMethods.UpdateThread: ChatThread.DecodeEnvelope(result); break;
             case ChatMethods.GetReceipt: Assert.True(ChatReceiptLookup.Decode(result).Receipt!.IsVerifiedTee); break;
+            case ChatMethods.ListTools: Assert.Equal(3, ChatToolList.Decode(result).Groups.Count); break;
             default: Assert.Equal(System.Text.Json.JsonValueKind.Object, result.ValueKind); break;
         }
     }

@@ -57,7 +57,7 @@ internal sealed class EdgeRailWindow : Window
     private readonly DispatcherQueueTimer _usageClock;
     private CancellationTokenSource? _usageObserve;
 
-    /// <summary>The tray's Quit path; the peek header's Quit, shown with chat_main_experience on.</summary>
+    /// <summary>The tray's Quit path; the peek header's Quit.</summary>
     private readonly Action? _quit;
     private bool _sliding;
     private bool _slidingOpen;
@@ -73,9 +73,7 @@ internal sealed class EdgeRailWindow : Window
         HorizontalAlignment = HorizontalAlignment.Center,
     };
 
-    // Gateway Chat's peek (owner, 2026-12-06; EdgeRail/EdgeRailChat.swift),
-    // only while chat_main_experience is on.
-    private readonly Func<bool> _chatOn;
+    // Gateway Chat's peek (owner, 2026-12-06; EdgeRail/EdgeRailChat.swift).
     private readonly EdgeRailChatList? _chatList;
     private readonly Func<ChatWords?> _chatWords;
     private readonly Action<EdgeRailChatRoute> _chatGo;
@@ -92,7 +90,6 @@ internal sealed class EdgeRailWindow : Window
         SubscriptionUsageModel subscriptions,
         Action<MonitorTab?> openApp,
         Action openSettings,
-        Func<bool>? chatOn = null,
         EdgeRailChatList? chatList = null,
         Func<ChatWords?>? chatWords = null,
         Action<EdgeRailChatRoute>? chatGo = null,
@@ -100,7 +97,6 @@ internal sealed class EdgeRailWindow : Window
     {
         _openSettings = openSettings;
         _quit = quit;
-        _chatOn = chatOn ?? (() => false);
         _chatList = chatList;
         _chatWords = chatWords ?? (() => null);
         _chatGo = chatGo ?? (_ => { });
@@ -397,14 +393,13 @@ internal sealed class EdgeRailWindow : Window
     }
 
     /// <summary>
-    /// The icon column (EdgeRailView.swift:109-134): one tile per peek shown
-    /// (<see cref="EdgeRailPeeks.Shown"/>: Chat's only with the flag on), a
-    /// rule, then the app's N. Built again when the flag changes.
+    /// The icon column (EdgeRailView.swift): one tile per peek shown
+    /// (<see cref="EdgeRailPeeks.Shown"/>), a rule, then the app's N.
     /// </summary>
     private void BuildIcons()
     {
         _icons.Children.Clear();
-        foreach (EdgeRailPeek peek in EdgeRailPeeks.Shown(_chatOn()))
+        foreach (EdgeRailPeek peek in EdgeRailPeeks.Shown)
         {
             _icons.Children.Add(peek switch
             {
@@ -443,25 +438,6 @@ internal sealed class EdgeRailWindow : Window
         _icons.Children.Add(app);
     }
 
-    /// <summary>
-    /// <c>chat_main_experience</c> changed: the icons follow it, and a Chat
-    /// peek on screen when it went off draws Private AI's
-    /// (<see cref="EdgeRailPeeks.Resolved"/>).
-    /// </summary>
-    public void ChatFlagChanged()
-    {
-        if (_windowClosed)
-        {
-            return;
-        }
-
-        BuildIcons();
-        if (_hover.Open)
-        {
-            ShowPeek(_peekSelected);
-        }
-    }
-
     /// <summary>Whether the Chat peek is on screen and reading: thread changes reload it only then.</summary>
     public bool ChatPeekLive => _chatListening;
 
@@ -488,10 +464,9 @@ internal sealed class EdgeRailWindow : Window
     /// Private AI map (EdgeRailView.swift:236-280); those surfaces are other
     /// slices' and are listed as not ported in W13.
     /// </summary>
-    private void ShowPeek(EdgeRailPeek selected)
+    private void ShowPeek(EdgeRailPeek peek)
     {
-        _peekSelected = selected;
-        EdgeRailPeek peek = EdgeRailPeeks.Resolved(selected, _chatOn());
+        _peekSelected = peek;
         SyncUsageObservation();
         _peek.Children.Clear();
         var header = new Grid();
@@ -509,7 +484,7 @@ internal sealed class EdgeRailWindow : Window
         };
         Grid.SetColumn(settings, 1);
         header.Children.Add(settings);
-        if (_quit is not null && _chatOn())
+        if (_quit is not null)
         {
             // The Mac's peek header Quit, after Settings on every peek
             // (EdgeRailView.swift:251, GlassRoundButton(MenuWords.quit,

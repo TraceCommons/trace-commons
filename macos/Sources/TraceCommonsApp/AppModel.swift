@@ -14,12 +14,6 @@ import TCShellCore
 @MainActor
 final class AppModel: ObservableObject {
     @Published var featureFlags: FeatureFlagSnapshot?
-    /// Whether this daemon's first flag read has answered (or failed), or
-    /// `LaunchRouting.coreAnswerDeadline` has passed since it started. Until
-    /// then the launch cannot tell Chat-primary from the Monitor default, and
-    /// waits (`launchOpening`).
-    @Published var featureFlagsSettled = false
-    var featureFlagSettleDeadline: Task<Void, Never>?
     var featureFlagReadGeneration: UInt64 = 0
     private var featureFlagWake: AnyCancellable?
     var featureFlagClient: DaemonClient? { client }
@@ -556,6 +550,7 @@ final class AppModel: ObservableObject {
     /// Whether quitting would stop Private AI answering model calls.
     var privateInferenceQuitStops: Bool {
         PrivateInferenceSurface.quitStops(on: daemonSettings?.privateInferenceOn ?? false,
+            attached: daemon?.isAttached ?? false,
             state: privateInferenceState, calls: privateInferenceCalls)
     }
 
@@ -1824,7 +1819,6 @@ final class AppModel: ObservableObject {
                 self.liveData = DaemonDataWiring.live(daemon)
                 self.startup = .running
                 self.featureFlags = nil
-                self.armFeatureFlagSettleDeadline()
                 self.featureFlagWake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                     .sink { [weak self] _ in Task { @MainActor in self?.refreshFeatureFlagsAfterWake() } }
                 self.subscribe()
@@ -2061,8 +2055,6 @@ final class AppModel: ObservableObject {
     func shutdown() {
         featureFlagWake = nil
         featureFlags = nil
-        featureFlagSettleDeadline?.cancel()
-        featureFlagSettleDeadline = nil
         featureFlagReadGeneration &+= 1
         daemonStartup.cancel()
         isStartingDaemon = false
@@ -3288,7 +3280,6 @@ final class AppModel: ObservableObject {
     var launchOpening: LaunchRouting.LaunchOpening {
         LaunchRouting.launchOpening(
             startup: startup, statusAnswered: status.answered, requiresOnboarding: requiresOnboarding,
-            chatPrimary: launchChatPrimary,
             kind: LaunchRouting.launchKind(
                 arguments: CommandLine.arguments, launchedAsLoginItem: LaunchRouting.launchedAsLoginItem,
                 active: NSApplication.shared.isActive))

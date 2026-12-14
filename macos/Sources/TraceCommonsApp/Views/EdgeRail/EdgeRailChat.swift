@@ -4,9 +4,8 @@ import TCDesign
 import TCShellCore
 
 /// The Chat peek's read (owner, 2026-12-06): the most recent saved chats,
-/// in the Chat sidebar's order, read only while the rail is open and only
-/// while `chat_main_experience` is on. It reads and never writes: no
-/// models, no drafts, no streams, unlike `ChatStore`.
+/// in the Chat sidebar's order, read only while the rail is open. It reads
+/// and never writes: no models, no drafts, no streams, unlike `ChatStore`.
 @Observable
 @MainActor
 final class EdgeRailChatList {

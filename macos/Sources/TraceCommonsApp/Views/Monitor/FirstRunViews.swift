@@ -85,9 +85,7 @@ struct FirstRunWindowView: View {
         .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
             guard !requires else { return }
             dismissWindow(id: WindowID.firstRun)
-            OpenMonitor.request(LaunchRouting.handOff(
-                pending: navigation.pending,
-                chatPrimary: model.chatMainExperienceEnabled))
+            OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
         }
     }
 }

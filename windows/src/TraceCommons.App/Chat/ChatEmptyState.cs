@@ -74,8 +74,8 @@ internal sealed class ChatEmptyState
     /// <summary>
     /// One starter (:65-101): a quiet card that lifts to cardHover under the
     /// pointer, the title in bodyStrong and the subtitle in tertiary caption
-    /// (two lines each), with arrow.up.right at 11 for a tool. A tool
-    /// launches; a prompt sends. Only a prompt is held by an unavailable core.
+    /// (two lines each). A starter sends its prompt, and is held by an
+    /// unavailable core.
     /// </summary>
     private FrameworkElement StarterCard(ChatStarter starter)
     {
@@ -91,16 +91,7 @@ internal sealed class ChatEmptyState
 
         var content = new Grid { ColumnSpacing = GlassTokens.Space.S3, Padding = new Thickness(12, 10, 12, 10) };
         content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         content.Children.Add(lines);
-        if (starter.LaunchTool is not null)
-        {
-            FontIcon arrow = ChatLook.Glyph("arrow.up.right", 11, "TcInkTertiaryBrush");
-            arrow.VerticalAlignment = VerticalAlignment.Top;
-            arrow.Margin = new Thickness(0, 2, 0, 0);
-            Grid.SetColumn(arrow, 1);
-            content.Children.Add(arrow);
-        }
 
         var radius = new CornerRadius(GlassTokens.Radius.CardQuiet);
         var wash = new Border { CornerRadius = radius, Background = ThemeBrushes.Get("TcGlassCardHoverBrush"), IsHitTestVisible = false };
@@ -114,18 +105,7 @@ internal sealed class ChatEmptyState
             },
         };
 
-        Button button = ChatLook.PlainButton(surface, starter.Title, () =>
-        {
-            (string? launch, string? prompt) = ChatPresentation.StarterAction(starter);
-            if (launch is not null)
-            {
-                _context.Host.LaunchTool(launch);
-            }
-            else if (prompt is not null)
-            {
-                _ = _context.Store.SendStarterAsync(prompt);
-            }
-        });
+        Button button = ChatLook.PlainButton(surface, starter.Title, () => _ = _context.Store.SendStarterAsync(starter.Prompt));
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         button.VerticalAlignment = VerticalAlignment.Stretch;

@@ -4,16 +4,18 @@ import TCDesign
 import TCShellCore
 
 /// The Chat app's own words where it follows the Private Chat reference
-/// (nearai/LibreChat). Drafts, for Ron's review; not in the core's tables.
+/// (nearai/LibreChat), from the launcher's core table.
 enum ChatAppWords {
-    static let emptyHeading = "What's on your mind?"
+    static var emptyHeading: String { AppsManagerWords.table?.chatEmptyHeading ?? "" }
 
     /// "Ask <model> anything", or the core's placeholder while no model is
     /// known.
     static func placeholder(model: String) -> String {
         let name = model.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != "—" else { return ChatWords.composerPlaceholder }
-        return "Ask \(name) anything"
+        guard !name.isEmpty, name != "—", let table = AppsManagerWords.table else {
+            return ChatWords.composerPlaceholder
+        }
+        return table.placeholder(model: name)
     }
 }
 

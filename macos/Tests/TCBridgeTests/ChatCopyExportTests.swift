@@ -10,15 +10,14 @@ final class ChatCopyExportTests: XCTestCase {
         XCTAssertEqual(object.keys.sorted(), ChatCopy.consumedFields.sorted())
 
         let copy = try XCTUnwrap(ChatCopy.decode(fromJSON: json))
-        XCTAssertEqual(copy.starters.count, 4)
+        XCTAssertEqual(copy.starters.count, 3)
 
         let starters = try XCTUnwrap(object["starters"] as? [[String: Any]])
         let allowedStarterFields = Set(ChatStarterCopy.consumedFields)
         for starter in starters {
             XCTAssertTrue(Set(starter.keys).isSubset(of: allowedStarterFields))
         }
-        XCTAssertEqual(copy.starters.filter { $0.prompt != nil }.count, 3)
-        XCTAssertEqual(copy.starters.filter { $0.launchTool != nil }.count, 1)
+        XCTAssertTrue(copy.starters.allSatisfy { !$0.prompt.isEmpty })
     }
 
     func test_tierDisclosureLineIsPlatformNeutralAndFailsClosed() throws {

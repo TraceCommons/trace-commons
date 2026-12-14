@@ -31,6 +31,7 @@ public sealed partial class MainWindow
         InitializeTransfers(_map);
         InitializeGraph(_map);
         InitializeTree(_map);
+        InitializeSummary(_map);
         _map.FolderSelected += projectId =>
         {
             ViewModel.OpenFolder(projectId);

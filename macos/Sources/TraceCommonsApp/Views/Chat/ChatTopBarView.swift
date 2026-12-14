@@ -5,7 +5,7 @@ import TCShellCore
 
 /// Top toolbar of the Chat main pane: sidebar expand (when collapsed), 3-tier
 /// model picker, clickable TEE / Privacy proof pill, Temporary toggle,
-/// persistent Monitor launcher pill, and Split View tiling button.
+/// and persistent Monitor launcher pill.
 struct ChatTopBarView: View {
     let catalog: DaemonData.ChatModelCatalog?
     let selectedModelId: String?
@@ -23,7 +23,6 @@ struct ChatTopBarView: View {
     let onInspectReceipt: () -> Void
     let onToggleTemporary: () -> Void
     let onOpenMonitor: () -> Void
-    let onSplitView: () -> Void
     /// The Chat app says nothing under its top bar when Temporary is on:
     /// the toggle's own state and tooltip carry it (Ron, 2026-12-08).
     private var showsTemporaryHint: Bool { isTemporary && AppRole.current != .chat }
@@ -82,7 +81,7 @@ struct ChatTopBarView: View {
                 .helpIfAny(ChatWords.temporaryHint)
                 }
 
-                // The Monitor pill and split view are the Gateway's (fork).
+                // The Monitor pill is the Gateway's (fork).
                 if AppRole.current != .chat {
                 Button(action: onOpenMonitor) {
                     HStack(spacing: GlassTokens.Space.s2) {
@@ -99,17 +98,14 @@ struct ChatTopBarView: View {
                 }
                 .buttonStyle(GlassButtonStyle(.glass, size: .inline))
                 .accessibilityLabel(ChatWords.openMonitorAccessibility)
-
-                GlassRoundButton(
-                    ChatWords.splitViewAccessibility,
-                    systemImage: "rectangle.split.2x1",
-                    small: true,
-                    action: onSplitView)
                 }
             }
             .padding(.horizontal, GlassTokens.Space.s6)
             .padding(.top, GlassTokens.Space.s4)
             .padding(.bottom, showsTemporaryHint ? GlassTokens.Space.s1 : GlassTokens.Space.s4)
+            // The chat pane runs to the window's edges, so the top bar is
+            // where the window is moved from.
+            .windowDragArea()
 
             if showsTemporaryHint {
                 Text(ChatWords.temporaryHint)

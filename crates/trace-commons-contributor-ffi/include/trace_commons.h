@@ -349,6 +349,8 @@ char*       tc_settings_ranges_json(void);
 char*       tc_build_channel_json(void);
 /* Immutable feature profile; free with tc_string_free. */
 char*       tc_feature_profile_json(void);
+/* Whether the embedded feature profile declares capability (1 = yes, 0 = no). */
+int32_t     tc_feature_profile_has_capability(const char* capability);
 
 /* The command-line tool's state for the app at bundle_path, as a JSON
  * object:
@@ -854,6 +856,17 @@ char*       tc_private_inference_copy(void);
  * caught panic.
  */
 char*       tc_attach_copy(void);
+
+/* Every fixed word on the NEAR AI launcher (the Apps window, the apps in the
+ * menu-bar panel, the rail's mini chat), as one owned JSON object; free it
+ * with tc_string_free. Two sentences carry a slot for the host to fill:
+ * version_line holds {version} and chat_placeholder_with_model holds {model}.
+ * partners is an array of {id, name, line}.
+ *
+ * Needs no handle because it describes the build. Returns NULL only on a
+ * caught panic.
+ */
+char*       tc_apps_manager_copy(void);
 
 /* Every fixed word on owned session detail and reviewed publication, as one
  * OWNED JSON object; free it with tc_string_free. Needs no handle because it

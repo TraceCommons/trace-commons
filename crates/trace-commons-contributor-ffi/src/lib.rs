@@ -860,6 +860,26 @@ pub extern "C" fn tc_feature_profile_json() -> *mut c_char {
     })
 }
 
+/// Whether this build's embedded feature profile declares `capability`
+/// (1 = yes, 0 = no or invalid input). Synchronous; no networking or disk access.
+///
+/// # Safety
+///
+/// `capability` must be either null or a valid, NUL-terminated UTF-8 C string
+/// readable for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_feature_profile_has_capability(capability: *const c_char) -> i32 {
+    guarded_scalar_no_err(0, || {
+        let cap = match unsafe { borrow_str(capability) } {
+            Ok(s) if !s.is_empty() => s,
+            _ => return Ok(0),
+        };
+        Ok(i32::from(
+            trace_commons_contributor::feature_flags::build_profile_has_capability(cap),
+        ))
+    })
+}
+
 /// The command-line tool's state for the app at `bundle_path`
 /// (`cli_tool::probe`): the link this build's channel installs in
 /// `/usr/local/bin`, what is there now, and the AppleScript that changes it.
@@ -3486,6 +3506,21 @@ pub const TC_PRIVATE_INFERENCE_TONE_REFUSED: i32 = 24;
 pub extern "C" fn tc_attach_copy() -> *mut c_char {
     guarded_string_no_err(|| {
         let copy = trace_commons_contributor::attach_copy::attach_copy();
+        let json = serde_json::to_string(&copy).unwrap_or_else(|_| "{}".to_string());
+        Ok(to_owned_cstring(&json))
+    })
+}
+
+/// Every fixed word on the NEAR AI launcher (the Apps window, the apps in
+/// the menu-bar panel, the rail's mini chat), as one owned JSON object whose
+/// keys are `AppsManagerCopy`'s fields. Free it with [`tc_string_free`].
+///
+/// Needs no handle: it describes the build. Returns NULL only on a caught
+/// panic.
+#[unsafe(no_mangle)]
+pub extern "C" fn tc_apps_manager_copy() -> *mut c_char {
+    guarded_string_no_err(|| {
+        let copy = trace_commons_contributor::apps_manager_copy::apps_manager_copy();
         let json = serde_json::to_string(&copy).unwrap_or_else(|_| "{}".to_string());
         Ok(to_owned_cstring(&json))
     })

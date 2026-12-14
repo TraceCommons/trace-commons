@@ -179,7 +179,9 @@ final class InsightsCreditTests: XCTestCase {
             XCTAssertFalse(cards.contains(gone), gone)
             XCTAssertFalse(drill.contains(gone), gone)
         }
-        XCTAssertTrue(cards.contains("if !row.measured { Text(text(\"analytics_limits_refresh_to_see\")).insightsCaption() }"))
+        // The unmeasured line: "Refresh to see limits", or Gemini's reason
+        // (GeminiSignInCardTests).
+        XCTAssertTrue(cards.contains("if !row.measured { Text(Self.unmeasuredLine(row, copy: copy)).insightsCaption() }"))
         XCTAssertEqual(cards.components(separatedBy: "InsightsUsageCard(title:").count - 1, 2,
                        "the login cards and the NEAR AI card are the one component")
         XCTAssertEqual(cards.components(separatedBy: "InsightsUsageBars(").count - 1, 1,

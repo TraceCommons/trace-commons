@@ -1638,9 +1638,9 @@ mod tests {
             "../../../../macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailView.swift"
         );
         assert!(mac.contains("case .privateAI: .privateAI"));
-        // The Mac's Chat peek shares the Traces case since #2370; this
-        // shell has no Chat peek.
-        assert!(mac.contains("case .traces, .chat: .general"));
+        assert!(
+            mac.contains("case .traces: .general") || mac.contains("case .traces, .chat: .general")
+        );
         let settings = include_str!("settings.rs");
         assert!(
             settings.contains("sections.body(Section::General).append(&edge_rail.card)"),

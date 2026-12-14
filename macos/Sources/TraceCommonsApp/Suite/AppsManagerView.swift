@@ -59,17 +59,25 @@ struct AppsManagerView: View {
 
     // MARK: App list
 
+    private var onThisMac: [AppsManagerCards.Card] {
+        AppsManagerCards.onThisMac(role: AppRole.current, installed: installed)
+    }
+
     private var appList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
                 eyebrow(AppsManagerWords.onThisMac)
-                if installed[.chat] == true { chatCard }
-                menuBarCard
-                if installed[.gateway] == true { gatewayCard }
+                ForEach(onThisMac, id: \.self) { card in
+                    switch card {
+                    case .chat: chatCard
+                    case .menuBar: menuBarCard
+                    case .gateway: gatewayCard
+                    }
+                }
 
                 eyebrow(AppsManagerWords.moreApps)
                     .padding(.top, GlassTokens.Space.s4)
-                if installed[.gateway] != true { gatewayCard }
+                if !onThisMac.contains(.gateway) { gatewayCard }
                 ForEach(AppsManagerEntry.partners) { entry in
                     partnerCard(entry)
                 }
@@ -96,7 +104,8 @@ struct AppsManagerView: View {
             subtitle: [AppsManagerWords.chatLine],
             trailing: {
             actionButton(AppsManagerWords.actionOpen, name: AppsManagerWords.chatName) {
-                NearAISuite.open(.chat)
+                // A Gateway's own Chat window when no Chat app is installed.
+                if !NearAISuite.open(.chat) { OpenMonitor.request(.chat(threadId: nil)) }
             }
         })
     }
@@ -114,7 +123,7 @@ struct AppsManagerView: View {
             systemImage: "point.3.connected.trianglepath.dotted", title: AppsManagerWords.gatewayName,
             subtitle: [AppsManagerWords.gatewayLine],
             trailing: {
-            if installed[.gateway] == true {
+            if onThisMac.contains(.gateway) {
                 actionButton(AppsManagerWords.actionOpen, name: AppsManagerWords.gatewayName) {
                     NearAISuite.open(.gateway)
                 }

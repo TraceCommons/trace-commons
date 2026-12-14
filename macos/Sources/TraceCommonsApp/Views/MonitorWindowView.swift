@@ -319,9 +319,14 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
-                onReturnToChat: model.chatMainExperienceEnabled
-                    ? { OpenMonitor.request(.chat(threadId: nil)) }
-                    : nil,
+                // Neither in this fork's Gateway, which has no Chat and does
+                // not host the launcher (`NearAISuite.gatewayHasChat`,
+                // `NearAISuite.hostsLauncher`; Ron, 2026-12-08 and 2026-12-09).
+                onReturnToChat: NearAISuite.gatewayHasChat ? { OpenMonitor.request(.chat(threadId: nil)) } : nil,
+                // The launcher, from the Monitor (owner, 2026-12-09: no
+                // navigation to the app launcher from here).
+                onOpenApps: NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available)
+                    ? { NearAISuite.openLauncher(openWindow) } : nil,
                 onSettings: {
                     navigation.requestSettings()
                     openWindow(id: WindowID.settings)
@@ -566,10 +571,10 @@ struct MonitorWindowView: View {
             async let c: () = home.run()
             _ = await (a, b, c)
         }
-        // Only while Chat is the main window; with it off, closing the
-        // Monitor behaves as it did before Chat.
         .background {
-            if model.chatMainExperienceEnabled {
+            // Only while Chat is the main window, never in this fork's
+            // Gateway: closing the Monitor behaves as it did before Chat.
+            if NearAISuite.gatewayHasChat {
                 MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
             }
         }
@@ -896,6 +901,7 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
     /// Home's History or Missions trail; nil for no breadcrumb.
     let breadcrumb: [GlassCrumb]?
     var onReturnToChat: (() -> Void)? = nil
+    var onOpenApps: (() -> Void)? = nil
     let onSettings: () -> Void
     @ViewBuilder let content: () -> Content
     @ViewBuilder let footer: () -> Footer
@@ -940,6 +946,11 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
                 Button(ChatWords.returnToChat, action: onReturnToChat)
                     .buttonStyle(GlassButtonStyle(.glass, size: .inline))
                     .accessibilityLabel(ChatWords.returnToChatAccessibility)
+            }
+            if let onOpenApps {
+                Button(AppsManagerWords.shortName, action: onOpenApps)
+                    .buttonStyle(GlassButtonStyle(.glass, size: .inline))
+                    .accessibilityLabel(AppsManagerWords.open)
             }
             // A staging build's label (spec S7, 4.8), in the
             // core's word; production has none. Neutral, so it

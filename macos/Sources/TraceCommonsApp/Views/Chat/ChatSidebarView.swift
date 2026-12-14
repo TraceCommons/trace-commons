@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TCDesign
 import TCShellCore
@@ -17,13 +18,9 @@ struct ChatSidebarView: View {
     let onRequestDelete: (DaemonData.ChatThreadSummary) -> Void
     let onOpenMonitor: (MonitorDestination) -> Void
     let onOpenSettings: () -> Void
+    let onOpenApps: () -> Void
 
     private static let wordmarkHeight: CGFloat = 16
-
-    private static let monitorTabColumns = [
-        GridItem(.flexible(), spacing: GlassTokens.Space.s2),
-        GridItem(.flexible(), spacing: GlassTokens.Space.s2),
-    ]
 
     private var needsNearAiSignIn: Bool {
         NearAiSignInOffer.balanceOffers(
@@ -39,15 +36,10 @@ struct ChatSidebarView: View {
         return HomeFormat.balance(model.balanceStatus, copy: copy, calls: model.balanceCalls).value
     }
 
-    private var accountTitleText: String {
-        if let login = model.status.accountLogin, !login.isEmpty {
-            return login
-        }
-        if let destination = model.privateInferenceCopy?.destination, !destination.isEmpty {
-            return destination
-        }
-        return ChatWords.unknownValue
-    }
+    /// The footer's title line (owner, 2026-12-07): always the core's "NEAR AI
+    /// balance" word, never the sign-in method tag. The unknown value shows
+    /// only when the table has not decoded.
+    private var accountTitleText: String { ChatWords.accountFooterTitle }
 
     var body: some View {
         // The sidebar has no pane of its own: it lies on the window's
@@ -80,7 +72,7 @@ struct ChatSidebarView: View {
                 newChatButton
                 searchField
                 threadList
-                monitorLauncherCard
+                miniAppsLauncherCard
                 GlassHairline(GlassTokens.Color.rule.color)
                 accountFooter
             }
@@ -182,43 +174,77 @@ struct ChatSidebarView: View {
         .frame(maxHeight: .infinity)
     }
 
-    // MARK: Pinned Gateway Monitor launcher card
+    // MARK: Pinned App Launcher card
 
-    private var monitorLauncherCard: some View {
+    private var miniAppsLauncherCard: some View {
         GlassCard(quiet: true) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                 HStack(spacing: GlassTokens.Space.s2) {
-                    Text(ChatWords.monitorLauncherTitle)
+                    Text(AppsManagerWords.shortName)
                         .glassType(GlassTokens.TypeScale.eyebrow)
                         .foregroundStyle(GlassColor.textTertiary)
                         .lineLimit(1)
                     Spacer(minLength: GlassTokens.Space.s2)
-                    monitorStatusBadge
+                    Button(action: onOpenApps) {
+                        HStack(spacing: GlassTokens.Space.s1) {
+                            Text(AppsManagerWords.actionOpen)
+                                .glassType(GlassTokens.TypeScale.caption.weight(.medium))
+                                .lineLimit(1)
+                            Image(systemName: "arrow.up.right")
+                                .glassGlyph(9, weight: .semibold)
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundStyle(GlassColor.textSecondary)
+                    }
+                    .buttonStyle(GlassPressStyle())
+                    .accessibilityLabel(AppsManagerWords.open)
                 }
 
-                PrivateAIStatusLabel {
-                    onOpenMonitor(.inference)
-                }
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                    MiniLauncherAppRow(
+                        systemImage: "point.3.connected.trianglepath.dotted",
+                        title: AppsManagerWords.gatewayName,
+                        accessibilityLabel: "\(AppsManagerWords.actionOpen) \(AppsManagerWords.gatewayName)",
+                        helpText: MenuPanelStatus.privateAISentence(model),
+                        action: {
+                            onOpenMonitor(model.requiresOnboarding ? .inference : .home(.overview))
+                        },
+                        trailing: {
+                            HStack(spacing: GlassTokens.Space.s2) {
+                                GlassStatusDot(
+                                    MenuPanelStatus.privateAIDot(MenuPanelStatus.privateAI(model)),
+                                    size: 6)
+                                monitorStatusBadge
+                            }
+                        })
 
-                LazyVGrid(columns: Self.monitorTabColumns, spacing: GlassTokens.Space.s2) {
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.home.title,
-                        destination: .home(.overview),
-                        disabled: model.requiresOnboarding)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.inference.title,
-                        destination: .inference,
-                        disabled: false)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.traces.title,
-                        destination: .traces(entryId: nil),
-                        disabled: model.requiresOnboarding)
-                    monitorTabPill(
-                        title: MonitorWindowView.Tab.insights.title,
-                        destination: .insights,
-                        disabled: model.requiresOnboarding)
+                    ForEach(AppsManagerEntry.partners.filter { $0.action != nil }) { entry in
+                        if let url = partnerURL(entry.action) {
+                            MiniLauncherAppRow(
+                                systemImage: entry.systemImage,
+                                title: entry.name,
+                                accessibilityLabel: "\(AppsManagerWords.actionOpen) \(entry.name)",
+                                helpText: entry.line,
+                                action: { NSWorkspace.shared.open(url) },
+                                trailing: {
+                                    Image(systemName: "arrow.up.right")
+                                        .glassGlyph(9, weight: .medium)
+                                        .foregroundStyle(GlassColor.textTertiary)
+                                        .accessibilityHidden(true)
+                                })
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private func partnerURL(_ action: AppsManagerEntry.Action?) -> URL? {
+        switch action {
+        case .open(let url), .install(let url):
+            return url
+        case nil:
+            return nil
         }
     }
 
@@ -233,20 +259,6 @@ struct ChatSidebarView: View {
         } else if model.decisionsOwed == nil {
             GlassBadge(count: nil, subtle: true)
         }
-    }
-
-    private func monitorTabPill(title: String, destination: MonitorDestination, disabled: Bool) -> some View {
-        Button {
-            onOpenMonitor(destination)
-        } label: {
-            Text(title)
-                .glassType(GlassTokens.TypeScale.caption.weight(.medium))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(GlassButtonStyle(.glass, size: .inline))
-        .disabled(disabled)
     }
 
     // MARK: Footer
@@ -405,6 +417,48 @@ private struct ChatThreadRow: View {
             Button(ChatWords.delete, role: .destructive, action: onDelete)
                 .accessibilityLabel(ChatWords.deleteChatLabel(title: thread.title))
         }
+    }
+}
+
+private struct MiniLauncherAppRow<Trailing: View>: View {
+    let systemImage: String
+    let title: String
+    let accessibilityLabel: String
+    let helpText: String?
+    let action: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: GlassTokens.Space.s2) {
+                Image(systemName: systemImage)
+                    .glassGlyph(11, weight: .medium)
+                    .frame(width: 14)
+                    .foregroundStyle(GlassColor.textSecondary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .glassType(GlassTokens.TypeScale.label)
+                    .foregroundStyle(GlassColor.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: GlassTokens.Space.s2)
+                trailing()
+            }
+            .padding(.horizontal, GlassTokens.Space.s2)
+            .padding(.vertical, GlassTokens.Space.s2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .background(
+            RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous)
+                .fill(hovering ? GlassTokens.Color.rowHover.color : Color.clear)
+        )
+        .onHover { hovering = $0 }
+        .accessibilityLabel(accessibilityLabel)
+        .helpIfAny(helpText ?? "")
     }
 }
 

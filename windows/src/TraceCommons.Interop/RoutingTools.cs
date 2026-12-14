@@ -758,4 +758,8 @@ public sealed class RoutingStatusSnapshot
     /// </summary>
     [JsonPropertyName("last_refresh_at")]
     public DateTimeOffset? LastRefreshAt { get; set; }
+
+    /// <summary>Ledger rows the daemon could not read at the last refresh; null when it did not say.</summary>
+    [JsonPropertyName("unreadable_rows")]
+    public int? UnreadableRows { get; set; }
 }

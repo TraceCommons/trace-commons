@@ -59,7 +59,6 @@ public interface IChatClock
 /// <param name="Paused"><c>model.status.paused</c>.</param>
 /// <param name="DecisionsLoading">Unused by the badge rule, which reads the core-loading state instead; kept for the host.</param>
 /// <param name="DecisionsOwed"><c>model.decisionsOwed</c>; null is unknown, never zero.</param>
-/// <param name="AccountLine">The sidebar footer's login or destination line; null for unknown.</param>
 /// <param name="BalanceLine">The sidebar footer's balance line; null for none.</param>
 /// <param name="OffersNearAiSignIn"><c>NearAiSignInOffer.balanceOffers(...)</c> (ChatComposerView.swift:21-26).</param>
 /// <param name="SigningIn">A NEAR AI sign-in is in flight and cannot be restarted (the button is disabled).</param>
@@ -68,7 +67,7 @@ public interface IChatClock
 public sealed record ChatHostSnapshot(
     bool CoreAvailable, string? StartupRefusedLine, string? CoreDownLine,
     bool RequiresOnboarding, bool Paused, bool DecisionsLoading, int? DecisionsOwed,
-    string? AccountLine, string? BalanceLine, bool OffersNearAiSignIn, bool SigningIn,
+    string? BalanceLine, bool OffersNearAiSignIn, bool SigningIn,
     string? PrivateAiStatusLine, DotStatus PrivateAiDot)
 {
     /// <summary>The core-down detail line (<c>TracesHealth.coreDownLine.detail</c>).</summary>
@@ -82,7 +81,7 @@ public sealed record ChatHostSnapshot(
 
     /// <summary>A snapshot with nothing known: core not yet available, every line unknown.</summary>
     public static ChatHostSnapshot Unknown { get; } = new(
-        false, null, null, false, false, false, null, null, null, false, false, null, DotStatus.None);
+        false, null, null, false, false, false, null, null, false, false, null, DotStatus.None);
 }
 
 /// <summary>
@@ -122,13 +121,7 @@ public interface IChatHost
     /// <summary>Opens the Monitor's Private AI tab, where the ledger is (AttestationReceiptDrawer onOpenLedger).</summary>
     void OpenLedger();
 
-    /// <summary><c>model.pendingManagedLaunch = slug</c> and the Monitor's Private AI tab (ChatWindowView.swift:308-311).</summary>
-    void LaunchTool(string slug);
-
     void StartNearAiSignIn();
 
     void AddFunds();
-
-    /// <summary>Chat on the left half of its monitor's work area, the Monitor on the right (ChatWindowView.swift:327-344).</summary>
-    void SplitView();
 }

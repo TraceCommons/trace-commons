@@ -5,9 +5,10 @@ import TCShellCore
 /// The Chat app's own Settings (Ron, 2026-12-09): a dialog over the chat
 /// window with only what the Chat app uses, in place of the Gateway's
 /// Settings window. In order: the appearance, the model a new chat starts
-/// on, the NEAR AI balance and organization, and the account. Every control
-/// but the model's is the Gateway's own, and every word is one the app
-/// already has.
+/// on, Chat's tools (the folders it may read and the web search and GitHub
+/// keys, which the Gateway's Settings also holds: Ron, 2026-12-14), the
+/// NEAR AI balance and organization, and the account. Every control but the
+/// model's is the Gateway's own, and every word is one the app already has.
 struct ChatSettingsDialog: View {
     let store: ChatStore
     let onClose: () -> Void
@@ -19,6 +20,7 @@ struct ChatSettingsDialog: View {
             GlassModalBody(spacing: GlassTokens.Space.cardGap) {
                 AppearanceCard()
                 ChatDefaultModelCard(store: store)
+                ChatToolsSettingsSection()
                 if let copy = model.privateInferenceCopy, !balanceNeedsSignIn {
                     PrivateAIBalanceCard(copy: copy)
                 }

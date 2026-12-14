@@ -57,6 +57,8 @@ The native tab consumes the same daemon snapshot. Disabling it hides the tab and
 blocks new Skills work while ordinary Insights remains available. This does not
 grant folder access, consent, or permission to update installed skills.
 
+Registry 11 retires the always-on Chat and NEAR AI launcher flags (`chat_main_experience`, `near_ai_apps_suite`, and `chat_proof_seal`), which shipped on everywhere in Registry 10 (Gateway 1.0.36). Chat, the launcher, and the proof seal are now unconditional; those three flag IDs remain retired and must never be reused.
+
 Production builds use the production profile. Staging builds default to staging;
 the staging workflow also offers a testing profile. Testing uses the same staging
 services, app identity and user state, with a separate flag cache. It is not a

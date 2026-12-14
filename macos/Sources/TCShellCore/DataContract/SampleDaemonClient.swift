@@ -1036,6 +1036,83 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         return DaemonData.ChatReceiptLookup(found: receipt != nil, receipt: receipt)
     }
 
+    public func chatListTools(threadId: String?, modelId: String?) async throws -> DaemonData.ChatToolList {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let enabled: Set<String> = lock.withLock {
+            ensureChatSeededLocked()
+            guard let threadId, let thread = chatState.threads[threadId] else { return [] }
+            return Set(thread.enabledTools)
+        }
+        return DaemonData.ChatToolList(
+            groups: [
+                DaemonData.ChatToolGroupStatus(
+                    group: "files",
+                    enabled: enabled.contains("files"),
+                    ready: false,
+                    needs: "folder",
+                    tools: ["list_files", "read_file", "search_text", "find_files", "write_file", "edit_file", "make_dir", "move_file"]
+                ),
+                DaemonData.ChatToolGroupStatus(
+                    group: "web",
+                    enabled: enabled.contains("web"),
+                    ready: false,
+                    needs: "brave_key",
+                    tools: ["web_search", "fetch_page"]
+                ),
+                DaemonData.ChatToolGroupStatus(
+                    group: "github",
+                    enabled: enabled.contains("github"),
+                    ready: false,
+                    needs: "github_token",
+                    tools: ["get_me", "list_issues", "issue_write"]
+                ),
+            ],
+            modelSupportsTools: true,
+            folders: []
+        )
+    }
+
+    public func chatSetToolEnabled(threadId: String, group: String, enabled: Bool) async throws
+        -> DaemonData.ChatToolSetEnabledResult
+    {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let updated: [String]? = lock.withLock {
+            ensureChatSeededLocked()
+            guard var thread = chatState.threads[threadId] else { return nil }
+            var tools = thread.enabledTools
+            if enabled {
+                if !tools.contains(group) { tools.append(group) }
+            } else {
+                tools.removeAll { $0 == group }
+            }
+            thread.enabledTools = tools
+            chatState.threads[threadId] = thread
+            return tools
+        }
+        guard let updated else {
+            throw DaemonDataError.daemon(code: "bad_params", message: "chat-thread-not-found")
+        }
+        emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(threadId: threadId, reason: "updated")))
+        return DaemonData.ChatToolSetEnabledResult(enabledTools: updated)
+    }
+
+    public func chatResolveToolCall(callId: String, decision: DaemonData.ChatToolDecision) async throws
+        -> DaemonData.ChatToolResolveResult
+    {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        return DaemonData.ChatToolResolveResult(resolved: true)
+    }
+
+    public func chatSetToolCredential(kind: String, value: String?) async throws -> DaemonData.ChatToolCredentialResult {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let stored = !(value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        return DaemonData.ChatToolCredentialResult(stored: stored)
+    }
+
+    public func setChatToolFolders(add: [String], remove: [String]) async throws -> DaemonData.Settings {
+        try serve("get_settings", as: DaemonData.Settings.self)
+    }
+
     // MARK: PROVISIONAL shapes the screens still read
 
     /// The Inference screen's earlier shape, from `SampleDaemonData.provisional`;

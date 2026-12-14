@@ -42,8 +42,9 @@ struct MenuBarGlassPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
-            // In the Apps Manager, the NEAR AI apps come first (fork).
-            if AppRole.current == .appsManager { SuiteMenuApps() }
+            // Where the launcher is hosted (the Apps Manager, or a Gateway
+            // with no Apps Manager installed), the NEAR AI apps come first.
+            if NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available) { SuiteMenuApps() }
             privateAI
             termsHoldRow
             nudgeRow
@@ -663,9 +664,6 @@ final class MenuBarLabelModel: ObservableObject {
     struct Snapshot: Equatable {
         let launchOpening: LaunchRouting.LaunchOpening
         let onboardingKnown: Bool
-        /// Whether Chat-or-Monitor is known (`AppModel.launchChatPrimary`), so
-        /// a held request does not open the Monitor before the flags say.
-        let chatPrimaryKnown: Bool
         let creditArrivalCount: Int
         let available: Bool
         let decisionsOwed: Int?
@@ -679,7 +677,6 @@ final class MenuBarLabelModel: ObservableObject {
             Self(
                 launchOpening: model.launchOpening,
                 onboardingKnown: model.onboardingKnown,
-                chatPrimaryKnown: model.launchChatPrimary != nil,
                 creditArrivalCount: model.creditArrivalCount,
                 available: model.startup == .running,
                 decisionsOwed: model.decisionsOwed,

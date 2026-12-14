@@ -64,6 +64,8 @@ struct PrivateAISection: View {
             // the ones NEAR AI stopped offering marked. Drawn only while
             // there is one.
             ManagedFavoritesCard(catalogue: favoritesCatalogue)
+            // Gateway Chat tools: allowed local folders and optional API keys.
+            ChatToolsSettingsSection()
             switch model.routeDisclosureState {
             case .shown(let disclosure):
                 GlassEyebrowCard(disclosure.copy.title) {

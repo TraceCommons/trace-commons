@@ -1,9 +1,17 @@
-//! Read-only Gemini CLI OAuth usage collector.
+//! Read-only Gemini OAuth usage collector.
 //!
 //! Reads `$GEMINI_CLI_HOME/oauth_creds.json` (or `~/.gemini/oauth_creds.json`)
 //! without modifying or renewing tokens, checks optional `settings.json` for
 //! non-OAuth auth modes, and queries Google Cloud Code Assist's
 //! `loadCodeAssist` + `retrieveUserQuota` endpoints using the bearer token.
+//!
+//! When Gemini CLI has no usable sign-in, a pressed Refresh on macOS reads
+//! Antigravity's Gemini sign-in instead: the one Keychain item Antigravity
+//! keeps with go-keyring (service "gemini", account "antigravity"). It is
+//! read only on that Refresh, never written, and its token is never renewed;
+//! the same two Cloud Code endpoints answer for it (both are in Antigravity's
+//! own `agy` client).
+//!
 //! Credentials, raw emails/account IDs, raw project IDs, and raw HTTP error
 //! bodies never leave this module.
 
@@ -19,7 +27,9 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::OwnedSemaphorePermit;
-use trace_commons_contributor_platform::external_claude_credentials::SecretBytes;
+use trace_commons_contributor_platform::external_claude_credentials::{
+    self as external, SecretBytes,
+};
 
 use super::providers::{
     HTTP_TIMEOUT, bounded_json, failure, fingerprint, native_read, request_error, usage_client,
@@ -33,30 +43,68 @@ const REREAD_DELAY: Duration = Duration::from_millis(50);
 const EXPIRY_MARGIN_SECONDS: i64 = 60;
 const DAILY_WINDOW_MINS: u64 = 24 * 60;
 const MILLIS_THRESHOLD: i64 = 10_000_000_000;
+/// A Keychain read may wait on the macOS prompt; Claude's reader allows the same.
+const KEYCHAIN_TIMEOUT: Duration = Duration::from_secs(180);
+/// go-keyring on macOS stores a value as this prefix and its base64.
+const KEYRING_BASE64_PREFIX: &[u8] = b"go-keyring-base64:";
 
 const LOAD_CODE_ASSIST_URL: &str = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
 const RETRIEVE_USER_QUOTA_URL: &str =
     "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota";
 
-/// Detection without reading credential contents: avoids false positives on
-/// `~/.gemini/antigravity-ide` when Gemini CLI itself is not present.
+/// Detection without reading credential contents: Gemini CLI's files, or
+/// Antigravity's CLI folder existing. `~/.gemini/antigravity-ide` alone is
+/// not a detection.
 pub(super) fn is_detected(root: &Path) -> bool {
-    root.join("oauth_creds.json").is_file() || root.join("settings.json").is_file()
+    root.join("oauth_creds.json").is_file()
+        || root.join("settings.json").is_file()
+        || antigravity_present(root)
 }
 
-/// Credential-free invalidation revision using file metadata only.
+/// Whether `<root>/antigravity-cli` exists as a directory (the root being
+/// `$GEMINI_CLI_HOME` or `~/.gemini`). One stat, nothing in it is read or
+/// listed (owner, 2026-12-07).
+fn antigravity_present(root: &Path) -> bool {
+    root.join("antigravity-cli").is_dir()
+}
+
+/// Credential-free invalidation revision using file metadata only. For
+/// Antigravity only its folder's presence counts: the folder changes all the
+/// time while Antigravity runs, so its times are never part of it.
 pub(super) fn metadata_revision(root: &Path) -> String {
     format!(
-        "{}|{}",
+        "{}|{}|{}",
         file_revision(&root.join("oauth_creds.json")),
-        file_revision(&root.join("settings.json"))
+        file_revision(&root.join("settings.json")),
+        antigravity_present(root)
     )
+}
+
+/// Antigravity's Keychain item, behind a seam so a test never reaches the
+/// real one. Read-only: there is no write, renew or delete here.
+pub(super) trait AntigravityKeychain: Send + Sync {
+    /// Whether this platform keeps the item at all (macOS only).
+    fn supported(&self) -> bool;
+    /// The item's payload. With `allow_ui` false the query refuses to show a
+    /// dialog and reports `external::INTERACTION_REQUIRED` when one is needed.
+    fn read(&self, allow_ui: bool) -> Result<Option<SecretBytes>, &'static str>;
+}
+
+struct AntigravityItem;
+impl AntigravityKeychain for AntigravityItem {
+    fn supported(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+    fn read(&self, allow_ui: bool) -> Result<Option<SecretBytes>, &'static str> {
+        external::read_antigravity(allow_ui)
+    }
 }
 
 pub(super) struct Target {
     client: reqwest::Client,
     /// Test-only endpoint base override; `None` in production.
     base: Option<reqwest::Url>,
+    keychain: Arc<dyn AntigravityKeychain>,
 }
 
 impl Target {
@@ -64,6 +112,7 @@ impl Target {
         Ok(Self {
             client: usage_client()?,
             base: None,
+            keychain: Arc::new(AntigravityItem),
         })
     }
 
@@ -272,6 +321,150 @@ async fn load(root: &Path, lease: &Arc<OwnedSemaphorePermit>) -> Result<Credenti
     }
 }
 
+#[derive(Deserialize)]
+struct AntigravityToken<'a> {
+    #[serde(borrow, default)]
+    access_token: Option<Cow<'a, str>>,
+    #[serde(default)]
+    expiry: Option<Value>,
+}
+
+/// An `oauth2.Token`'s `expiry`: RFC 3339, where Go's zero time means none.
+/// Epoch seconds or milliseconds are read as Gemini CLI's file has them.
+fn parse_token_expiry(value: Option<&Value>) -> Option<DateTime<Utc>> {
+    match value? {
+        Value::String(raw) => DateTime::parse_from_rfc3339(raw.trim())
+            .ok()
+            .map(|at| at.with_timezone(&Utc))
+            .filter(|at| at.timestamp() > 0),
+        other => parse_expiry(Some(other)),
+    }
+}
+
+/// Antigravity's Keychain payload, untrusted: go-keyring's base64 form or
+/// plain JSON, holding a Go `oauth2.Token`. That shape is inferred from the
+/// `agy` binary (go-keyring and its base64 prefix, `oauth2.Token`'s JSON
+/// tags), not from the item; any other shape is `invalid_response`, never
+/// guessed at. Only the access token and its expiry are read; the refresh
+/// token is never materialized.
+fn parse_antigravity(bytes: &[u8], now: DateTime<Utc>) -> Result<Credential, &'static str> {
+    if bytes.len() > MAX_BYTES {
+        return Err("invalid_response");
+    }
+    let trimmed = bytes.trim_ascii();
+    let decoded;
+    let json: &[u8] = match trimmed.strip_prefix(KEYRING_BASE64_PREFIX) {
+        Some(encoded) => {
+            decoded = SecretBytes::new(
+                base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .map_err(|_| "invalid_response")?,
+            );
+            &decoded
+        }
+        None => trimmed,
+    };
+    let document: AntigravityToken =
+        serde_json::from_slice(json).map_err(|_| "invalid_response")?;
+    let access = non_empty(document.access_token.as_deref())
+        .filter(|token| header_safe(token))
+        .ok_or("auth_missing")?;
+    let expired = parse_token_expiry(document.expiry.as_ref())
+        .is_some_and(|expiry| (expiry - now).num_seconds() <= EXPIRY_MARGIN_SECONDS);
+    // An oauth2.Token carries no ID token: the token itself is the only
+    // account evidence, and only its fingerprint is kept.
+    let token_fingerprint = fingerprint(access.as_bytes());
+    Ok(Credential {
+        token: SecretBytes::new(access.as_bytes().to_vec()),
+        identity: Identity {
+            account: Some(token_fingerprint.clone()),
+            email: None,
+            organization: None,
+        },
+        file_identity: token_fingerprint,
+        expired,
+    })
+}
+
+/// Silent first: the Security query itself refuses to show a dialog. Only an
+/// interaction-required answer earns a second read that may prompt; a Deny is
+/// final, so it is never followed by another dialog. Called only on a pressed
+/// Refresh.
+fn read_antigravity_item(
+    keychain: &dyn AntigravityKeychain,
+) -> Result<Option<SecretBytes>, &'static str> {
+    match keychain.read(false) {
+        Err(reason) if reason == external::INTERACTION_REQUIRED => {
+            keychain.read(true).map_err(|reason| {
+                if reason == external::INTERACTION_REQUIRED {
+                    "keychain_needs_permission"
+                } else {
+                    reason
+                }
+            })
+        }
+        other => other,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Source {
+    GeminiCli,
+    Antigravity,
+}
+
+/// Gemini CLI's file first; then, on a pressed Refresh only, Antigravity's
+/// Keychain item. A silent read never queries the Keychain.
+async fn load_any(
+    root: &Path,
+    interactive: bool,
+    lease: &Arc<OwnedSemaphorePermit>,
+    keychain: &Arc<dyn AntigravityKeychain>,
+) -> Result<(Credential, Source), ProbeFailure> {
+    let cli = match load(root, lease).await {
+        Ok(credential) => return Ok((credential, Source::GeminiCli)),
+        Err(failure) => failure,
+    };
+    if !keychain.supported() || !matches!(cli.reason, "auth_missing" | "auth_expired") {
+        return Err(cli);
+    }
+    if !interactive {
+        // With Antigravity present this is not a sign-in problem yet: its
+        // item waits for Refresh, and an earlier Antigravity reading must not
+        // be cleared by a read that never looked at it. Without it, Gemini
+        // CLI's own reason stands.
+        return Err(
+            if cli.reason == "auth_missing" && antigravity_present(root) {
+                failure("keychain_needs_permission", None)
+            } else {
+                cli
+            },
+        );
+    }
+    let keychain = Arc::clone(keychain);
+    let read = tokio::time::timeout(
+        KEYCHAIN_TIMEOUT,
+        native_read(Arc::clone(lease), move || {
+            read_antigravity_item(keychain.as_ref())?
+                .map(|bytes| parse_antigravity(&bytes, Utc::now()))
+                .transpose()
+        }),
+    )
+    .await
+    .map_err(|_| failure("credential_read_timeout", None))?
+    .map_err(|reason| failure(reason, None))?;
+    match read {
+        Err(reason) => Err(failure(reason, None)),
+        // No Antigravity item either: Gemini CLI's own reason stands.
+        Ok(None) => Err(cli),
+        // Never renewed: Antigravity renews its own token when it runs.
+        Ok(Some(credential)) if credential.expired => {
+            Err(failure("auth_expired", Some(credential.identity)))
+        }
+        Ok(Some(credential)) => Ok((credential, Source::Antigravity)),
+    }
+}
+
 fn map_http_status(status: u16) -> Result<(), &'static str> {
     match status {
         200..=299 => Ok(()),
@@ -390,14 +583,16 @@ fn parse_quota_response(value: &Value) -> Result<Vec<Window>, &'static str> {
 
 pub(super) async fn collect(
     login: &LoginSpec,
+    interactive: bool,
     lease: &Arc<OwnedSemaphorePermit>,
 ) -> Result<Reading, ProbeFailure> {
     let target = Target::production().map_err(|reason| failure(reason, None))?;
-    collect_via(login, lease, &target).await
+    collect_via(login, interactive, lease, &target).await
 }
 
 pub(super) async fn collect_via(
     login: &LoginSpec,
+    interactive: bool,
     lease: &Arc<OwnedSemaphorePermit>,
     target: &Target,
 ) -> Result<Reading, ProbeFailure> {
@@ -407,7 +602,7 @@ pub(super) async fn collect_via(
     let quota_url = target
         .retrieve_user_quota_url()
         .map_err(|reason| failure(reason, None))?;
-    let cred = load(&login.root, lease).await?;
+    let (cred, source) = load_any(&login.root, interactive, lease, &target.keychain).await?;
     let identity = cred.identity.clone();
     let token = std::str::from_utf8(&cred.token)
         .map_err(|_| failure("auth_missing", Some(identity.clone())))?;
@@ -483,15 +678,20 @@ pub(super) async fn collect_via(
     let windows = parse_quota_response(&quota_json)
         .map_err(|reason| failure(reason, Some(identity.clone())))?;
 
-    // Post-read witness: ensure oauth_creds.json wasn't swapped or deleted mid-read.
+    // Post-read witness: ensure oauth_creds.json wasn't swapped or deleted
+    // mid-read. Antigravity's item is not read again (that could prompt a
+    // second time); Gemini CLI's files must still be as they were, so a
+    // sign-in that appeared meanwhile is a change.
     let witness_root = login.root.clone();
     let expected_id = cred.file_identity.clone();
     let revision = tokio::time::timeout(
         READ_TIMEOUT,
         native_read(Arc::clone(lease), move || {
-            let current = read_credential(&witness_root, Utc::now())?;
-            if current.file_identity != expected_id {
-                return Err("auth_changed");
+            if source == Source::GeminiCli {
+                let current = read_credential(&witness_root, Utc::now())?;
+                if current.file_identity != expected_id {
+                    return Err("auth_changed");
+                }
             }
             Ok(metadata_revision(&witness_root))
         }),
@@ -628,9 +828,64 @@ mod tests {
     }
 
     fn test_target(base: reqwest::Url) -> Target {
+        target_with(base, FakeAntigravity::absent())
+    }
+
+    fn target_with(base: reqwest::Url, keychain: Arc<FakeAntigravity>) -> Target {
         Target {
             client: reqwest::Client::builder().no_proxy().build().unwrap(),
             base: Some(base),
+            keychain,
+        }
+    }
+
+    /// A stand-in for Antigravity's Keychain item. Records each read's
+    /// `allow_ui`; it has no write, so nothing can be renewed through it.
+    struct FakeAntigravity {
+        supported: bool,
+        silent: Result<Option<Vec<u8>>, &'static str>,
+        with_ui: Result<Option<Vec<u8>>, &'static str>,
+        reads: Mutex<Vec<bool>>,
+    }
+
+    impl FakeAntigravity {
+        fn new(
+            silent: Result<Option<Vec<u8>>, &'static str>,
+            with_ui: Result<Option<Vec<u8>>, &'static str>,
+        ) -> Arc<Self> {
+            Arc::new(Self {
+                supported: true,
+                silent,
+                with_ui,
+                reads: Mutex::new(Vec::new()),
+            })
+        }
+        /// Off macOS: there is no item to read.
+        fn absent() -> Arc<Self> {
+            Arc::new(Self {
+                supported: false,
+                silent: Err("unexpected"),
+                with_ui: Err("unexpected"),
+                reads: Mutex::new(Vec::new()),
+            })
+        }
+        fn reads(&self) -> Vec<bool> {
+            self.reads.lock().unwrap().clone()
+        }
+    }
+
+    impl AntigravityKeychain for FakeAntigravity {
+        fn supported(&self) -> bool {
+            self.supported
+        }
+        fn read(&self, allow_ui: bool) -> Result<Option<SecretBytes>, &'static str> {
+            self.reads.lock().unwrap().push(allow_ui);
+            let answer = if allow_ui {
+                &self.with_ui
+            } else {
+                &self.silent
+            };
+            answer.clone().map(|bytes| bytes.map(SecretBytes::new))
         }
     }
 
@@ -663,9 +918,14 @@ mod tests {
 
         let permits = Arc::new(tokio::sync::Semaphore::new(1));
         let lease = Arc::new(permits.acquire_owned().await.unwrap());
-        let reading = collect_via(&test_login(dir.path()), &lease, &test_target(server.base))
-            .await
-            .unwrap();
+        let reading = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &test_target(server.base),
+        )
+        .await
+        .unwrap();
 
         assert_eq!(reading.source, ReadingSource::Api);
         assert!(reading.native_revision.is_some());
@@ -724,9 +984,14 @@ mod tests {
 
         let permits = Arc::new(tokio::sync::Semaphore::new(1));
         let lease = Arc::new(permits.acquire_owned().await.unwrap());
-        let reading = collect_via(&test_login(dir.path()), &lease, &test_target(server.base))
-            .await
-            .unwrap();
+        let reading = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &test_target(server.base),
+        )
+        .await
+        .unwrap();
         assert_eq!(reading.windows.len(), 1);
         assert_eq!(reading.windows[0].used_permille, Some(500));
         let seen = server.seen.lock().unwrap();
@@ -745,6 +1010,7 @@ mod tests {
         write_creds(dir.path(), past_ms, "sub-1", "u@example.test", TOKEN);
         let err = collect_via(
             &test_login(dir.path()),
+            true,
             &lease,
             &test_target(server.base.clone()),
         )
@@ -756,6 +1022,7 @@ mod tests {
         write_creds(dir.path(), past_s, "sub-1", "u@example.test", TOKEN);
         let err = collect_via(
             &test_login(dir.path()),
+            true,
             &lease,
             &test_target(server.base.clone()),
         )
@@ -775,6 +1042,7 @@ mod tests {
             .unwrap();
             let err = collect_via(
                 &test_login(dir.path()),
+                true,
                 &lease,
                 &test_target(server.base.clone()),
             )
@@ -806,16 +1074,26 @@ mod tests {
                 None,
             )
             .await;
-            let err = collect_via(&test_login(dir.path()), &lease, &test_target(server.base))
-                .await
-                .unwrap_err();
+            let err = collect_via(
+                &test_login(dir.path()),
+                true,
+                &lease,
+                &test_target(server.base),
+            )
+            .await
+            .unwrap_err();
             assert_eq!(err.reason, expected);
         }
 
         let server = spawn_server(200, json!({}), 200, json!({ "unexpected": [] }), None).await;
-        let err = collect_via(&test_login(dir.path()), &lease, &test_target(server.base))
-            .await
-            .unwrap_err();
+        let err = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &test_target(server.base),
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.reason, "invalid_response");
     }
 
@@ -839,9 +1117,397 @@ mod tests {
 
         let permits = Arc::new(tokio::sync::Semaphore::new(1));
         let lease = Arc::new(permits.acquire_owned().await.unwrap());
-        let err = collect_via(&test_login(dir.path()), &lease, &test_target(server.base))
+        let err = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &test_target(server.base),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.reason, "auth_changed");
+    }
+
+    const AGY_TOKEN: &str = "fixture-antigravity-access-token-never-logged";
+
+    fn agy_doc(token: &str, expiry: Value) -> Vec<u8> {
+        serde_json::to_vec(&json!({
+            "access_token": token,
+            "token_type": "Bearer",
+            "refresh_token": "fixture-antigravity-refresh-token-never-used",
+            "expiry": expiry,
+        }))
+        .unwrap()
+    }
+
+    fn rfc3339(at: DateTime<Utc>) -> Value {
+        Value::String(at.to_rfc3339())
+    }
+
+    /// Antigravity's Keychain payload is untrusted input: every shape below
+    /// is either the token with its expiry, or a reason, never a panic.
+    #[test]
+    fn antigravity_payload_parses_to_a_token_or_a_reason() {
+        let now = Utc::now();
+        let hour = chrono::Duration::hours(1);
+        let base64 = |bytes: &[u8]| {
+            let mut out = KEYRING_BASE64_PREFIX.to_vec();
+            out.extend(
+                base64::engine::general_purpose::STANDARD
+                    .encode(bytes)
+                    .bytes(),
+            );
+            out.push(b'\n');
+            out
+        };
+        let mut oversize = agy_doc(AGY_TOKEN, rfc3339(now + hour));
+        oversize.resize(MAX_BYTES + 1, b' ');
+        let cases: Vec<(&str, Vec<u8>, Result<bool, &str>)> = vec![
+            (
+                "plain JSON",
+                agy_doc(AGY_TOKEN, rfc3339(now + hour)),
+                Ok(false),
+            ),
+            (
+                "go-keyring base64",
+                base64(&agy_doc(AGY_TOKEN, rfc3339(now + hour))),
+                Ok(false),
+            ),
+            (
+                "Go zero time",
+                agy_doc(AGY_TOKEN, json!("0001-01-01T00:00:00Z")),
+                Ok(false),
+            ),
+            (
+                "no expiry",
+                serde_json::to_vec(&json!({"access_token": AGY_TOKEN})).unwrap(),
+                Ok(false),
+            ),
+            ("expired", agy_doc(AGY_TOKEN, rfc3339(now - hour)), Ok(true)),
+            (
+                "inside the margin",
+                agy_doc(AGY_TOKEN, rfc3339(now + chrono::Duration::seconds(30))),
+                Ok(true),
+            ),
+            (
+                "epoch milliseconds",
+                agy_doc(AGY_TOKEN, json!((now - hour).timestamp_millis())),
+                Ok(true),
+            ),
+            ("not JSON", b"not json".to_vec(), Err("invalid_response")),
+            ("JSON array", b"[1,2]".to_vec(), Err("invalid_response")),
+            (
+                "bad base64",
+                b"go-keyring-base64:@@@".to_vec(),
+                Err("invalid_response"),
+            ),
+            (
+                "base64 of text",
+                base64(b"plain text"),
+                Err("invalid_response"),
+            ),
+            (
+                "no access token",
+                serde_json::to_vec(&json!({"expiry": "2099-01-01T00:00:00Z"})).unwrap(),
+                Err("auth_missing"),
+            ),
+            (
+                "empty access token",
+                agy_doc(" ", rfc3339(now + hour)),
+                Err("auth_missing"),
+            ),
+            (
+                "control character",
+                agy_doc("tok\nen", rfc3339(now + hour)),
+                Err("auth_missing"),
+            ),
+            ("oversize", oversize, Err("invalid_response")),
+        ];
+        for (name, bytes, expected) in cases {
+            let parsed = parse_antigravity(&bytes, now);
+            match expected {
+                Ok(expired) => {
+                    let credential = parsed.unwrap_or_else(|reason| panic!("{name}: {reason}"));
+                    assert_eq!(credential.expired, expired, "{name}");
+                    assert_eq!(&*credential.token, AGY_TOKEN.as_bytes(), "{name}");
+                    // Only a fingerprint stands for the account.
+                    assert_eq!(
+                        credential.identity.account,
+                        Some(fingerprint(AGY_TOKEN.as_bytes())),
+                        "{name}"
+                    );
+                }
+                Err(reason) => assert_eq!(parsed.err(), Some(reason), "{name}"),
+            }
+        }
+    }
+
+    #[test]
+    fn quota_response_parses_to_windows_or_a_reason() {
+        let cases: Vec<(&str, Value, Result<Vec<(&str, u16)>, &str>)> = vec![
+            ("no buckets", json!({}), Err("invalid_response")),
+            (
+                "buckets not a list",
+                json!({"buckets": {}}),
+                Err("invalid_response"),
+            ),
+            ("empty", json!({"buckets": []}), Ok(vec![])),
+            (
+                "malformed buckets skipped",
+                json!({"buckets": [
+                    1, "x", {"modelId": "gemini-2.5-pro"},
+                    {"modelId": "gemini-2.5-pro", "remainingFraction": 1.5},
+                    {"modelId": "gemini-2.5-pro", "remainingFraction": -0.1},
+                    {"modelId": " ", "remainingFraction": 0.5},
+                    {"modelId": "gemini-2.5-flash", "remainingFraction": "0.5"},
+                    {"modelId": "gemini-2.5-pro", "remainingFraction": 0.25, "resetTime": "not a time"}
+                ]}),
+                Ok(vec![("Pro", 750)]),
+            ),
+        ];
+        for (name, value, expected) in cases {
+            let parsed = parse_quota_response(&value).map(|windows| {
+                windows
+                    .into_iter()
+                    .map(|window| (window.label.unwrap(), window.used_permille.unwrap()))
+                    .collect::<Vec<_>>()
+            });
+            let expected = expected.map(|rows| {
+                rows.into_iter()
+                    .map(|(label, used)| (label.to_owned(), used))
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(parsed, expected, "{name}");
+        }
+    }
+
+    async fn quota_server() -> FakeServer {
+        spawn_server(
+            200,
+            json!({}),
+            200,
+            json!({ "buckets": [{ "modelId": "gemini-3-pro", "remainingFraction": 0.6 }] }),
+            None,
+        )
+        .await
+    }
+
+    /// Antigravity's item is read only on a pressed Refresh, and only when
+    /// Gemini CLI has no sign-in; a silent read never reaches the Keychain.
+    #[tokio::test]
+    async fn antigravity_is_read_only_on_a_pressed_refresh_after_gemini_cli() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("antigravity-cli")).unwrap();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let lease = Arc::new(permits.acquire_owned().await.unwrap());
+        let item = || {
+            Ok(Some(agy_doc(
+                AGY_TOKEN,
+                rfc3339(Utc::now() + chrono::Duration::hours(1)),
+            )))
+        };
+
+        // Silent (Insights opening): no Keychain read, no HTTP, and a reason
+        // that keeps any earlier reading rather than a sign-in failure.
+        let server = quota_server().await;
+        let keychain = FakeAntigravity::new(item(), item());
+        let err = collect_via(
+            &test_login(dir.path()),
+            false,
+            &lease,
+            &target_with(server.base.clone(), Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.reason, "keychain_needs_permission");
+        assert!(keychain.reads().is_empty());
+        assert!(server.seen.lock().unwrap().is_empty());
+
+        // Pressed Refresh: silent query first; its token reads the quota.
+        let reading = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &target_with(server.base.clone(), Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(keychain.reads(), [false]);
+        assert_eq!(reading.windows[0].label.as_deref(), Some("Pro"));
+        assert_eq!(reading.native_revision, Some(metadata_revision(dir.path())));
+        let seen = server.seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.iter().all(|request| request.authorization.as_deref()
+            == Some("Bearer fixture-antigravity-access-token-never-logged")));
+
+        // Only an interaction need earns the one prompting read; a Deny is final.
+        for (with_ui, expected) in [
+            (item(), None),
+            (
+                Err("keychain_needs_permission"),
+                Some("keychain_needs_permission"),
+            ),
+        ] {
+            let keychain = FakeAntigravity::new(Err(external::INTERACTION_REQUIRED), with_ui);
+            let result = collect_via(
+                &test_login(dir.path()),
+                true,
+                &lease,
+                &target_with(server.base.clone(), Arc::clone(&keychain)),
+            )
+            .await;
+            assert_eq!(result.err().map(|failure| failure.reason), expected);
+            assert_eq!(keychain.reads(), [false, true]);
+        }
+
+        // No item: Gemini CLI's own reason stands.
+        let keychain = FakeAntigravity::new(Ok(None), Err("unexpected"));
+        let err = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &target_with(server.base.clone(), Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.reason, "auth_missing");
+
+        // Gemini CLI signed in: the Keychain is never read.
+        let future_ms = (Utc::now() + chrono::Duration::hours(1)).timestamp_millis();
+        write_creds(dir.path(), future_ms, "sub-1", "u@example.test", TOKEN);
+        let keychain = FakeAntigravity::new(item(), item());
+        collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &target_with(server.base, Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap();
+        assert!(keychain.reads().is_empty());
+    }
+
+    /// Antigravity is known only by `<root>/antigravity-cli` existing as a
+    /// directory, the root being `$GEMINI_CLI_HOME` or `~/.gemini` (owner,
+    /// 2026-12-07): nothing in it is read or listed. It detects Gemini on its
+    /// own, and only with it does a silent read offer the Keychain line.
+    #[tokio::test]
+    async fn antigravity_presence_drives_detection_and_the_silent_reason() {
+        enum Agy {
+            Absent,
+            Directory,
+            File,
+            IdeOnly,
+        }
+        let cases = [
+            ("nothing", false, Agy::Absent, false, "auth_missing"),
+            (
+                "Antigravity only",
+                false,
+                Agy::Directory,
+                true,
+                "keychain_needs_permission",
+            ),
+            (
+                "a file by that name",
+                false,
+                Agy::File,
+                false,
+                "auth_missing",
+            ),
+            (
+                "Antigravity IDE only",
+                false,
+                Agy::IdeOnly,
+                false,
+                "auth_missing",
+            ),
+            (
+                "Gemini CLI settings only",
+                true,
+                Agy::Absent,
+                true,
+                "auth_missing",
+            ),
+            (
+                "settings and Antigravity",
+                true,
+                Agy::Directory,
+                true,
+                "keychain_needs_permission",
+            ),
+        ];
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let lease = Arc::new(permits.acquire_owned().await.unwrap());
+        let server = quota_server().await;
+        for (name, settings, agy, detected, silent) in cases {
+            let dir = tempfile::tempdir().unwrap();
+            if settings {
+                std::fs::write(dir.path().join("settings.json"), b"{}").unwrap();
+            }
+            match agy {
+                Agy::Absent => {}
+                Agy::Directory => std::fs::create_dir(dir.path().join("antigravity-cli")).unwrap(),
+                Agy::File => std::fs::write(dir.path().join("antigravity-cli"), b"").unwrap(),
+                Agy::IdeOnly => std::fs::create_dir(dir.path().join("antigravity-ide")).unwrap(),
+            }
+            assert_eq!(is_detected(dir.path()), detected, "{name}");
+            let keychain = FakeAntigravity::new(Err("unexpected"), Err("unexpected"));
+            let err = collect_via(
+                &test_login(dir.path()),
+                false,
+                &lease,
+                &target_with(server.base.clone(), Arc::clone(&keychain)),
+            )
             .await
             .unwrap_err();
-        assert_eq!(err.reason, "auth_changed");
+            assert_eq!(err.reason, silent, "{name}");
+            assert!(keychain.reads().is_empty(), "{name}");
+        }
+        assert!(server.seen.lock().unwrap().is_empty());
+    }
+
+    /// The token is never renewed: an expired one is reported before any
+    /// request, and a refused one ends the read with no token request.
+    #[tokio::test]
+    async fn an_antigravity_token_is_never_renewed() {
+        let dir = tempfile::tempdir().unwrap();
+        let permits = Arc::new(tokio::sync::Semaphore::new(1));
+        let lease = Arc::new(permits.acquire_owned().await.unwrap());
+
+        let server = quota_server().await;
+        let expired = agy_doc(
+            AGY_TOKEN,
+            rfc3339(Utc::now() - chrono::Duration::minutes(5)),
+        );
+        let keychain = FakeAntigravity::new(Ok(Some(expired)), Err("unexpected"));
+        let err = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &target_with(server.base, Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.reason, "auth_expired");
+        assert_eq!(keychain.reads(), [false]);
+        assert!(server.seen.lock().unwrap().is_empty());
+
+        let refused = spawn_server(401, json!({}), 200, json!({ "buckets": [] }), None).await;
+        let current = agy_doc(AGY_TOKEN, rfc3339(Utc::now() + chrono::Duration::hours(1)));
+        let keychain = FakeAntigravity::new(Ok(Some(current)), Err("unexpected"));
+        let err = collect_via(
+            &test_login(dir.path()),
+            true,
+            &lease,
+            &target_with(refused.base, Arc::clone(&keychain)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.reason, "auth_expired");
+        assert_eq!(keychain.reads(), [false]);
+        let seen = refused.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(seen[0].path, "/v1internal:loadCodeAssist");
     }
 }

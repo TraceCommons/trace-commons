@@ -1007,7 +1007,7 @@ pub(crate) fn publish_added_calls(shared: &DaemonShared, added: &[RoutedExchange
 /// declared, Gateway Chat's ledger answers alone.
 fn ledger_rows(shared: &DaemonShared) -> Option<Vec<RoutedExchange>> {
     let since: DateTime<Utc> = Utc::now() - chrono::Duration::hours(ACTIVITY_WINDOW_HOURS);
-    shared.chat.arm_ledger_if_enabled(shared);
+    shared.chat.arm_ledger();
     let chat_rows = shared.chat.ledger().rows_since(since);
     match shared.routing_ledger() {
         Some(ledger) => {
@@ -1975,8 +1975,8 @@ mod tests {
     }
 
     /// With no `chat_*` call made in this daemon run (a quiet login-item
-    /// launch, a restart), background readers still see Chat history already
-    /// on disk, and `chat_main_experience` need not be on.
+    /// launch, a restart), background readers still see Gateway Chat history
+    /// already on disk.
     #[tokio::test]
     async fn chat_history_on_disk_reads_without_a_chat_call() {
         let (_dir, store) = crate::config::tests_support::temp_store();

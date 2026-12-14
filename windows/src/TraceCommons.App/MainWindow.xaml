@@ -121,11 +121,9 @@
                        Visibility="Collapsed" />
 
             <!--
-                The return-to-Chat button (MonitorWindowView.swift:936-940): only while
-                chat_main_experience is on, shown and named from code with the
-                core's return_to_chat words (MainWindow.Chat.cs). It sits
-                before the toolbar group, outside the drag area, so it takes
-                clicks; the Mac draws it at the header row's leading edge.
+                The return-to-Chat button (MonitorWindowView.swift:936-940):
+                shown and named from code with the core's return_to_chat words
+                (MainWindow.Chat.cs).
             -->
             <Button x:Name="ReturnToChatButton"
                     Grid.Column="4"
