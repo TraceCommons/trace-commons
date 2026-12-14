@@ -1344,6 +1344,34 @@ impl PgBackend {
         Ok(tx)
     }
 
+    /// `begin_trace_tenant_transaction` that states READ COMMITTED when it
+    /// begins, whatever `default_transaction_isolation` the database or the
+    /// role sets, as `read_committed_tenant_transaction` does for the
+    /// pipeline store (G14). For the writers of the dedup columns of
+    /// `trace_gate_decisions`: V145's statement triggers lock each touched
+    /// row of `trace_dedup_cluster_representatives` with `FOR UPDATE` and
+    /// write it. Under REPEATABLE READ the transaction's snapshot is taken by
+    /// the `set_config` below, so a writer that waited on a concurrent
+    /// writer to the same cluster fails with 40001 once that one commits,
+    /// and the inline gate path does not retry it. Under READ COMMITTED the
+    /// locked row is read as committed and the write applies on top of it.
+    pub(crate) async fn begin_read_committed_trace_tenant_transaction<'a>(
+        client: &'a mut deadpool_postgres::Client,
+        tenant_id: &str,
+    ) -> Result<deadpool_postgres::Transaction<'a>, DatabaseError> {
+        let tx = client
+            .build_transaction()
+            .isolation_level(tokio_postgres::IsolationLevel::ReadCommitted)
+            .start()
+            .await?;
+        tx.execute(
+            "SELECT set_config('trace_commons.trace_tenant_id', $1, true)",
+            &[&tenant_id],
+        )
+        .await?;
+        Ok(tx)
+    }
+
     /// Write a finalized settlement batch and every expected NEAR outbox row in
     /// one tenant-scoped transaction. A crash mid-loop can no longer leave the
     /// ledger finalized while payout work is only partially present.
@@ -4849,7 +4877,8 @@ impl TraceCorpusStore for PgBackend {
         submission_id: Uuid,
     ) -> Result<u64, DatabaseError> {
         let mut client = self.trace_pool().get().await?;
-        let tx = Self::begin_trace_tenant_transaction(&mut client, tenant_id).await?;
+        let tx =
+            Self::begin_read_committed_trace_tenant_transaction(&mut client, tenant_id).await?;
         let updated = tx
             .execute(
                 // The version stamp goes with the value it names (V57): a
@@ -6951,7 +6980,8 @@ impl TraceCorpusStore for PgBackend {
         write: crate::trace_corpus_storage::DedupAssignmentWrite,
     ) -> Result<(), DatabaseError> {
         let mut client = self.trace_pool().get().await?;
-        let tx = Self::begin_trace_tenant_transaction(&mut client, tenant_id).await?;
+        let tx =
+            Self::begin_read_committed_trace_tenant_transaction(&mut client, tenant_id).await?;
         // Update ONLY the four dedup columns on exactly this decision row.
         // Perplexity, novelty, tail-fraction, vector-entry, gate status, and
         // credit are left exactly as-is.
@@ -6987,7 +7017,8 @@ impl TraceCorpusStore for PgBackend {
         write: crate::trace_corpus_storage::DedupAssignmentWrite,
     ) -> Result<bool, DatabaseError> {
         let mut client = self.trace_pool().get().await?;
-        let tx = Self::begin_trace_tenant_transaction(&mut client, tenant_id).await?;
+        let tx =
+            Self::begin_read_committed_trace_tenant_transaction(&mut client, tenant_id).await?;
         // The same four-column, one-statement write as
         // `update_trace_gate_decision_dedup` (V57), guarded so a row that
         // already has a cluster keeps it.
@@ -7022,7 +7053,8 @@ impl TraceCorpusStore for PgBackend {
         dedup_cluster_size: i32,
     ) -> Result<(), DatabaseError> {
         let mut client = self.trace_pool().get().await?;
-        let tx = Self::begin_trace_tenant_transaction(&mut client, tenant_id).await?;
+        let tx =
+            Self::begin_read_committed_trace_tenant_transaction(&mut client, tenant_id).await?;
         // Update ONLY the two cluster columns. `dedup_simhash` and
         // `dedup_signal_version` are deliberately absent from the SET list:
         // the recluster sweep re-clusters values it read and derived neither

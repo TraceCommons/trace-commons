@@ -4871,6 +4871,226 @@ async fn pg_store_dedup_cluster_table_matches_the_full_enumeration_fold() {
     assert_eq!(left, 0, "deleting every member deletes the cluster row");
 }
 
+/// Each writer of the dedup columns must apply while a concurrent writer to
+/// the same cluster holds that cluster's row of
+/// `trace_dedup_cluster_representatives`, even on a connection whose default
+/// isolation is REPEATABLE READ. V145's trigger locks the row `FOR UPDATE`
+/// and writes it, so a REPEATABLE READ writer whose snapshot predates the
+/// other's commit fails with 40001, and the inline gate path drops the write.
+/// The writers therefore open their transactions READ COMMITTED.
+#[tokio::test]
+async fn pg_store_dedup_writers_apply_after_waiting_on_a_repeatable_read_default() {
+    use std::future::Future;
+    use trace_commons_server::trace_corpus_storage::DedupAssignmentWrite;
+
+    let Some(backend) = postgres_backend().await else {
+        return;
+    };
+    backend.run_migrations().await.expect("run migrations");
+    let config = postgres_test_config().expect("test database configured");
+    let mut rr_url = reqwest::Url::parse(config.url()).expect("parse the test database URL");
+    // Percent-encoded by hand: the URL parser that tokio-postgres uses does
+    // not read `+` as a space, and the server reads `\ ` as a literal one.
+    let options = "options=-c%20default_transaction_isolation%3Drepeatable%5C%20read";
+    let query = match rr_url.query() {
+        Some(query) if !query.is_empty() => format!("{query}&{options}"),
+        _ => options.to_string(),
+    };
+    rr_url.set_query(Some(&query));
+    let rr = PgBackend::new(&DatabaseConfig {
+        url: SecretString::from(rr_url.to_string()),
+        ..config
+    })
+    .await
+    .expect("connect with a REPEATABLE READ default");
+    let isolation: String = rr
+        .trace_pool_for_test()
+        .get()
+        .await
+        .expect("connection")
+        .query_one("SHOW default_transaction_isolation", &[])
+        .await
+        .expect("read the default isolation")
+        .get(0);
+    assert_eq!(isolation, "repeatable read", "the test must run on RR");
+
+    let stamp = "events.v2+fnv1a-3shingle-set.v2";
+    let tenant = format!("pg-dedup-rc-{}", Uuid::new_v4());
+    let (cluster, other) = (Uuid::new_v4(), Uuid::new_v4());
+    let t0 = Utc::now().trunc_subsecs(0) - chrono::Duration::hours(1);
+    let write = |cluster_id| DedupAssignmentWrite {
+        dedup_simhash: 7,
+        dedup_cluster_id: cluster_id,
+        dedup_cluster_size: 1,
+        dedup_signal_version: stamp.to_string(),
+    };
+    // (submission_id, decision_id) of a fresh, unclustered decision.
+    async fn decide(
+        backend: &PgBackend,
+        tenant: &str,
+        decided_at: chrono::DateTime<Utc>,
+    ) -> (Uuid, Uuid) {
+        let submission_id = Uuid::new_v4();
+        backend
+            .upsert_trace_submission(sample_submission(tenant, submission_id))
+            .await
+            .expect("insert submission");
+        let mut decision = sample_gate_decision(submission_id);
+        decision.decided_at = decided_at;
+        backend
+            .insert_trace_gate_decision(tenant, decision.clone())
+            .await
+            .expect("insert gate decision");
+        (submission_id, decision.decision_id)
+    }
+    let mut next = 0;
+    let mut at = || {
+        next += 1;
+        t0 + chrono::Duration::seconds(next)
+    };
+
+    // Holds `cluster`'s row by joining `holder` to it in an open
+    // transaction, runs `writer` until it is seen waiting on that
+    // transaction, commits, and returns what `writer` returned.
+    async fn contend<T>(
+        backend: &PgBackend,
+        tenant: &str,
+        holder: Uuid,
+        cluster: Uuid,
+        writer: impl Future<Output = Result<T, DatabaseError>>,
+    ) -> Result<T, DatabaseError> {
+        let pool = backend.raw_pool_for_tests_and_diagnostics();
+        let mut holding = pool.get().await.expect("holder connection");
+        let watch = pool.get().await.expect("watcher connection");
+        let tx = holding.transaction().await.expect("holder transaction");
+        tx.execute(
+            "SELECT set_config('trace_commons.trace_tenant_id', $1, true)",
+            &[&tenant],
+        )
+        .await
+        .expect("holder tenant");
+        tx.execute(
+            "UPDATE trace_gate_decisions
+                SET dedup_simhash = 7, dedup_cluster_id = $3, dedup_cluster_size = 1,
+                    dedup_signal_version = 'events.v2+fnv1a-3shingle-set.v2'
+              WHERE tenant_id = $1 AND decision_id = $2",
+            &[&tenant, &holder, &cluster],
+        )
+        .await
+        .expect("holder joins the cluster");
+        let pid: i32 = tx
+            .query_one("SELECT pg_backend_pid()", &[])
+            .await
+            .expect("holder pid")
+            .get(0);
+        let writer = std::pin::pin!(writer);
+        let mut writer = writer;
+        let mut waited = false;
+        for _ in 0..1200 {
+            tokio::select! {
+                _ = &mut writer => panic!("the writer finished while the cluster row was held"),
+                _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {}
+            }
+            let blocked: i64 = watch
+                .query_one(
+                    "SELECT count(*) FROM pg_stat_activity
+                      WHERE $1 = ANY (pg_blocking_pids(pid))",
+                    &[&pid],
+                )
+                .await
+                .expect("read lock waits")
+                .get(0);
+            if blocked > 0 {
+                waited = true;
+                break;
+            }
+        }
+        assert!(waited, "the writer never waited on the held cluster row");
+        tx.commit().await.expect("holder commits");
+        writer.await
+    }
+
+    // Seed: one member of `cluster`, one of `other`, both uncontended.
+    let (_, first) = decide(&backend, &tenant, at()).await;
+    rr.update_trace_gate_decision_dedup(&tenant, first, write(cluster))
+        .await
+        .expect("seed the cluster");
+    let (_, mover) = decide(&backend, &tenant, at()).await;
+    rr.update_trace_gate_decision_dedup(&tenant, mover, write(other))
+        .await
+        .expect("seed the other cluster");
+
+    let (_, holder) = decide(&backend, &tenant, at()).await;
+    let (joined_submission, joined) = decide(&backend, &tenant, at()).await;
+    contend(
+        &backend,
+        &tenant,
+        holder,
+        cluster,
+        rr.update_trace_gate_decision_dedup(&tenant, joined, write(cluster)),
+    )
+    .await
+    .expect("update_trace_gate_decision_dedup after waiting");
+
+    let (_, holder) = decide(&backend, &tenant, at()).await;
+    let (_, unset) = decide(&backend, &tenant, at()).await;
+    let written = contend(
+        &backend,
+        &tenant,
+        holder,
+        cluster,
+        rr.update_trace_gate_decision_dedup_if_unset(&tenant, unset, write(cluster)),
+    )
+    .await
+    .expect("update_trace_gate_decision_dedup_if_unset after waiting");
+    assert!(written, "the unset row takes the cluster");
+
+    let (_, holder) = decide(&backend, &tenant, at()).await;
+    contend(
+        &backend,
+        &tenant,
+        holder,
+        cluster,
+        rr.update_trace_gate_decision_dedup_cluster(&tenant, mover, cluster, 2),
+    )
+    .await
+    .expect("update_trace_gate_decision_dedup_cluster after waiting");
+
+    let (_, holder) = decide(&backend, &tenant, at()).await;
+    contend(
+        &backend,
+        &tenant,
+        holder,
+        cluster,
+        rr.clear_trace_dedup_cluster_for_submission(&tenant, joined_submission),
+    )
+    .await
+    .expect("clear_trace_dedup_cluster_for_submission after waiting");
+
+    // first, four holders, unset and mover are members; joined left.
+    let client = backend
+        .raw_pool_for_tests_and_diagnostics()
+        .get()
+        .await
+        .expect("diagnostics connection");
+    let rows = client
+        .query(
+            "SELECT dedup_cluster_id, member_count, representative_decision_id
+               FROM trace_dedup_cluster_representatives
+              WHERE dedup_cluster_id = ANY ($1)",
+            &[&vec![cluster, other]],
+        )
+        .await
+        .expect("read the cluster rows");
+    let rows: Vec<(Uuid, i64, Uuid)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(rows, vec![(cluster, 7, first)], "only `cluster` remains");
+
+    cleanup_tenant(&backend, &tenant).await;
+}
+
 /// The re-derivation pass enumerates through the NARROW trace_gate_driver
 /// pool: every column it selects (`tenant_id, submission_id, decision_id,
 /// decided_at, dedup_cluster_id, dedup_simhash, dedup_cluster_size` from V45
