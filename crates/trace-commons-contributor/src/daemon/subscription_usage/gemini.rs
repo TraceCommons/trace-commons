@@ -51,6 +51,7 @@ const KEYRING_BASE64_PREFIX: &[u8] = b"go-keyring-base64:";
 const LOAD_CODE_ASSIST_URL: &str = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
 const RETRIEVE_USER_QUOTA_URL: &str =
     "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota";
+const ANTIGRAVITY_USER_AGENT: &str = "antigravity";
 
 /// Detection without reading credential contents: Gemini CLI's files, or
 /// Antigravity's CLI folder existing. `~/.gemini/antigravity-ide` alone is
@@ -322,11 +323,23 @@ async fn load(root: &Path, lease: &Arc<OwnedSemaphorePermit>) -> Result<Credenti
 }
 
 #[derive(Deserialize)]
+struct AntigravityNestedToken<'a> {
+    #[serde(borrow, default)]
+    access_token: Option<Cow<'a, str>>,
+    #[serde(default)]
+    expiry: Option<Value>,
+}
+
+#[derive(Deserialize)]
 struct AntigravityToken<'a> {
     #[serde(borrow, default)]
     access_token: Option<Cow<'a, str>>,
     #[serde(default)]
     expiry: Option<Value>,
+    #[serde(borrow, default)]
+    token: Option<AntigravityNestedToken<'a>>,
+    #[serde(borrow, default)]
+    id_token_email: Option<Cow<'a, str>>,
 }
 
 /// An `oauth2.Token`'s `expiry`: RFC 3339, where Go's zero time means none.
@@ -342,11 +355,11 @@ fn parse_token_expiry(value: Option<&Value>) -> Option<DateTime<Utc>> {
 }
 
 /// Antigravity's Keychain payload, untrusted: go-keyring's base64 form or
-/// plain JSON, holding a Go `oauth2.Token`. That shape is inferred from the
-/// `agy` binary (go-keyring and its base64 prefix, `oauth2.Token`'s JSON
-/// tags), not from the item; any other shape is `invalid_response`, never
-/// guessed at. Only the access token and its expiry are read; the refresh
-/// token is never materialized.
+/// plain JSON, holding either Antigravity's wrapped envelope (`{"token":
+/// {"access_token", "expiry"}, "id_token_email": ...}`) or a flat Go
+/// `oauth2.Token`. Any other shape is `invalid_response`, never guessed at.
+/// Only the access token, its expiry, and optional email fingerprint are read;
+/// the refresh token is never materialized.
 fn parse_antigravity(bytes: &[u8], now: DateTime<Utc>) -> Result<Credential, &'static str> {
     if bytes.len() > MAX_BYTES {
         return Err("invalid_response");
@@ -366,22 +379,48 @@ fn parse_antigravity(bytes: &[u8], now: DateTime<Utc>) -> Result<Credential, &'s
     };
     let document: AntigravityToken =
         serde_json::from_slice(json).map_err(|_| "invalid_response")?;
-    let access = non_empty(document.access_token.as_deref())
+    let (raw_access, raw_expiry) = if non_empty(document.access_token.as_deref()).is_some() {
+        (document.access_token.as_deref(), document.expiry.as_ref())
+    } else if let Some(nested) = document.token.as_ref() {
+        (nested.access_token.as_deref(), nested.expiry.as_ref())
+    } else {
+        (None, None)
+    };
+    let access = non_empty(raw_access)
         .filter(|token| header_safe(token))
         .ok_or("auth_missing")?;
-    let expired = parse_token_expiry(document.expiry.as_ref())
+    let expired = parse_token_expiry(raw_expiry)
         .is_some_and(|expiry| (expiry - now).num_seconds() <= EXPIRY_MARGIN_SECONDS);
-    // An oauth2.Token carries no ID token: the token itself is the only
-    // account evidence, and only its fingerprint is kept.
-    let token_fingerprint = fingerprint(access.as_bytes());
+    let (identity, file_identity) = match non_empty(document.id_token_email.as_deref()) {
+        Some(email) => {
+            let email_fp = fingerprint(email.as_bytes());
+            (
+                Identity {
+                    account: None,
+                    email: Some(email_fp.clone()),
+                    organization: None,
+                },
+                email_fp,
+            )
+        }
+        None => {
+            // Flat oauth2.Token payloads carry no email: the token fingerprint
+            // is the only account evidence.
+            let token_fingerprint = fingerprint(access.as_bytes());
+            (
+                Identity {
+                    account: Some(token_fingerprint.clone()),
+                    email: None,
+                    organization: None,
+                },
+                token_fingerprint,
+            )
+        }
+    };
     Ok(Credential {
         token: SecretBytes::new(access.as_bytes().to_vec()),
-        identity: Identity {
-            account: Some(token_fingerprint.clone()),
-            email: None,
-            organization: None,
-        },
-        file_identity: token_fingerprint,
+        identity,
+        file_identity,
         expired,
     })
 }
@@ -494,6 +533,8 @@ fn model_group(model_id: &str) -> String {
         "Pro".to_owned()
     } else if lower.contains("flash") {
         "Flash".to_owned()
+    } else if lower.contains("claude") {
+        "Claude".to_owned()
     } else {
         model_id.to_owned()
     }
@@ -503,7 +544,8 @@ fn group_rank(label: &str) -> (u8, &str) {
     match label {
         "Pro" => (0, label),
         "Flash" => (1, label),
-        other => (2, other),
+        "Claude" => (2, label),
+        other => (3, other),
     }
 }
 
@@ -610,22 +652,28 @@ pub(super) async fn collect_via(
     let deadline = tokio::time::Instant::now() + HTTP_TIMEOUT;
 
     // Step A: loadCodeAssist (best effort on non-auth errors, matching CodexBar).
+    let ide_type = match source {
+        Source::GeminiCli => "IDE_UNSPECIFIED",
+        Source::Antigravity => "ANTIGRAVITY",
+    };
     let load_body = json!({
         "metadata": {
-            "ideType": "IDE_UNSPECIFIED",
+            "ideType": ide_type,
             "platform": "PLATFORM_UNSPECIFIED",
             "pluginType": "GEMINI"
         }
     });
-    let load_resp = target
+    let mut load_req = target
         .client
         .post(load_url)
         .bearer_auth(token)
         .header("Accept", "application/json")
         .json(&load_body)
-        .timeout(HTTP_TIMEOUT)
-        .send()
-        .await;
+        .timeout(HTTP_TIMEOUT);
+    if source == Source::Antigravity {
+        load_req = load_req.header(reqwest::header::USER_AGENT, ANTIGRAVITY_USER_AGENT);
+    }
+    let load_resp = load_req.send().await;
     let project: Option<String> = match load_resp {
         Ok(resp) => {
             let code = resp.status().as_u16();
@@ -660,13 +708,17 @@ pub(super) async fn collect_via(
         Some(project) => json!({ "project": project }),
         None => json!({}),
     };
-    let quota_resp = target
+    let mut quota_req = target
         .client
         .post(quota_url)
         .bearer_auth(token)
         .header("Accept", "application/json")
         .json(&quota_body)
-        .timeout(remaining_budget)
+        .timeout(remaining_budget);
+    if source == Source::Antigravity {
+        quota_req = quota_req.header(reqwest::header::USER_AGENT, ANTIGRAVITY_USER_AGENT);
+    }
+    let quota_resp = quota_req
         .send()
         .await
         .map_err(|err| failure(request_error(err), Some(identity.clone())))?;
@@ -763,6 +815,7 @@ mod tests {
     struct SeenRequest {
         path: String,
         authorization: Option<String>,
+        user_agent: Option<String>,
         body: Value,
     }
 
@@ -793,10 +846,15 @@ mod tests {
                         .get("authorization")
                         .and_then(|v| v.to_str().ok())
                         .map(str::to_owned);
+                    let user_agent = headers
+                        .get("user-agent")
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_owned);
                     let path = uri.path().to_owned();
                     record.lock().unwrap().push(SeenRequest {
                         path: path.clone(),
                         authorization: auth,
+                        user_agent,
                         body,
                     });
                     if path.ends_with("loadCodeAssist") {
@@ -1140,6 +1198,23 @@ mod tests {
         .unwrap()
     }
 
+    fn wrapped_agy_doc(token: &str, expiry: Value, email: Option<&str>) -> Vec<u8> {
+        let mut doc = json!({
+            "auth_method": "consumer",
+            "token": {
+                "access_token": token,
+                "expires_in": 3599,
+                "expiry": expiry,
+                "refresh_token": "fixture-antigravity-refresh-token-never-used",
+                "token_type": "Bearer",
+            }
+        });
+        if let Some(email) = email {
+            doc["id_token_email"] = Value::String(email.to_owned());
+        }
+        serde_json::to_vec(&doc).unwrap()
+    }
+
     fn rfc3339(at: DateTime<Utc>) -> Value {
         Value::String(at.to_rfc3339())
     }
@@ -1240,6 +1315,68 @@ mod tests {
                 Err(reason) => assert_eq!(parsed.err(), Some(reason), "{name}"),
             }
         }
+
+        let wrapped_cases: Vec<(&str, Vec<u8>, Option<&str>, Result<bool, &str>)> = vec![
+            (
+                "wrapped plain JSON with email",
+                wrapped_agy_doc(AGY_TOKEN, rfc3339(now + hour), Some("u@example.test")),
+                Some("u@example.test"),
+                Ok(false),
+            ),
+            (
+                "wrapped go-keyring base64 without email",
+                base64(&wrapped_agy_doc(AGY_TOKEN, rfc3339(now + hour), None)),
+                None,
+                Ok(false),
+            ),
+            (
+                "wrapped expired",
+                wrapped_agy_doc(AGY_TOKEN, rfc3339(now - hour), Some("u@example.test")),
+                Some("u@example.test"),
+                Ok(true),
+            ),
+            (
+                "wrapped empty nested access token",
+                wrapped_agy_doc(" ", rfc3339(now + hour), Some("u@example.test")),
+                None,
+                Err("auth_missing"),
+            ),
+            (
+                "wrapped missing nested access token",
+                serde_json::to_vec(&json!({"auth_method": "consumer", "token": {"expiry": "2099-01-01T00:00:00Z"}})).unwrap(),
+                None,
+                Err("auth_missing"),
+            ),
+        ];
+        for (name, bytes, email, expected) in wrapped_cases {
+            let parsed = parse_antigravity(&bytes, now);
+            match expected {
+                Ok(expired) => {
+                    let credential = parsed.unwrap_or_else(|reason| panic!("{name}: {reason}"));
+                    assert_eq!(credential.expired, expired, "{name}");
+                    assert_eq!(&*credential.token, AGY_TOKEN.as_bytes(), "{name}");
+                    match email {
+                        Some(email) => {
+                            assert_eq!(credential.identity.account, None, "{name}");
+                            assert_eq!(
+                                credential.identity.email,
+                                Some(fingerprint(email.as_bytes())),
+                                "{name}"
+                            );
+                        }
+                        None => {
+                            assert_eq!(credential.identity.email, None, "{name}");
+                            assert_eq!(
+                                credential.identity.account,
+                                Some(fingerprint(AGY_TOKEN.as_bytes())),
+                                "{name}"
+                            );
+                        }
+                    }
+                }
+                Err(reason) => assert_eq!(parsed.err(), Some(reason), "{name}"),
+            }
+        }
     }
 
     #[test]
@@ -1263,6 +1400,17 @@ mod tests {
                     {"modelId": "gemini-2.5-pro", "remainingFraction": 0.25, "resetTime": "not a time"}
                 ]}),
                 Ok(vec![("Pro", 750)]),
+            ),
+            (
+                "antigravity buckets collapse claude variants and rank Pro, Flash, Claude",
+                json!({"buckets": [
+                    { "modelId": "claude-opus-5-5-high", "remainingFraction": 1.0, "resetTime": "2026-12-14T22:53:58Z" },
+                    { "modelId": "claude-sonnet-5-5-medium", "remainingFraction": 0.85, "resetTime": "2026-12-14T22:53:58Z" },
+                    { "modelId": "tab_flash_lite_preview", "remainingFraction": 1.0 },
+                    { "modelId": "gemini-3-flash", "remainingFraction": 0.99, "resetTime": "2026-12-14T22:48:41Z" },
+                    { "modelId": "gemini-2.5-pro", "remainingFraction": 0.60, "resetTime": "2026-12-14T22:40:00Z" }
+                ]}),
+                Ok(vec![("Pro", 400), ("Flash", 10), ("Claude", 150)]),
             ),
         ];
         for (name, value, expected) in cases {
@@ -1339,6 +1487,11 @@ mod tests {
         assert_eq!(seen.len(), 2);
         assert!(seen.iter().all(|request| request.authorization.as_deref()
             == Some("Bearer fixture-antigravity-access-token-never-logged")));
+        assert!(
+            seen.iter()
+                .all(|request| request.user_agent.as_deref() == Some(ANTIGRAVITY_USER_AGENT))
+        );
+        assert_eq!(seen[0].body["metadata"]["ideType"], "ANTIGRAVITY");
 
         // Only an interaction need earns the one prompting read; a Deny is final.
         for (with_ui, expected) in [
@@ -1372,10 +1525,12 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.reason, "auth_missing");
 
-        // Gemini CLI signed in: the Keychain is never read.
+        // Gemini CLI signed in: the Keychain is never read, and Antigravity's
+        // User-Agent / ideType override is not sent.
         let future_ms = (Utc::now() + chrono::Duration::hours(1)).timestamp_millis();
         write_creds(dir.path(), future_ms, "sub-1", "u@example.test", TOKEN);
         let keychain = FakeAntigravity::new(item(), item());
+        let before = server.seen.lock().unwrap().len();
         collect_via(
             &test_login(dir.path()),
             true,
@@ -1385,6 +1540,14 @@ mod tests {
         .await
         .unwrap();
         assert!(keychain.reads().is_empty());
+        let cli_seen = &server.seen.lock().unwrap()[before..];
+        assert_eq!(cli_seen.len(), 2);
+        assert_eq!(cli_seen[0].body["metadata"]["ideType"], "IDE_UNSPECIFIED");
+        assert!(
+            cli_seen
+                .iter()
+                .all(|request| request.user_agent.as_deref() != Some(ANTIGRAVITY_USER_AGENT))
+        );
     }
 
     /// Antigravity is known only by `<root>/antigravity-cli` existing as a
