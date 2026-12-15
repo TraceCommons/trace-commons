@@ -22,10 +22,7 @@ struct ChatSidebarView: View {
     private static let wordmarkHeight: CGFloat = 16
 
     private var needsNearAiSignIn: Bool {
-        NearAiSignInOffer.balanceOffers(
-            state: model.balanceStatus.state,
-            renewalFailure: model.accountRenewalFailure,
-            failed: model.nearAiSignInFailed)
+        store.needsSignIn(credential: model.credentialStatus)
     }
 
     private var accountBalanceText: String {
