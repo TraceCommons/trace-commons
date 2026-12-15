@@ -86,11 +86,7 @@ struct ChatToolsSettingsSection: View {
                 .disabled(busy || client == nil)
             }
 
-            if folders.isEmpty {
-                Text(ChatWords.toolsNeedsFolder)
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textTertiary)
-            } else {
+            if !folders.isEmpty {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                     ForEach(folders) { folder in
                         HStack(spacing: GlassTokens.Space.s3) {

@@ -504,6 +504,49 @@ final class ChatStoreTests: XCTestCase {
         XCTAssertEqual(store.threads.map(\.id), ["t-page-1", "t-page-2"])
     }
 
+    func test_chatUsesInferenceKeyEvenWithoutBillingSession() {
+        let store = ChatStore(client: nil, defaults: isolatedDefaults())
+        for session in ["absent", "expired", "present", ""] {
+            XCTAssertFalse(store.needsSignIn(credential: CredentialStatus(state: "present", sessionState: session)))
+        }
+        XCTAssertFalse(store.needsSignIn(credential: .unreported))
+        XCTAssertFalse(store.needsSignIn(credential: CredentialStatus(state: "storage_unavailable")))
+        XCTAssertTrue(store.needsSignIn(credential: CredentialStatus(state: "absent", sessionState: "present")))
+    }
+
+    func test_addToolFolderRetriesAndRefreshesWithoutEnablingFiles() async {
+        final class FolderTransport: DaemonTransport, Sendable {
+            func call(_ method: String, params: String) -> String {
+                switch method {
+                case "set_settings":
+                    let patch = try? JSONDecoder().decode([String: [String: [String: String]]].self, from: Data(params.utf8))
+                    guard patch == ["chat_tool_folders": ["add": ["path": "/tmp/project"]]],
+                          let settings = SampleDaemonData.reply("get_settings", in: .normalDay) else {
+                        return #"{"ok":false,"error":{"code":"bad_params","message":"chat-folder-root-refused"}}"#
+                    }
+                    return #"{"ok":true,"result":\#(settings)}"#
+                case "chat_list_tools":
+                    return """
+                    {"ok":true,"result":{"model_supports_tools":true,"folders":[],
+                     "groups":[{"group":"files","ready":true,"enabled":false,"tools":["read_file"]}]}}
+                    """
+                default:
+                    return #"{"ok":false,"error":{"code":"unknown_method","message":"unknown"}}"#
+                }
+            }
+        }
+
+        let client = LiveDaemonClient(transport: FolderTransport())
+        let store = ChatStore(client: client, defaults: isolatedDefaults())
+        await store.addToolFolder("/")
+        XCTAssertEqual(store.inlineErrorLabel, "chat-folder-root-refused")
+        XCTAssertNil(store.toolList)
+        await store.addToolFolder("/tmp/project")
+        XCTAssertNil(store.inlineErrorLabel)
+        XCTAssertEqual(store.toolList?.groups.first?.ready, true)
+        XCTAssertFalse(store.activeEnabledTools.contains("files"))
+    }
+
     func test_clearSignInRequiredErrorOnlyClearsAuthError() async {
         final class AuthFailTransport: DaemonTransport, @unchecked Sendable {
             func call(_ method: String, params _: String) -> String {
@@ -519,7 +562,9 @@ final class ChatStoreTests: XCTestCase {
         store.attach(client)
         await store.send(promptOverride: "Hello")
         XCTAssertTrue(store.isSignInRequiredError)
+        XCTAssertTrue(store.needsSignIn(credential: CredentialStatus(state: "present")))
         store.clearSignInRequiredError()
+        XCTAssertFalse(store.needsSignIn(credential: CredentialStatus(state: "present")))
         XCTAssertFalse(store.isSignInRequiredError)
         XCTAssertNil(store.inlineErrorLabel)
     }

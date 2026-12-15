@@ -226,6 +226,16 @@ final class ChatStore {
         inlineErrorLabel == "chat-near-ai-sign-in-required"
     }
 
+    /// Chat sends with the inference key. Billing and Commons renewal use
+    /// separate sessions and can require sign-in while that key still works.
+    func needsSignIn(credential: CredentialStatus) -> Bool {
+        if isSignInRequiredError { return true }
+        switch credential.state {
+        case "absent", "cancelled", "failed", "obtaining": return true
+        default: return false
+        }
+    }
+
     var latestAssistantMessage: DaemonData.ChatMessage? {
         messages.last(where: { $0.role == "assistant" })
     }
@@ -419,6 +429,23 @@ final class ChatStore {
             toolList = loaded
         } catch {
             // Older daemons without chat_list_tools leave toolList nil.
+        }
+    }
+
+    /// Adding an allowed folder leaves the per-thread Files toggle unchanged.
+    func addToolFolder(_ path: String) async {
+        guard let client else { return }
+        let mine = generation
+        do {
+            _ = try await client.setChatToolFolders(add: [path], remove: [])
+            guard mine == generation else { return }
+            if inlineErrorLabel?.hasPrefix("chat-folder-") == true {
+                inlineErrorLabel = nil
+            }
+            await loadTools()
+        } catch {
+            guard mine == generation else { return }
+            inlineErrorLabel = Self.extractChatErrorLabel(error)
         }
     }
 
