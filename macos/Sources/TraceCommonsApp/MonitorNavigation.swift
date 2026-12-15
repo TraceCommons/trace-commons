@@ -8,6 +8,9 @@ enum HomePage: String {
     case history
     case missions
     case missionDrafts
+    /// The NEAR AI apps and partner apps, from the Explore card at Home's
+    /// foot (fork; Ron, 2026-12-14): the Apps Manager's list.
+    case explore
 
     /// Whether this page is one of the two mission screens.
     var isMission: Bool { self == .missions || self == .missionDrafts }
@@ -147,6 +150,12 @@ enum OpenMonitor {
 enum LaunchRouting {
     enum Window: Equatable { case firstRun, chat, monitor }
 
+    /// Whether this app's Chat is its primary window. Never in this fork
+    /// (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09): the Gateway's primary
+    /// window is the Monitor, so every Chat answer below gives the Monitor,
+    /// Home or `focusedMonitor` instead, as upstream did with Chat off.
+    static var chatPrimary: Bool { NearAISuite.gatewayHasChat }
+
     /// Before the core has said whether onboarding is required, the active
     /// primary window (or Monitor for explicit Monitor tabs): it waits on the
     /// core and then applies its own gate, so a cold-start request is never
@@ -161,15 +170,15 @@ enum LaunchRouting {
             return destination == .inference ? .monitor : .firstRun
         }
         if destination == nil || destination?.isChat == true {
-            return .chat
+            return chatPrimary ? .chat : .monitor
         }
         return .monitor
     }
 
     /// Where finishing first run goes: the destination an earlier opener
-    /// left waiting, else Chat.
+    /// left waiting, else Chat (Home in this fork, `chatPrimary`).
     static func handOff(pending: MonitorDestination?) -> MonitorDestination {
-        pending ?? .chat(threadId: nil)
+        pending ?? (chatPrimary ? .chat(threadId: nil) : .home(.overview))
     }
 
     /// What the launch's own request opens (R-44). A quiet launch (at
@@ -179,8 +188,10 @@ enum LaunchRouting {
     /// the Dock, Spotlight, `open`) opens Chat in front (`focusedChat`), so
     /// a cold launch never leaves them with only a menu-bar item. First run
     /// opens, activated, while onboarding is required; the Monitor opens,
-    /// without taking focus, over a daemon that refused to start.
-    enum LaunchOpening: Equatable { case wait, nothing, firstRun, focusedChat, monitor }
+    /// without taking focus, over a daemon that refused to start. In this
+    /// fork the person's own launch opens the Monitor in front
+    /// (`focusedMonitor`), since the Gateway has no Chat (`chatPrimary`).
+    enum LaunchOpening: Equatable { case wait, nothing, firstRun, focusedChat, focusedMonitor, monitor }
 
     /// Who started this launch, as far as macOS lets the app tell.
     enum LaunchKind: Equatable {
@@ -250,7 +261,7 @@ enum LaunchRouting {
             } else if requiresOnboarding {
                 .firstRun
             } else {
-                kind == .foreground ? .focusedChat : .nothing
+                kind == .foreground ? (chatPrimary ? .focusedChat : .focusedMonitor) : .nothing
             }
         }
     }
@@ -296,7 +307,7 @@ enum LaunchRouting {
         startup: AppModel.Startup, statusAnswered: Bool, requiresOnboarding: Bool,
         destination: MonitorDestination? = nil
     ) -> Window {
-        let fallback: Window = (destination == nil || destination?.isChat == true) ? .chat : .monitor
+        let fallback: Window = chatPrimary && (destination == nil || destination?.isChat == true) ? .chat : .monitor
         return switch startup {
         case .needsRoots: .firstRun
         case .running: statusAnswered && requiresOnboarding ? .firstRun : fallback

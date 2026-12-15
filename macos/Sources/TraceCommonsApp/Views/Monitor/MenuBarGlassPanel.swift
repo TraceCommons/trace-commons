@@ -39,20 +39,52 @@ struct MenuBarGlassPanel: View {
     /// A quarter narrower than the handoff's 380 (owner, 2026-10-21).
     static let width: CGFloat = 285
 
+    /// Whether the Chat app is on this Mac, for the panel's Chat section.
+    /// Read once: the panel is rebuilt often, and the answer is a disk read.
+    @State private var chatInstalled = NearAISuite.isInstalled(.chat)
+
+    /// The Gateway's own rows: Private AI and its tools, the terms hold,
+    /// the suggestion, the estimate, the legend and graph, and today's
+    /// calls.
+    @ViewBuilder
+    private var gatewayRows: some View {
+        privateAI
+        termsHoldRow
+        nudgeRow
+        settlementRow
+        graph
+        glance
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
-            // Where the launcher is hosted (the Apps Manager, or a Gateway
-            // with no Apps Manager installed), the NEAR AI apps come first.
-            if NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available) { SuiteMenuApps() }
-            privateAI
-            termsHoldRow
-            nudgeRow
-            settlementRow
-            graph
-            glance
+            if AppRole.current == .gateway {
+                // The fork's Gateway panel (Ron, 2026-12-14): a section for
+                // Chat, with a composer that hands a question to the Chat
+                // app, and one for the Gateway, in place of the app cards.
+                // Each keeps its Open. No rule between them (Ron,
+                // 2026-12-14): the Gateway's heading starts its section.
+                if chatInstalled {
+                    SuiteMenuSection(AppsManagerWords.chatName, open: { NearAISuite.open(.chat) }) {
+                        SuiteMenuComposer()
+                    }
+                }
+                SuiteMenuSection(AppsManagerWords.gatewayName, open: { open(nil) }) {
+                    gatewayRows
+                }
+            } else {
+                // Where the launcher is hosted (the Apps Manager, or a
+                // Gateway with no Apps Manager installed), the NEAR AI apps
+                // come first.
+                if NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available) { SuiteMenuApps() }
+                gatewayRows
+            }
             menuItems
         }
+        // No containers on the panel's buttons, as in the Chat app and the
+        // Gateway's toolbar (Ron, 2026-12-14).
+        .environment(\.glassBareControls, true)
         .padding(GlassTokens.Space.s5)
         .frame(width: Self.width)
         .modifier(PanelSurface(owns: ownsSurface))
@@ -259,27 +291,37 @@ struct MenuBarGlassPanel: View {
     /// selection plus 8) and a click between two selections still lands on
     /// a row. The block gives back those 4pt at its top and bottom edges,
     /// so its gap to the content above and its bottom inset stay 8pt.
+    @ViewBuilder
     private var menuItems: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            hairline
-            // The main window, wherever it was left (owner feedback,
-            // 2026-10-11): closing it left no way back but the Dock.
-            // Settings and Quit are icon buttons in the top row, and
-            // Manage rules is gone (owner, 2026-10-19).
-            Button(AppRole.current == .appsManager ? AppsManagerWords.open : MenuWords.openApp) { open(nil) }
-            // Only where Sparkle runs; Homebrew-managed and other modes have
-            // no updater (owner, 2026-10-29). Sparkle's window belongs to a
-            // menu-bar app that is not frontmost, so raise the app first.
-            if updates.mode == .selfUpdating, let title = MenuWords.checkForUpdates {
-                Button(title) {
-                    NSApp.activate(ignoringOtherApps: true)
-                    updates.checkNow()
+        // In the fork's Gateway the Gateway section's Open is the way into
+        // the main window (Ron, 2026-12-14), so the row would repeat it.
+        let opensApp = AppRole.current != .gateway
+        let checksForUpdates = updates.mode == .selfUpdating && MenuWords.checkForUpdates != nil
+        if opensApp || checksForUpdates {
+            VStack(alignment: .leading, spacing: 0) {
+                hairline
+                // The main window, wherever it was left (owner feedback,
+                // 2026-10-11): closing it left no way back but the Dock.
+                // Settings and Quit are icon buttons in the top row, and
+                // Manage rules is gone (owner, 2026-10-19).
+                if opensApp {
+                    Button(AppRole.current == .appsManager ? AppsManagerWords.open : MenuWords.openApp) { open(nil) }
                 }
-                .disabled(!updates.canCheckNow)
+                // Only where Sparkle runs; Homebrew-managed and other modes
+                // have no updater (owner, 2026-10-29). Sparkle's window
+                // belongs to a menu-bar app that is not frontmost, so raise
+                // the app first.
+                if updates.mode == .selfUpdating, let title = MenuWords.checkForUpdates {
+                    Button(title) {
+                        NSApp.activate(ignoringOtherApps: true)
+                        updates.checkNow()
+                    }
+                    .disabled(!updates.canCheckNow)
+                }
             }
+            .buttonStyle(GlassMenuRowStyle())
+            .padding(.vertical, -GlassTokens.Space.s2)
         }
-        .buttonStyle(GlassMenuRowStyle())
-        .padding(.vertical, -GlassTokens.Space.s2)
     }
 
     private var hairline: some View {
@@ -393,9 +435,13 @@ private struct PanelSurface: ViewModifier {
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGSize.self, of: \.size) { contentSize = $0 }
                 .background {
-                    // Full bleed, rounded as the window is.
+                    // Full bleed and square, with no edge of its own: the
+                    // system window rounds it and draws the only rim. A
+                    // pane rounded here never matched the window's corner,
+                    // and the window's glass showed round it as a second
+                    // container (Ron, 2026-12-09).
                     Color.clear
-                        .glassTier(.pane, radius: GlassTokens.Radius.menuPanel)
+                        .glassTier(.pane, radius: 0, edge: [])
                         .ignoresSafeArea()
                 }
                 .background(MenuBarMaterialMask().frame(width: 0, height: 0))
@@ -703,11 +749,11 @@ final class MenuBarLabelModel: ObservableObject {
     }
 }
 
-/// The menu-bar item in the glass system: the NEAR AI mark and the last 24
-/// hours as paired up-and-down bars (`GlassMenuBarStrip`), with the
-/// decisions-owed badge. Trace bars grey while paused; no graph until traces
-/// recur over several days (`MenuPanelStore.stripShowsGraph`), and none
-/// while its span has no bar to draw.
+/// The menu-bar item in the glass system: the NEAR AI mark with the
+/// decisions-owed badge (`GlassMenuBarStrip`). The fork draws no bars beside
+/// it (Ron, 2026-12-14, `MenuBarStripInputs.graph`); upstream draws the last
+/// 24 hours as paired up-and-down bars once traces recur over several days
+/// (`MenuPanelStore.stripShowsGraph`).
 struct MenuBarStripLabel: View {
     let model: AppModel
     let store: MenuPanelStore
@@ -852,7 +898,9 @@ struct MenuBarStripInputs: Equatable {
             badge: MenuPanelStatus.badge(snapshot.decisionsOwed),
             mark: MenuPanelStatus.mark(store.status?.nudge, available: available),
             scale: scale,
-            graph: store.stripShowsGraph,
+            // No bars beside the mark (Ron, 2026-12-14): the item is the N
+            // mark and its badge alone. The panel keeps its graph.
+            graph: false,
             creditBurst: creditBurst)
     }
 }

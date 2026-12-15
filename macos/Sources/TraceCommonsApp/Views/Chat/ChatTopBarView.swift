@@ -7,7 +7,6 @@ import TCShellCore
 /// model picker, clickable TEE / Privacy proof pill, Temporary toggle,
 /// and persistent Monitor launcher pill.
 struct ChatTopBarView: View {
-    let showsSidebar: Bool
     let catalog: DaemonData.ChatModelCatalog?
     let selectedModelId: String?
     let activeModelName: String
@@ -19,15 +18,11 @@ struct ChatTopBarView: View {
     let isReceiptOpen: Bool
     let decisionsOwed: Int?
     let isCoreLoading: Bool
-    let onExpandSidebar: () -> Void
     let onSelectModel: (String) -> Void
     let onOpenModelPicker: () -> Void
     let onInspectReceipt: () -> Void
     let onToggleTemporary: () -> Void
     let onOpenMonitor: () -> Void
-    /// The open conversation's title, drawn in the Chat app's header.
-    var threadTitle: String? = nil
-
     /// The Chat app says nothing under its top bar when Temporary is on:
     /// the toggle's own state and tooltip carry it (Ron, 2026-12-08).
     private var showsTemporaryHint: Bool { isTemporary && AppRole.current != .chat }
@@ -35,40 +30,9 @@ struct ChatTopBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             HStack(spacing: GlassTokens.Space.s3) {
-                if !showsSidebar {
-                    Color.clear
-                        .frame(width: GlassTokens.Space.windowControlsWidth, height: 1)
-                        .accessibilityHidden(true)
-
-                    GlassRoundButton(
-                        ChatWords.expandSidebarAccessibility,
-                        systemImage: "sidebar.left",
-                        small: true,
-                        action: onExpandSidebar)
-                }
-
-                if AppRole.current == .chat {
-                    // The title shows only while the sidebar is hidden: the
-                    // sidebar's selected row names the chat otherwise (Ron,
-                    // 2026-12-08).
-                    if !showsSidebar {
-                    // The Chat app's header names the conversation; its
-                    // model picker is in the composer (Private Chat
-                    // reference).
-                    // Smaller and not bold (Ron, 2026-12-08).
-                    Text(verbatim: threadTitle ?? ChatWords.newChat)
-                        .glassType(GlassTokens.TypeScale.title.weight(.regular))
-                        .foregroundStyle(GlassColor.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        // In a pill, on the control fill of the round
-                        // buttons around it (Ron, 2026-12-08).
-                        .padding(.horizontal, GlassTokens.Space.s6)
-                        .frame(minHeight: GlassTokens.Size.controlLarge)
-                        .glassSurface(.control, radius: GlassTokens.Size.controlLarge / 2)
-                        .accessibilityAddTraits(.isHeader)
-                    }
-                } else {
+                // The Chat app's model picker is in the composer (Private Chat
+                // reference).
+                if AppRole.current != .chat {
                     ChatModelPickerView(
                         catalog: catalog,
                         selectedModelId: selectedModelId,
@@ -155,5 +119,47 @@ struct ChatTopBarView: View {
             // 2026-12-08).
             if AppRole.current != .chat { GlassHairline(GlassTokens.Color.rule.color) }
         }
+    }
+}
+
+/// The chat window's bar across its top, the same in both views (Ron,
+/// 2026-12-09): the sidebar button after the window's own buttons, and the
+/// chat's title, on the window's backing with no containers. The button and
+/// the bar's height never move; the title starts over the chat pane while
+/// the sidebar is open, and after the button while it is hidden.
+struct ChatWindowBar: View {
+    let title: String
+    let showsSidebar: Bool
+    let sidebarWidth: CGFloat
+    let onToggleSidebar: () -> Void
+
+    private static let buttonLeading = GlassTokens.Space.windowControlsWidth
+
+    private var titleLeading: CGFloat {
+        showsSidebar
+            ? sidebarWidth + GlassTokens.Space.s6
+            : Self.buttonLeading + GlassTokens.Size.control + GlassTokens.Space.s4
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            GlassRoundButton(
+                showsSidebar ? ChatWords.collapseSidebarAccessibility : ChatWords.expandSidebarAccessibility,
+                icon: .sidebar, small: true, action: onToggleSidebar)
+                .padding(.leading, Self.buttonLeading)
+            Text(verbatim: title)
+                .glassType(GlassTokens.TypeScale.title.weight(.regular))
+                .foregroundStyle(GlassColor.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.leading, titleLeading)
+                // A double-click here is the window header's.
+                .allowsHitTesting(false)
+        }
+        .frame(height: GlassTokens.Size.control)
+        .padding(.top, GlassFramedWindow.barTop)
+        .padding(.trailing, GlassTokens.Space.s8)
+        .environment(\.glassBareControls, true)
     }
 }

@@ -308,6 +308,13 @@ impl PassGuards {
         {
             return PassRun::Skipped;
         }
+        // Fork: once a stop is asked for, the rest of the pass is skipped,
+        // so the core stops after the step it is in rather than the whole
+        // pass, which over a large session folder can take minutes. The
+        // NEAR AI apps stop a core to hand it to the Gateway (`handover`).
+        if shared.shutdown.load(Ordering::Relaxed) {
+            return PassRun::Skipped;
+        }
         // Unwind safety: what the pass leaves behind is `DaemonShared`; its
         // data-bearing locks are checked for poison below before anything
         // else runs.
@@ -589,6 +596,19 @@ mod tests {
         // Nothing in these ticks may ask the network.
         shared.settings.lock().unwrap().share_usage_data = false;
         shared
+    }
+
+    /// Fork: a tick that starts after a stop was asked for runs none of its
+    /// steps, so the core stops without waiting out a whole pass
+    /// (`handover`).
+    #[tokio::test(start_paused = true)]
+    async fn a_stop_skips_the_steps_still_to_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = tick_shared(dir.path());
+        let mut state = super::super::TickState::starting(chrono::Utc::now());
+        shared.shutdown.store(true, Ordering::Relaxed);
+        super::super::run_tick(&shared, false, &mut state).await;
+        assert!(state.guards.ran.is_empty(), "{:?}", state.guards.ran);
     }
 
     /// A watch pass that panics on every run does not hold back upload or

@@ -147,6 +147,9 @@ struct FirstRunBackdrop: View {
             .clipped()
         }
         .ignoresSafeArea()
+        // A double-click on the window's header reaches the window
+        // (`GlassWindowHeader`).
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }

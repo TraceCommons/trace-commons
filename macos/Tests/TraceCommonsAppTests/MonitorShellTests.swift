@@ -101,7 +101,7 @@ final class MonitorShellTests: XCTestCase {
     func test_theShellTakesTheReferenceLayout() throws {
         let window = try Self.text("Views/MonitorWindowView.swift")
         for needle in [
-            "GlassPane(padding: 0) {",
+            "GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {",
             // The inspector's side inset, every row and tab (owner, 2026-10-10).
             "static let mainInset: CGFloat = GlassTokens.Space.inspectorPaddingHorizontal",
             ".padding(.horizontal, MonitorWindowView.mainInset)\n                .padding(.top, GlassTokens.Space.panePadding)",
@@ -111,7 +111,7 @@ final class MonitorShellTests: XCTestCase {
             ".transition(.move(edge: .bottom).combined(with: .opacity))",
             // The inspector's 16 by 18, on the column it scrolls.
             ".padding(GlassPaneInsets.inspector)",
-            "GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.mapEdge) {",
+            "GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.chatPaneRidge) {",
             // The field is the stage's, which lights it under the pointer.
             "GlassMapStage(alignment: .topTrailing) {",
             ".padding(GlassTokens.Space.mapOverlayInset)",

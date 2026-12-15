@@ -37,6 +37,13 @@ public extension EnvironmentValues {
     /// opaque base, never Liquid Glass, so the controls floating on it are
     /// the only glass there (no glass on glass).
     @Entry var glassPaneIsContent: Bool = false
+
+    /// True inside a pane that lies on its window frame's material
+    /// (`GlassWindowBacking`), which runs under the whole window: a pane set
+    /// into the frame, and the frame's own surface. It draws its veil and
+    /// gradient on that material and no material of its own (Ron,
+    /// 2026-12-14).
+    @Entry var glassPaneOnFrameMaterial: Bool = false
 }
 
 /// The native material under a glass pane, clipped to the pane's rounded
@@ -149,6 +156,7 @@ struct GlassBackdrop: NSViewRepresentable {
 struct GlassPaneFill: View {
     let radius: CGFloat
     @Environment(\.glassPaneIsContent) private var content
+    @Environment(\.glassPaneOnFrameMaterial) private var onFrameMaterial
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -160,7 +168,14 @@ struct GlassPaneFill: View {
         switch material {
         case .liquidGlass, .vibrancy:
             ZStack {
-                GlassBackdrop(material: material, cornerRadius: radius)
+                // A pane on its frame's material draws none of its own: a
+                // second Liquid Glass over the frame's was glass on glass,
+                // and drew a lit rim along a set-in pane's top and foot,
+                // over its ridge (Ron, 2026-12-14: no edge highlight on an
+                // inset border).
+                if !onFrameMaterial {
+                    GlassBackdrop(material: material, cornerRadius: radius)
+                }
                 shape.fill(GlassTokens.Color.glassVeil.color)
                 shape.fill(GlassTokens.Gradient.paneFill.linear)
                 // Out of focus a window reads darker (inactiveDim, nothing in
@@ -209,13 +224,18 @@ struct GlassFloatingBlur: NSViewRepresentable {
 
 // MARK: - Window
 
-/// Makes the hosting window a floating glass window: no background of its
-/// own and a transparent full-size title bar, in the system appearance. Panes then float
-/// on the desktop with the gap between them showing through.
+/// Makes the hosting window a glass window: no background of its
+/// own and a transparent full-size title bar, in the system appearance. The
+/// window's backing (`GlassWindowBacking`) and its panes then draw all of it.
 private struct GlassWindowConfigurator: NSViewRepresentable {
+    let headerHeight: CGFloat
+
     func makeNSView(context: Context) -> NSView {
         let view = WindowProbe()
-        view.onWindow = Self.configure
+        view.onWindow = { [headerHeight] window in
+            Self.configure(window)
+            GlassWindowHeader.set(height: headerHeight, of: window)
+        }
         return view
     }
 
@@ -225,11 +245,9 @@ private struct GlassWindowConfigurator: NSViewRepresentable {
     static func configure(_ window: NSWindow) {
         window.isOpaque = false
         // Not quite clear: the window server passes a click on a fully
-        // transparent pixel to the window below, so the pane gaps and the
-        // panes' rounded corners took no clicks, and the edges and corners
-        // there would not start a resize. At this alpha nothing shows, and
-        // the whole frame catches the resize cursor (and, with
-        // `isMovableByWindowBackground`, a drag in a gap moves the window).
+        // transparent pixel to the window below, so the window's rounded
+        // corners took no clicks and would not start a resize. At this alpha
+        // nothing shows, and the whole frame catches the resize cursor.
         window.backgroundColor = NSColor(white: 0, alpha: 0.004)
         window.hasShadow = false
         window.titlebarAppearsTransparent = true
@@ -238,17 +256,15 @@ private struct GlassWindowConfigurator: NSViewRepresentable {
         window.isMovableByWindowBackground = true
         // No appearance of our own: the window follows the person's system
         // appearance, light or dark, and every token resolves for it.
-        // An empty unified toolbar makes the title bar taller and brings the
-        // real traffic lights in from the window's corner, so they sit
-        // inside the main pane (which runs to the window's edge), not on
-        // its rim.
+        // An empty compact toolbar brings the real traffic lights in from
+        // the window's corner, level with the window's bar
+        // (`GlassFramedWindow`).
         if window.toolbar == nil {
             window.toolbar = NSToolbar(identifier: "glass-window")
         }
-        window.toolbarStyle = .unified
+        window.toolbarStyle = .unifiedCompact
         // No title-bar separator: the panes run under the title bar, so its
-        // hairline was drawn across the window's top and showed as a line in
-        // each gap between the panes (owner, 2026-10-08).
+        // hairline was drawn across the window's top (owner, 2026-10-08).
         window.titlebarSeparatorStyle = .none
     }
 
@@ -263,9 +279,12 @@ private struct GlassWindowConfigurator: NSViewRepresentable {
 }
 
 public extension View {
-    /// Host this view in a floating glass window (see `GlassThreePane`).
-    func glassWindow() -> some View {
-        background(GlassWindowConfigurator().frame(width: 0, height: 0))
+    /// Host this view in a glass window (see `GlassFramedWindow`).
+    /// `headerHeight` is the window's own header where it is taller than the
+    /// title bar: a double-click there expands the window
+    /// (`GlassWindowHeader`).
+    func glassWindow(headerHeight: CGFloat = GlassFramedWindow.barHeight) -> some View {
+        background(GlassWindowConfigurator(headerHeight: headerHeight).frame(width: 0, height: 0))
     }
 }
 

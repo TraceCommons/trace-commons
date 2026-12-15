@@ -11,8 +11,8 @@ import XCTest
 /// pane changes width. Hidden panes reserve no space. The window can always
 /// be made wider: the map takes the room, or without it the main pane.
 final class ThreePaneTests: XCTestCase {
-    private let padding = GlassTokens.Space.windowPadding
-    private let gap = GlassTokens.Space.paneGap
+    private let padding = GlassFramedWindow.inset
+    private let gap = GlassFramedWindow.inset
     private let main = GlassPaneLayout.mainWidth
     private let mapWidth = GlassTokens.Size.mapWidth
     private let inspector = GlassPaneLayout.inspectorWidth
@@ -34,7 +34,7 @@ final class ThreePaneTests: XCTestCase {
         XCTAssertEqual(GlassTokens.Size.mapMinWidth, 360)
         XCTAssertEqual(GlassThreePane<EmptyView, EmptyView, EmptyView>.defaultWidth,
                        padding * 2 + main + gap + mapWidth + gap + inspector)
-        XCTAssertEqual(GlassThreePane<EmptyView, EmptyView, EmptyView>.defaultWidth, 1193)
+        XCTAssertEqual(GlassThreePane<EmptyView, EmptyView, EmptyView>.defaultWidth, 1205)
         XCTAssertEqual(GlassTokens.Size.windowHeight, 614)
     }
 
@@ -209,7 +209,10 @@ final class ThreePaneTests: XCTestCase {
 
     func test_theTrafficLightsHaveTheirClearance() {
         XCTAssertGreaterThanOrEqual(GlassTokens.Space.windowControlsWidth, 78)
-        XCTAssertEqual(EnvironmentValues().glassWindowControlsInset, 0)
+        // The bar holds the controls level with the window's buttons, whose
+        // centre is 19 down in the compact title bar.
+        XCTAssertEqual(GlassFramedWindow.barTop + GlassTokens.Size.control / 2, 19)
+        XCTAssertEqual(GlassFramedWindow.barHeight, 40)
     }
 
     /// A window's first layout seeds the preferences from the room it has,

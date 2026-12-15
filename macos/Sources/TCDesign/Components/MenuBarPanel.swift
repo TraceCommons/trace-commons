@@ -528,6 +528,20 @@ public struct GlassMenuBarStrip: View {
     /// touches the bars.
     static let markOnlyGap: CGFloat = 2
 
+    /// With no graph the count sits over the mark's lower right corner, as
+    /// other menu-bar items carry theirs (Ron, 2026-12-14): a one-figure
+    /// badge is centred on the mark's trailing edge, and a wider one runs
+    /// on past it. The mark is cut away `badgeRing` round the badge, so
+    /// the two never run together in the one ink.
+    static let badgeOverMark: CGFloat = badgeSize / 2
+    static let badgeRing: CGFloat = 1
+
+    /// Whether the badge's slot holds a badge drawn over the mark: a count
+    /// or the attention mark, with no graph.
+    static func badgeOverlapsMark(graph: Bool, badge: Int?, condition: Condition) -> Bool {
+        !graph && (shownBadge(badge, condition: condition) != nil || showsAttention(condition))
+    }
+
     // MARK: - Credit arrival burst
 
     static let stripCoinCount = 10
@@ -621,9 +635,11 @@ public struct GlassMenuBarStrip: View {
         let calls = ink(GlassTokens.Color.menuStripCalls)
         let width = Self.width(steps: steps.count, graph: graph)
         let halo = Self.shownMark(mark, badge: badge, condition: condition) == .ready
-        // The badge touches the bars; with no bars it clears the mark. A
-        // halo moves it out by its own reach either way.
-        let gap = graph ? (halo ? Self.haloReach : -Self.badgeOverlap) : Self.markOnlyGap + (halo ? Self.haloReach : 0)
+        let overMark = Self.badgeOverlapsMark(graph: graph, badge: badge, condition: condition)
+        // The badge touches the bars; with no bars it sits over the mark's
+        // corner. A halo moves it out by its own reach from the bars.
+        let gap = overMark ? -Self.badgeOverMark
+            : graph ? (halo ? Self.haloReach : -Self.badgeOverlap) : Self.markOnlyGap + (halo ? Self.haloReach : 0)
         HStack(alignment: .bottom, spacing: gap) {
             Canvas { context, size in
                 let burstTime = creditBurst.flatMap { ($0 >= 0 && $0 < GlassCoinBurst.duration) ? $0 : nil }
@@ -715,14 +731,26 @@ public struct GlassMenuBarStrip: View {
                 }
             }
             .frame(width: width, height: Self.height)
-            slot
+            slot(overMark: overMark)
         }
+        // The ring the badge cuts from the mark cuts only the strip.
+        .compositingGroup()
+    }
+
+    /// The cut round a badge drawn over the mark: the mark is cleared
+    /// `badgeRing` past the badge's edge, down to the menu bar.
+    private func ringCut(_ overMark: Bool) -> some View {
+        Capsule()
+            .fill(Color.black)
+            .padding(-Self.badgeRing)
+            .blendMode(.destinationOut)
+            .opacity(overMark ? 1 : 0)
     }
 
     /// What sits in the badge's slot past the bars: the count, the attention
     /// mark, the news dot, or nothing.
     @ViewBuilder
-    private var slot: some View {
+    private func slot(overMark: Bool) -> some View {
         let shownMark = Self.shownMark(mark, badge: badge, condition: condition)
         if let badge = Self.shownBadge(badge, condition: condition) {
             // Smaller, with no edge (owner, 2026-10-11). The mark's ink, not
@@ -736,6 +764,7 @@ public struct GlassMenuBarStrip: View {
                 .frame(minWidth: Self.badgeSize, minHeight: Self.badgeSize)
                 .background(Capsule().fill(ink(GlassTokens.Color.menuItemMark).color))
                 .compositingGroup()
+                .background(ringCut(overMark))
                 // The halo: the accent line colour, outside the badge's
                 // own edge, as `GlassStatusDot`'s ring sits outside it.
                 .overlay {
@@ -752,6 +781,7 @@ public struct GlassMenuBarStrip: View {
                 .foregroundStyle(Color.white)
                 .frame(minWidth: Self.badgeSize, minHeight: Self.badgeSize)
                 .background(Capsule().fill(GlassTokens.Color.menuModeNever.color))
+                .background(ringCut(overMark))
                 .padding(.bottom, Self.badgeLift)
         } else if shownMark == .news {
             // The news dot: small, solid and level with the mark's top, as

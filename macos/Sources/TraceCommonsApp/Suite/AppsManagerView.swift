@@ -4,19 +4,21 @@ import TCDesign
 import TCShellCore
 
 /// The Apps Manager window (fork; Ron's concept canvas, rulings of
-/// 2026-12-07): one window, an inset panel card on the left (wordmark,
-/// account, version) and on the right a title over one list of apps, each
-/// in its own card with its action (`design/CONVENTIONS.md`).
+/// 2026-12-07): one window, the NEAR AI wordmark and the app's name over
+/// one list of apps, each in its own card with its action
+/// (`design/CONVENTIONS.md`). It has no side panel, and the list is in a
+/// pane set into the window's backing, as the Chat app's chat is (Ron,
+/// 2026-12-09).
 struct AppsManagerView: View {
-    @EnvironmentObject private var model: AppModel
     /// Which of the suite's apps are on this Mac, re-read whenever the
     /// window comes forward: an install happens outside this app.
     @State private var installed = AppsManagerView.readInstalled()
 
     /// The concept's window, 900 by 740. No token names this size yet.
     static let defaultSize = CGSize(width: 900, height: 740)
-    /// The wordmark's height in the panel: the design system's logo size.
-    static let wordmarkHeight: CGFloat = GlassTokens.Space.s10
+    /// From the window's top to the list's pane: the Chat app's bar, then
+    /// the wordmark's row.
+    private static let headerHeight = GlassFramedWindow.barHeight + SuiteAppTitle.height + GlassTokens.Space.s5
 
     @MainActor
     static func readInstalled() -> [AppRole: Bool] {
@@ -24,56 +26,35 @@ struct AppsManagerView: View {
     }
 
     var body: some View {
-        GlassPane {
-            HStack(alignment: .top, spacing: GlassTokens.Space.s10) {
-                sidePanel
-                    .frame(width: GlassTokens.Size.modalNavWidth)
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
                 appList
+                    .clipShape(RoundedRectangle(cornerRadius: GlassTokens.Radius.pane, style: .continuous))
             }
+            .padding([.horizontal, .bottom], GlassFramedWindow.inset)
+        }
+        .background {
+            GlassWindowBacking(panes: ChatPanesOutline(
+                paneLeading: GlassFramedWindow.inset, paneTop: Self.headerHeight))
         }
         .frame(
             minWidth: GlassTokens.Size.chatWindowMinWidth,
             minHeight: GlassTokens.Size.chatWindowMinHeight)
         // Under the hidden title bar, as the Monitor's panes are.
         .ignoresSafeArea(.container, edges: .top)
-        .glassWindow()
+        .glassWindow(headerHeight: Self.headerHeight)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             installed = Self.readInstalled()
         }
     }
 
-    // MARK: Left panel
-
-    private var sidePanel: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
-                VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-                    GlassNearWordmark()
-                        .frame(height: Self.wordmarkHeight)
-                    Text(AppsManagerWords.shortName)
-                        .glassType(GlassTokens.TypeScale.label)
-                        .foregroundStyle(GlassColor.textSecondary)
-                }
-                // Clear of the window's close, minimise and zoom buttons.
-                .padding(.top, GlassTokens.Space.windowControlsInset)
-
-                Spacer(minLength: GlassTokens.Space.s8)
-
-                GlassHairline(GlassTokens.Color.rule.color)
-                if let login = model.status.accountLogin, !login.isEmpty {
-                    Text(verbatim: login)
-                        .glassType(GlassTokens.TypeScale.label)
-                        .foregroundStyle(GlassColor.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Text(AppsManagerWords.version(AboutLines.version))
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textTertiary)
-                    .lineLimit(1)
-            }
-            .frame(maxHeight: .infinity, alignment: .topLeading)
-        }
+    private var header: some View {
+        SuiteAppTitle(name: AppsManagerWords.shortName)
+            .padding(.top, GlassFramedWindow.barHeight)
+            // On the same edge as the list's headings and cards.
+            .padding(.leading, GlassFramedWindow.inset + GlassTokens.Space.panePadding)
+            .frame(height: Self.headerHeight, alignment: .top)
     }
 
     // MARK: App list
@@ -83,44 +64,30 @@ struct AppsManagerView: View {
     }
 
     private var appList: some View {
-        VStack(alignment: .leading, spacing: GlassTokens.Space.s8) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
-                Text(AppsManagerWords.title)
-                    .glassType(GlassTokens.TypeScale.display)
-                    .foregroundStyle(GlassColor.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(AppsManagerWords.subtitle)
-                    .glassType(GlassTokens.TypeScale.body)
-                    .foregroundStyle(GlassColor.textSecondary)
-            }
-            .padding(.top, GlassTokens.Space.s8)
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
-                    eyebrow(AppsManagerWords.onThisMac)
-                    ForEach(onThisMac, id: \.self) { card in
-                        switch card {
-                        case .chat: chatCard
-                        case .menuBar: menuBarCard
-                        case .gateway: gatewayCard
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
+                eyebrow(AppsManagerWords.onThisMac)
+                ForEach(onThisMac, id: \.self) { card in
+                    switch card {
+                    case .chat: chatCard
+                    case .menuBar: menuBarCard
+                    case .gateway: gatewayCard
                     }
-
-                    eyebrow(AppsManagerWords.moreApps)
-                        .padding(.top, GlassTokens.Space.s4)
-                    if !onThisMac.contains(.gateway) { gatewayCard }
-                    ForEach(AppsManagerEntry.partners) { entry in
-                        partnerCard(entry)
-                    }
-                    Text(AppsManagerWords.footnote)
-                        .glassType(GlassTokens.TypeScale.caption)
-                        .foregroundStyle(GlassColor.textTertiary)
                 }
-                .padding(.trailing, GlassTokens.Space.s6)
-                .padding(.bottom, GlassTokens.Space.s2)
+
+                eyebrow(AppsManagerWords.moreApps)
+                    .padding(.top, GlassTokens.Space.s4)
+                if !onThisMac.contains(.gateway) { gatewayCard }
+                ForEach(AppsManagerEntry.partners) { entry in
+                    partnerCard(entry)
+                }
+                Text(AppsManagerWords.footnote)
+                    .glassType(GlassTokens.TypeScale.caption)
+                    .foregroundStyle(GlassColor.textTertiary)
             }
-            .scrollIndicators(.never)
+            .padding(GlassTokens.Space.panePadding)
         }
+        .scrollIndicators(.never)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

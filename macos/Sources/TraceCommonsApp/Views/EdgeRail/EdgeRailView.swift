@@ -41,6 +41,8 @@ struct EdgeRailView: View {
 
     /// Whether the pointer is over the rail.
     @State private var hovering = false
+    /// Where the open rail is drawn in its panel (top-left origin).
+    @State private var railFrame: CGRect = .zero
     /// The peek drawn.
     private var peek: EdgeRailPeek { state.peek }
 
@@ -59,11 +61,15 @@ struct EdgeRailView: View {
                 HStack(alignment: .center, spacing: GlassTokens.Space.edgeRailGap) {
                     EdgeRailPeekCard(
                         peek: peek, data: data, navigation: navigation, close: { setOpen(false) },
-                        pin: { state.pinned = $0 })
+                        pin: { state.pinned = $0 }, menuShown: { state.menuOpen = $0 })
                         .frame(width: GlassTokens.Size.edgeRailPeekWidth)
                     icons
                 }
                 .padding(.trailing, GlassTokens.Space.edgeRailInset)
+                // Where the rail is drawn in its panel, the gap between the
+                // peek and the icons and the inset to the screen's edge
+                // included: the pointer is on the rail only inside it.
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { railFrame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
             } else {
@@ -85,6 +91,15 @@ struct EdgeRailView: View {
                 closeSoon()
             }
         }
+        // Hover alone does not close the rail reliably (Ron, 2026-12-14:
+        // "it won't auto collapse after hovering over it"): the hover area
+        // is the whole open panel, clear parts and all, so leaving the
+        // drawn rail above or below it, or to its left inside the panel,
+        // was still "hovering"; and a pointer that brushed the edge and
+        // went on opened the rail after it had gone, with no leave to
+        // come. While the rail is open and not held, the pointer is read
+        // against where the rail is drawn.
+        .task(id: Watch(open: state.open, pinned: state.pinned)) { await watchPointer() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rail?.railLabel ?? "")
         .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open)) {
@@ -92,6 +107,58 @@ struct EdgeRailView: View {
             await data.run(MonitorWindowView.sampleClient() ?? model.daemonData,
                            awaiting: MonitorWindowView.Attachment(model).awaiting)
         }
+    }
+
+    /// What the pointer watch hangs on.
+    private struct Watch: Hashable {
+        let open: Bool
+        let pinned: Bool
+    }
+
+    /// How often the open rail reads the pointer, and how long the pointer
+    /// may be off the rail before it closes: the hover's own grace, so
+    /// crossing from an icon to its peek does not close it.
+    static let pointerCheck: Duration = .milliseconds(100)
+    static let closeGrace: Duration = .milliseconds(300)
+
+    /// Closes the rail once the pointer has been off it for `closeGrace`.
+    /// A rail opened from VoiceOver waits for the pointer to move first; a
+    /// menu being tracked holds it.
+    private func watchPointer() async {
+        guard state.open, !state.pinned, EdgeRailController.reviewPeek == nil else { return }
+        let start = NSEvent.mouseLocation
+        var offSince: ContinuousClock.Instant?
+        while !Task.isCancelled {
+            try? await Task.sleep(for: Self.pointerCheck)
+            guard !Task.isCancelled, state.open, !state.pinned else { return }
+            let point = NSEvent.mouseLocation
+            if point != start { state.openedForAccessibility = false }
+            if state.openedForAccessibility || RunLoop.main.currentMode == .eventTracking || pointerOnRail(point) {
+                offSince = nil
+                continue
+            }
+            let now = ContinuousClock.now
+            guard let since = offSince else {
+                offSince = now
+                continue
+            }
+            if now - since >= Self.closeGrace {
+                setOpen(false)
+                return
+            }
+        }
+    }
+
+    /// Whether `point` (screen coordinates) is on the drawn rail, or, while
+    /// a folder row's menu is open, anywhere in the rail's panel.
+    private func pointerOnRail(_ point: CGPoint) -> Bool {
+        guard let panel = NSApp.windows.first(where: { $0 is EdgeRailPanel }) else { return true }
+        let area = state.menuOpen ? CGRect(origin: .zero, size: panel.frame.size) : railFrame
+        guard area.width > 0, area.height > 0 else { return true }
+        let onScreen = CGRect(
+            x: panel.frame.minX + area.minX, y: panel.frame.maxY - area.maxY,
+            width: area.width, height: area.height)
+        return onScreen.contains(point)
     }
 
     private func closeSoon() {
@@ -105,6 +172,10 @@ struct EdgeRailView: View {
     }
 
     private func setOpen(_ open: Bool) {
+        if !open {
+            state.openedForAccessibility = false
+            state.menuOpen = false
+        }
         request(open, reduceMotion ? nil : GlassMotion.curve(GlassTokens.Motion.slide))
     }
 
@@ -116,7 +187,10 @@ struct EdgeRailView: View {
             .accessibilityElement()
             .accessibilityLabel(rail?.handleLabel ?? "")
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { setOpen(true) }
+            .accessibilityAction {
+                state.openedForAccessibility = true
+                setOpen(true)
+            }
     }
 
     /// The icon rail, a pane on the desktop: one tile per peek, a rule,
@@ -242,6 +316,9 @@ private struct EdgeRailPeekCard: View {
     let navigation: MainWindowNavigation?
     let close: () -> Void
     var pin: (Bool) -> Void = { _ in }
+    /// Says whether a folder row's menu is open, which may reach past the
+    /// peek's own bounds (`EdgeRailState.menuOpen`).
+    var menuShown: (Bool) -> Void = { _ in }
 
     @EnvironmentObject private var model: AppModel
 
@@ -283,6 +360,9 @@ private struct EdgeRailPeekCard: View {
             }
             GlassRoundButton(MenuWords.quit, systemImage: "power") { NSApp.terminate(nil) }
         }
+        // No containers, as the menu-bar panel's header has none (Ron,
+        // 2026-12-14).
+        .environment(\.glassBareControls, true)
     }
 
     @ViewBuilder
@@ -291,7 +371,7 @@ private struct EdgeRailPeekCard: View {
         case .privateAI: privateAI
         case .traces: traces
         case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
-        case .chat where NearAISuite.hostsLauncher(appsManagerInstalled: OpenAppsManagerMenuItem.available):
+        case .chat where NearAISuite.railHasMiniChat:
             EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, close: close)
         case .chat:
             EdgeRailChatPeek(list: data.chat) { $0.perform(navigation: navigation, close: close) }
@@ -339,7 +419,7 @@ private struct EdgeRailPeekCard: View {
     /// Watching is in the header.
     private var traces: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
-            EdgeRailFolderList(store: data.traces, open: open)
+            EdgeRailFolderList(store: data.traces, open: open, menuShown: menuShown)
             EdgeRailTracesGraph(data: data)
         }
     }
@@ -452,6 +532,8 @@ private struct EdgeRailPrivateAIMap: View {
 struct EdgeRailFolderList: View {
     let store: TracesStore
     let open: (MonitorDestination) -> Void
+    /// Told whether a row's menu is open.
+    var menuShown: (Bool) -> Void = { _ in }
     @State private var rowMenu: TracesTreeView.RowMenu?
     /// The folders open to show their sessions; none at first.
     @State private var expanded: Set<String> = []
@@ -492,6 +574,8 @@ struct EdgeRailFolderList: View {
                 .overlayPreferenceValue(TracesMenuAnchors.self, alignment: .topLeading) { anchors in
                     GeometryReader { space in menus(anchors, in: space, words: words) }
                 }
+                .onChange(of: rowMenu != nil) { _, shown in menuShown(shown) }
+                .onDisappear { menuShown(false) }
             }
         }
     }

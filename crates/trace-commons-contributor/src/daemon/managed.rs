@@ -557,6 +557,19 @@ impl ManagedService {
         self.routes.len()
     }
 
+    /// Proxies serving a session that still runs: the coding sessions that
+    /// stopping this core would cut off (`handover`).
+    pub(crate) fn live_route_count(&self) -> usize {
+        self.routes
+            .keys()
+            .filter(|id| {
+                self.sessions
+                    .describe(**id)
+                    .is_some_and(|(_, state)| state.holds_profile())
+            })
+            .count()
+    }
+
     /// Take the proxies whose sessions no longer run, or every proxy.
     fn take_routes(&mut self, all: bool) -> Vec<ManagedRoute> {
         let ids: Vec<Uuid> = self

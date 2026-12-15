@@ -4,11 +4,12 @@ import TCBridge
 import TCDesign
 import TCShellCore
 
-/// Trailing 340pt slide-over drawer inspecting a single turn's attestation
-/// receipt, aligned with NEAR AI's Verification Center layout:
-/// overall status + plain-language verdict, Response card (signature scope,
-/// completion ID, signing identity, usage, collapsible Technical details),
-/// collapsible TDX Attestation (Intel) section (strictly when `proof == .verified`),
+/// Trailing 340pt panel, set into the window's frame beside the chat (fork,
+/// Ron 2026-12-09), inspecting a single turn's attestation receipt, aligned
+/// with NEAR AI's Verification Center layout: overall status +
+/// plain-language verdict, Response card (signature scope, completion ID,
+/// signing identity, usage, collapsible Technical details), collapsible TDX
+/// Attestation (Intel) section (strictly when `proof == .verified`),
 /// optional earlier tool-call rounds, and Verify again / Open ledger actions.
 ///
 /// Never shows TDX quote or MRTD rows unless `proof == .verified`
@@ -29,87 +30,105 @@ struct AttestationReceiptDrawer: View {
     private static let insightsCopy = TCInsights.copy() ?? [:]
 
     var body: some View {
-        GlassPane(insets: GlassPaneInsets.inspector) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
-                HStack(spacing: GlassTokens.Space.s3) {
-                    Text(ChatWords.receiptTitle)
-                        .glassType(GlassTokens.TypeScale.title)
-                        .foregroundStyle(GlassColor.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: GlassTokens.Space.s2)
-                    GlassRoundButton(
-                        ChatWords.receiptCloseAccessibility,
-                        systemImage: "xmark",
-                        small: true,
-                        action: onClose)
-                }
-
-                GlassHairline(GlassTokens.Color.rule.color)
-
-                if isLoading {
-                    VStack {
-                        Spacer(minLength: GlassTokens.Space.s8)
-                        SettingsAwaiting()
-                        Spacer(minLength: GlassTokens.Space.s8)
-                    }
-                    .frame(maxWidth: .infinity)
-                } else if let receipt {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
-                            receiptHeader(
-                                proof: receipt.proofLabel,
-                                tier: receipt.tier)
-
-                            responseCard(receipt)
-
-                            if receipt.isVerifiedTEE,
-                               receipt.verifiedQuoteSha256 != nil || receipt.verifiedMrtd != nil
-                            {
-                                hardwareSection(receipt)
-                            }
-
-                            if !earlierRounds.isEmpty {
-                                earlierRoundsSection
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .scrollIndicators(.never)
-                } else if let summary = fallbackSummary {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
-                            receiptHeader(
-                                proof: summary.proofLabel,
-                                tier: summary.tier)
-                            fieldRow(label: ChatWords.receiptFieldStatus, value: InferenceWords.proof(summary.proofLabel))
-                            fieldRow(label: ChatWords.receiptFieldModel, value: summary.modelId, mono: true)
-                            fieldRow(label: ChatWords.receiptFieldTier, value: ChatWords.tierBadge(for: summary.tier))
-                            fieldRow(
-                                label: ChatWords.receiptFieldUsage,
-                                value: usageLine(
-                                    inputTokens: summary.inputTokens,
-                                    outputTokens: summary.outputTokens,
-                                    pricedMicros: summary.pricedMicros),
-                                mono: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .scrollIndicators(.never)
-                } else {
-                    Text(ChatWords.receiptUnverifiedSummary)
-                        .glassType(GlassTokens.TypeScale.caption)
-                        .foregroundStyle(GlassColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }
-
-                GlassHairline(GlassTokens.Color.rule.color)
-
-                footerActions
+        // The title and close button in the window's bar, as the chat's
+        // title is, over the receipt's own inset pane (Ron, 2026-12-09).
+        VStack(spacing: 0) {
+            header
+                .frame(height: GlassTokens.Size.control)
+                .padding(.top, GlassFramedWindow.barTop)
+                .padding(.leading, GlassTokens.Space.s6)
+                .padding(.trailing, GlassTokens.Space.s4)
+                .frame(height: GlassFramedWindow.barHeight, alignment: .top)
+                .environment(\.glassBareControls, true)
+            GlassPane(insets: GlassPaneInsets.inspector, edge: GlassTokens.Shadow.chatPaneRidge) {
+                content
             }
+            .padding(.bottom, GlassFramedWindow.inset)
         }
         .frame(width: GlassTokens.Size.chatReceiptDrawerWidth)
         .onExitCommand(perform: onClose)
+    }
+
+    private var header: some View {
+        HStack(spacing: GlassTokens.Space.s3) {
+            Text(ChatWords.receiptTitle)
+                .glassType(GlassTokens.TypeScale.title.weight(.regular))
+                .foregroundStyle(GlassColor.textSecondary)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .allowsHitTesting(false)
+            Spacer(minLength: GlassTokens.Space.s2)
+            GlassRoundButton(
+                ChatWords.receiptCloseAccessibility,
+                systemImage: "xmark",
+                small: true,
+                action: onClose)
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+            if isLoading {
+                VStack {
+                    Spacer(minLength: GlassTokens.Space.s8)
+                    SettingsAwaiting()
+                    Spacer(minLength: GlassTokens.Space.s8)
+                }
+                .frame(maxWidth: .infinity)
+            } else if let receipt {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+                        receiptHeader(
+                            proof: receipt.proofLabel,
+                            tier: receipt.tier)
+
+                        responseCard(receipt)
+
+                        if receipt.isVerifiedTEE,
+                           receipt.verifiedQuoteSha256 != nil || receipt.verifiedMrtd != nil
+                        {
+                            hardwareSection(receipt)
+                        }
+
+                        if !earlierRounds.isEmpty {
+                            earlierRoundsSection
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicators(.never)
+            } else if let summary = fallbackSummary {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: GlassTokens.Space.s5) {
+                        receiptHeader(
+                            proof: summary.proofLabel,
+                            tier: summary.tier)
+                        fieldRow(label: ChatWords.receiptFieldStatus, value: InferenceWords.proof(summary.proofLabel))
+                        fieldRow(label: ChatWords.receiptFieldModel, value: summary.modelId, mono: true)
+                        fieldRow(label: ChatWords.receiptFieldTier, value: ChatWords.tierBadge(for: summary.tier))
+                        fieldRow(
+                            label: ChatWords.receiptFieldUsage,
+                            value: usageLine(
+                                inputTokens: summary.inputTokens,
+                                outputTokens: summary.outputTokens,
+                                pricedMicros: summary.pricedMicros),
+                            mono: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicators(.never)
+            } else {
+                Text(ChatWords.receiptUnverifiedSummary)
+                    .glassType(GlassTokens.TypeScale.caption)
+                    .foregroundStyle(GlassColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+
+            GlassHairline(GlassTokens.Color.rule.color)
+
+            footerActions
+        }
     }
 
     // MARK: Sections

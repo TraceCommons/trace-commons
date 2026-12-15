@@ -503,6 +503,14 @@ final class ChatStore {
         }
     }
 
+    /// The model new chats start on, from Settings. An open chat keeps its
+    /// own; a new chat not yet sent takes it at once.
+    func setDefaultModel(_ modelId: String) {
+        guard activeThread != nil else { return selectModel(modelId) }
+        defaultModelId = modelId
+        defaults.set(modelId, forKey: Self.selectedModelKey)
+    }
+
     func startNewChat(temporary: Bool? = nil) {
         guard !isAwaitingStreamAcknowledgement else { return }
         threadLoadID = UUID()

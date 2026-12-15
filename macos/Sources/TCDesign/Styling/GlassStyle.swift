@@ -122,11 +122,25 @@ private struct GlassEdgeModifier<S: InsettableShape>: ViewModifier {
                         // A highlight or shade is a stroke on the inside of
                         // the shape, offset toward the lit or shaded side
                         // and clipped back to the shape.
-                        shape
-                            .strokeBorder(layer.color.color, lineWidth: max(1, layer.blur + 1))
-                            .offset(x: layer.x, y: layer.y)
-                            .blur(radius: layer.blur / 2)
-                            .clipShape(shape)
+                        if layer.blur > 0 {
+                            // A soft shade (a well's, a set-in pane's ridge)
+                            // straddles the edge, so after the blur it is
+                            // darkest at the edge itself. Inside the edge
+                            // alone, the blur left its outermost pixel
+                            // lighter than the next, a lit line round the
+                            // ridge (Ron, 2026-12-14: no edge highlight on
+                            // an inset border).
+                            shape
+                                .stroke(layer.color.color, lineWidth: 2 * (layer.blur + 1))
+                                .offset(x: layer.x, y: layer.y)
+                                .blur(radius: layer.blur / 2)
+                                .clipShape(shape)
+                        } else {
+                            shape
+                                .strokeBorder(layer.color.color, lineWidth: 1)
+                                .offset(x: layer.x, y: layer.y)
+                                .clipShape(shape)
+                        }
                     }
                 }
                 .allowsHitTesting(false)
@@ -291,7 +305,7 @@ public extension View {
     /// `hover` is the fill the tier takes under the pointer while enabled:
     /// it replaces the tier's own fill, as #1146's `:hover` background does
     /// (owner ruling, 2026-10-07: hover states from #1146), and never stacks
-    /// on it. `edge` replaces the tier's edge (the map's `mapEdge`).
+    /// on it. `edge` replaces the tier's edge (a framed window's `chatPaneRidge`).
     func glassTier(
         _ tier: GlassTier, radius: CGFloat? = nil, hover: GlassRGBA? = nil, edge: [GlassShadow]? = nil
     ) -> some View {

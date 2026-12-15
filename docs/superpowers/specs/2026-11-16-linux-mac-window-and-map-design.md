@@ -158,8 +158,9 @@ sizes, behaviour and look, using the same data and the same words.
 
 ### Window
 
-- **Three panes.** Main 440 | map 440 (minimum 360) | inspector 293, with 10px
-  gaps, built as one custom GTK container whose allocation rules copy
+- **Three panes.** Main 440 | map 440 (minimum 360) | inspector 293, set into
+  one window frame 8px wide round them and between them (Ron, 2026-12-09; GTK
+  still draws the earlier layout), built as one custom GTK container whose allocation rules copy
   `GlassPaneLayout`. A divider between main and map moves width the same way.
 - **Pane persistence.** Pane visibility and widths persist per user, in the
   shell's existing settings store. First launch seeds them from the monitor's
