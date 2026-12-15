@@ -1,6 +1,6 @@
 [package]
 name = "trace-commons-contributor-ffi"
-version = "1.0.38"
+version = "1.0.39"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
