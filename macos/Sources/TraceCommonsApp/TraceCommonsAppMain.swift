@@ -27,7 +27,7 @@ import TCShellCore
 @main
 enum TraceCommonsEntry {
     static func main() {
-        // The fork's other two bundles around this executable (`AppRole`).
+        // The other two bundles around this executable (`AppRole`).
         switch AppRole.current {
         case .chat: return NearAIChatShell.main()
         case .appsManager: return AppsManagerLaunch.main()
@@ -117,8 +117,8 @@ struct TraceCommonsShell<PrimaryLaunch: PrimaryWindowLaunchPolicy>: App {
         .menuBarExtraStyle(.window)
 
         // Gateway Monitor (Home, Private AI, Traces, Insights): the main
-        // window (R5 of #1173), and the only one: upstream's chat window
-        // (#2369) is retired in this fork, where Chat is an app of its own
+        // window (R5 of #1173), and the only one: the Gateway has no
+        // chat window (#2369's is retired), because Chat is an app of its own
         // (`NearAIChatShell`; Ron, 2026-12-09). Declared first: on macOS 14
         // SwiftUI opens the first window scene at launch.
         PrimaryLaunch.launchMonitor(MonitorScene(
@@ -360,7 +360,7 @@ struct MonitorCommands: Commands {
     }
 
     var body: some Commands {
-        // No New Chat or Chat item in this fork's Gateway, which has no Chat
+        // No New Chat or Chat item in the Gateway, which has no Chat
         // (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09).
         if NearAISuite.gatewayHasChat {
             CommandGroup(replacing: .newItem) {
@@ -694,7 +694,7 @@ private struct Launcher: View {
 
     /// The launch's window (`LaunchRouting.launchOpening`), once, when the
     /// core has said enough. An onboarded install opens nothing on a quiet
-    /// launch (R-44), and the primary window (the Monitor in this fork,
+    /// launch (R-44), and the primary window (the Monitor,
     /// `LaunchRouting.chatPrimary`) in front on one the person started. First run
     /// opens activated, alone: a Monitor SwiftUI may have opened at launch
     /// (macOS 14), or that opened before the core answered (Inference, or a
@@ -734,7 +734,7 @@ private struct Launcher: View {
         case .nothing:
             // A quiet launch opens nothing. On macOS 14 Chat takes the place
             // of the Monitor SwiftUI opened, without taking focus; with no
-            // Chat (this fork) that Monitor stays up.
+            // Chat that Monitor stays up.
             if LaunchRouting.chatPrimary, dismissAutoOpenedMonitor() {
                 OpenMonitor.request(activate: false)
             }
@@ -799,7 +799,7 @@ private struct Launcher: View {
     /// has said waits for it (`holdForCore`).
     @MainActor
     private func open(_ destination: MonitorDestination?) {
-        // The fork's Gateway has no Chat window: Chat is its own app (Ron,
+        // The Gateway has no Chat window: Chat is its own app (Ron,
         // 2026-12-09 and 2026-12-14).
         if !NearAISuite.gatewayHasChat, case .chat(let threadId) = destination {
             openInChatApp(threadId: threadId)
@@ -829,7 +829,7 @@ private struct Launcher: View {
         }
     }
 
-    /// A Chat place, in the fork's Gateway: the Chat app opens it (Ron,
+    /// A Chat place, in the Gateway: the Chat app opens it (Ron,
     /// 2026-12-14), handed over through `ChatHandoff`. A saved chat opens at
     /// that chat; a request that follows a new chat's (the rail's New chat
     /// asks for one first, as Cmd-N does) starts one; anything else opens

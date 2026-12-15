@@ -25,7 +25,7 @@ final class ShellNoticesPlacementTests: XCTestCase {
             XCTAssertTrue(notices.contains(card), "ShellNotices lacks \(card)")
         }
         // One app running the core for the others is how the NEAR AI apps
-        // work, so neither place says so (fork, Ron 2026-12-09).
+        // work, so neither place says so (Ron, 2026-12-09).
         for source in [monitor, notices] {
             XCTAssertFalse(source.contains("attachedTitle"), "the other-copy notice is back")
         }

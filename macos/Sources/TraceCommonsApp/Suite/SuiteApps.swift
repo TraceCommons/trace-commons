@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-// The two NEAR AI apps beside the Gateway (fork, Ron 2026-12-08): the Apps
+// The two NEAR AI apps beside the Gateway (Ron, 2026-12-08): the Apps
 // Manager and the standalone Chat. Each is this executable in its own
 // bundle (`AppRole`), with its own scenes and menus, on the same core: the
 // first of the three to start hosts it and the others attach

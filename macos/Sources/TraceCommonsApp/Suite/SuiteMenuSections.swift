@@ -2,7 +2,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// One app's section in the Gateway's menu-bar panel (fork; Ron,
+/// One app's section in the Gateway's menu-bar panel (Ron,
 /// 2026-12-14): the app's name with its Open on one row, level with the
 /// wordmark's "near", and the app's rows under it. It replaced the app
 /// cards, whose one-line descriptions it does not carry. The name and a

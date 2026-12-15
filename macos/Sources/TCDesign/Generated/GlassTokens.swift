@@ -160,7 +160,7 @@ public enum GlassTokens {
         public static let toolbarGlyph: GlassRGBA = GlassRGBA(0xE6E6EC, alpha: 1, light: GlassRGBA(0x1D1D1F, alpha: 1))
         /// A toolbar glyph whose pane is hidden (#1146 .tc-btn--icon[aria-pressed=false]). Dark is #1146's #7c7c86 lightened the least that clears the 3:1 glyph floor on both control-fill stops (3.03; #7c7c86 was 2.76), owner ruling, 2026-10-07: hold the WCAG floors. Light keeps #1146's value (3.35 or more).
         public static let toolbarGlyphHidden: GlassRGBA = GlassRGBA(0x83838C, alpha: 1, light: GlassRGBA(0x8A8A90, alpha: 1))
-        /// A bare toggle's glyph while it is on: the Gateway toolbar's pane toggles while their pane is shown, and the Chat app's bare round toggles (Ron, 2026-12-14, fork: "full white", in place of the accent; "match Chat"). Black in light, its mirror. menuItemMark's pair: no values of its own. Off or disabled, the glyph is toolbarGlyphHidden.
+        /// A bare toggle's glyph while it is on: the Gateway toolbar's pane toggles while their pane is shown, and the Chat app's bare round toggles (Ron, 2026-12-14: "full white", in place of the accent; "match Chat"). Black in light, its mirror. menuItemMark's pair: no values of its own. Off or disabled, the glyph is toolbarGlyphHidden.
         public static let bareToggleOn: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 1, light: GlassRGBA(0x000000, alpha: 1))
         public static var controlSelected: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.16, light: GlassRGBA(0xFFFFFF, alpha: 1)), flat: GlassRGBA(0x7EBCFF, alpha: 1, light: GlassRGBA(0x0558B6, alpha: 1))) }
         /// The chosen segment of a floating segmented control (the map's view tabs), drawn with no edge: #1146 .tc-segmented--floating .tc-segmented__item[aria-selected].
@@ -176,7 +176,7 @@ public enum GlassTokens {
         public static var hairline: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.07, light: GlassRGBA(0x000000, alpha: 0.08)), flat: GlassRGBA(0xFFFFFF, alpha: 0.08, light: GlassRGBA(0x000000, alpha: 0.08))) }
         /// The 0.5pt rule under a modal's header and over its footer, and over the Traces graph footer (#1146 rgba(255,255,255,0.12)).
         public static var rule: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.12, light: GlassRGBA(0x000000, alpha: 0.12)), flat: GlassRGBA(0xFFFFFF, alpha: 0.12, light: GlassRGBA(0x000000, alpha: 0.12))) }
-        /// A crease scored into a surface (Ron, 2026-12-14, fork): its shaded wall, one device pixel, beside creaseLight; the dark line leads (Ron: "a dark color"). The Gateway parts its flush main column and inspector with one. The flat paneEdge's shade in each appearance: no values of its own.
+        /// A crease scored into a surface (Ron, 2026-12-14): its shaded wall, one device pixel, beside creaseLight; the dark line leads (Ron: "a dark color"). The Gateway parts its flush main column and inspector with one. The flat paneEdge's shade in each appearance: no values of its own.
         public static let crease: GlassRGBA = GlassRGBA(0x02030A, alpha: 0.6, light: GlassRGBA(0x000000, alpha: 0.12))
         /// A crease's far wall, catching the light: one device pixel after crease, quieter than it. hairline's white (0.07) in dark, consentEdge's lit line (0.2) in light: no values of its own.
         public static let creaseLight: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 0.07, light: GlassRGBA(0xFFFFFF, alpha: 0.2))

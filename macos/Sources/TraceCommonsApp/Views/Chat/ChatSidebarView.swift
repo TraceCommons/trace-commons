@@ -20,7 +20,7 @@ struct ChatSidebarView: View {
     let onOpenSettings: () -> Void
     let onOpenApps: () -> Void
     /// Whether the chat pane shows Explore, whose row is then selected and
-    /// no chat's is (fork; Ron, 2026-12-14).
+    /// no chat's is (Ron, 2026-12-14).
     var showsExplore = false
     /// The Chat app's Explore row, above Settings.
     var onOpenExplore: () -> Void = {}
@@ -56,7 +56,7 @@ struct ChatSidebarView: View {
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             if AppRole.current == .chat {
-                // The Chat app (fork; Ron, 2026-12-08): search leads its
+                // The Chat app (Ron, 2026-12-08): search leads its
                 // row with a round New chat button after it, and no rule
                 // stands over the footer.
                 chatHeader

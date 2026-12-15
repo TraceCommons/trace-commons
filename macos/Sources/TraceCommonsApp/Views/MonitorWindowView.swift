@@ -355,7 +355,7 @@ struct MonitorWindowView: View {
                     tracesPage: tracesPage,
                     hosted: { HomeTabView.hostedHeading($0, missionDrafts: missionDrafts) },
                     back: { homePage = .overview }, backToTraces: { tracesPage = .tree }),
-                // Neither in this fork's Gateway, which has no Chat and does
+                // Neither in the Gateway, which has no Chat and does
                 // not host the launcher (`NearAISuite.gatewayHasChat`,
                 // `NearAISuite.hostsLauncher`; Ron, 2026-12-08 and 2026-12-09).
                 onReturnToChat: NearAISuite.gatewayHasChat ? { OpenMonitor.request(.chat(threadId: nil)) } : nil,
@@ -617,7 +617,7 @@ struct MonitorWindowView: View {
             _ = await (a, b, c)
         }
         .background {
-            // Only while Chat is the main window, never in this fork's
+            // Only while Chat is the main window, never in the
             // Gateway: closing the Monitor behaves as it did before Chat.
             if NearAISuite.gatewayHasChat {
                 MonitorCloseFocusProbe().frame(width: 0, height: 0).accessibilityHidden(true)
@@ -840,7 +840,7 @@ struct MonitorWindowView: View {
                 + (MonitorWords.table.map { [GlassCrumb($0.homeHistory.missionCatalogue)] } ?? [])
         case .missionDrafts:
             return [GlassCrumb(Tab.home.title, action: back)] + (hosted(homePage).map { [GlassCrumb($0)] } ?? [])
-        // Explore (fork; Ron, 2026-12-14): Home to go back to.
+        // Explore (Ron, 2026-12-14): Home to go back to.
         case .explore:
             return [GlassCrumb(Tab.home.title, action: back)]
                 + (AppsManagerWords.explore.isEmpty ? [] : [GlassCrumb(AppsManagerWords.explore)])

@@ -171,7 +171,7 @@ private struct HomeOverview: View {
     let openInsights: () -> Void
     let openMissions: () -> Void
     let openSettings: () -> Void
-    /// The Explore card: Home's Explore page (fork; Ron, 2026-12-14).
+    /// The Explore card: Home's Explore page (Ron, 2026-12-14).
     let openExplore: () -> Void
     /// The Private AI section's state and counts (`HomeTabView.inference`).
     let inference: InferenceStore?

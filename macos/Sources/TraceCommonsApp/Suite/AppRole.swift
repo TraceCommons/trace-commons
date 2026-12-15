@@ -2,12 +2,12 @@ import AppKit
 import SwiftUI
 import Foundation
 
-/// Which NEAR AI app this bundle is (fork, Ron 2026-12-08).
+/// Which NEAR AI app this bundle is (Ron, 2026-12-08).
 ///
-/// One executable, three bundles. `make-suite-bundles.sh` copies the Gateway
+/// One executable, several bundles. `make-suite-bundles.sh` copies the Gateway
 /// bundle and writes `NearAIAppRole` into each copy's Info.plist; the entry
 /// point reads it and starts that app's scenes. A bundle with no key is the
-/// Gateway, so the upstream bundle is unchanged.
+/// Gateway.
 enum AppRole: String, CaseIterable, Sendable {
     /// Near AI Gateway: the Monitor, its menu-bar item and edge rail.
     case gateway
@@ -78,8 +78,8 @@ enum NearAISuite {
     /// the Gateway's Home (`ExploreList`), and the menu-bar item and the
     /// edge rail are the Gateway's again. A copy left on this Mac is treated
     /// as not installed, so nothing opens it, starts it behind another app
-    /// or leaves the menu bar to it. Its code stays, off, as upstream's
-    /// Gateway chat does (`gatewayHasChat`).
+    /// or leaves the menu bar to it. Its code stays, off, as the Gateway
+    /// chat does (`gatewayHasChat`).
     nonisolated static let hasAppsManager = false
 
     /// Where the app is, or nil when it is not installed. A bundle beside
@@ -127,11 +127,11 @@ enum NearAISuite {
 
     /// Whether this app hosts the NEAR AI launcher: the Apps window, the
     /// apps in its menu-bar panel and the rail's mini chat. The Apps Manager
-    /// always does; Chat never. Upstream's Gateway does while no Apps
-    /// Manager is installed (owner, 2026-12-09, #2389); in this fork it never
-    /// does (Ron, 2026-12-08): the launcher is the Apps Manager's, the
+    /// always does; Chat never. The Gateway never does (Ron, 2026-12-08;
+    /// the owner's 2026-12-09 ruling in #2389 had it host the launcher while
+    /// no Apps Manager is installed): the launcher is the Apps Manager's, the
     /// Gateway has no chat (`gatewayHasChat`), and a Gateway with no Apps
-    /// Manager keeps its own menu-bar item and rail as they were. Upstream's
+    /// Manager keeps its own menu-bar item and rail as they were. The
     /// Gateway launcher code reads this and stays in place, off.
     static func hostsLauncher(
         role: AppRole = AppRole.current,
@@ -158,12 +158,11 @@ enum NearAISuite {
     case .chat: false
     }
 
-    /// Whether the Gateway has a chat window of its own: upstream's Gateway
-    /// Chat (#2369), its main window since #2389. Never in this fork (Ron,
-    /// 2026-12-09): Chat is an app of its own, and the Gateway keeps the
-    /// Monitor as its main window, with no Chat menu items, no Return to Chat
-    /// and no chat on its rail. Upstream's Gateway chat code reads this and
-    /// stays in place, off, so the daily upstream merge stays small.
+    /// Whether the Gateway has a chat window of its own (Gateway Chat, #2369;
+    /// its main window since #2389). Never (Ron, 2026-12-09): Chat is an app
+    /// of its own, and the Gateway keeps the Monitor as its main window, with
+    /// no Chat menu items, no Return to Chat and no chat on its rail. The
+    /// Gateway chat code (#2369, #2389) reads this and stays in place, off.
     nonisolated static let gatewayHasChat = false
 
     /// Starts the Apps Manager behind this app when it is installed and

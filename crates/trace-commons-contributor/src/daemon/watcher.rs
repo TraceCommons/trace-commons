@@ -237,7 +237,7 @@ fn tick_over(
     // Order every full pass across sources before bounded-queue admission,
     // so a fresh install cannot fill that queue with recent traces first.
     for (source, session_ref) in discovered_in_age_order(&discovered) {
-        // Fork: a stop asked for mid-pass ends the visit here rather than
+        // A stop asked for mid-pass ends the visit here rather than
         // after every session, which over a large session folder takes a
         // minute; the NEAR AI apps stop a core to hand it to the Gateway
         // (`handover`). Ended early, the pass is a scoped one: it owes its
@@ -6699,7 +6699,7 @@ mod tests {
         );
     }
 
-    /// Fork: a stop asked for mid-pass ends the visit before the next
+    /// A stop asked for mid-pass ends the visit before the next
     /// session, so a core handed to the Gateway stops without reading the
     /// rest of a large folder. The pass then claims nothing about the
     /// sessions it did not reach, and the next pass reads them (`handover`).

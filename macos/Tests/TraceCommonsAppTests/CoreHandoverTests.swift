@@ -20,7 +20,7 @@ private final class Calls: @unchecked Sendable {
     }
 }
 
-/// The shared core moves to the Gateway when it opens (fork, Ron 2026-12-11;
+/// The shared core moves to the Gateway when it opens (Ron, 2026-12-11;
 /// `CoreHandover`). What the core holds back is tested in the core
 /// (`daemon::handover`).
 final class CoreHandoverTests: XCTestCase {

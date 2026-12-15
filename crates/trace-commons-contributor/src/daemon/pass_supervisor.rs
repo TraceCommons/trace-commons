@@ -308,7 +308,7 @@ impl PassGuards {
         {
             return PassRun::Skipped;
         }
-        // Fork: once a stop is asked for, the rest of the pass is skipped,
+        // Once a stop is asked for, the rest of the pass is skipped,
         // so the core stops after the step it is in rather than the whole
         // pass, which over a large session folder can take minutes. The
         // NEAR AI apps stop a core to hand it to the Gateway (`handover`).
@@ -598,7 +598,7 @@ mod tests {
         shared
     }
 
-    /// Fork: a tick that starts after a stop was asked for runs none of its
+    /// A tick that starts after a stop was asked for runs none of its
     /// steps, so the core stops without waiting out a whole pass
     /// (`handover`).
     #[tokio::test(start_paused = true)]

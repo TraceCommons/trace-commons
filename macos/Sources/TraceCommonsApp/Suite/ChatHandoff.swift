@@ -4,7 +4,7 @@ import Foundation
 
 /// A question typed in the menu-bar panel's Chat section, handed from the
 /// Gateway to the Chat app, which opens, starts a new chat and sends it
-/// (fork; Ron, 2026-12-14: "Open the Chat app"). The rail's Chat hands over
+/// (Ron, 2026-12-14: "Open the Chat app"). The rail's Chat hands over
 /// a saved chat to open, or a new chat, the same way.
 ///
 /// The Gateway writes the question to a file only this user can read, in

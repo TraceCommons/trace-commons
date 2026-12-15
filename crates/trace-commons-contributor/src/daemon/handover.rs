@@ -1,5 +1,5 @@
 //! `core_handover_ready`: whether this core can stop now so another app
-//! hosts it (fork, Ron 2026-12-11).
+//! hosts it (Ron, 2026-12-11).
 //!
 //! The NEAR AI apps share one core per state directory, run in process by
 //! whichever app opened first; the others attach over the socket. An

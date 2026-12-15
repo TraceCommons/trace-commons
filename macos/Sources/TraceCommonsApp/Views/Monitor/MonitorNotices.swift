@@ -209,7 +209,7 @@ struct MonitorNotices: View {
         case .awaiting, .open:
             break
         }
-        // No notice for a core another NEAR AI app runs (fork, Ron
+        // No notice for a core another NEAR AI app runs (Ron
         // 2026-12-09): sharing one is how the apps work.
         if let notice = model.firstRunNotice {
             items.append(GlassPopoverItem(id: "first-run") {

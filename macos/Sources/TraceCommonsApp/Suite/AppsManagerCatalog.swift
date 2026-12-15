@@ -32,7 +32,7 @@ enum AppsManagerWords {
     static var gatewayLine: String { table?.gatewayLine ?? "" }
     static var gatewayMenuLine: String { table?.gatewayMenuLine ?? "" }
     /// The Apps Manager's list, now a section of the Chat app and of the
-    /// Gateway's Home (fork; Ron, 2026-12-14).
+    /// Gateway's Home (Ron, 2026-12-14).
     static var explore: String { table?.explore ?? "" }
     /// "Open NEAR AI Chat", the Private AI tab's card.
     static var openChatApp: String { table?.openChatApp ?? "" }

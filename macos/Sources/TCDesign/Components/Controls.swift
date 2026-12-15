@@ -258,14 +258,14 @@ private struct GlassButtonBody: View {
 public enum GlassIcon: Sendable, Equatable {
     case symbol(String)
     case glyph(GlassGlyph)
-    /// A chat bubble drawn with a dashed outline: a temporary chat (fork;
-    /// Ron, 2026-12-08). No SF Symbol draws one.
+    /// A chat bubble drawn with a dashed outline: a temporary chat (Ron,
+    /// 2026-12-08). No SF Symbol draws one.
     case temporaryChat
     /// A window with a sidebar, in outline: a rounded frame and its divider,
-    /// without the SF Symbol's rows of detail (fork; Ron, 2026-12-09).
+    /// without the SF Symbol's rows of detail (Ron, 2026-12-09).
     case sidebar
     /// The temporary chat's bubble with a whole outline and a plus in it: a
-    /// new chat (fork; Ron, 2026-12-09).
+    /// new chat (Ron, 2026-12-09).
     case newChat
 }
 

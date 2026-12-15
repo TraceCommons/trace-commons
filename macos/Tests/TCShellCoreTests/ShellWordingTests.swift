@@ -104,7 +104,7 @@ final class ShellWordingTests: XCTestCase {
         // `WithdrawalCopyCheck`'s defect lines.
         "TraceCommonsApp/Views/WithdrawalCopy.swift": 23,
 
-        // Fork only (Ron, 2026-12-08): the NEAR AI Apps Manager, the suite
+        // The NEAR AI Apps Manager (Ron, 2026-12-08), the suite
         // first run, the rail's mini chat and the proof seal carry draft
         // copy in Swift until Ron has confirmed the wording. It then moves
         // to the core's tables and these four entries are deleted. Do not

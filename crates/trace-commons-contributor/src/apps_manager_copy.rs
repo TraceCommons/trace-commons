@@ -63,16 +63,16 @@ pub struct AppsManagerCopy {
     pub chat_empty_heading: &'static str,
     /// The composer's placeholder naming the model, with `{model}`.
     pub chat_placeholder_with_model: &'static str,
-    /// The composer's placeholder with no model named (fork; Ron,
+    /// The composer's placeholder with no model named (Ron,
     /// 2026-12-14). The Chat app, the rail's mini chat and the menu-bar
     /// panel's composer say this.
     pub chat_placeholder: &'static str,
-    /// The section that took the Apps Manager's list in (fork; Ron,
+    /// The section that took the Apps Manager's list in (Ron,
     /// 2026-12-14): a row in the Chat app's sidebar, and a card and a page
     /// on the Gateway's Home.
     pub explore: &'static str,
-    /// The Gateway Private AI tab's card that opens the Chat app (fork;
-    /// Ron, 2026-12-14).
+    /// The Gateway Private AI tab's card that opens the Chat app (Ron,
+    /// 2026-12-14).
     pub open_chat_app: &'static str,
     /// "More apps", in the concept's order.
     pub partners: Vec<PartnerCopy>,
@@ -82,10 +82,10 @@ pub struct AppsManagerCopy {
 pub fn apps_manager_copy() -> AppsManagerCopy {
     AppsManagerCopy {
         app_name: "NEAR AI Apps Manager",
-        // Fork (Ron, 2026-12-08 and 2026-12-09): the Apps Manager is an app
+        // Ron (2026-12-08 and 2026-12-09): the Apps Manager is an app
         // of its own, named beside the NEAR AI logo, and the Gateway does not
-        // host it, so it keeps its name. Upstream shortened both to "Apps"
-        // when the Gateway took the launcher in (#2389).
+        // host it, so it keeps its name; the Gateway's launcher
+        // says "Apps" (#2389).
         short_name: "Apps Manager",
         open: "Open Apps Manager",
         title: "Apps",

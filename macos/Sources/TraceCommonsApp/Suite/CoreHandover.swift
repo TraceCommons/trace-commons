@@ -3,7 +3,7 @@ import Combine
 import CryptoKit
 import Foundation
 
-/// Hands the shared core to the Gateway (fork, Ron 2026-12-11).
+/// Hands the shared core to the Gateway (Ron, 2026-12-11).
 ///
 /// The NEAR AI apps share one core, run in process by whichever app opened
 /// first; the others attach to it. Only the app that runs it can open a

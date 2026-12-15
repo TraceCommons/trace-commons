@@ -207,7 +207,7 @@ final class EdgeRailState {
     var open = false
     var peek: EdgeRailPeek = .privateAI
     /// Held open whatever the pointer does: the mini chat is being typed
-    /// in or answered (fork).
+    /// in or answered.
     var pinned = false
     /// A folder row's menu is open: the pointer may be on it past the
     /// peek's bounds, so anywhere in the panel counts as on the rail.
@@ -228,13 +228,13 @@ enum EdgeRailPeek: CaseIterable, Identifiable {
     /// The peeks the rail draws.
     @MainActor
     static var shown: [EdgeRailPeek] {
-        // Where the rail has the mini chat (the Apps Manager, and the fork's
+        // Where the rail has the mini chat (the Apps Manager, and the
         // Gateway since the Apps Manager was retired), Chat comes first,
         // above Private AI (Ron, 2026-12-08 and 2026-12-14).
         if NearAISuite.railHasMiniChat {
             return [.chat, .privateAI, .traces, .insights]
         }
-        // No Chat on the Gateway's rail in this fork, where the Gateway has
+        // No Chat on the Gateway's rail, where the Gateway has
         // no Chat (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09).
         return NearAISuite.gatewayHasChat ? allCases : allCases.filter { $0 != .chat }
     }
@@ -287,7 +287,7 @@ final class EdgeRailPanel: NSPanel {
         isMovable = false
     }
 
-    /// Where the rail has the mini chat (the Apps Manager, and the fork's
+    /// Where the rail has the mini chat (the Apps Manager, and the
     /// Gateway since 2026-12-14) its field is typed in, so it may take the
     /// keyboard (`becomesKeyOnlyIfNeeded`); the app in front stays in front.
     override var canBecomeKey: Bool { NearAISuite.railHasMiniChat }

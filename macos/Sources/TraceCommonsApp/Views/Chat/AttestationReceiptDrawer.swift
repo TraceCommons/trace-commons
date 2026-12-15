@@ -4,7 +4,7 @@ import TCBridge
 import TCDesign
 import TCShellCore
 
-/// Trailing 340pt panel, set into the window's frame beside the chat (fork,
+/// Trailing 340pt panel, set into the window's frame beside the chat (
 /// Ron 2026-12-09), inspecting a single turn's attestation receipt, aligned
 /// with NEAR AI's Verification Center layout: overall status +
 /// plain-language verdict, Response card (signature scope, completion ID,
@@ -295,7 +295,7 @@ struct AttestationReceiptDrawer: View {
         .buttonStyle(GlassPressStyle())
     }
 
-    /// The seal, what it says and the checks behind it (fork; Ron,
+    /// The seal, what it says and the checks behind it (Ron,
     /// 2026-12-08, Private Chat reference).
     @ViewBuilder
     private func receiptHeader(proof: DaemonData.ProofLabel, tier: String) -> some View {

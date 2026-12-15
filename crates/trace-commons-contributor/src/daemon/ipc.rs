@@ -355,7 +355,7 @@ const QUIESCE_POLL_MS: u64 = 200;
 /// until #777. Four members (`arming_suggestion`, `decline_arming`,
 /// `probe_routed_tools`, `search_original`) appear nowhere in it.
 pub const METHODS: &[&str] = &[
-    // Fork: whether this core can stop so the Gateway hosts it (`handover`).
+    // Whether this core can stop so the Gateway hosts it (`handover`).
     "core_handover_ready",
     "chat_list_models",
     "chat_list_threads",
@@ -17682,7 +17682,7 @@ mod tests {
             handle_request_async(&s, &req("managed_session_report", report("running", None))).await;
         assert!(r.error.is_none());
         assert_eq!(routes(&s), 1);
-        // Fork: a running session holds the core (`handover`).
+        // A running session holds the core (`handover`).
         let holding = |s: &DaemonShared| {
             handle_request(s, &req("core_handover_ready", serde_json::json!({})))
                 .result

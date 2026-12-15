@@ -1766,7 +1766,7 @@ final class AppModel: ObservableObject {
     /// contributor who is not told that meets it as a dead control.
     var isAttachedDaemon: Bool { daemon?.isAttached ?? false }
 
-    /// Whether this app runs the shared core in process (fork): the other
+    /// Whether this app runs the shared core in process: the other
     /// NEAR AI apps attach to it (`CoreHandover`).
     var hostsCore: Bool { daemon.map { !$0.isAttached } ?? false }
 
@@ -1819,7 +1819,7 @@ final class AppModel: ObservableObject {
     /// and only then evaluates whether both session roots are declared, so
     /// one call both records the contributor's answer and starts the watcher.
     ///
-    /// `preference` (fork): which core to start on when the NEAR AI apps
+    /// `preference`: which core to start on when the NEAR AI apps
     /// pass it between them (`DaemonStartup.Preference`).
     func startDaemon(
         at path: String,
@@ -2113,7 +2113,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Takes the core over after another NEAR AI app quit, if that app was
-    /// hosting it (fork): this app hosts it, or attaches to whichever app
+    /// hosting it: this app hosts it, or attaches to whichever app
     /// got there first (`DaemonStartup`). Without this an attached app,
     /// Chat above all, stays cut off until it is opened again.
     ///
@@ -2143,16 +2143,16 @@ final class AppModel: ObservableObject {
     }
 
     /// Whether the core this app hosts can stop now without cutting off a
-    /// chat reply, a temporary chat or a coding session (fork,
-    /// `core_handover_ready`). Nil when this app does not host the core or
+    /// chat reply, a temporary chat or a coding session
+    /// (`core_handover_ready`). Nil when this app does not host the core or
     /// the core did not answer.
     func coreHandoverReady() async -> Bool? {
         guard hostsCore, let client else { return nil }
         return await Task.detached { try? client.coreHandoverReady() }.value
     }
 
-    /// Stops the core this app hosts, for the Gateway to take (fork,
-    /// `CoreHandover`). True once it is stopping; false when there was none
+    /// Stops the core this app hosts, for the Gateway to take
+    /// (`CoreHandover`). True once it is stopping; false when there was none
     /// or teardown left it running (`.leaked`). Start again with
     /// `restartCore`.
     func stopCoreForHandover() -> Bool {
@@ -2163,7 +2163,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Lets go of the core another app runs, which that app is stopping
-    /// (fork, `CoreHandover`). Start again with `restartCore`.
+    /// (`CoreHandover`). Start again with `restartCore`.
     func dropAttachedCore() {
         guard isAttachedDaemon else { return }
         shutdown()
@@ -2171,7 +2171,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Starts again on the shared core after `stopCoreForHandover` or
-    /// `dropAttachedCore` (fork, `CoreHandover`).
+    /// `dropAttachedCore` (`CoreHandover`).
     func restartCore(
         preferring preference: DaemonStartup.Preference,
         completion: (@MainActor @Sendable (Startup) -> Void)? = nil

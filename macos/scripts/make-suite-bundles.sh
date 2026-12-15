@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Derive the fork's other NEAR AI app, the standalone Chat, from a built
-# Gateway bundle.
+# Derive the standalone NEAR AI Chat app from a built Gateway bundle.
 #
 # Chat is the Gateway's executable in a bundle of its own: the same code,
 # dylib and resources, with a different identifier, name and NearAIAppRole
@@ -12,8 +11,8 @@
 # its list is Explore, in Chat and on the Gateway's Home. It is no longer
 # built, and a copy an earlier run left in the output folder is removed.
 #
-# Fork-only, development bundles: no release signing, no DMG. The copy
-# keeps the Gateway's icon until it has its own.
+# These are development bundles: no release signing, no DMG. The Chat
+# copy keeps the Gateway's icon until it has its own.
 #
 # usage: make-suite-bundles.sh [output-dir]   (default: .build/suite)
 set -euo pipefail

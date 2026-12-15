@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// The Apps Manager window (fork; Ron's concept canvas, rulings of
+/// The Apps Manager window (Ron's concept canvas, rulings of
 /// 2026-12-07): one window, the NEAR AI wordmark and the app's name over
 /// one list of apps, each in its own card with its action
 /// (`design/CONVENTIONS.md`). It has no side panel, and the list is in a

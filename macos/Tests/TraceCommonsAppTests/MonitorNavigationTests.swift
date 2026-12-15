@@ -18,7 +18,7 @@ final class MonitorNavigationTests: XCTestCase {
     /// `.ignoresSafeArea(.container, edges: .top)` the content starts below
     /// a clear title-bar strip, and the window's close, minimize and zoom
     /// buttons float over whatever is behind the window (the Gateway's
-    /// Chat in 1.0.36). The fork draws it in `ChatWindowView` itself, so the
+    /// Chat in 1.0.36). `ChatWindowView` draws it itself, so the
     /// Chat app's scene has it; the Gateway has no Chat scene.
     func test_chatWindowsDrawUnderTheHiddenTitleBar() throws {
         let window = try Self.text("Views/Chat/ChatWindowView.swift")
@@ -31,8 +31,8 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertFalse(try Self.text("TraceCommonsAppMain.swift").contains("struct ChatScene: Scene {"))
     }
 
-    /// The Chat app's sidebar opens with its title (`chatHeader`, the
-    /// fork's `SuiteAppTitle`) under the window's bar, which holds the
+    /// The Chat app's sidebar opens with its title (`chatHeader`,
+    /// `SuiteAppTitle`) under the window's bar, which holds the
     /// window's buttons and the sidebar button (Ron, 2026-12-09).
     func test_chatSidebarOpensWithTheAppTitle() throws {
         let sidebar = try Self.text("Views/Chat/ChatSidebarView.swift")
@@ -48,8 +48,8 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertFalse(sidebar.contains("private var headerRow"))
     }
 
-    /// The shared Chat sidebar keeps upstream's mini App Launcher card,
-    /// which only the Gateway's chat draws (never, in this fork), and the
+    /// The shared Chat sidebar keeps the mini App Launcher card,
+    /// which only the Gateway's chat draws (never), and the
     /// Chat app's window passes the way to the launcher.
     func test_chatSidebarShowsMiniAppsLauncher() throws {
         let chatWindow = try Self.text("Views/Chat/ChatWindowView.swift")
@@ -477,7 +477,7 @@ final class MonitorNavigationTests: XCTestCase {
                     OpenMonitor.request(activate: false)
                 case .focusedMonitor:
         """), "first run must open alone, and a refused daemon's Monitor quietly")
-        // The Gateway's launch opens the Monitor in this fork, which has no
+        // The Gateway's launch opens the Monitor, which has no
         // Chat there (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09).
         XCTAssertTrue(main.contains("""
                     guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
@@ -534,7 +534,7 @@ final class MonitorNavigationTests: XCTestCase {
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)
         // New Chat and Chat are in MonitorCommands only where the Gateway
-        // has Chat, which in this fork it never does (Ron, 2026-12-09).
+        // has Chat, which it never does (Ron, 2026-12-09).
         XCTAssertTrue(main.contains("""
                 if NearAISuite.gatewayHasChat {
                     CommandGroup(replacing: .newItem) {
@@ -571,7 +571,7 @@ final class MonitorNavigationTests: XCTestCase {
     }
 
     /// Before the core has said whether onboarding is required, the routing
-    /// answer is the Monitor (the Gateway has no Chat in this fork:
+    /// answer is the Monitor (the Gateway has no Chat:
     /// `LaunchRouting.chatPrimary`), which waits on the core and then applies
     /// its own gate; it is never routed from the placeholder status, which
     /// reads as onboarding required. The Launcher holds most of these
@@ -588,7 +588,7 @@ final class MonitorNavigationTests: XCTestCase {
 
     /// Finishing first run hands off to the destination an earlier opener
     /// left waiting, and to Home only when none did (the Gateway has no
-    /// Chat in this fork).
+    /// Chat).
     func test_theFirstRunHandOffKeepsAPendingDestination() {
         XCTAssertEqual(LaunchRouting.handOff(pending: .traces(entryId: "entry-7")), .traces(entryId: "entry-7"))
         XCTAssertEqual(LaunchRouting.handOff(pending: .inference), .inference)

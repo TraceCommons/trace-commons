@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-// The first run for the new install (fork; Ron's concept canvas,
+// The first run for the new install (Ron's concept canvas,
 // `design/refs/near-ai-hub-concept/FirstRun.dc.html`): the Apps Manager is
 // what a person installs, so its first run introduces the apps, offers the
 // Gateway as an extra, signs in once, and ends on what to open. The

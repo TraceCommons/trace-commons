@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// Explore (fork; Ron, 2026-12-14): the Apps Manager's list of NEAR AI apps
+/// Explore (Ron, 2026-12-14): the Apps Manager's list of NEAR AI apps
 /// and partner apps, now a section of the Chat app (the Explore row above
 /// Settings in its sidebar) and of the Gateway (the Explore card at the foot
 /// of Home, opening a Home page with a breadcrumb back). The Apps Manager
@@ -11,7 +11,7 @@ import TCShellCore
 ///
 /// Each app lists the others and never itself: the Chat app has no Chat
 /// card, the Gateway no Gateway card. The cards, words and actions are the
-/// Apps Manager's (`AppsManagerView`, which stays as upstream has it).
+/// Apps Manager's (`AppsManagerView`, which stays as it is).
 struct ExploreList: View {
     /// The app showing the list, whose own card is left out.
     var host: AppRole = AppRole.current
@@ -155,7 +155,7 @@ enum ExploreIcon {
     static let systemImage = "square.grid.2x2"
 }
 
-/// The Gateway Private AI tab's way into the Chat app (fork; Ron,
+/// The Gateway Private AI tab's way into the Chat app (Ron,
 /// 2026-12-14): one row, "Open NEAR AI Chat", laid out as Home's cards that
 /// open a screen. Drawn only while Chat is on this Mac: an action that
 /// cannot be used is not drawn.

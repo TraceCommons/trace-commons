@@ -60,7 +60,7 @@ struct MenuBarGlassPanel: View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
             topRow
             if AppRole.current == .gateway {
-                // The fork's Gateway panel (Ron, 2026-12-14): a section for
+                // The Gateway panel (Ron, 2026-12-14): a section for
                 // Chat, with a composer that hands a question to the Chat
                 // app, and one for the Gateway, in place of the app cards.
                 // Each keeps its Open. No rule between them (Ron,
@@ -293,7 +293,7 @@ struct MenuBarGlassPanel: View {
     /// so its gap to the content above and its bottom inset stay 8pt.
     @ViewBuilder
     private var menuItems: some View {
-        // In the fork's Gateway the Gateway section's Open is the way into
+        // In the Gateway the Gateway section's Open is the way into
         // the main window (Ron, 2026-12-14), so the row would repeat it.
         let opensApp = AppRole.current != .gateway
         let checksForUpdates = updates.mode == .selfUpdating && MenuWords.checkForUpdates != nil
@@ -750,10 +750,10 @@ final class MenuBarLabelModel: ObservableObject {
 }
 
 /// The menu-bar item in the glass system: the NEAR AI mark with the
-/// decisions-owed badge (`GlassMenuBarStrip`). The fork draws no bars beside
-/// it (Ron, 2026-12-14, `MenuBarStripInputs.graph`); upstream draws the last
-/// 24 hours as paired up-and-down bars once traces recur over several days
-/// (`MenuPanelStore.stripShowsGraph`).
+/// decisions-owed badge (`GlassMenuBarStrip`). It draws no bars beside it
+/// (Ron, 2026-12-14, `MenuBarStripInputs.graph`); the last 24 hours as paired
+/// up-and-down bars once traces recur over several days waits on
+/// `MenuPanelStore.stripShowsGraph`.
 struct MenuBarStripLabel: View {
     let model: AppModel
     let store: MenuPanelStore

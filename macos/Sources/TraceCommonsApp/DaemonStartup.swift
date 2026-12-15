@@ -15,13 +15,13 @@ import TCBridge
 final class DaemonStartup {
     typealias Construct = @Sendable (String, String?) throws -> TCDaemon
     /// Attaches to a core another app hosts, waiting up to the interval for
-    /// one to appear; nil when none did (fork: `CoreHandover`).
+    /// one to appear; nil when none did (`CoreHandover`).
     typealias Attach = @Sendable (String, TimeInterval) -> TCDaemon?
     /// Runs the core in this process, or throws (`.alreadyRunning` while
     /// another holds the state directory's lock).
     typealias Host = @Sendable (String, String?) throws -> TCDaemon
 
-    /// Which core a start prefers (fork: the NEAR AI apps share one,
+    /// Which core a start prefers (the NEAR AI apps share one,
     /// `CoreHandover`).
     enum Preference: Equatable, Sendable {
         /// Run the core here, or attach to the one already running.
@@ -74,7 +74,7 @@ final class DaemonStartup {
                     // the socket would let a second window overwrite what the
                     // daemon is actually using.
                     //
-                    // Fork: with three NEAR AI apps on one core, the lock's
+                    // With three NEAR AI apps on one core, the lock's
                     // holder may not be listening yet (another app is starting
                     // it) or any more (an app stopped it to hand it to the
                     // Gateway, and its last pass still holds the lock). That
@@ -112,7 +112,7 @@ final class DaemonStartup {
     /// initializer cannot be interrupted: cancelling and then starting again
     /// stops the late daemon before the serial worker begins the next start.
     ///
-    /// `preference` (fork): which core to start on when the NEAR AI apps
+    /// `preference`: which core to start on when the NEAR AI apps
     /// pass it between them (`Preference`).
     @discardableResult
     func start(

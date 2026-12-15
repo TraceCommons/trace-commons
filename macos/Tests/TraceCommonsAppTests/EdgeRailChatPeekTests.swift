@@ -4,7 +4,7 @@ import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
 
-/// The edge rail's Chat peek (owner, 2026-12-06), which in this fork only
+/// The edge rail's Chat peek (owner, 2026-12-06), which only
 /// the Apps Manager's rail has (Ron, 2026-12-09), listing up to five saved
 /// chats in the Chat sidebar's order, each opening its thread; New chat as
 /// Cmd-N; and a failed read shown as unknown, never as an empty list.
@@ -12,7 +12,7 @@ import XCTest
 final class EdgeRailChatPeekTests: XCTestCase {
     // MARK: The peek
 
-    /// The Gateway has no chat window in this fork (Ron, 2026-12-09), so
+    /// The Gateway has no chat window (Ron, 2026-12-09), so
     /// its rail keeps the peeks it had: no Chat peek. (Tests run as the
     /// Gateway.)
     func test_theGatewayRailHasNoChatPeek() {

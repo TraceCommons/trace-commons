@@ -10,7 +10,7 @@ enum ChatAppWords {
 
     /// "Ask anything": no model named (Ron, 2026-12-14; it was "Ask <model>
     /// anything"). The core's composer placeholder while the table has not
-    /// decoded. `model` is kept for the callers upstream shares.
+    /// decoded. `model` is kept for its existing callers.
     static func placeholder(model: String) -> String {
         guard let table = AppsManagerWords.table, !table.chatPlaceholder.isEmpty else {
             return ChatWords.composerPlaceholder

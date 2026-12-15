@@ -47,7 +47,7 @@ struct ChatTopBarView: View {
 
                 if let latestReply, latestReply.status == .complete {
                     // The seal leads the proof pill; it opens the checks,
-                    // and the receipt from there (fork; Ron, 2026-12-08).
+                    // and the receipt from there (Ron, 2026-12-08).
                     ChatProofPill(
                         proof: ChatProof(message: latestReply),
                         modelId: latestReply.receiptSummary?.modelId ?? latestReply.modelId ?? "",
@@ -81,7 +81,7 @@ struct ChatTopBarView: View {
                 .helpIfAny(ChatWords.temporaryHint)
                 }
 
-                // The Monitor pill is the Gateway's (fork).
+                // The Monitor pill is the Gateway's.
                 if AppRole.current != .chat {
                 Button(action: onOpenMonitor) {
                     HStack(spacing: GlassTokens.Space.s2) {
@@ -115,7 +115,7 @@ struct ChatTopBarView: View {
                     .padding(.bottom, GlassTokens.Space.s3)
             }
 
-            // The Chat app's top bar has no rule under it (fork; Ron,
+            // The Chat app's top bar has no rule under it (Ron,
             // 2026-12-08).
             if AppRole.current != .chat { GlassHairline(GlassTokens.Color.rule.color) }
         }

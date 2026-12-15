@@ -89,7 +89,7 @@ struct InferenceTabView: View {
                 // was not dismissed (owner, 2026-11-19); otherwise nothing.
                 RedTeamSetupPrompt(onOpenSettings: onOpenSettings)
                 ManagedSessionsSection()
-                // The way into the Chat app (fork; Ron, 2026-12-14), after
+                // The way into the Chat app (Ron, 2026-12-14), after
                 // the tools, the other way to use Private AI (the place is
                 // Claude's choice, to confirm).
                 OpenChatAppCard()

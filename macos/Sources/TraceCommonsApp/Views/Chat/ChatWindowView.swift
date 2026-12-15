@@ -29,7 +29,7 @@ struct ChatWindowView: View {
     @State private var receiptRoom = ChatReceiptRoom()
     @State private var closingReceipt: DaemonData.ChatReceipt?
     /// Whether the chat pane shows Explore, the Apps Manager's list, in
-    /// place of the chat (fork; Ron, 2026-12-14).
+    /// place of the chat (Ron, 2026-12-14).
     @State private var showsExplore = false
     /// A question the menu-bar panel handed over (`ChatHandoff`), held until
     /// the chat can send it.
@@ -397,7 +397,7 @@ struct ChatWindowView: View {
                     onOpenSettings: openSettingsWindow)
             }
             // A new chat in the Chat app glows from the base of the pane,
-            // behind the composer (Private Chat reference; fork).
+            // behind the composer (Private Chat reference).
             .background(alignment: .bottom) {
                 if AppRole.current == .chat, store.messages.isEmpty, store.activeThread == nil {
                     GlassComposerGlow()

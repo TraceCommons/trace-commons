@@ -2,10 +2,9 @@
 import XCTest
 @testable import TraceCommonsApp
 
-/// Routing and navigation tests for Chat destinations. Upstream's Gateway
-/// opens Chat as its primary window; this fork's has no Chat (Ron,
-/// 2026-12-09: `NearAISuite.gatewayHasChat`), so what upstream sends to
-/// Chat opens the Monitor here, and Chat requests never take a Monitor
+/// Routing and navigation tests for Chat destinations. The Gateway has
+/// no Chat (Ron, 2026-12-09: `NearAISuite.gatewayHasChat`), so what would
+/// open Chat opens the Monitor, and Chat requests never take a Monitor
 /// deep link's place.
 @MainActor
 final class LaunchRoutingChatTests: XCTestCase {

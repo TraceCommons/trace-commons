@@ -9,7 +9,7 @@ enum HomePage: String {
     case missions
     case missionDrafts
     /// The NEAR AI apps and partner apps, from the Explore card at Home's
-    /// foot (fork; Ron, 2026-12-14): the Apps Manager's list.
+    /// foot (Ron, 2026-12-14): the Apps Manager's list.
     case explore
 
     /// Whether this page is one of the two mission screens.
@@ -150,10 +150,10 @@ enum OpenMonitor {
 enum LaunchRouting {
     enum Window: Equatable { case firstRun, chat, monitor }
 
-    /// Whether this app's Chat is its primary window. Never in this fork
+    /// Whether this app's Chat is its primary window. Never
     /// (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09): the Gateway's primary
     /// window is the Monitor, so every Chat answer below gives the Monitor,
-    /// Home or `focusedMonitor` instead, as upstream did with Chat off.
+    /// Home or `focusedMonitor` instead.
     static var chatPrimary: Bool { NearAISuite.gatewayHasChat }
 
     /// Before the core has said whether onboarding is required, the active
@@ -176,7 +176,7 @@ enum LaunchRouting {
     }
 
     /// Where finishing first run goes: the destination an earlier opener
-    /// left waiting, else Chat (Home in this fork, `chatPrimary`).
+    /// left waiting, else Chat (Home while the Gateway has no Chat, `chatPrimary`).
     static func handOff(pending: MonitorDestination?) -> MonitorDestination {
         pending ?? (chatPrimary ? .chat(threadId: nil) : .home(.overview))
     }
@@ -188,8 +188,8 @@ enum LaunchRouting {
     /// the Dock, Spotlight, `open`) opens Chat in front (`focusedChat`), so
     /// a cold launch never leaves them with only a menu-bar item. First run
     /// opens, activated, while onboarding is required; the Monitor opens,
-    /// without taking focus, over a daemon that refused to start. In this
-    /// fork the person's own launch opens the Monitor in front
+    /// without taking focus, over a daemon that refused to start. The
+    /// person's own launch opens the Monitor in front
     /// (`focusedMonitor`), since the Gateway has no Chat (`chatPrimary`).
     enum LaunchOpening: Equatable { case wait, nothing, firstRun, focusedChat, focusedMonitor, monitor }
 

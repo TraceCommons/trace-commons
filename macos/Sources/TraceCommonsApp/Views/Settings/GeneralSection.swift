@@ -88,7 +88,7 @@ struct GeneralSection: View {
     /// The edge rail and its discovery tutorial.
     @ViewBuilder
     private var edgeRailCard: some View {
-        // Only in the app that draws the rail (fork: the Apps Manager when
+        // Only in the app that draws the rail (the Apps Manager when
         // it is installed).
         if NearAISuite.drawsSharedSurfaces(),
            let rail = MonitorWords.table?.edgeRail

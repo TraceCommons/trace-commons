@@ -22,7 +22,7 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertFalse(NearAISuite.drawsSharedSurfaces(role: .chat, appsManagerInstalled: true))
     }
 
-    /// The launcher's host: the Apps Manager, always. In this fork the
+    /// The launcher's host: the Apps Manager, always. The
     /// Gateway never hosts it, even with no Apps Manager installed (Ron,
     /// 2026-12-14). Chat never hosts it.
     func test_launcherHostFollowsRoleAndAppsManagerInstall() {
@@ -71,7 +71,7 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertFalse(TCFeatureFlags.buildProfileHasCapability("nonexistent_cap"))
     }
 
-    /// No Chat peek on the Gateway's rail in this fork (Ron, 2026-12-09);
+    /// No Chat peek on the Gateway's rail (Ron, 2026-12-09);
     /// tests run as the Gateway. `EdgeRailChatPeekTests` covers the rest.
     func test_theGatewayRailHasNoChatPeek() {
         XCTAssertEqual(AppRole.current, .gateway)
