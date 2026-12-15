@@ -19,15 +19,8 @@ struct ChatComposerView: View {
 
     @State private var settingsOpen = false
 
-    private var balanceOffersSignIn: Bool {
-        NearAiSignInOffer.balanceOffers(
-            state: model.balanceStatus.state,
-            renewalFailure: model.accountRenewalFailure,
-            failed: model.nearAiSignInFailed)
-    }
-
     private var needsNearAiSignIn: Bool {
-        store.isSignInRequiredError || balanceOffersSignIn
+        store.needsSignIn(credential: model.credentialStatus)
     }
 
     private var isInputDisabled: Bool {
@@ -109,8 +102,11 @@ struct ChatComposerView: View {
         .padding(.top, GlassTokens.Space.s3)
         .padding(.bottom, GlassTokens.Space.s5)
         .frame(maxWidth: .infinity)
-        .onChange(of: balanceOffersSignIn) { _, offers in
-            if !offers, store.isSignInRequiredError {
+        .onChange(of: model.accountSessionGeneration) { _, _ in
+            store.clearSignInRequiredError()
+        }
+        .onChange(of: model.credentialStatus.state) { _, state in
+            if state == CredentialSurface.statePresent {
                 store.clearSignInRequiredError()
             }
         }
@@ -130,12 +126,7 @@ struct ChatComposerView: View {
                     accessibilityName: model.managedText("sign_in_near_ai_accessibility"),
                     style: GlassButtonStyle(.primary, small: true)
                 ) {
-                    Task {
-                        await model.signInToNearAI()
-                        if !balanceOffersSignIn, store.isSignInRequiredError {
-                            store.clearSignInRequiredError()
-                        }
-                    }
+                    Task { await model.signInToNearAI() }
                 }
                 .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
                 .fixedSize()
@@ -356,6 +347,13 @@ struct ChatComposerView: View {
                             }
                         }
                         .disabled(!list.modelSupportsTools)
+                    } else if group.group == "files", group.needs == "folder" {
+                        Button {
+                            guard let path = FolderPanel.choose() else { return }
+                            Task { await store.addToolFolder(path) }
+                        } label: {
+                            Text(verbatim: "\(title) · \(ChatWords.settingsAddFolder)")
+                        }
                     } else if let hint = ChatWords.toolNeedsHint(for: group.needs) {
                         Button {
                             onOpenSettings()
