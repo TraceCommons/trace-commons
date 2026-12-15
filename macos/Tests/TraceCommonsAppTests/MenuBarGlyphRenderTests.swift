@@ -407,6 +407,7 @@ final class MenuBarGlyphRenderTests: XCTestCase {
 
     /// Transparent pixels surrounded by opaque ink cannot be the capsule's
     /// rounded corners or the empty space around it: they are its figure.
+    @MainActor
     private func assertCutOutFigure(
         _ rep: NSBitmapImageRep, graph: Bool, scheme: ColorScheme, scale: CGFloat,
         file: StaticString = #filePath, line: UInt = #line
