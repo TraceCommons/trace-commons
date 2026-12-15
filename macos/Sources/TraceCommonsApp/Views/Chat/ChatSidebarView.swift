@@ -19,6 +19,11 @@ struct ChatSidebarView: View {
     let onOpenMonitor: (MonitorDestination) -> Void
     let onOpenSettings: () -> Void
     let onOpenApps: () -> Void
+    /// Whether the chat pane shows Explore, whose row is then selected and
+    /// no chat's is (fork; Ron, 2026-12-14).
+    var showsExplore = false
+    /// The Chat app's Explore row, above Settings.
+    var onOpenExplore: () -> Void = {}
 
     private static let wordmarkHeight: CGFloat = 16
 
@@ -158,7 +163,7 @@ struct ChatSidebarView: View {
                             ForEach(section.threads) { thread in
                                 ChatThreadRow(
                                     thread: thread,
-                                    isSelected: store.activeThread?.id == thread.id,
+                                    isSelected: store.activeThread?.id == thread.id && !showsExplore,
                                     onSelect: { onSelectThread(thread.id) },
                                     onTogglePin: { Task { await store.togglePin(thread) } },
                                     onRename: { onRequestRename(thread) },
@@ -276,11 +281,23 @@ struct ChatSidebarView: View {
 
     /// The Chat app's footer (Ron, 2026-12-09): Settings in the corner, with
     /// its name. The account is in Settings; only a sign-in the chat waits
-    /// for is offered here.
+    /// for is offered here. Explore is the row above it (Ron, 2026-12-14):
+    /// the Apps Manager's list, shown in the chat pane.
     private var settingsFooter: some View {
-        HStack(spacing: GlassTokens.Space.s3) {
-            ChatSettingsRow(action: onOpenSettings)
-            if needsNearAiSignIn { signInButton }
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+            ChatSidebarRow(
+                title: AppsManagerWords.explore, isSelected: showsExplore, action: onOpenExplore
+            ) {
+                Image(systemName: ExploreIcon.systemImage)
+                    .glassGlyph(13, weight: .regular)
+                    .frame(width: GlassTokens.Size.glyph, height: GlassTokens.Size.glyph)
+            }
+            HStack(spacing: GlassTokens.Space.s3) {
+                ChatSidebarRow(title: MonitorWords.table?.settingsTitle ?? "", action: onOpenSettings) {
+                    GlassGlyphView(.gear)
+                }
+                if needsNearAiSignIn { signInButton }
+            }
         }
     }
 
@@ -314,31 +331,40 @@ struct ChatSidebarView: View {
     }
 }
 
-/// Settings as a row of the sidebar, with the chats' inset and hover.
-private struct ChatSettingsRow: View {
+/// A row of the sidebar's foot, Explore or Settings: its icon and name,
+/// with the chats' inset and hover, and a chat's selection while its place
+/// is shown.
+private struct ChatSidebarRow<Icon: View>: View {
+    let title: String
+    var isSelected = false
     let action: () -> Void
+    @ViewBuilder let icon: () -> Icon
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: GlassTokens.Space.s4) {
-                GlassGlyphView(.gear)
+                icon()
                     .accessibilityHidden(true)
-                Text(MonitorWords.table?.settingsTitle ?? "")
-                    .glassType(GlassTokens.TypeScale.label)
+                Text(title)
+                    .glassType(GlassTokens.TypeScale.label.weight(isSelected ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(GlassColor.textPrimary)
+            .foregroundStyle(isSelected ? GlassTokens.Color.textOnSelected.color : GlassColor.textPrimary)
             .padding(.horizontal, GlassTokens.Space.s3)
             .frame(height: GlassTokens.Size.controlLarge)
             .background(
                 RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous)
-                    .fill(hovering ? GlassTokens.Color.rowHover.color : Color.clear))
+                    .fill(
+                        isSelected
+                            ? GlassTokens.Color.controlSelected.color
+                            : (hovering ? GlassTokens.Color.rowHover.color : Color.clear)))
             .contentShape(Rectangle())
         }
         .buttonStyle(GlassPressStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering = $0 }
     }
 }

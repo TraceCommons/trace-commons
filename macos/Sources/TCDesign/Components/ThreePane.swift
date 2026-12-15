@@ -342,7 +342,11 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
             // it: they moved down off the traffic lights and lost their
             // bottoms. A pane that can outgrow the window scrolls inside.
             let height = max(0, proxy.size.height - GlassFramedWindow.inset)
-            let underBar = max(0, height - GlassFramedWindow.barHeight)
+            // The map and the inspector stand `inset` from the window's top,
+            // as from its foot, beside the main column's bar (Ron,
+            // 2026-12-14); only the main column keeps the bar over it.
+            let sideTop = GlassFramedWindow.sidePaneTop
+            let sideHeight = max(0, height - sideTop)
             // Each pane after the first carries its own leading gap, so a
             // pane growing from nothing grows its gap first.
             HStack(alignment: .top, spacing: 0) {
@@ -358,8 +362,8 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
                             Color.clear
                         }
                     }
-                    .frame(width: layout.mapGap, height: underBar)
-                    .padding(.top, GlassFramedWindow.barHeight)
+                    .frame(width: layout.mapGap, height: sideHeight)
+                    .padding(.top, sideTop)
                     // Above the map, so the divider's reach into it takes
                     // the pointer.
                     .zIndex(1)
@@ -367,19 +371,33 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
                         // Never laid out under its minimum: opening or
                         // closing, the window's edge uncovers it instead of
                         // squeezing its labels.
-                        .frame(width: max(width, GlassTokens.Size.mapMinWidth), height: underBar)
+                        .frame(width: max(width, GlassTokens.Size.mapMinWidth), height: sideHeight)
                         .frame(width: width, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: GlassTokens.Radius.pane, style: .continuous))
-                        .padding(.top, GlassFramedWindow.barHeight)
+                        .padding(.top, sideTop)
                         // Never faded: the frame is cut away under a pane,
                         // so a fading one would show the desktop.
                         .transition(.identity)
                 }
                 if let width = layout.inspector {
                     inspector
-                        .frame(width: width, height: underBar)
-                        .padding(.top, GlassFramedWindow.barHeight)
+                        .frame(width: width, height: sideHeight)
+                        .padding(.top, sideTop)
                         .padding(.leading, GlassPaneLayout.gap)
+                        // Beside the main column with no map between them, a
+                        // crease scored down the gap parts the two flush
+                        // panes; the map's inset parts them otherwise (Ron,
+                        // 2026-12-14).
+                        .overlay(alignment: .topLeading) {
+                            if layout.map == nil {
+                                // At the gap's far side, against the
+                                // inspector, clear of the main column's rules,
+                                // which run to its edge (Ron, 2026-12-14).
+                                GlassCrease(axis: .vertical)
+                                    .frame(width: GlassPaneLayout.gap, height: sideHeight, alignment: .trailing)
+                                    .padding(.top, sideTop)
+                            }
+                        }
                         .transition(.identity)
                 }
             }
@@ -388,7 +406,10 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
             // window for a moment stays under the traffic lights, and a
             // pane past the window's trailing edge is simply covered by it.
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
-            .background { GlassWindowBacking(panes: GlassThreePaneOutline(layout: layout)) }
+            // The window's frosted glass under everything but the map: the
+            // main and inspector panes sit flush on it (`GlassFlushPane`),
+            // and only the map is set in (Ron, 2026-12-14).
+            .background { GlassWindowBacking(panes: GlassThreePaneOutline(layout: layout), ground: .frosted) }
         }
         // The width the panes were last laid out at: the window's width
         // before a pane opened or closed, whatever its size limits do next.
@@ -577,30 +598,33 @@ public struct GlassThreePane<Main: View, Map: View, Inspector: View>: View {
 }
 
 /// The panes of a `GlassThreePane`, as its backing is cut round them.
+/// The panes set into the window: the map alone (Ron, 2026-12-14). The
+/// main and inspector panes are flush on the frame, so it is not cut away
+/// under them.
 private struct GlassThreePaneOutline: Shape {
     let layout: GlassPaneLayout
 
     func path(in rect: CGRect) -> Path {
         var path = Path()
         var x = rect.minX + GlassFramedWindow.inset
-        func add(_ width: CGFloat) {
+        func add(_ width: CGFloat, cut: Bool = true) {
             guard width > 0 else { return }
+            guard cut else {
+                x += width
+                return
+            }
             path.addRoundedRect(
                 in: CGRect(
-                    x: x, y: rect.minY + GlassFramedWindow.barHeight, width: width,
-                    height: max(0, rect.height - GlassFramedWindow.barHeight - GlassFramedWindow.inset)),
+                    x: x, y: rect.minY + GlassFramedWindow.sidePaneTop, width: width,
+                    height: max(0, rect.height - GlassFramedWindow.sidePaneTop - GlassFramedWindow.inset)),
                 cornerSize: CGSize(width: GlassTokens.Radius.pane, height: GlassTokens.Radius.pane),
                 style: .continuous)
             x += width
         }
-        add(layout.main)
+        add(layout.main, cut: false)
         if let map = layout.map {
             x += layout.mapGap
             add(map)
-        }
-        if let inspector = layout.inspector {
-            x += GlassPaneLayout.gap
-            add(inspector)
         }
         return path
     }

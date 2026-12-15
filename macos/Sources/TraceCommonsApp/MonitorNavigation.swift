@@ -8,6 +8,9 @@ enum HomePage: String {
     case history
     case missions
     case missionDrafts
+    /// The NEAR AI apps and partner apps, from the Explore card at Home's
+    /// foot (fork; Ron, 2026-12-14): the Apps Manager's list.
+    case explore
 
     /// Whether this page is one of the two mission screens.
     var isMission: Bool { self == .missions || self == .missionDrafts }

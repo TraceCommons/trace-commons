@@ -37,6 +37,13 @@ public extension EnvironmentValues {
     /// opaque base, never Liquid Glass, so the controls floating on it are
     /// the only glass there (no glass on glass).
     @Entry var glassPaneIsContent: Bool = false
+
+    /// True inside a pane that lies on its window frame's material
+    /// (`GlassWindowBacking`), which runs under the whole window: a pane set
+    /// into the frame, and the frame's own surface. It draws its veil and
+    /// gradient on that material and no material of its own (Ron,
+    /// 2026-12-14).
+    @Entry var glassPaneOnFrameMaterial: Bool = false
 }
 
 /// The native material under a glass pane, clipped to the pane's rounded
@@ -149,6 +156,7 @@ struct GlassBackdrop: NSViewRepresentable {
 struct GlassPaneFill: View {
     let radius: CGFloat
     @Environment(\.glassPaneIsContent) private var content
+    @Environment(\.glassPaneOnFrameMaterial) private var onFrameMaterial
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -160,7 +168,14 @@ struct GlassPaneFill: View {
         switch material {
         case .liquidGlass, .vibrancy:
             ZStack {
-                GlassBackdrop(material: material, cornerRadius: radius)
+                // A pane on its frame's material draws none of its own: a
+                // second Liquid Glass over the frame's was glass on glass,
+                // and drew a lit rim along a set-in pane's top and foot,
+                // over its ridge (Ron, 2026-12-14: no edge highlight on an
+                // inset border).
+                if !onFrameMaterial {
+                    GlassBackdrop(material: material, cornerRadius: radius)
+                }
                 shape.fill(GlassTokens.Color.glassVeil.color)
                 shape.fill(GlassTokens.Gradient.paneFill.linear)
                 // Out of focus a window reads darker (inactiveDim, nothing in

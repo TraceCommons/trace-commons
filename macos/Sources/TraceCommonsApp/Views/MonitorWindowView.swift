@@ -459,8 +459,9 @@ struct MonitorWindowView: View {
         } inspector: {
             // The whole column scrolls as one, prompts and selection together:
             // unscrolled, a column taller than the window grew the inspector
-            // past it and pushed the other panes down.
-            GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
+            // past it and pushed the other panes down. Flush on the window's
+            // frosted frame, with no inset of its own (Ron, 2026-12-14).
+            GlassFlushPane {
                 ScrollView {
                     inspectorContent
                         // Ron's inspector pane insets its content 16 across and 18
@@ -781,6 +782,10 @@ struct MonitorWindowView: View {
                 + (MonitorWords.table.map { [GlassCrumb($0.homeHistory.missionCatalogue)] } ?? [])
         case .missionDrafts:
             return [GlassCrumb(Tab.home.title, action: back)] + (hosted(homePage).map { [GlassCrumb($0)] } ?? [])
+        // Explore (fork; Ron, 2026-12-14): Home to go back to.
+        case .explore:
+            return [GlassCrumb(Tab.home.title, action: back)]
+                + (AppsManagerWords.explore.isEmpty ? [] : [GlassCrumb(AppsManagerWords.explore)])
         }
     }
 
@@ -994,6 +999,9 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
             // onboarding notice. #1146's 28pt round button and gear.
             GlassRoundButton(MonitorWords.table?.settingsTitle ?? "", icon: .glyph(.gear), action: onSettings)
         }
+        // No containers on the toolbar's buttons, as in the Chat app's bar
+        // (Ron, 2026-12-14).
+        .environment(\.glassBareControls, true)
         // Clear of the window's buttons.
         .padding(.leading, GlassTokens.Space.windowControlsWidth - GlassFramedWindow.inset)
         .padding(.trailing, GlassTokens.Space.s4)
@@ -1002,9 +1010,11 @@ private struct MonitorMainPane<Content: View, Footer: View, Notices: View>: View
         .frame(height: GlassFramedWindow.barHeight, alignment: .top)
     }
 
-    /// The pane draws edge to edge; each row takes #1146's own insets.
+    /// The pane draws edge to edge; each row takes #1146's own insets. It
+    /// sits flush on the window's frosted frame, with no inset of its own
+    /// (Ron, 2026-12-14).
     private func pane(_ shown: MonitorWindowView.Tab) -> some View {
-        GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
+        GlassFlushPane {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
                     // The notices that sat here above the tabs (the shell's
@@ -1175,7 +1185,9 @@ private struct MonitorMapPane: View {
         // zoom and node cards floating on it are its only glass (Apple: no
         // glass on glass; R14).
         // #1146's map field, its view tabs 14pt in, in the window's frame.
-        GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.chatPaneRidge) {
+        // Set into the frosted frame with the lighter ridge: its field is
+        // darker than the frame (Ron, 2026-12-14).
+        GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.mapPaneRidge) {
             GlassMapStage(alignment: .topTrailing) {
                 map
                 GlassFloatingGroup {

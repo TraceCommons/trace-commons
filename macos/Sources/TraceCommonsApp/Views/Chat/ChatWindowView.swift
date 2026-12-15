@@ -28,6 +28,12 @@ struct ChatWindowView: View {
     @State private var renameDraft = ""
     @State private var receiptRoom = ChatReceiptRoom()
     @State private var closingReceipt: DaemonData.ChatReceipt?
+    /// Whether the chat pane shows Explore, the Apps Manager's list, in
+    /// place of the chat (fork; Ron, 2026-12-14).
+    @State private var showsExplore = false
+    /// A question the menu-bar panel handed over (`ChatHandoff`), held until
+    /// the chat can send it.
+    @State private var handedPrompt: String?
 
     #if DEBUG
     /// Snapshot hook for deterministic capture renders (`DebugScreenshot`).
@@ -97,7 +103,7 @@ struct ChatWindowView: View {
                 }
                 .overlay(alignment: .topLeading) {
                     ChatWindowBar(
-                        title: store.activeThread?.title ?? ChatWords.newChat,
+                        title: showsExplore ? AppsManagerWords.explore : (store.activeThread?.title ?? ChatWords.newChat),
                         showsSidebar: showsSidebar,
                         sidebarWidth: sidebarWidth,
                         onToggleSidebar: { toggleSidebar(!showsSidebar) })
@@ -185,11 +191,24 @@ struct ChatWindowView: View {
         .onAppear { model.refreshAll() }
         .onDisappear { store.discardTemporaryChatOnClose() }
         .onChange(of: navigation.chatRequests, initial: true) { _, _ in
+            if navigation.pendingChatThreadId?.isEmpty == false { showsExplore = false }
             consumePendingChatThread()
         }
         .onChange(of: navigation.newChatRequests) { _, _ in
+            showsExplore = false
             store.startNewChat()
         }
+        // The menu-bar panel's question (`ChatHandoff`): looked for when the
+        // Gateway pings, when Chat comes forward, and as the chat gets ready
+        // to send it.
+        .onReceive(DistributedNotificationCenter.default().publisher(for: ChatHandoff.ping)) { _ in
+            takeHandedPrompt()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            takeHandedPrompt()
+        }
+        .onChange(of: store.phase, initial: true) { _, _ in takeHandedPrompt() }
+        .onChange(of: isCoreUnavailable) { _, _ in takeHandedPrompt() }
         .task(id: MonitorWindowView.Attachment(model)) {
             #if DEBUG
             if capture != nil { return }
@@ -213,9 +232,13 @@ struct ChatWindowView: View {
                     width: sidebarWidth,
                     isCoreLoading: isCoreLoading,
                     onSelectThread: { threadId in
+                        showsExplore = false
                         Task { await store.openThread(threadId) }
                     },
-                    onNewChat: { store.startNewChat() },
+                    onNewChat: {
+                        showsExplore = false
+                        store.startNewChat()
+                    },
                     onRequestRename: { thread in
                         renameDraft = thread.title
                         threadPendingRename = thread
@@ -227,14 +250,18 @@ struct ChatWindowView: View {
                         OpenMonitor.request(destination)
                     },
                     onOpenSettings: openSettingsWindow,
-                    onOpenApps: { NearAISuite.openLauncher(openWindow) })
+                    onOpenApps: { NearAISuite.openLauncher(openWindow) },
+                    showsExplore: showsExplore,
+                    onOpenExplore: { showsExplore = true })
                     .transition(reduceMotion ? .opacity : .move(edge: .leading).combined(with: .opacity))
             }
 
             // Drawn after the sidebar, so it lies over the sidebar's backing.
             // The pane stands in from the window's edge (Ron, 2026-12-08),
             // and from its leading edge too when no sidebar is beside it.
-            mainChatPane
+            Group {
+                if showsExplore { explorePane } else { mainChatPane }
+            }
                 .padding([.trailing, .bottom], GlassFramedWindow.inset)
                 .padding(.top, GlassFramedWindow.barHeight)
                 .padding(.leading, showsSidebar ? 0 : GlassFramedWindow.inset)
@@ -280,6 +307,22 @@ struct ChatWindowView: View {
             onClose: { closeReceiptDrawer() },
             onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
             onOpenLedger: { OpenMonitor.request(.inference) })
+    }
+
+    // MARK: Explore
+
+    /// Explore in the chat pane's place (Ron, 2026-12-14): the Apps
+    /// Manager's list, without Chat's own card, under the window's bar,
+    /// which names it.
+    private var explorePane: some View {
+        GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
+            ScrollView {
+                ExploreList(host: .chat)
+                    .padding(GlassTokens.Space.panePadding)
+            }
+            .scrollIndicators(.never)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
     }
 
     // MARK: Main chat pane
@@ -415,6 +458,28 @@ struct ChatWindowView: View {
         navigation.requestSettings(at: .privateAI)
         // The Chat app's Settings is the dialog over this window.
         if AppRole.current != .chat { openWindow(id: WindowID.settings) }
+    }
+
+    /// Takes a question the menu-bar panel left (`ChatHandoff`), then sends
+    /// it as a new chat once the chat can send: its core attached, its
+    /// first load over, and the composer not held by the core.
+    private func takeHandedPrompt() {
+        guard AppRole.current == .chat else { return }
+        if handedPrompt == nil, let request = ChatHandoff.take(directory: model.configDirectory) {
+            showsExplore = false
+            switch request {
+            case .ask(let prompt): handedPrompt = prompt
+            // The rail's Chat in the Gateway: a saved chat, or a new one.
+            case .thread(let id): navigation.leaveChat(threadId: id)
+            case .newChat: navigation.requestNewChat()
+            }
+        }
+        guard let prompt = handedPrompt, store.client != nil, store.phase != .loading, !isCoreUnavailable,
+              !store.isStreaming
+        else { return }
+        handedPrompt = nil
+        store.startNewChat()
+        Task { await store.send(promptOverride: prompt) }
     }
 
     private func consumePendingChatThread() {

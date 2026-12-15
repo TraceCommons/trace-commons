@@ -7,6 +7,7 @@ public struct GlassPane<Content: View>: View {
     private let isContent: Bool
     private let edge: [GlassShadow]?
     private let content: Content
+    @Environment(\.glassPaneOnFrameMaterial) private var onFrameMaterial
 
     /// `padding` defaults to the pane padding; pass 0 for edge-to-edge
     /// content such as the Traces tree. `isContent` puts the pane in the
@@ -40,6 +41,31 @@ public struct GlassPane<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .glassTier(.pane, edge: edge)
             .environment(\.glassPaneIsContent, isContent)
+            // A pane given a ridge is set into a window frame and lies on
+            // the frame's material (`GlassWindowBacking`).
+            .environment(\.glassPaneOnFrameMaterial, onFrameMaterial || edge != nil)
+    }
+}
+
+/// A pane drawn flush on its window's frosted backing
+/// (`GlassWindowBacking.Ground.frosted`): no fill, edge or lip of its own,
+/// so its content sits on the window's own glass. The Gateway's main and
+/// inspector panes (Ron, 2026-12-14); only its map stays set in. Its
+/// content is clipped to it, as a pane's is.
+public struct GlassFlushPane<Content: View>: View {
+    private let content: Content
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            // What a pane is to what it holds.
+            .environment(\.glassGround, .pane)
+            .environment(\.glassPaneIsContent, false)
     }
 }
 

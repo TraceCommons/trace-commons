@@ -73,11 +73,21 @@ enum NearAISuite {
         gatewayIdentifier.map { $0 + role.identifierSuffix }
     }
 
+    /// Whether the Apps Manager is one of the suite's apps. Not since Ron
+    /// retired it (2026-12-14): its list is Explore, in the Chat app and on
+    /// the Gateway's Home (`ExploreList`), and the menu-bar item and the
+    /// edge rail are the Gateway's again. A copy left on this Mac is treated
+    /// as not installed, so nothing opens it, starts it behind another app
+    /// or leaves the menu bar to it. Its code stays, off, as upstream's
+    /// Gateway chat does (`gatewayHasChat`).
+    nonisolated static let hasAppsManager = false
+
     /// Where the app is, or nil when it is not installed. A bundle beside
     /// this one wins over Launch Services, so a set of development builds
     /// in one folder opens its own siblings and never an installed copy.
     static func location(of role: AppRole) -> URL? {
         if role == AppRole.current { return Bundle.main.bundleURL }
+        if role == .appsManager, !hasAppsManager { return nil }
         guard let identifier = identifier(for: role) else { return nil }
         let folder = Bundle.main.bundleURL.deletingLastPathComponent()
         let siblings = (try? FileManager.default.contentsOfDirectory(
@@ -97,9 +107,10 @@ enum NearAISuite {
     static let backgroundArgument = "--near-ai-background"
 
     /// Whether this app draws the NEAR AI menu-bar item and the edge rail.
-    /// They are shared by every NEAR AI app and belong to the Apps Manager
-    /// when it is installed (Ron, 2026-12-08); a Gateway with no Apps
-    /// Manager on this Mac keeps drawing its own.
+    /// They are shared by every NEAR AI app and belonged to the Apps Manager
+    /// when it was installed (Ron, 2026-12-08); a Gateway with no Apps
+    /// Manager on this Mac draws its own, and since the Apps Manager was
+    /// retired (Ron, 2026-12-14, `hasAppsManager`) that is every Gateway.
     static func drawsSharedSurfaces(
         role: AppRole = AppRole.current,
         appsManagerInstalled: Bool? = nil
@@ -132,6 +143,19 @@ enum NearAISuite {
         case .chat, .gateway:
             return false
         }
+    }
+
+    /// Whether the edge rail has a Chat peek, and whether it is the mini
+    /// chat (a chat answered in the rail). The Apps Manager's rail had it,
+    /// first (Ron, 2026-12-08); since the Apps Manager was retired the
+    /// Gateway draws the rail, and its rail has it while the Chat app is on
+    /// this Mac (Ron, 2026-12-14), the chat's links opening in the Chat app
+    /// (`EdgeRailChatRoute`). Read once: the rail asks often, and the answer
+    /// is a disk read.
+    static let railHasMiniChat: Bool = switch AppRole.current {
+    case .appsManager: true
+    case .gateway: !gatewayHasChat && isInstalled(.chat)
+    case .chat: false
     }
 
     /// Whether the Gateway has a chat window of its own: upstream's Gateway

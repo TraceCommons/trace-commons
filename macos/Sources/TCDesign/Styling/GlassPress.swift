@@ -100,7 +100,7 @@ extension View {
     /// For a control with no fill: a wash in `shape`, behind this label,
     /// that darkens what is under it while the surrounding button is
     /// pressed. The label itself is untouched.
-    func glassPressedWash<S: Shape>(_ shape: S) -> some View {
+    public func glassPressedWash<S: Shape>(_ shape: S) -> some View {
         background { GlassPressedWash(shape: shape) }
     }
 }
