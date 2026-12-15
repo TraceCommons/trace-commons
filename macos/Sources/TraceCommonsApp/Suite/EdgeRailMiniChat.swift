@@ -8,14 +8,14 @@ import TCShellCore
 enum ChatAppWords {
     static var emptyHeading: String { AppsManagerWords.table?.chatEmptyHeading ?? "" }
 
-    /// "Ask <model> anything", or the core's placeholder while no model is
-    /// known.
+    /// "Ask anything": no model named (Ron, 2026-12-14; it was "Ask <model>
+    /// anything"). The core's composer placeholder while the table has not
+    /// decoded. `model` is kept for the callers upstream shares.
     static func placeholder(model: String) -> String {
-        let name = model.trimmingCharacters(in: .whitespaces)
-        guard !name.isEmpty, name != "—", let table = AppsManagerWords.table else {
+        guard let table = AppsManagerWords.table, !table.chatPlaceholder.isEmpty else {
             return ChatWords.composerPlaceholder
         }
-        return table.placeholder(model: name)
+        return table.chatPlaceholder
     }
 }
 
@@ -40,7 +40,12 @@ struct EdgeRailMiniChat: View {
             && !store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var holdsOpen: Bool { focused || store.isStreaming }
+    /// Whether the rail's panel has the keyboard. The field holds the rail
+    /// open only while it does: a field focused in a panel that is not
+    /// key is not being typed in, and no resign would come to let go.
+    @State private var panelKey = NSApp.keyWindow is EdgeRailPanel
+
+    private var holdsOpen: Bool { (focused && panelKey) || store.isStreaming }
 
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
@@ -68,7 +73,13 @@ struct EdgeRailMiniChat: View {
         // The rail's panel gave up the keyboard (a click elsewhere): the
         // field is no longer being typed in.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            if note.object is EdgeRailPanel { focused = false }
+            if note.object is EdgeRailPanel {
+                panelKey = false
+                focused = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { note in
+            if note.object is EdgeRailPanel { panelKey = true }
         }
     }
 
@@ -119,11 +130,20 @@ struct EdgeRailMiniChat: View {
                         Task { await store.stopStreaming() }
                     }
                 } else {
-                    GlassRoundButton(ChatWords.sendAccessibility, systemImage: "arrow.up", small: true, action: send)
-                        .disabled(!canSend)
+                    // Chat's own Send (`ChatSendArrow`), as the menu-bar
+                    // panel's composer has.
+                    Button(action: send) {
+                        ChatSendArrow(canSend: canSend)
+                    }
+                    .buttonStyle(GlassPressStyle())
+                    .disabled(!canSend)
+                    .accessibilityLabel(ChatWords.sendAccessibility)
                 }
             }
         }
+        // Stop has no container, as Chat's buttons have none (Ron,
+        // 2026-12-14).
+        .environment(\.glassBareControls, true)
     }
 
     private func send() {

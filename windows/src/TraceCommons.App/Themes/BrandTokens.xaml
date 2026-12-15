@@ -51,7 +51,7 @@
             <SolidColorBrush x:Key="TcChartSeries1Brush" Color="#0091FD" />
             <SolidColorBrush x:Key="TcChartSurfaceBrush" Color="#0D1124" />
             <SolidColorBrush x:Key="TcChartGridBrush" Color="#1AFFFFFF" />
-            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#CCFFFFFF" />
+            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#75FFFFFF" />
             <SolidColorBrush x:Key="TcDataKeptBrush" Color="#3A7BD5" />
             <SolidColorBrush x:Key="TcTintNeutralBrush" Color="#1AFFFFFF" />
             <SolidColorBrush x:Key="TcTintOnBrush" Color="#2E3DDC84" />
@@ -95,7 +95,7 @@
             <SolidColorBrush x:Key="TcChartSeries1Brush" Color="#2A78D6" />
             <SolidColorBrush x:Key="TcChartSurfaceBrush" Color="#F7F8FA" />
             <SolidColorBrush x:Key="TcChartGridBrush" Color="#14000000" />
-            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#A3000000" />
+            <SolidColorBrush x:Key="TcPlaceholderBrush" Color="#91000000" />
             <SolidColorBrush x:Key="TcDataKeptBrush" Color="#2F6BC4" />
             <SolidColorBrush x:Key="TcTintNeutralBrush" Color="#0F000000" />
             <SolidColorBrush x:Key="TcTintOnBrush" Color="#241A8F4C" />

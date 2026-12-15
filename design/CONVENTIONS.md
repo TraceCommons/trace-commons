@@ -14,11 +14,38 @@ wording. Do not add one from memory.
   reaches the pane's content. (Ron, 2026-12-08, for Chat; wording confirmed
   the same day. Every app since 2026-12-09. Tokens: `shadow.chatPaneRidge`,
   `space.s4`.)
+- In the Gateway's main window, only the flow map is set in as a pane; the
+  main column and the inspector sit flush on the window's frosted glass,
+  with no frame or lip of their own. (Ron, 2026-12-14; wording confirmed
+  the same day. Code: `GlassFlushPane`, `GlassWindowBacking.Ground.frosted`.)
+- An inset border has no lit edge: a set-in pane's sunken ridge, and any
+  soft inset shade, is darkest at the edge itself, with no lighter line
+  round it. A framed window has one glass, the frame's, which the panes set
+  into it lie on. (Ron, 2026-12-14; wording to confirm. Code:
+  `GlassEdgeModifier`, `GlassWindowBacking`, `glassPaneOnFrameMaterial`.)
+- Two flush panes side by side are parted by a crease scored down the gap:
+  a dark line with a faint lit line beside it, never a light rule. A pane
+  set in between them parts them already, so then there is no crease. (Ron,
+  2026-12-14; wording to confirm. Code: `GlassCrease`, `GlassThreePane`;
+  tokens: `crease`, `creaseLight`.)
 - A window is one continuous frame. Panes in it are 8pt apart with the frame
   between them, never detached with the desktop showing through, and the
   window's buttons and toolbar sit on the frame above them. (Ron, 2026-12-09;
   wording to confirm. Code: `GlassFramedWindow`, `GlassWindowBacking`.)
 - A popover, menu or panel that macOS frames is one surface: our tint fills the system's frame edge to edge, arrow included, and we draw no card, corner or rim inside it. (Ron, 2026-12-09; wording confirmed the same day. Code: `glassPopoverSurface`; tokens: `popoverFill`, `menuFill`.)
+- In the Chat app, Send reverses out under the pointer: an accent circle
+  with the arrow cut out of it, so what is behind shows through the arrow.
+  (Ron, 2026-12-14; wording to confirm. Code: `ChatSendArrow`; token:
+  `controlSelected`.)
+- The Gateway's window toolbar, its Traces heading row and the menu-bar
+  panel have no containers:
+  their buttons are glyphs alone with a hover circle, as the Chat app's
+  are. In both apps a bare toggle is full white while on and grey while
+  off or disabled. Controls floating on the map keep theirs. A panel
+  section's name and its link arrow are one button. (Ron, 2026-12-14;
+  wording confirmed the same day.
+  Code: `glassBareControls`, `GlassToolbarButton`, `GlassRoundButton`,
+  `GlassIconMenu`, `GlassRoundMenu`; tokens: `bareToggleOn`, `toolbarGlyphHidden`.)
 - In the Chat app, standalone icon buttons and the model picker have no
   container at rest; a fill appears only on hover. A button that floats over
   text keeps its container. (Ron, 2026-12-09; wording confirmed the same day.
@@ -31,6 +58,15 @@ wording. Do not add one from memory.
   no NEAR AI logo. (Ron, 2026-12-09, for the Apps Manager and Chat; wording
   confirmed the same day. Code: `SuiteAppTitle`; tokens: `space.s8`,
   `space.s4`, `hairlineHighContrast`.)
+
+- A field's prompt is grey: every theme takes the classic `placeholder`
+  value, and a prompt never names a model ("Ask anything"). (Ron,
+  2026-12-14; wording confirmed the same day. Token: `placeholder`.)
+- An app never lists or links to itself in its own Explore. (Ron,
+  2026-12-14; wording confirmed the same day. Code: `ExploreCards`.)
+- The menu-bar panel is grouped by app: a section for each, its name with
+  its Open on the first row, and no app cards. (Ron, 2026-12-14; wording
+  confirmed the same day. Code: `SuiteMenuSection`.)
 
 ## Where things live
 
@@ -63,13 +99,21 @@ Kept on purpose through every upstream merge; each has a line in
   (`macos/Sources/TraceCommonsApp/Suite/AppRole.swift`), read through
   `LaunchRouting.chatPrimary` (`MonitorNavigation.swift`). Flip that one
   switch, never delete upstream's branches.
-- The NEAR AI launcher lives in the Apps Manager only:
-  `NearAISuite.hostsLauncher` is false for the Gateway, so it never shows the
-  Apps window, the apps in its menu-bar panel, the rail's mini chat or a
-  launcher button in the Monitor's bar.
-- The launcher is called "Apps Manager" ("Open Apps Manager"), in the core's
-  `crates/trace-commons-contributor/src/apps_manager_copy.rs`; upstream says
-  "Apps".
+- The Apps Manager is retired (Ron, 2026-12-14):
+  `NearAISuite.hasAppsManager = false` (`Suite/AppRole.swift`) treats any
+  copy as not installed, and `macos/scripts/make-suite-bundles.sh` builds
+  Chat only. Its list is Explore (`Suite/ExploreView.swift`): a sidebar row
+  in Chat and the last card on the Gateway's Home. The Gateway draws the
+  menu-bar item and the edge rail, and its panel has a section per app
+  (`Suite/SuiteMenuSections.swift`). `NearAISuite.hostsLauncher` stays false
+  for the Gateway, so upstream's Apps window, launcher button and rail mini
+  chat never show there. Upstream's launcher code stays, off.
+- The launcher's words keep the fork's "Apps Manager" ("Open Apps Manager")
+  in the core's `crates/trace-commons-contributor/src/apps_manager_copy.rs`,
+  where upstream says "Apps"; the fork adds `explore`, `open_chat_app` and
+  `chat_placeholder` there.
+- The menu-bar item draws no bars beside the N mark (Ron, 2026-12-14;
+  `MenuBarStripInputs` in `Views/Monitor/MenuBarGlassPanel.swift`).
 - No notice that another app runs the core
   (`macos/Sources/TraceCommonsApp/Views/Monitor/MonitorNotices.swift`,
   `macos/Sources/TraceCommonsApp/Views/ShellNotices.swift`).

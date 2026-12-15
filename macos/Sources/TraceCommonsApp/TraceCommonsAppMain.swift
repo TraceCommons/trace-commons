@@ -524,6 +524,9 @@ private struct Launcher: View {
     @State private var heldForCore = false
     /// The destination carried by the held request, if any.
     @State private var heldDestination: MonitorDestination?
+    /// The new chats asked for that a Chat place has handed to the Chat app
+    /// (`openInChatApp`).
+    @State private var handledNewChats = 0
 
     init(
         model: AppModel,
@@ -796,6 +799,12 @@ private struct Launcher: View {
     /// has said waits for it (`holdForCore`).
     @MainActor
     private func open(_ destination: MonitorDestination?) {
+        // The fork's Gateway has no Chat window: Chat is its own app (Ron,
+        // 2026-12-09 and 2026-12-14).
+        if !NearAISuite.gatewayHasChat, case .chat(let threadId) = destination {
+            openInChatApp(threadId: threadId)
+            return
+        }
         if LaunchRouting.holdsForCore(destination, onboardingKnown: model.onboardingKnown) {
             recordDestination(destination)
             heldDestination = destination
@@ -818,6 +827,26 @@ private struct Launcher: View {
             navigation.requestSettings(at: section)
             openWindow(id: WindowID.settings)
         }
+    }
+
+    /// A Chat place, in the fork's Gateway: the Chat app opens it (Ron,
+    /// 2026-12-14), handed over through `ChatHandoff`. A saved chat opens at
+    /// that chat; a request that follows a new chat's (the rail's New chat
+    /// asks for one first, as Cmd-N does) starts one; anything else opens
+    /// Chat as it was.
+    @MainActor
+    private func openInChatApp(threadId: String?) {
+        let request: ChatHandoff.Request?
+        if let threadId, !threadId.isEmpty {
+            request = .thread(threadId)
+        } else if navigation.newChatRequests != handledNewChats {
+            request = .newChat
+        } else {
+            request = nil
+        }
+        handledNewChats = navigation.newChatRequests
+        if let request, ChatHandoff.send(request, directory: model.configDirectory) { return }
+        NearAISuite.open(.chat)
     }
 
     @MainActor

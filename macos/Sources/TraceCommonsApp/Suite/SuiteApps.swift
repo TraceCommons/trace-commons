@@ -450,9 +450,10 @@ private struct ChatAppLaunch: ViewModifier {
                     navigation.requestSettings(at: section)
                     openWindow(id: WindowID.chat)
                 default:
-                    // A Gateway place: the Gateway, or the Apps Manager,
-                    // where it can be installed.
-                    if !NearAISuite.open(.gateway) { NearAISuite.open(.appsManager) }
+                    // A Gateway place: the Gateway, when it is on this Mac.
+                    // The Apps Manager it fell back to is retired (Ron,
+                    // 2026-12-14).
+                    NearAISuite.open(.gateway)
                 }
             }
         }
@@ -469,8 +470,8 @@ struct ChatAppCommands: Commands {
                 OpenMonitor.request(.chat(threadId: nil))
             }
             .keyboardShortcut(KeyEquivalent(MonitorCommands.newChatKey), modifiers: .command)
-            Divider()
-            OpenAppsManagerMenuItem()
+            // No Open Apps Manager: the Apps Manager is retired, and its
+            // list is the sidebar's Explore (Ron, 2026-12-14).
         }
         CommandGroup(replacing: .appInfo) {
             OpenAppWindowButton(title: MonitorWords.table?.aboutApp ?? "", id: WindowID.about)

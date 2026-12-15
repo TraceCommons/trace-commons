@@ -232,12 +232,11 @@ struct ChatComposerView: View {
                     onOpen: { Task { await store.loadModels(cacheOnly: true) } })
             }
 
-            // The chat's own tools (#2379), after the model picker in the
-            // Chat app, whose settings button sits before it (Ron, 2026-12-09).
-            // The coding-tool launchers are gone (owner, 2026-12-07, #2378).
-            if AppRole.current == .chat {
-                toolsMenu
-            } else {
+            // The chat's own tools (#2379). In the Chat app they are in the
+            // composer's settings with Collect trace, and the Tools menu is
+            // gone (Ron, 2026-12-14). The coding-tool launchers are gone
+            // (owner, 2026-12-07, #2378).
+            if AppRole.current != .chat {
                 toolsMenu
                 collectTraceToggle
                     .glassType(GlassTokens.TypeScale.caption)
@@ -268,15 +267,11 @@ struct ChatComposerView: View {
             } else if AppRole.current == .chat {
                 // The Chat app's Send is the arrow alone, with no container
                 // (Ron, 2026-12-09), in the accent; the words are its name.
+                // Under the pointer it reverses out (`ChatSendArrow`).
                 Button {
                     Task { await store.send() }
                 } label: {
-                    Image(systemName: "arrow.up")
-                        .glassGlyph(13, weight: .medium)
-                        .foregroundStyle(canSend ? GlassTokens.Color.controlSelected.color : GlassColor.textPrimary)
-                        .frame(width: GlassTokens.Size.control, height: GlassTokens.Size.control)
-                        .glassBareControl(in: Circle())
-                        .opacity(canSend ? 1 : GlassTokens.Opacity.disabled)
+                    ChatSendArrow(canSend: canSend)
                 }
                 .buttonStyle(GlassPressStyle())
                 .disabled(!canSend)
@@ -303,13 +298,19 @@ struct ChatComposerView: View {
     /// Collect trace, off by default. Its tooltip says what it does, or why
     /// a temporary chat cannot.
     private var collectTraceToggle: some View {
+        collectTraceSwitch(.standard)
+    }
+
+    /// Collect trace as a switch of `kind`: `.settings` in the composer's
+    /// settings, where the switches stand in one column.
+    private func collectTraceSwitch(_ kind: GlassSwitchKind) -> some View {
         Toggle(
             ChatWords.collectTrace,
             isOn: Binding(
                 get: { store.isCollectTraceOn },
                 set: { next in Task { await store.setCollectTrace(next) } })
         )
-        .toggleStyle(GlassToggleStyle(.standard))
+        .toggleStyle(GlassToggleStyle(kind))
         .disabled(collectTraceDisabled)
         .accessibilityLabel(ChatWords.collectTraceAccessibility)
         .helpIfAny(store.isTemporaryActive ? ChatWords.collectTraceDisabledTemporaryHint : ChatWords.collectTraceHint)
@@ -317,8 +318,10 @@ struct ChatComposerView: View {
 
     /// The Chat app's composer settings (Ron, 2026-12-08): Collect trace
     /// sits in this menu rather than in the row, which keeps room for the
-    /// model's name. Named with the core's "Settings"; the sliders, not the
-    /// gear, which opens the Settings window from the sidebar.
+    /// model's name, and the chat's tools sit under it, moved in from the
+    /// Tools menu (Ron, 2026-12-14). Named with the core's "Settings"; the
+    /// sliders, not the gear, which opens the Settings window from the
+    /// sidebar.
     private var composerSettingsButton: some View {
         GlassRoundButton(
             MonitorWords.table?.settingsTitle ?? "",
@@ -330,12 +333,63 @@ struct ChatComposerView: View {
             // 2026-12-08), so the label takes the system's text colour; the
             // popover closes itself on Escape.
             .popover(isPresented: $settingsOpen, arrowEdge: .top) {
-                collectTraceToggle
+                composerSettings
                     .glassType(GlassTokens.TypeScale.label)
                     .foregroundStyle(.primary)
                     .padding(GlassTokens.Space.s5)
                     .fixedSize()
             }
+            // The Tools menu read the tools when it appeared; the popover's
+            // rows need them before it opens.
+            .onAppear { Task { await store.loadTools() } }
+    }
+
+    /// Collect trace, then each of the chat's tools: a switch for a tool
+    /// that is set up, and for one that is not, its switch off and dimmed
+    /// with the hint that opens Settings, as the menu's item did. The
+    /// menu's note on where tool results go is not carried over (Ron,
+    /// 2026-12-14). One column: the switches line up on the trailing edge.
+    private var composerSettings: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
+            collectTraceSwitch(.settings)
+            if let list = store.toolList, !list.groups.isEmpty {
+                if !list.modelSupportsTools {
+                    Text(ChatWords.toolsModelUnsupported)
+                        .glassType(GlassTokens.TypeScale.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(list.groups) { group in
+                    let title = ChatWords.toolGroupLabel(for: group.group)
+                    if group.ready {
+                        Toggle(
+                            title,
+                            isOn: Binding(
+                                get: { store.activeEnabledTools.contains(group.group) },
+                                set: { on in Task { await store.setToolEnabled(group: group.group, enabled: on) } })
+                        )
+                        .toggleStyle(GlassToggleStyle(.settings))
+                        .disabled(!list.modelSupportsTools || isInputDisabled || store.isStreaming)
+                    } else if let hint = ChatWords.toolNeedsHint(for: group.needs) {
+                        HStack(spacing: GlassTokens.Space.s6) {
+                            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                                Text(title)
+                                Button(hint) {
+                                    settingsOpen = false
+                                    onOpenSettings()
+                                }
+                                .buttonStyle(GlassButtonStyle(.link))
+                                .glassType(GlassTokens.TypeScale.caption)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Toggle(title, isOn: .constant(false))
+                                .toggleStyle(GlassToggleStyle(.settings, showsLabel: false))
+                                .disabled(true)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func pickAttachment() {
@@ -401,6 +455,48 @@ struct ChatComposerView: View {
 ///
 /// `Return` without `Shift` (when not composing IME text) submits;
 /// `Shift+Return` inserts a newline.
+/// The Chat app's Send (Ron, 2026-12-14): the accent arrow alone at rest;
+/// under the pointer it reverses out, an accent circle with the arrow cut
+/// out of it, so the composer shows through the arrow. Disabled, it is the
+/// dimmed arrow and answers no pointer. The menu-bar panel's composer
+/// sends with it too.
+struct ChatSendArrow: View {
+    let canSend: Bool
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var arrow: some View {
+        Image(systemName: "arrow.up")
+            .glassGlyph(13, weight: .medium)
+    }
+
+    var body: some View {
+        let reversed = canSend && GlassHover.shows(hovering: hovering, enabled: isEnabled)
+        ZStack {
+            arrow
+                .foregroundStyle(canSend ? GlassTokens.Color.controlSelected.color : GlassColor.textPrimary)
+                .opacity(reversed ? 0 : 1)
+            // The circle in the accent with the arrow cut out of it, as the
+            // menu-bar badge cuts its figure out.
+            ZStack {
+                Circle().fill(GlassTokens.Color.controlSelected.color)
+                arrow
+                    .foregroundStyle(Color.black)
+                    .blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .opacity(reversed ? 1 : 0)
+        }
+        .animation(GlassMotion.fast(reduceMotion), value: reversed)
+        .frame(width: GlassTokens.Size.control, height: GlassTokens.Size.control)
+        .glassPressedWash(Circle())
+        .contentShape(Circle())
+        .onHover { hovering = $0 }
+        .opacity(canSend ? 1 : GlassTokens.Opacity.disabled)
+    }
+}
+
 private struct ChatGrowingTextView: View {
     @Binding var text: String
     let placeholder: String

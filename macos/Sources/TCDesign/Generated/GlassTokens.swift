@@ -36,8 +36,8 @@ public enum GlassTokens {
         public static let textSecondaryHighContrast: GlassRGBA = GlassRGBA(0xE6E6EC, alpha: 1, light: GlassRGBA(0x2A2A2E, alpha: 1))
         /// textTertiary under Increase Contrast.
         public static let textTertiaryHighContrast: GlassRGBA = GlassRGBA(0xD6D6DC, alpha: 1, light: GlassRGBA(0x3C3C42, alpha: 1))
-        /// A text field's prompt: #1146's .tc-input::placeholder, white, raised from #1146's 30% to the least that clears 4.5:1 on the field fill over every ground a field is drawn on (owner ruling, 2026-10-07: hold the WCAG floors; a prompt is text). Dark 4.61 or more (30% was 2.60); light 4.52 or more (30% was 2.03).
-        public static var placeholder: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.46, light: GlassRGBA(0x000000, alpha: 0.57)), flat: GlassRGBA(0xFFFFFF, alpha: 0.8, light: GlassRGBA(0x000000, alpha: 0.64))) }
+        /// A text field's prompt: #1146's .tc-input::placeholder, white, raised from #1146's 30% to the least that clears 4.5:1 on the field fill over every ground a field is drawn on (owner ruling, 2026-10-07: hold the WCAG floors; a prompt is text). Dark 4.61 or more (30% was 2.60); light 4.52 or more (30% was 2.03). The flat themes take this value too since 2026-12-14 (Ron: grey out the placeholder text; it was 80% white and 64% black there); on flat glass it can fall under 4.5:1 over a bright desktop, which Ron accepted.
+        public static let placeholder: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 0.46, light: GlassRGBA(0x000000, alpha: 0.57))
         /// hairline under Increase Contrast. Light: 3:1 or more on every light ground (0.4 was 2.82).
         public static let hairlineHighContrast: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 0.4, light: GlassRGBA(0x000000, alpha: 0.45))
         /// A painted surface's edge under Increase Contrast: a solid 1pt stroke at 40% text colour (spec, Appearance). Light: 55%, for 3:1 or more on every light ground (40% was 2.44).
@@ -160,6 +160,8 @@ public enum GlassTokens {
         public static let toolbarGlyph: GlassRGBA = GlassRGBA(0xE6E6EC, alpha: 1, light: GlassRGBA(0x1D1D1F, alpha: 1))
         /// A toolbar glyph whose pane is hidden (#1146 .tc-btn--icon[aria-pressed=false]). Dark is #1146's #7c7c86 lightened the least that clears the 3:1 glyph floor on both control-fill stops (3.03; #7c7c86 was 2.76), owner ruling, 2026-10-07: hold the WCAG floors. Light keeps #1146's value (3.35 or more).
         public static let toolbarGlyphHidden: GlassRGBA = GlassRGBA(0x83838C, alpha: 1, light: GlassRGBA(0x8A8A90, alpha: 1))
+        /// A bare toggle's glyph while it is on: the Gateway toolbar's pane toggles while their pane is shown, and the Chat app's bare round toggles (Ron, 2026-12-14, fork: "full white", in place of the accent; "match Chat"). Black in light, its mirror. menuItemMark's pair: no values of its own. Off or disabled, the glyph is toolbarGlyphHidden.
+        public static let bareToggleOn: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 1, light: GlassRGBA(0x000000, alpha: 1))
         public static var controlSelected: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.16, light: GlassRGBA(0xFFFFFF, alpha: 1)), flat: GlassRGBA(0x7EBCFF, alpha: 1, light: GlassRGBA(0x0558B6, alpha: 1))) }
         /// The chosen segment of a floating segmented control (the map's view tabs), drawn with no edge: #1146 .tc-segmented--floating .tc-segmented__item[aria-selected].
         public static var controlSelectedFloating: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.18, light: GlassRGBA(0xFFFFFF, alpha: 1)), flat: GlassRGBA(0x7EBCFF, alpha: 1, light: GlassRGBA(0x0558B6, alpha: 1))) }
@@ -174,6 +176,10 @@ public enum GlassTokens {
         public static var hairline: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.07, light: GlassRGBA(0x000000, alpha: 0.08)), flat: GlassRGBA(0xFFFFFF, alpha: 0.08, light: GlassRGBA(0x000000, alpha: 0.08))) }
         /// The 0.5pt rule under a modal's header and over its footer, and over the Traces graph footer (#1146 rgba(255,255,255,0.12)).
         public static var rule: GlassRGBA { GlassTheme.pick(GlassRGBA(0xFFFFFF, alpha: 0.12, light: GlassRGBA(0x000000, alpha: 0.12)), flat: GlassRGBA(0xFFFFFF, alpha: 0.12, light: GlassRGBA(0x000000, alpha: 0.12))) }
+        /// A crease scored into a surface (Ron, 2026-12-14, fork): its shaded wall, one device pixel, beside creaseLight; the dark line leads (Ron: "a dark color"). The Gateway parts its flush main column and inspector with one. The flat paneEdge's shade in each appearance: no values of its own.
+        public static let crease: GlassRGBA = GlassRGBA(0x02030A, alpha: 0.6, light: GlassRGBA(0x000000, alpha: 0.12))
+        /// A crease's far wall, catching the light: one device pixel after crease, quieter than it. hairline's white (0.07) in dark, consentEdge's lit line (0.2) in light: no values of its own.
+        public static let creaseLight: GlassRGBA = GlassRGBA(0xFFFFFF, alpha: 0.07, light: GlassRGBA(0xFFFFFF, alpha: 0.2))
         /// The main window tabs' ember (owner choice, 2026-10-10, the Ember Rule at 1.4x): a 2pt line laid on the tab rule under the selected tab, this colour at its middle fading to nothing at either end, reaching 30% past the tab each side. Light is lower, as a glow on a light pane reads stronger.
         public static var tabEmber: GlassRGBA { GlassTheme.pick(GlassRGBA(0x8A3DFF, alpha: 1, light: GlassRGBA(0x7A2CF5, alpha: 0.84)), flat: GlassRGBA(0x0091FD, alpha: 1, light: GlassRGBA(0x056BDC, alpha: 1))) }
         /// The faint halo rising from the tab ember behind the selected title: this colour at the rule, fading upward and outward to nothing.
@@ -350,6 +356,7 @@ public enum GlassTokens {
             "toolbarExpanded": toolbarExpanded,
             "toolbarGlyph": toolbarGlyph,
             "toolbarGlyphHidden": toolbarGlyphHidden,
+            "bareToggleOn": bareToggleOn,
             "controlSelected": controlSelected,
             "controlSelectedFloating": controlSelectedFloating,
             "toggleOn": toggleOn,
@@ -359,6 +366,8 @@ public enum GlassTokens {
             "switchKnobEdge": switchKnobEdge,
             "hairline": hairline,
             "rule": rule,
+            "crease": crease,
+            "creaseLight": creaseLight,
             "tabEmber": tabEmber,
             "tabEmberHalo": tabEmberHalo,
             "popoverFill": popoverFill,
@@ -478,6 +487,7 @@ public enum GlassTokens {
         public static var barTrackEdge: [GlassShadow] { GlassTheme.pick([GlassShadow(x: 0, y: 1, blur: 0, color: GlassRGBA(0xFFFFFF, alpha: 0.14, light: GlassRGBA(0xFFFFFF, alpha: 0.5)), inset: true)], flat: []) }
         public static var consentEdge: [GlassShadow] { GlassTheme.pick([GlassShadow(x: 0, y: 1, blur: 0, color: GlassRGBA(0xFFFFFF, alpha: 0.1, light: GlassRGBA(0xFFFFFF, alpha: 0.2)), inset: true)], flat: []) }
         public static let chatPaneRidge: [GlassShadow] = [GlassShadow(x: 0, y: 0, blur: 2, color: GlassRGBA(0x000000, alpha: 0.25, light: GlassRGBA(0x000000, alpha: 0.113)), inset: true), GlassShadow(x: 0, y: 1, blur: 2, color: GlassRGBA(0x000000, alpha: 0.25, light: GlassRGBA(0x000000, alpha: 0.113)), inset: true)]
+        public static let mapPaneRidge: [GlassShadow] = [GlassShadow(x: 0, y: 0, blur: 2, color: GlassRGBA(0x000000, alpha: 0.25, light: GlassRGBA(0x000000, alpha: 0.113)), inset: true)]
 
         /// Every shadow token by its JSON name.
         public static var all: [String: [GlassShadow]] { [
@@ -498,6 +508,7 @@ public enum GlassTokens {
             "barTrackEdge": barTrackEdge,
             "consentEdge": consentEdge,
             "chatPaneRidge": chatPaneRidge,
+            "mapPaneRidge": mapPaneRidge,
         ] }
     }
 

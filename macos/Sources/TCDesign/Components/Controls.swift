@@ -312,7 +312,7 @@ public struct GlassRoundButton: View {
     @Environment(\.glassBareControls) private var bare
 
     /// The glyph's size at each button size.
-    static func symbolSize(small: Bool) -> CGFloat { small ? 11 : 13 }
+    public static func symbolSize(small: Bool) -> CGFloat { small ? 11 : 13 }
 
     public var body: some View {
         let side = small ? GlassTokens.Size.control : GlassTokens.Size.controlLarge
@@ -323,7 +323,7 @@ public struct GlassRoundButton: View {
                 .offset(x: opticalOffset.width * scale, y: opticalOffset.height * scale)
             if bare {
                 glyph
-                    .foregroundStyle(isOn == true ? GlassTokens.Color.controlSelected.color : GlassColor.textPrimary)
+                    .foregroundStyle(Self.bareGlyph(isOn: isOn).color)
                     .frame(width: side, height: side)
                     .glassBareControl(in: Circle())
             } else {
@@ -343,8 +343,9 @@ public struct GlassRoundButton: View {
 
 public extension EnvironmentValues {
     /// Round buttons drawn as their icon alone, with no fill at rest (the
-    /// Chat app; Ron, 2026-12-09). A toggle that is on takes the accent as
-    /// its ink instead of the selected fill.
+    /// Chat app; Ron, 2026-12-09). A toggle is full white while on and grey
+    /// while off, in place of the selected fill (Ron, 2026-12-14, as the
+    /// Gateway's toolbar draws its toggles).
     @Entry var glassBareControls: Bool = false
 }
 
@@ -387,6 +388,16 @@ extension GlassRoundButton {
         action: @escaping () -> Void
     ) {
         self.init(label, icon: icon, small: small, opticalOffset: .zero, isOn: isOn, help: help, action: action)
+    }
+
+    /// A bare round button's ink: full white while a toggle is on, grey
+    /// while it is off, the text colour for a button that is no toggle.
+    static func bareGlyph(isOn: Bool?) -> GlassRGBA {
+        switch isOn {
+        case true?: GlassTokens.Color.bareToggleOn
+        case false?: GlassTokens.Color.toolbarGlyphHidden
+        case nil: GlassTokens.Color.textPrimary
+        }
     }
 
     /// The fill under the glyph: the selected fill while a toggle is on,
@@ -482,6 +493,7 @@ public struct GlassToolbarButton: View {
     private let pressed: Bool?
     private let expanded: Bool?
     private let action: () -> Void
+    @Environment(\.glassBareControls) private var bare
 
     public init(
         _ label: String, systemImage: String, pressed: Bool? = nil, expanded: Bool? = nil,
@@ -505,6 +517,35 @@ public struct GlassToolbarButton: View {
 
     public var body: some View {
         Button(action: action) {
+            if bare {
+                // Bare, as the Chat app's round buttons are (Ron,
+                // 2026-12-14: the Gateway's toolbar matches them): the glyph
+                // alone, the control hover in a circle under the pointer.
+                // Full white while its pane is shown or its menu open, grey
+                // while hidden (Ron, the same day).
+                GlassIconView(icon: icon, symbolSize: 13)
+                    .foregroundStyle(Self.bareGlyph(pressed: pressed, expanded: expanded).color)
+                    .frame(width: GlassTokens.Size.controlLarge, height: GlassTokens.Size.controlLarge)
+                    .glassBareControl(in: Circle())
+            } else {
+                contained
+            }
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(pressed == true ? .isSelected : [])
+        .help(label)
+    }
+
+    /// A bare toolbar glyph's ink: full white while on, grey while its
+    /// pane is hidden (the shared disabled fade goes over it where the pane
+    /// cannot open), the text colour for a button with no on or off.
+    static func bareGlyph(pressed: Bool?, expanded: Bool? = nil) -> GlassRGBA {
+        if pressed == true || expanded == true { return GlassTokens.Color.bareToggleOn }
+        return pressed == false ? GlassTokens.Color.toolbarGlyphHidden : GlassTokens.Color.textPrimary
+    }
+
+    private var contained: some View {
             GlassIconView(icon: icon, symbolSize: 13)
                 .foregroundStyle(Self.glyph(pressed: pressed, expanded: expanded).color)
                 .frame(width: 28, height: 24)
@@ -516,11 +557,6 @@ public struct GlassToolbarButton: View {
                 // (#1146 `.tc-btn--icon:hover`).
                 .glassHover(GlassTokens.Color.controlHover, in: Capsule())
                 .contentShape(Capsule())
-        }
-        .buttonStyle(GlassPressStyle())
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(pressed == true ? .isSelected : [])
-        .help(label)
     }
 
     /// The glyph's ink, as #1146 draws it: `toolbarGlyph`, dimmed to
@@ -541,18 +577,24 @@ public struct GlassToolbarButton: View {
     }
 }
 
-/// The capsule that groups toolbar buttons.
+/// The capsule that groups toolbar buttons. Where controls are bare
+/// (`glassBareControls`) the buttons stand in a row with no capsule.
 public struct GlassToolbarGroup<Content: View>: View {
     private let content: Content
+    @Environment(\.glassBareControls) private var bare
 
     public init(@ViewBuilder content: () -> Content) {
         self.content = content()
     }
 
     public var body: some View {
-        HStack(spacing: 2) { content }
-            .padding(2)
-            .glassSurface(.control)
+        if bare {
+            HStack(spacing: 2) { content }
+        } else {
+            HStack(spacing: 2) { content }
+                .padding(2)
+                .glassSurface(.control)
+        }
     }
 }
 
@@ -920,6 +962,8 @@ public struct GlassIconMenu<Value: Hashable, More: View>: View {
         options.first { $0.value == selection }
     }
 
+    @Environment(\.glassBareControls) private var bare
+
     public var body: some View {
         let side = GlassTokens.Size.controlLarge
         Menu {
@@ -931,10 +975,15 @@ public struct GlassIconMenu<Value: Hashable, More: View>: View {
                 more
             }
         } label: {
-            GlassIconView(icon: icon, symbolSize: 13, weight: .medium)
+            let glyph = GlassIconView(icon: icon, symbolSize: 13, weight: .medium)
                 .foregroundStyle(GlassColor.textPrimary)
                 .frame(width: side, height: side)
-                .glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
+            // Bare, as a bare round button is (`glassBareControls`).
+            if bare {
+                glyph.glassBareControl(in: Circle())
+            } else {
+                glyph.glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
+            }
         }
         .menuStyle(.button)
         .buttonStyle(GlassPressStyle())
@@ -962,15 +1011,22 @@ public struct GlassRoundMenu<Content: View>: View {
         self.content = content()
     }
 
+    @Environment(\.glassBareControls) private var bare
+
     public var body: some View {
         let side = GlassTokens.Size.controlLarge
         Menu {
             content
         } label: {
-            GlassIconView(icon: icon, symbolSize: 13, weight: .medium)
+            let glyph = GlassIconView(icon: icon, symbolSize: 13, weight: .medium)
                 .foregroundStyle(GlassColor.textPrimary)
                 .frame(width: side, height: side)
-                .glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
+            // Bare, as a bare round button is (`glassBareControls`).
+            if bare {
+                glyph.glassBareControl(in: Circle())
+            } else {
+                glyph.glassSurface(.control, radius: side / 2, hover: GlassTokens.Color.controlHover)
+            }
         }
         .menuStyle(.button)
         .buttonStyle(GlassPressStyle())

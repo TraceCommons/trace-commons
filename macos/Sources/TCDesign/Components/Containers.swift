@@ -30,6 +30,30 @@ public struct GlassHairline: View {
     }
 }
 
+/// A crease scored into a surface (Ron, 2026-12-14): a dark line, the
+/// score's shaded wall, then a faint lit one, its far wall catching the
+/// light from above and the left. Each is one device pixel, as
+/// `GlassHairline` draws it.
+public struct GlassCrease: View {
+    private let axis: GlassHairline.Axis
+
+    public init(axis: GlassHairline.Axis = .horizontal) {
+        self.axis = axis
+    }
+
+    public var body: some View {
+        let shade = GlassHairline(GlassTokens.Color.crease.color, axis: axis)
+        let lit = GlassHairline(GlassTokens.Color.creaseLight.color, axis: axis)
+        Group {
+            switch axis {
+            case .vertical: HStack(spacing: 0) { shade; lit }
+            case .horizontal: VStack(spacing: 0) { shade; lit }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// A tint layer on a pane. Never blurred. `quiet` is the 12pt-radius tier.
 ///
 /// `interactive` is a card that acts (it sits in a button): it lifts under
