@@ -204,7 +204,10 @@ final class MenuBarGlanceTests: XCTestCase {
     /// AI's section under the top row (owner, 2026-10-22).
     func test_thePanelDrawsTheGlanceBetweenTheGraphAndRecent() throws {
         let panel = try MonitorNavigationTests.text("Views/Monitor/MenuBarGlassPanel.swift")
-        XCTAssertTrue(panel.contains("            settlementRow\n            graph\n            glance\n            menuItems\n"))
+        // The Gateway's rows end on the graph and its glance, and the menu
+        // items follow its section (Ron, 2026-12-14: a section per app).
+        XCTAssertTrue(panel.contains("        settlementRow\n        graph\n        glance\n    }\n"))
+        XCTAssertTrue(panel.contains("                    gatewayRows\n                }\n            } else {"))
         XCTAssertFalse(panel.contains("MenuWords.recentActivity"), "recent activity is back")
         XCTAssertTrue(panel.contains("MenuPanelData.glanceToDraw(store.glance, stale: store.stale)"))
         // The interval re-read runs beside the pinned opening read.

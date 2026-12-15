@@ -141,8 +141,12 @@ final class HoverStateTests: XCTestCase {
             let body = try XCTUnwrap(controls.range(of: name).map { String(controls[$0.lowerBound...].prefix(2000)) })
             XCTAssertTrue(body.contains("hover: GlassTokens.Color.controlHover"), "\(name) has no hover")
         }
-        let toolbar = try XCTUnwrap(controls.range(of: "struct GlassToolbarButton").map { String(controls[$0.lowerBound...].prefix(2500)) })
+        let toolbar = try ComponentContractTests.structBody("struct GlassToolbarButton", in: controls)
         XCTAssertTrue(toolbar.contains(".glassHover(GlassTokens.Color.controlHover"), "the toolbar button has no hover")
+        // Bare, its hover is the shared bare control's, the same fill.
+        XCTAssertTrue(toolbar.contains(".glassBareControl(in: Circle())"), "the bare toolbar button has no hover")
+        let bare = try ComponentContractTests.structBody("func glassBareControl", in: controls, upTo: "\n}")
+        XCTAssertTrue(bare.contains(".glassHover(GlassTokens.Color.controlHover"), "the bare control has no hover")
         let buttons = try XCTUnwrap(controls.range(of: "private struct GlassButtonBody").map { String(controls[$0.lowerBound...].prefix(5000)) })
         XCTAssertFalse(buttons.contains("Capsule().fill(hoverFill)"), "a glass button's hover stacks on its fill")
         let containers = try XCTUnwrap(sources["Containers.swift"])

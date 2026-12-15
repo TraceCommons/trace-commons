@@ -35,15 +35,28 @@ final class DesignRulings20261022Tests: XCTestCase {
         return try JSONDecoder().decode(ManagedSnapshot.self, from: JSONSerialization.data(withJSONObject: value))
     }
 
-    /// The top row, then Private AI, then the remaining sections in order.
+    /// The top row, then a section per app (Ron, 2026-12-14): Chat, then
+    /// the Gateway, whose rows are Private AI and the remaining sections
+    /// in order; then the menu items.
     func test_privateAISitsUnderTheTopRow() throws {
         let panel = try Self.panel()
         let body = try XCTUnwrap(panel.range(of: "    var body: some View {"))
-        let order = ["topRow", "privateAI", "nudgeRow", "settlementRow", "graph", "glance", "menuItems"]
         var last = body.upperBound
-        for name in order {
+        for line in [
+            "            topRow\n",
+            "SuiteMenuSection(AppsManagerWords.chatName",
+            "SuiteMenuSection(AppsManagerWords.gatewayName",
+            "                    gatewayRows\n",
+            "            menuItems\n",
+        ] {
+            let found = try XCTUnwrap(panel.range(of: line, range: last..<panel.endIndex), "\(line) is out of order")
+            last = found.upperBound
+        }
+        let rows = try XCTUnwrap(panel.range(of: "    private var gatewayRows: some View {"))
+        last = rows.upperBound
+        for name in ["privateAI", "nudgeRow", "settlementRow", "graph", "glance"] {
             let line = try XCTUnwrap(
-                panel.range(of: "            \(name)\n", range: last..<panel.endIndex), "\(name) is out of order")
+                panel.range(of: "        \(name)\n", range: last..<panel.endIndex), "\(name) is out of order")
             last = line.upperBound
         }
         XCTAssertFalse(panel.contains("    private var tools: some View {"), "the tools row is back on its own")
@@ -232,7 +245,7 @@ final class DesignRulings20261022Tests: XCTestCase {
         for gone in ["placeRow(", "rail?.onThisMac", "rail?.inTheLibrary", "foldersShown"] {
             XCTAssertFalse(rail.contains(gone), "the Traces peek draws \(gone) again")
         }
-        XCTAssertTrue(rail.contains("EdgeRailFolderList(store: data.traces, open: open)"))
+        XCTAssertTrue(rail.contains("EdgeRailFolderList(store: data.traces, open: open, menuShown: menuShown)"))
         XCTAssertTrue(rail.contains("GlassSplitButton(title, menuLabel: outcome?.submitAllAs ?? \"\""))
         XCTAssertTrue(rail.contains("TracesFolderMenu("))
         XCTAssertTrue(rail.contains("TracesSubmitMenu("))

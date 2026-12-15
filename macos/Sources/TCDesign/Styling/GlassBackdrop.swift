@@ -166,13 +166,12 @@ struct GlassPaneFill: View {
         // Glass and turns the materials opaque (R14).
         let material = GlassMaterial.current(content: content)
         switch material {
+        // A pane on its frame's material draws none of its own: a second
+        // Liquid Glass over the frame's was glass on glass, and drew a lit
+        // rim along a set-in pane's top and foot, over its ridge (Ron,
+        // 2026-12-14: no edge highlight on an inset border).
         case .liquidGlass, .vibrancy:
             ZStack {
-                // A pane on its frame's material draws none of its own: a
-                // second Liquid Glass over the frame's was glass on glass,
-                // and drew a lit rim along a set-in pane's top and foot,
-                // over its ridge (Ron, 2026-12-14: no edge highlight on an
-                // inset border).
                 if !onFrameMaterial {
                     GlassBackdrop(material: material, cornerRadius: radius)
                 }
