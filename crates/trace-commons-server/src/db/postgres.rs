@@ -9433,7 +9433,26 @@ mod tests {
     fn trace_corpus_pg_client_access_enters_tenant_context_transactions() {
         let source = include_str!("trace_corpus_pg.rs");
         let client_marker = concat!("self.", "trace_pool().get().await?");
-        let tenant_context_marker = "Self::begin_trace_tenant_transaction";
+        // Each helper that opens a transaction-local tenant context. The dedup
+        // writers use the READ COMMITTED one; every helper listed must itself
+        // set the tenant GUC, which the loop below checks.
+        let tenant_context_helpers = [
+            "begin_trace_tenant_transaction",
+            "begin_read_committed_trace_tenant_transaction",
+        ];
+        for helper in tenant_context_helpers {
+            let body = source
+                .split(&format!("async fn {helper}<"))
+                .nth(1)
+                .unwrap_or_else(|| panic!("{helper} must exist in trace_corpus_pg.rs"))
+                .split("async fn ")
+                .next()
+                .expect("helper body must be delimited by the next fn");
+            assert!(
+                body.contains("set_config('trace_commons.trace_tenant_id', $1, true)"),
+                "{helper} must enter transaction-local trace tenant context"
+            );
+        }
         let mut checked_client_accesses = 0;
 
         for (line_number, line) in source.lines().enumerate() {
@@ -9449,7 +9468,9 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n");
             assert!(
-                tenant_context_window.contains(tenant_context_marker),
+                tenant_context_helpers
+                    .iter()
+                    .any(|helper| tenant_context_window.contains(&format!("Self::{helper}("))),
                 "trace_corpus_pg.rs:{} gets a PostgreSQL client without immediately entering \
                  transaction-local trace tenant context",
                 line_number + 1
