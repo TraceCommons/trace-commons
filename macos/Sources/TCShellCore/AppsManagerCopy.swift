@@ -33,6 +33,12 @@ public struct AppsManagerCopy: Decodable, Equatable, Sendable {
     public let versionLine: String
     public let chatEmptyHeading: String
     public let chatPlaceholderWithModel: String
+    /// The composer's placeholder with no model named (Ron, 2026-12-14).
+    public let chatPlaceholder: String
+    /// The section that took the Apps Manager's list in (Ron, 2026-12-14).
+    public let explore: String
+    /// The Private AI tab's card that opens the Chat app (Ron, 2026-12-14).
+    public let openChatApp: String
     public let partners: [Partner]
 
     /// Nil for JSON that does not decode, so the launcher reads as wordless

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The proof seal (fork; Ron, 2026-12-08): one fixed ten-lobed badge that
+/// The proof seal (Ron, 2026-12-08): one fixed ten-lobed badge that
 /// marks the status beside it. It takes a status, never a key, and a status
 /// with nothing verified behind it shows a dashed ring, so it never borrows
 /// a seal it has not earned.

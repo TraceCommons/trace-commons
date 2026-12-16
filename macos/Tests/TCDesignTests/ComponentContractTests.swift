@@ -35,10 +35,24 @@ final class ComponentContractTests: XCTestCase {
         XCTAssertFalse(ruleTabs.contains(".glassPressedFill()"), "the rule tab darkens on a press")
         XCTAssertFalse(ruleTabs.contains(".glassPressedWash("), "the rule tab draws a press wash")
         let controls = try XCTUnwrap(sources["Controls.swift"])
-        let toolbar = try XCTUnwrap(controls.range(of: "struct GlassToolbarButton")
-            .map { String(controls[$0.lowerBound...].prefix(1500)) })
+        let toolbar = try Self.structBody("struct GlassToolbarButton", in: controls)
         XCTAssertFalse(toolbar.contains(".glassPressedFill()"), "the toolbar glyph darkens")
         XCTAssertTrue(toolbar.contains(".glassPressedWash("), "the toolbar glyph has no pressed wash")
+        // Bare (the Gateway's toolbar, 2026-12-14), the glyph takes the
+        // shared bare control, which is the same wash under a hover.
+        XCTAssertTrue(toolbar.contains(".glassBareControl(in: Circle())"), "the bare toolbar glyph has no pressed state")
+        let bare = try Self.structBody("func glassBareControl", in: controls, upTo: "\n}")
+        XCTAssertTrue(bare.contains("glassPressedWash(shape)"), "the bare control has no pressed wash")
+        XCTAssertFalse(bare.contains(".glassPressedFill()"), "the bare control darkens its glyph")
+    }
+
+    /// A declaration's source, from `name` to the next top-level `public
+    /// struct` (or `end`), so a check reads the whole of it however long
+    /// its comments grow.
+    static func structBody(_ name: String, in text: String, upTo end: String = "\npublic struct ") throws -> String {
+        let start = try XCTUnwrap(text.range(of: name), "no \(name)")
+        let stop = text.range(of: end, range: start.upperBound..<text.endIndex)?.lowerBound ?? text.endIndex
+        return String(text[start.lowerBound..<stop])
     }
 
     /// A plain-styled button has no pressed state at all. Every button in

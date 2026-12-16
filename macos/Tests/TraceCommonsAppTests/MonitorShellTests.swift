@@ -101,7 +101,9 @@ final class MonitorShellTests: XCTestCase {
     func test_theShellTakesTheReferenceLayout() throws {
         let window = try Self.text("Views/MonitorWindowView.swift")
         for needle in [
-            "GlassPane(padding: 0) {",
+            // The main column and the inspector lie flush on the frame;
+            // only the map is set in (Ron, 2026-12-14).
+            "GlassFlushPane {",
             // The inspector's side inset, every row and tab (owner, 2026-10-10).
             "static let mainInset: CGFloat = GlassTokens.Space.inspectorPaddingHorizontal",
             ".padding(.horizontal, MonitorWindowView.mainInset)\n                .padding(.top, GlassTokens.Space.panePadding)",
@@ -111,7 +113,7 @@ final class MonitorShellTests: XCTestCase {
             ".transition(.move(edge: .bottom).combined(with: .opacity))",
             // The inspector's 16 by 18, on the column it scrolls.
             ".padding(GlassPaneInsets.inspector)",
-            "GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.mapEdge) {",
+            "GlassPane(padding: 0, isContent: true, edge: GlassTokens.Shadow.mapPaneRidge) {",
             // The field is the stage's, which lights it under the pointer.
             "GlassMapStage(alignment: .topTrailing) {",
             ".padding(GlassTokens.Space.mapOverlayInset)",
@@ -119,6 +121,9 @@ final class MonitorShellTests: XCTestCase {
             XCTAssertTrue(window.contains(needle), "MonitorWindowView.swift lacks \(needle)")
         }
         XCTAssertFalse(window.contains("RadialGradient("), "the map field is #1146's ellipse")
+        XCTAssertEqual(window.components(separatedBy: "GlassFlushPane {").count - 1, 2,
+                       "the main column and the inspector are not both flush")
+        XCTAssertFalse(window.contains("chatPaneRidge"), "a Gateway pane other than the map is set in")
         let footer = try Self.text("Views/Monitor/MonitorShell.swift")
         XCTAssertFalse(footer.contains("GlassColor.hairline"), "the graph's rule is the shell's, at #1146's 0.12")
     }

@@ -129,7 +129,7 @@ final class TracesInspectorHostTests: XCTestCase {
         XCTAssertFalse(traces.contains("model.showsPrivateInferenceOffer"), "Traces offers Private AI again")
         let everywhere = try member("    private var appItems: [GlassPopoverItem] {")
             + member("    private var actionItems: [GlassPopoverItem] {")
-        for needle in ["model.isAttachedDaemon", "model.firstRunNotice", "model.legacyMigrationNotice",
+        for needle in ["model.firstRunNotice", "model.legacyMigrationNotice",
                        "model.showsLegacyMigrationOfferCard", "model.lastActionNotice", "model.lastActionError",
                        "StartupRefusedBanner(sentence: sentence, popover: true)", "MonitorWords.signedOut"] {
             XCTAssertTrue(everywhere.contains(needle), "every tab's notices lack \(needle)")

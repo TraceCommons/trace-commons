@@ -20,9 +20,13 @@ import XCTest
 /// theme is read from the JSON rather than the generated tokens, which
 /// resolve for the theme the test process launched in (classic).
 final class FlatThemeContrastTests: XCTestCase {
-    /// Text drawn on a flat pane, a card or a field.
+    /// Text drawn on a flat pane, a card or a field. A field's prompt is
+    /// not held to the floor here: every theme takes the classic
+    /// `placeholder`, grey, though over the worst desktop it falls under
+    /// 4.5:1 (Ron, 2026-12-14, asked with that figure;
+    /// `test_aPromptIsTheClassicPlaceholderInEveryTheme`).
     static let textTokens = [
-        "textPrimary", "textSecondary", "textTertiary", "placeholder", "purpleText",
+        "textPrimary", "textSecondary", "textTertiary", "purpleText",
         "statusOnText", "statusAskText", "statusOutsideText", "destructiveText",
     ]
     static let floor = 4.5
@@ -33,6 +37,22 @@ final class FlatThemeContrastTests: XCTestCase {
 
     func test_flatDarkTextClearsTheFloorOverAWhiteDesktop() throws {
         try assertTextClearsTheFloor(in: "flatDark")
+    }
+
+    /// A field's prompt is grey in every theme: the flat themes leave
+    /// `placeholder` to the classic value for their appearance (Ron,
+    /// 2026-12-14).
+    func test_aPromptIsTheClassicPlaceholderInEveryTheme() throws {
+        let themes = try XCTUnwrap(Self.source["themes"] as? [String: Any])
+        for theme in ["flatDark", "flatLight"] {
+            let colours = (themes[theme] as? [String: Any])?["color"] as? [String: Any]
+            XCTAssertNil(colours?["placeholder"], "\(theme) draws its own prompt colour")
+        }
+        let classic = try XCTUnwrap((Self.source["color"] as? [String: Any])?["placeholder"] as? [String: Any])
+        XCTAssertEqual(try Self.colour("placeholder", theme: "flatDark").rgb, try Self.parse(classic).rgb)
+        XCTAssertEqual(try Self.colour("placeholder", theme: "flatDark").alpha, try Self.parse(classic).alpha)
+        let light = try XCTUnwrap(classic["light"] as? [String: Any])
+        XCTAssertEqual(try Self.colour("placeholder", theme: "flatLight").alpha, try Self.parse(light).alpha)
     }
 
     /// The two appearances differ: a veil that matched would make the
@@ -86,7 +106,7 @@ final class FlatThemeContrastTests: XCTestCase {
     struct RGB: Equatable { var r, g, b: Double }
     struct RGBA { var rgb: RGB; var alpha: Double }
 
-    nonisolated(unsafe) private static let source: [String: Any] = {
+    nonisolated(unsafe) static let source: [String: Any] = {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -124,7 +144,7 @@ final class FlatThemeContrastTests: XCTestCase {
         return try XCTUnwrap(stops.map(parse).max { $0.alpha < $1.alpha })
     }
 
-    private static func parse(_ entry: [String: Any]) throws -> RGBA {
+    static func parse(_ entry: [String: Any]) throws -> RGBA {
         let hex = try XCTUnwrap(entry["hex"] as? String)
         let value = try XCTUnwrap(UInt32(hex.dropFirst(), radix: 16))
         return RGBA(

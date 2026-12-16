@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// Draft copy for the proof seal's surfaces (fork; Ron, 2026-12-08, from the
+/// Draft copy for the proof seal's surfaces (Ron, 2026-12-08, from the
 /// Private Chat reference). To move into the core's copy table with the
 /// rest of Chat's words once Ron has confirmed them.
 enum ChatProofWords {

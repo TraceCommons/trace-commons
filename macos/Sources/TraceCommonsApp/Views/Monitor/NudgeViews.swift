@@ -134,6 +134,10 @@ struct TracesListControls: View {
                 }
             }
         }
+        // Search, the eye, History and the order menu have no containers,
+        // as the window toolbar's and the menu-bar panel's buttons have
+        // none (Ron, 2026-12-14).
+        .environment(\.glassBareControls, true)
     }
 
     /// The search icon, or the open field with its clear button.

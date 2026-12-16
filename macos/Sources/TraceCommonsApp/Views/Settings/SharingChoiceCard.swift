@@ -156,6 +156,7 @@ struct SharingChoiceCard: View {
                     GlassAlert(refusal)
                         .frame(width: GlassInfoButton.popoverWidth, alignment: .leading)
                         .padding(GlassTokens.Space.s5)
+                        .glassPopoverSurface()
                 }
             }
         }

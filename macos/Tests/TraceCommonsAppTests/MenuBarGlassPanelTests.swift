@@ -705,7 +705,8 @@ final class MenuBarGlassPanelTests: XCTestCase {
         XCTAssertTrue(panel.contains("updates.checkNow()"))
         XCTAssertTrue(panel.contains(".disabled(!updates.canCheckNow)"))
         // Sparkle's window opens in front of a menu-bar app.
-        XCTAssertTrue(panel.contains("NSApp.activate(ignoringOtherApps: true)\n                    updates.checkNow()"))
+        XCTAssertNotNil(panel.range(
+            of: #"NSApp\.activate\(ignoringOtherApps: true\)\n\s*updates\.checkNow\(\)"#, options: .regularExpression))
     }
 
     /// The label is the core's word, with a real ellipsis.

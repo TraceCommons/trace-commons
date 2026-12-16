@@ -69,7 +69,7 @@ struct HomeTabView: View {
     static func hostedHeading(_ page: Page, missionDrafts: MissionDraftsModel) -> String? {
         switch page {
         case .missionDrafts: HomeFormat.cardHeading(MonitorWords.missions)
-        case .overview, .history, .missions: nil
+        case .overview, .history, .missions, .explore: nil
         }
     }
 
@@ -86,6 +86,7 @@ struct HomeTabView: View {
                 missionDrafts: missionDrafts, missionsEnabled: missionsEnabled,
                 openHistory: openHistory, openMissionDrafts: { page = .missionDrafts },
                 openInsights: openInsights, openMissions: { page = .missions }, openSettings: openSettings,
+                openExplore: { page = .explore },
                 inference: inference)
         case .history:
             HistoryPage(store: store, statusLabel: statusLabel, selection: $selection, back: { page = .overview })
@@ -96,6 +97,13 @@ struct HomeTabView: View {
         // breadcrumb.
         case .missionDrafts:
             MissionDraftsView(model: missionDrafts)
+        // The Apps Manager's list, without the Gateway's own card (Ron,
+        // 2026-12-14), under the shell's breadcrumb back to Home.
+        case .explore:
+            ScrollView {
+                ExploreList(host: .gateway)
+            }
+            .scrollIndicators(.never)
         }
     }
 }
@@ -163,6 +171,8 @@ private struct HomeOverview: View {
     let openInsights: () -> Void
     let openMissions: () -> Void
     let openSettings: () -> Void
+    /// The Explore card: Home's Explore page (Ron, 2026-12-14).
+    let openExplore: () -> Void
     /// The Private AI section's state and counts (`HomeTabView.inference`).
     let inference: InferenceStore?
     /// The NEAR AI balance the Balance tile reads.
@@ -275,6 +285,14 @@ private struct HomeOverview: View {
                     hostedCard(
                         systemImage: Self.catalogueIcon, title: catalogue,
                         subtitle: words?.catalogueSubtitle, action: openMissions)
+                }
+                // Explore, last on Home (Ron, 2026-12-14): one row, the way
+                // into the Apps Manager's list, which took the Apps
+                // Manager's place.
+                if !AppsManagerWords.explore.isEmpty {
+                    hostedCard(
+                        systemImage: ExploreIcon.systemImage, title: AppsManagerWords.explore,
+                        subtitle: nil, action: openExplore)
                 }
             }
         }

@@ -4,17 +4,34 @@ import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
 
-/// The edge rail's Chat peek (owner, 2026-12-06): always shown on the rail,
-/// listing up to five saved chats in the Chat sidebar's order, each opening
-/// its thread; New chat as Cmd-N; and a failed read shown as unknown, never as
-/// an empty list.
+/// The edge rail's Chat peek (owner, 2026-12-06), which only
+/// the Apps Manager's rail has (Ron, 2026-12-09), listing up to five saved
+/// chats in the Chat sidebar's order, each opening its thread; New chat as
+/// Cmd-N; and a failed read shown as unknown, never as an empty list.
 @MainActor
 final class EdgeRailChatPeekTests: XCTestCase {
     // MARK: The peek
 
-    /// Chat is the last peek, its tile named with its peek's title.
-    func test_theRailShowsTheChatPeek() {
-        XCTAssertEqual(EdgeRailPeek.shown, [.privateAI, .traces, .insights, .chat])
+    /// The Gateway has no chat window (Ron, 2026-12-09), so
+    /// its rail keeps the peeks it had: no Chat peek. (Tests run as the
+    /// Gateway.)
+    func test_theGatewayRailHasNoChatPeek() {
+        XCTAssertEqual(AppRole.current, .gateway)
+        XCTAssertFalse(NearAISuite.gatewayHasChat)
+        XCTAssertEqual(EdgeRailPeek.shown, [.privateAI, .traces, .insights])
+    }
+
+    /// The apps that draw a chat take its live events, or a reply never
+    /// appears; the Gateway never takes them.
+    func test_theAppsWithAChatTakeItsLiveEvents() {
+        XCTAssertEqual(AppModel.chatEvents(for: .chat), DaemonDataEvent.chatOptInEvents)
+        XCTAssertEqual(AppModel.chatEvents(for: .appsManager), DaemonDataEvent.chatOptInEvents)
+        XCTAssertEqual(AppModel.chatEvents(for: .gateway), [])
+    }
+
+    /// Where the rail has Chat (the Apps Manager's), its tile is named with
+    /// its peek's title.
+    func test_theChatPeekIsNamedByItsTitle() {
         XCTAssertEqual(EdgeRailPeek.chat.name(nav: nil, shell: nil), ChatWords.railChat)
         XCTAssertFalse(ChatWords.railChat.isEmpty, "the tile's label is the core's")
     }

@@ -105,7 +105,7 @@ public struct GlassGallery: View {
     }
 
     private var materials: some View {
-        HStack(alignment: .top, spacing: GlassTokens.Space.paneGap) {
+        HStack(alignment: .top, spacing: GlassTokens.Space.s5) {
             GlassPane {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("pane").glassType(GlassTokens.TypeScale.mono).foregroundStyle(GlassColor.textTertiary)

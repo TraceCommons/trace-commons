@@ -2,16 +2,16 @@ import AppKit
 import SwiftUI
 import Foundation
 
-/// Which NEAR AI app this bundle is (fork, Ron 2026-12-08).
+/// Which NEAR AI app this bundle is (Ron, 2026-12-08).
 ///
-/// One executable, three bundles. `make-suite-bundles.sh` copies the Gateway
+/// One executable, several bundles. `make-suite-bundles.sh` copies the Gateway
 /// bundle and writes `NearAIAppRole` into each copy's Info.plist; the entry
 /// point reads it and starts that app's scenes. A bundle with no key is the
-/// Gateway, so the upstream bundle is unchanged.
+/// Gateway.
 enum AppRole: String, CaseIterable, Sendable {
     /// Near AI Gateway: the Monitor, its menu-bar item and edge rail.
     case gateway
-    /// NEAR AI Chat: the chat window alone.
+    /// NEAR AI Chat: the chat window alone, and the only app with one.
     case chat
     /// NEAR AI Apps Manager: the list of NEAR AI apps, and its menu-bar item.
     case appsManager = "apps-manager"
@@ -73,11 +73,21 @@ enum NearAISuite {
         gatewayIdentifier.map { $0 + role.identifierSuffix }
     }
 
+    /// Whether the Apps Manager is one of the suite's apps. Not since Ron
+    /// retired it (2026-12-14): its list is Explore, in the Chat app and on
+    /// the Gateway's Home (`ExploreList`), and the menu-bar item and the
+    /// edge rail are the Gateway's again. A copy left on this Mac is treated
+    /// as not installed, so nothing opens it, starts it behind another app
+    /// or leaves the menu bar to it. Its code stays, off, as the Gateway
+    /// chat does (`gatewayHasChat`).
+    nonisolated static let hasAppsManager = false
+
     /// Where the app is, or nil when it is not installed. A bundle beside
     /// this one wins over Launch Services, so a set of development builds
     /// in one folder opens its own siblings and never an installed copy.
     static func location(of role: AppRole) -> URL? {
         if role == AppRole.current { return Bundle.main.bundleURL }
+        if role == .appsManager, !hasAppsManager { return nil }
         guard let identifier = identifier(for: role) else { return nil }
         let folder = Bundle.main.bundleURL.deletingLastPathComponent()
         let siblings = (try? FileManager.default.contentsOfDirectory(
@@ -97,9 +107,10 @@ enum NearAISuite {
     static let backgroundArgument = "--near-ai-background"
 
     /// Whether this app draws the NEAR AI menu-bar item and the edge rail.
-    /// They are shared by every NEAR AI app and belong to the Apps Manager
-    /// when it is installed (Ron, 2026-12-08); a Gateway with no Apps
-    /// Manager on this Mac keeps drawing its own.
+    /// They are shared by every NEAR AI app and belonged to the Apps Manager
+    /// when it was installed (Ron, 2026-12-08); a Gateway with no Apps
+    /// Manager on this Mac draws its own, and since the Apps Manager was
+    /// retired (Ron, 2026-12-14, `hasAppsManager`) that is every Gateway.
     static func drawsSharedSurfaces(
         role: AppRole = AppRole.current,
         appsManagerInstalled: Bool? = nil
@@ -116,8 +127,12 @@ enum NearAISuite {
 
     /// Whether this app hosts the NEAR AI launcher: the Apps window, the
     /// apps in its menu-bar panel and the rail's mini chat. The Apps Manager
-    /// always does; a Gateway does while no Apps Manager is installed to take
-    /// the shared surfaces from it (owner, 2026-12-09). Chat never.
+    /// always does; Chat never. The Gateway never does (Ron, 2026-12-08;
+    /// the owner's 2026-12-09 ruling in #2389 had it host the launcher while
+    /// no Apps Manager is installed): the launcher is the Apps Manager's, the
+    /// Gateway has no chat (`gatewayHasChat`), and a Gateway with no Apps
+    /// Manager keeps its own menu-bar item and rail as they were. The
+    /// Gateway launcher code reads this and stays in place, off.
     static func hostsLauncher(
         role: AppRole = AppRole.current,
         appsManagerInstalled: Bool? = nil
@@ -125,12 +140,30 @@ enum NearAISuite {
         switch role {
         case .appsManager:
             return true
-        case .chat:
+        case .chat, .gateway:
             return false
-        case .gateway:
-            return drawsSharedSurfaces(role: role, appsManagerInstalled: appsManagerInstalled)
         }
     }
+
+    /// Whether the edge rail has a Chat peek, and whether it is the mini
+    /// chat (a chat answered in the rail). The Apps Manager's rail had it,
+    /// first (Ron, 2026-12-08); since the Apps Manager was retired the
+    /// Gateway draws the rail, and its rail has it while the Chat app is on
+    /// this Mac (Ron, 2026-12-14), the chat's links opening in the Chat app
+    /// (`EdgeRailChatRoute`). Read once: the rail asks often, and the answer
+    /// is a disk read.
+    static let railHasMiniChat: Bool = switch AppRole.current {
+    case .appsManager: true
+    case .gateway: !gatewayHasChat && isInstalled(.chat)
+    case .chat: false
+    }
+
+    /// Whether the Gateway has a chat window of its own (Gateway Chat, #2369;
+    /// its main window since #2389). Never (Ron, 2026-12-09): Chat is an app
+    /// of its own, and the Gateway keeps the Monitor as its main window, with
+    /// no Chat menu items, no Return to Chat and no chat on its rail. The
+    /// Gateway chat code (#2369, #2389) reads this and stays in place, off.
+    nonisolated static let gatewayHasChat = false
 
     /// Starts the Apps Manager behind this app when it is installed and
     /// not running, so the menu-bar item and the rail are there whichever
@@ -146,6 +179,30 @@ enum NearAISuite {
         configuration.arguments = [backgroundArgument]
         configuration.environment = reviewEnvironment
         NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+
+    /// This app's part in handing the core to the Gateway (`CoreHandover`).
+    private static var handover: CoreHandover?
+
+    /// Watches for another NEAR AI app quitting: it may have been hosting
+    /// the core this app is attached to (`AppModel.takeOverCoreIfHostQuit`).
+    /// While the Gateway runs the others wait for it to host the core, since
+    /// only the app that runs the core can open a trace's full text. Also
+    /// starts this app's part in handing the core to the Gateway
+    /// (`CoreHandover`).
+    static func followCoreHost(_ model: AppModel) {
+        let handover = CoreHandover(model: model)
+        Self.handover = handover
+        let siblings = Set(AppRole.allCases.filter { $0 != AppRole.current }.compactMap(identifier(for:)))
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { [weak model] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let quit = app?.bundleIdentifier, siblings.contains(quit) else { return }
+            Task { @MainActor in
+                await model?.takeOverCoreIfHostQuit(waitForAnotherHost: handover.waitForHost())
+            }
+        }
     }
 
     /// A development launch's switches (dry run, sample data, state

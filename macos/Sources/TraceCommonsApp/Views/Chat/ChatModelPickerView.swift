@@ -18,6 +18,7 @@ struct ChatModelPickerView: View {
     let onOpen: () -> Void
 
     @State private var isOpen = false
+    @Environment(\.glassBareControls) private var bare
 
     private var groupedModels: [(tier: String, heading: String, models: [DaemonData.ChatModel])] {
         guard let catalog else { return [] }
@@ -48,8 +49,8 @@ struct ChatModelPickerView: View {
             HStack(spacing: GlassTokens.Space.s3) {
                 GlassStatusDot(ChatTierTone.dotStatus(tier: activeTier), size: GlassTokens.Size.dot)
                 Text(activeDisplayName)
-                    .glassType(GlassTokens.TypeScale.label.weight(.semibold))
-                    .foregroundStyle(GlassColor.textPrimary)
+                    .glassType(GlassTokens.TypeScale.label.weight(bare ? .regular : .semibold))
+                    .foregroundStyle(bare ? GlassColor.textSecondary : GlassColor.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
@@ -57,9 +58,9 @@ struct ChatModelPickerView: View {
                     .foregroundStyle(GlassColor.textTertiary)
                     .accessibilityHidden(true)
             }
-            .padding(.horizontal, GlassTokens.Space.s5)
-            .frame(minHeight: GlassTokens.Size.controlLarge)
-            .glassSurface(.control, hover: GlassTokens.Color.controlHover)
+            .padding(.horizontal, bare ? GlassTokens.Space.s3 : GlassTokens.Space.s5)
+            .frame(minHeight: bare ? GlassTokens.Size.control : GlassTokens.Size.controlLarge)
+            .modifier(PickerSurface(bare: bare))
         }
         .buttonStyle(GlassPressStyle())
         .disabled(isDisabled || catalog == nil || catalog?.models.isEmpty == true)
@@ -146,5 +147,19 @@ struct ChatModelPickerView: View {
         }
         .buttonStyle(GlassPressStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The picker's pill, or no container where the window's controls are bare
+/// (the Chat app; Ron, 2026-12-09).
+private struct PickerSurface: ViewModifier {
+    let bare: Bool
+
+    func body(content: Content) -> some View {
+        if bare {
+            content.glassBareControl(in: Capsule())
+        } else {
+            content.glassSurface(.control, hover: GlassTokens.Color.controlHover)
+        }
     }
 }

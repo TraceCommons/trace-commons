@@ -40,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var quitRequestedBySignal = false
     private var openedForInitialActivation = false
     func applicationDidFinishLaunching(_ notification: Notification) {
+        GlassWindowHeader.install()
+
         // SIGTERM takes the same path as Quit, minus the confirmation:
         // compute stop, then willTerminate's daemon stop. See
         // `TerminationSignal`.

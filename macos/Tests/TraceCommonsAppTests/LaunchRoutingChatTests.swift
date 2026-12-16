@@ -2,16 +2,23 @@
 import XCTest
 @testable import TraceCommonsApp
 
-/// Routing and navigation tests for Chat-primary mode alongside Monitor
-/// secondary window routing.
+/// Routing and navigation tests for Chat destinations. The Gateway has
+/// no Chat (Ron, 2026-12-09: `NearAISuite.gatewayHasChat`), so what would
+/// open Chat opens the Monitor, and Chat requests never take a Monitor
+/// deep link's place.
 @MainActor
 final class LaunchRoutingChatTests: XCTestCase {
-    func test_foregroundLaunchOpensFocusedChatWhileQuietAndBackgroundStaySilent() {
+    func test_theGatewayHasNoChatToOpen() {
+        XCTAssertFalse(NearAISuite.gatewayHasChat)
+        XCTAssertFalse(LaunchRouting.chatPrimary)
+    }
+
+    func test_foregroundLaunchOpensFocusedMonitorWhileQuietAndBackgroundStaySilent() {
         XCTAssertEqual(
             LaunchRouting.launchOpening(
                 startup: .running, statusAnswered: true, requiresOnboarding: false,
                 kind: .foreground),
-            .focusedChat)
+            .focusedMonitor)
         XCTAssertEqual(
             LaunchRouting.launchOpening(
                 startup: .running, statusAnswered: true, requiresOnboarding: false,
@@ -41,17 +48,22 @@ final class LaunchRoutingChatTests: XCTestCase {
             .monitor)
     }
 
-    func test_genericAndChatDestinationsOpenChatWhileSectionDeepLinksOpenMonitor() {
+    func test_genericAndChatDestinationsOpenTheMonitorAsSectionDeepLinksDo() {
         XCTAssertEqual(
             LaunchRouting.window(
                 for: nil, startup: .running, requiresOnboarding: false,
                 onboardingKnown: true),
-            .chat)
+            .monitor)
         XCTAssertEqual(
             LaunchRouting.window(
                 for: .chat(threadId: "thread-1"), startup: .running, requiresOnboarding: false,
                 onboardingKnown: true),
-            .chat)
+            .monitor)
+        XCTAssertEqual(
+            LaunchRouting.windowAfterHold(
+                startup: .running, statusAnswered: true, requiresOnboarding: false,
+                destination: .chat(threadId: nil)),
+            .monitor)
 
         for monitorTab: MonitorDestination in [
             .home(.overview), .inference, .traces(entryId: nil), .idleSessions, .insights,
@@ -91,8 +103,8 @@ final class LaunchRoutingChatTests: XCTestCase {
             .firstRun)
     }
 
-    func test_handOffOpensChatByDefaultAndKeepsPendingMonitorDestinations() {
-        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .chat(threadId: nil))
+    func test_handOffOpensHomeByDefaultAndKeepsPendingMonitorDestinations() {
+        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .home(.overview))
         XCTAssertEqual(
             LaunchRouting.handOff(pending: .traces(entryId: "e-1")),
             .traces(entryId: "e-1"))

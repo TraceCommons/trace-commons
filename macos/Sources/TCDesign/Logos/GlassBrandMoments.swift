@@ -1,6 +1,6 @@
 import SwiftUI
 
-// NEAR AI brand moments for Chat (fork; Ron, 2026-12-08): the thinking mark
+// NEAR AI brand moments for Chat (Ron, 2026-12-08): the thinking mark
 // and the glow behind the composer. Both are ported from the nearai-app
 // project (`NearMarks.swift`, `Welcome.swift`), which ports the Private Chat
 // reference. Their colours, strengths, sizes and paces are tokens taken from

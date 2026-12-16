@@ -243,21 +243,23 @@ final class MenuBarTraceAgeTests: XCTestCase {
         XCTAssertFalse(store.stripShowsGraph)
     }
 
-    /// Days leaving the seven-day window take the graph away, and the
-    /// rendered inputs change with it.
-    func testClockLeavingTheWindowInvalidatesTheRenderedInputs() async {
+    /// Days leaving the seven-day window take the store's graph away. The
+    /// menu-bar item draws none either side of it: the mark and its badge
+    /// alone (Ron, 2026-12-14).
+    func testClockLeavingTheWindowTakesTheGraphAndTheItemDrawsNone() async {
         let store = MenuPanelStore(client: LiveDaemonClient(
             transport: TraceAgeTransport(firstTraceAt: sampleDay.addingTimeInterval(-30 * 86_400))))
         store.clock = { self.sampleDay }
         await store.load()
         let model = AppModel()
         let before = MenuBarStripInputs.of(model: model, store: store, scale: 2)
-        XCTAssertTrue(before.graph)
+        XCTAssertTrue(store.stripShowsGraph)
+        XCTAssertFalse(before.graph)
         store.clock = { self.sampleDay.addingTimeInterval(5 * 86_400) }
         await store.loadActivity()
         let after = MenuBarStripInputs.of(model: model, store: store, scale: 2)
+        XCTAssertFalse(store.stripShowsGraph)
         XCTAssertFalse(after.graph)
-        XCTAssertNotEqual(before, after)
     }
 }
 

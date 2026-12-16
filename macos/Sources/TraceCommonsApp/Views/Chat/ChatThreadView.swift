@@ -86,6 +86,9 @@ struct ChatThreadView: View {
                             follow = ChatScrollFollow()
                             scrollToBottom(proxy)
                         }
+                        // It floats over the conversation, so it keeps its
+                        // container where the window's other buttons have none.
+                        .environment(\.glassBareControls, false)
                         .padding(GlassTokens.Space.s4)
                     }
                 }

@@ -160,7 +160,7 @@ Checked then against the open PR heads #1178 `e6e05ac2` through #1184
 - **Implementation status.** The doubled rim on 26 is fixed (#1180, a pane on
   Liquid Glass draws no edge of its own); floating surfaces blur before 26
   (#1181, `GlassFloatingBlur`); the pane layout matches D9, with the
-  leading-width formula, the 1100pt rule, 10pt padding and gaps, the 760×560
+  leading-width formula, the 1100pt rule, the 760×560
   minimum and the single ease curve with Reduce Motion (#1182). The easing
   control points are now in the JSON (#1182).
 - **Blur radii dropped.** The window, popover and scrim blur radii are no
@@ -193,10 +193,10 @@ missing.
   against #1146 is dropped. The typefaces therefore change nothing in Tauri
   or GTK. (Superseded in part: since #1228 the generator also writes the GTK
   and WinUI brand and status roles; see "One source, three outputs".)
-- **Panes.** D9 as decided by Ron: three floating glass panes, with the map
-  and the inspector each hidden independently. The leading-width formula,
-  the map-hidden-below-1100pt rule and 10pt window padding are unchanged
-  (#1182 review).
+- **Panes.** D9 as decided by Ron: three glass panes, with the map and the
+  inspector each hidden independently, set into one window frame (Ron,
+  2026-12-09). The leading-width formula and the map-hidden-below-1100pt rule
+  are unchanged (#1182 review).
 - **Settings.** D8 confirmed: a macOS Settings window (⌘,), which may later be
   restyled to the glass theme. (A 2026-10-05 revision to a modal was
   withdrawn; see the fourth revision.)
@@ -416,7 +416,7 @@ From #1173's table, Ron's 2026-10-02 comment on it, and Zaki's decisions of
 6. **Typefaces: decided, SF Pro and SF Mono** (Ron on #1173, built in
    #1179). The type scale maps to macOS text styles.
 7. **Window layout: decided, a custom three-pane layout, not
-   `NavigationSplitView` (D9).** Three floating glass panes with gaps; the map
+   `NavigationSplitView` (D9).** Three glass panes set into one window frame; the map
    and the inspector are each hidden independently from the toolbar.
 8. **Map tab label: decided, "Private AI" (D11)**, as the core supplies it.
 9. **Menus, popovers and toggles: decided, Ron's custom-painted
@@ -564,8 +564,8 @@ the JSON beside each.
   and `slide` 250 ms.
 - **Spacing:**
   - scale 2, 4, 6, 8, 10, 12, 14, 16, 20, 24;
-  - padding: window 10, pane 12, card 12×14;
-  - gaps: panes 10, cards 10, inline 6;
+  - padding: window frame 8, pane 12, card 12×14;
+  - gaps: panes 8 (the frame), cards 10, inline 6;
   - sizes: control 26 (28 large), checkbox 15, dot 7, tab 26, glyph 16, tool
     tile 22, list row 40;
   - widths: left pane 400 (maximum; see Window and layout), inspector 300;
@@ -739,9 +739,7 @@ until it is added to the JSON.
   adapts to the wallpaper and can render light under dark-appearance text.
   The floors are measured on device, not assumed from the token values (see
   Acceptance). If a surface fails, raise the `glassVeil` alpha or pin the
-  glass appearance; never lower the floor. Transparent gaps between panes
-  pass clicks to the desktop and do not drag the window; that is the
-  system's behaviour for a transparent window and is accepted.
+  glass appearance; never lower the floor.
 - **Saturation** (`saturate(180%)`) has no public SwiftUI control. Omit it.
 - **Glass-only APIs** (`NSGlassEffectView`, `.glassEffect`,
   `GlassEffectContainer`, `.buttonStyle(.glass)`, `.glassProminent`) are
@@ -753,9 +751,10 @@ until it is added to the JSON.
 
 ## Window and layout
 
-- **Shape.** One window of three floating glass panes over the scene (D9),
-  with a transparent full-size title bar and the real traffic lights over
-  the left pane. The #1146 traffic-light stand-ins are not built. The
+- **Shape.** One window with a continuous, darker frame and three glass panes
+  set into it (D9; Ron, 2026-12-09), with a transparent full-size title bar.
+  The real traffic lights and the toolbar sit on the frame, in a 40pt bar
+  over the panes. The desktop never shows between two panes. The #1146 traffic-light stand-ins are not built. The
   window corner radius is open with Ron (see Tokens).
 - **Size.** Default 1320×760; minimum 760×560, as in #1146. The declared
   minimum and the content minimum agree: at 760 wide the panes fit without
@@ -765,7 +764,7 @@ until it is added to the JSON.
 - **Panes.** `NavigationSplitView` does not fit (D9): its leading column
   cannot grow to fill the window when the middle column hides, and the map
   and inspector hide independently. Instead (`GlassThreePane`):
-  - An `HStack` of three panes, with 10pt window padding and 10pt gaps.
+  - An `HStack` of three panes, with 8pt of frame round them and between them.
   - Left pane: width `min(400, max(320, 0.34 × window width))`, the same
     formula as #1146's `monitor-shell.tsx`. It fills the window when the map
     is hidden, less the inspector width and gap when the inspector is open.
@@ -780,7 +779,7 @@ until it is added to the JSON.
     preference is kept separately so widening restores it; an explicit hide
     stays hidden. This is a native divergence from #1146, which applies the
     1100pt rule only once, at launch (see "Behaviour changes (decided)").
-- **Toolbar.** On the main pane's top row, trailing-aligned: a capsule with
+- **Toolbar.** In the window's bar, ending over the main pane's trailing edge: a capsule with
   the Map (`map`) and Inspector (`sidebar.right`) toggles, then a separate
   round Settings button (`gearshape`). Reserve at least 78pt at the leading
   edge for the real traffic lights; this is a clearance, not a fixed origin

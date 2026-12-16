@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
-# Derive the fork's two other NEAR AI apps from a built Gateway bundle.
+# Derive the standalone NEAR AI Chat app from a built Gateway bundle.
 #
-# The Apps Manager and the standalone Chat are the Gateway's executable in
-# bundles of their own: the same code, dylib and resources, with a different
-# identifier, name and NearAIAppRole in Info.plist (see
-# Sources/TraceCommonsApp/Suite/AppRole.swift). Run make-app-bundle.sh
-# first; this copies its output and re-signs each copy ad hoc.
+# Chat is the Gateway's executable in a bundle of its own: the same code,
+# dylib and resources, with a different identifier, name and NearAIAppRole
+# in Info.plist (see Sources/TraceCommonsApp/Suite/AppRole.swift). Run
+# make-app-bundle.sh first; this copies its output and re-signs the copy ad
+# hoc.
 #
-# Fork-only, development bundles: no release signing, no DMG. Both copies
-# keep the Gateway's icon until they have their own.
+# The Apps Manager is retired (Ron, 2026-12-14; NearAISuite.hasAppsManager):
+# its list is Explore, in Chat and on the Gateway's Home. It is no longer
+# built, and a copy an earlier run left in the output folder is removed.
+#
+# These are development bundles: no release signing, no DMG. The Chat
+# copy keeps the Gateway's icon until it has its own.
 #
 # usage: make-suite-bundles.sh [output-dir]   (default: .build/suite)
 set -euo pipefail
@@ -62,7 +66,7 @@ derive() {
   echo "built $app"
 }
 
-derive apps-manager "NEAR AI Apps Manager" ".apps-manager"
+rm -rf "$OUT/NEAR AI Apps Manager.app"
 derive chat "NEAR AI Chat" ".chat"
 codesign --force --sign - --timestamp=none "$OUT/$TC_BUNDLE_NAME.app" >/dev/null 2>&1 || true
 echo "suite in $OUT"

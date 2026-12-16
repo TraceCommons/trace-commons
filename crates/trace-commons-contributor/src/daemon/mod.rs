@@ -64,6 +64,7 @@ pub mod enroll;
 mod first_run_fixtures_tests;
 pub(crate) mod first_trace;
 pub mod grant_terms;
+pub mod handover;
 pub mod harness;
 pub mod health;
 pub mod history;

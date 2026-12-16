@@ -3,14 +3,15 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// Collapsible 256pt left sidebar of the Chat window:
+/// Collapsible left sidebar of the Chat window, 256pt wide unless the Chat
+/// app's divider has been dragged:
 /// wordmark + collapse control, New chat, live Search chats, grouped local
 /// thread list, pinned Gateway Monitor launcher card, and Account footer.
 struct ChatSidebarView: View {
     @EnvironmentObject private var model: AppModel
     @Bindable var store: ChatStore
+    let width: CGFloat
     let isCoreLoading: Bool
-    let onCollapse: () -> Void
     let onSelectThread: (String) -> Void
     let onNewChat: () -> Void
     let onRequestRename: (DaemonData.ChatThreadSummary) -> Void
@@ -18,6 +19,11 @@ struct ChatSidebarView: View {
     let onOpenMonitor: (MonitorDestination) -> Void
     let onOpenSettings: () -> Void
     let onOpenApps: () -> Void
+    /// Whether the chat pane shows Explore, whose row is then selected and
+    /// no chat's is (Ron, 2026-12-14).
+    var showsExplore = false
+    /// The Chat app's Explore row, above Settings.
+    var onOpenExplore: () -> Void = {}
 
     private static let wordmarkHeight: CGFloat = 16
 
@@ -38,40 +44,33 @@ struct ChatSidebarView: View {
     private var accountTitleText: String { ChatWords.accountFooterTitle }
 
     var body: some View {
-        if AppRole.current == .chat {
-            // Ron, 2026-12-08: in the Chat app the sidebar is one piece with
-            // the chat pane. It has no pane of its own: it sits on the
-            // window's darker backing (`ChatWindowBacking`), which the chat
-            // pane is set into.
-            sidebarColumn
-                .padding(GlassTokens.Space.s5)
-                .frame(width: GlassTokens.Size.chatSidebarWidth)
-                .frame(maxHeight: .infinity, alignment: .topLeading)
-        } else {
-            GlassPane(padding: GlassTokens.Space.s5) {
-                sidebarColumn
-            }
-            .frame(width: GlassTokens.Size.chatSidebarWidth)
-        }
+        // The sidebar has no pane of its own: it lies on the window's
+        // backing, which the chat pane is set into (Ron, 2026-12-08; in the
+        // Gateway's chat too, 2026-12-09).
+        sidebarColumn
+            .padding(GlassTokens.Space.s5)
+            .frame(width: width)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
-            chatHeader
             if AppRole.current == .chat {
-                // The Chat app (fork; Ron, 2026-12-08): search leads its
+                // The Chat app (Ron, 2026-12-08): search leads its
                 // row with a round New chat button after it, and no rule
                 // stands over the footer.
+                chatHeader
                 HStack(spacing: GlassTokens.Space.s3) {
                     searchField
                     GlassRoundButton(
                         ChatWords.newChatAccessibility,
-                        systemImage: "plus",
+                        icon: .newChat,
                         action: onNewChat)
                 }
                 threadList
-                accountFooter
+                settingsFooter
             } else {
+                underBar(GlassNearWordmark().frame(height: Self.wordmarkHeight))
                 newChatButton
                 searchField
                 threadList
@@ -82,29 +81,22 @@ struct ChatSidebarView: View {
         }
     }
 
-    /// Sidebar header shared by Gateway Chat and the Chat app (both draw under
-    /// the hidden title bar): the collapse button sits level with the traffic
-    /// lights, then the wordmark clear below them.
+    /// The Chat app's header: the wordmark and the app's name.
     private var chatHeader: some View {
-        VStack(alignment: .leading, spacing: GlassTokens.Space.s9) {
-            HStack {
-                Spacer(minLength: 0)
-                GlassRoundButton(
-                    ChatWords.collapseSidebarAccessibility,
-                    systemImage: "sidebar.left",
-                    small: true,
-                    action: onCollapse)
-            }
-            .padding(.top, GlassTokens.Space.s1)
-            // On the same edge as the section headings and chat titles
-            // below it (Ron, 2026-12-08).
-            GlassNearWordmark()
-                .frame(height: Self.wordmarkHeight)
-                .padding(.leading, GlassTokens.Space.s3)
-        }
+        underBar(SuiteAppTitle(name: AppsManagerWords.chatName))
     }
 
-    // MARK: Header & search
+    /// The sidebar's header, under the window's bar (`ChatWindowBar`), which
+    /// holds the sidebar button.
+    private func underBar(_ header: some View) -> some View {
+        header
+            // On the same edge as the section headings and chat titles
+            // below it (Ron, 2026-12-08).
+            .padding(.leading, GlassTokens.Space.s3)
+            .padding(.top, GlassFramedWindow.barHeight + GlassTokens.Space.s4 - GlassTokens.Space.s5)
+    }
+
+    // MARK: Search
 
     private var newChatButton: some View {
         Button(action: onNewChat) {
@@ -168,7 +160,7 @@ struct ChatSidebarView: View {
                             ForEach(section.threads) { thread in
                                 ChatThreadRow(
                                     thread: thread,
-                                    isSelected: store.activeThread?.id == thread.id,
+                                    isSelected: store.activeThread?.id == thread.id && !showsExplore,
                                     onSelect: { onSelectThread(thread.id) },
                                     onTogglePin: { Task { await store.togglePin(thread) } },
                                     onRename: { onRequestRename(thread) },
@@ -271,26 +263,45 @@ struct ChatSidebarView: View {
         }
     }
 
-    // MARK: Account footer
+    // MARK: Footer
+
+    private var signInButton: some View {
+        NearAiSignInButton(
+            title: ChatWords.accountSignIn,
+            accessibilityName: model.managedText("sign_in_near_ai_accessibility"),
+            style: GlassButtonStyle(.glass, size: .inline)
+        ) {
+            Task { await model.signInToNearAI() }
+        }
+        .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
+    }
+
+    /// The Chat app's footer (Ron, 2026-12-09): Settings in the corner, with
+    /// its name. The account is in Settings; only a sign-in the chat waits
+    /// for is offered here. Explore is the row above it (Ron, 2026-12-14):
+    /// the Apps Manager's list, shown in the chat pane.
+    private var settingsFooter: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+            ChatSidebarRow(
+                title: AppsManagerWords.explore, isSelected: showsExplore, action: onOpenExplore
+            ) {
+                Image(systemName: ExploreIcon.systemImage)
+                    .glassGlyph(13, weight: .regular)
+                    .frame(width: GlassTokens.Size.glyph, height: GlassTokens.Size.glyph)
+            }
+            HStack(spacing: GlassTokens.Space.s3) {
+                ChatSidebarRow(title: MonitorWords.table?.settingsTitle ?? "", action: onOpenSettings) {
+                    GlassGlyphView(.gear)
+                }
+                if needsNearAiSignIn { signInButton }
+            }
+        }
+    }
 
     private var accountFooter: some View {
         HStack(spacing: GlassTokens.Space.s3) {
             if needsNearAiSignIn {
-                NearAiSignInButton(
-                    title: ChatWords.accountSignIn,
-                    accessibilityName: model.managedText("sign_in_near_ai_accessibility"),
-                    style: GlassButtonStyle(.glass, size: .inline)
-                ) {
-                    Task { await model.signInToNearAI() }
-                }
-                .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
-                Spacer(minLength: GlassTokens.Space.s2)
-            } else if AppRole.current == .chat {
-                // The Chat app shows the account as a round avatar (Ron,
-                // 2026-12-08). `account_login` is the sign-in method tag
-                // (e.g. "github"), not a display name, so pass nil for the
-                // placeholder until a real display name is available.
-                ChatAccountAvatar(name: nil)
+                signInButton
                 Spacer(minLength: GlassTokens.Space.s2)
             } else {
                 VStack(alignment: .leading, spacing: 1) {
@@ -314,6 +325,44 @@ struct ChatSidebarView: View {
                 small: true,
                 action: onOpenSettings)
         }
+    }
+}
+
+/// A row of the sidebar's foot, Explore or Settings: its icon and name,
+/// with the chats' inset and hover, and a chat's selection while its place
+/// is shown.
+private struct ChatSidebarRow<Icon: View>: View {
+    let title: String
+    var isSelected = false
+    let action: () -> Void
+    @ViewBuilder let icon: () -> Icon
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: GlassTokens.Space.s4) {
+                icon()
+                    .accessibilityHidden(true)
+                Text(title)
+                    .glassType(GlassTokens.TypeScale.label.weight(isSelected ? .semibold : .regular))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isSelected ? GlassTokens.Color.textOnSelected.color : GlassColor.textPrimary)
+            .padding(.horizontal, GlassTokens.Space.s3)
+            .frame(height: GlassTokens.Size.controlLarge)
+            .background(
+                RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? GlassTokens.Color.controlSelected.color
+                            : (hovering ? GlassTokens.Color.rowHover.color : Color.clear)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onHover { hovering = $0 }
     }
 }
 
@@ -436,105 +485,39 @@ private struct MiniLauncherAppRow<Trailing: View>: View {
     }
 }
 
-/// The Chat app's window backing (Ron, 2026-12-08): the surface the sidebar
-/// lies on and the chat pane is set into, so it shows as the sidebar and as
-/// a narrow frame round the pane.
-///
-/// It is a pane, darkened with the well fill so it reads as recessed.
-/// Everything the chat pane covers is cut away, and so is whatever lies
-/// past the pane's trailing edge when another pane stands there: no glass
-/// ever samples a second glass under it (never glass on glass).
-struct ChatWindowBacking: View {
+/// The chat window's panes, as its backing (`GlassWindowBacking`) is cut
+/// round them: the chat pane, and the receipt's beside it. The sidebar has
+/// no pane: it lies on the backing (Ron, 2026-12-08).
+struct ChatPanesOutline: Shape {
     /// From the window's leading edge to the chat pane's.
-    let paneLeading: CGFloat
-    /// The frame's width on the pane's other three sides.
-    let inset: CGFloat
-    /// From the chat pane's trailing edge to the window's when a pane
-    /// stands beside it; nil when the chat pane is the last.
-    let besidePane: CGFloat?
-
-    var body: some View {
-        GlassPane(padding: 0) {
-            Rectangle().fill(GlassTokens.Color.wellFill.color)
-        }
-        .mask(
-            AroundChatPaneMask(
-                paneLeading: paneLeading, inset: inset, besidePane: besidePane ?? 0,
-                radius: GlassTokens.Radius.pane))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-/// The backing's own rect less the chat pane's rounded rect, and less the
-/// room of a pane beside it.
-private struct AroundChatPaneMask: Shape {
     var paneLeading: CGFloat
-    let inset: CGFloat
-    var besidePane: CGFloat
-    let radius: CGFloat
+    /// The receipt's room past the chat pane and its frame; 0 with none.
+    var receiptRoom: CGFloat = 0
+    /// From the window's top to the panes.
+    var paneTop = GlassFramedWindow.barHeight
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
-        get { AnimatablePair(paneLeading, besidePane) }
+        get { AnimatablePair(paneLeading, receiptRoom) }
         set {
             paneLeading = newValue.first
-            besidePane = newValue.second
+            receiptRoom = newValue.second
         }
     }
 
     func path(in rect: CGRect) -> Path {
-        let trailing = besidePane > 0 ? besidePane : inset
-        let paneRect = CGRect(
-            x: rect.minX + paneLeading, y: rect.minY + inset,
-            width: max(0, rect.width - paneLeading - trailing),
-            height: max(0, rect.height - inset * 2))
-        var cut = Path(roundedRect: paneRect, cornerRadius: radius, style: .continuous)
-        if besidePane > 0 {
-            // From the middle of the chat pane's trailing corners on.
-            cut.addRect(CGRect(
-                x: paneRect.maxX - radius, y: rect.minY,
-                width: rect.maxX - paneRect.maxX + radius, height: rect.height))
+        let inset = GlassFramedWindow.inset
+        func pane(x: CGFloat, width: CGFloat) -> Path {
+            Path(
+                roundedRect: CGRect(
+                    x: x, y: rect.minY + paneTop, width: max(0, width),
+                    height: max(0, rect.height - paneTop - inset)),
+                cornerRadius: GlassTokens.Radius.pane, style: .continuous)
         }
-        return Path(rect).subtracting(cut)
-    }
-}
-
-/// The account as a round avatar (Ron, 2026-12-08): up to two initials
-/// taken from the account name, or a person placeholder when there is no
-/// name. Its name is the account name; with none it says nothing.
-struct ChatAccountAvatar: View {
-    let name: String?
-
-    var body: some View {
-        let initials = Self.initials(of: name)
-        ZStack {
-            Circle().fill(GlassTokens.Color.tintNeutral.color)
-            if let initials {
-                Text(verbatim: initials)
-                    .glassType(GlassTokens.TypeScale.label)
-                    .foregroundStyle(GlassColor.textSecondary)
-            } else {
-                Image(systemName: "person.fill")
-                    .glassGlyph(12, weight: .regular)
-                    .foregroundStyle(GlassColor.textSecondary)
-            }
+        var panes = pane(x: rect.minX + paneLeading, width: rect.width - paneLeading - inset - receiptRoom)
+        if receiptRoom > 0 {
+            // At its full width from the start: the window's edge uncovers it.
+            panes.addPath(pane(x: rect.maxX - receiptRoom, width: GlassTokens.Size.chatReceiptDrawerWidth))
         }
-        .frame(width: GlassTokens.Size.controlLarge, height: GlassTokens.Size.controlLarge)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: name ?? ""))
-        .accessibilityHidden(initials == nil)
-    }
-
-    /// The first letters of the name's first two words. An email keeps
-    /// only what comes before its @, and a NEAR account drops its `.near`.
-    static func initials(of name: String?) -> String? {
-        guard var base = name?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty else {
-            return nil
-        }
-        if let at = base.firstIndex(of: "@") { base = String(base[..<at]) }
-        if base.lowercased().hasSuffix(".near") { base = String(base.dropLast(5)) }
-        let words = base.split(whereSeparator: { " ._-".contains($0) })
-        let letters = words.prefix(2).compactMap { $0.first(where: \.isLetter) }
-        return letters.isEmpty ? nil : String(letters).uppercased()
+        return panes
     }
 }

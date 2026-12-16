@@ -237,6 +237,15 @@ fn tick_over(
     // Order every full pass across sources before bounded-queue admission,
     // so a fresh install cannot fill that queue with recent traces first.
     for (source, session_ref) in discovered_in_age_order(&discovered) {
+        // A stop asked for mid-pass ends the visit here rather than
+        // after every session, which over a large session folder takes a
+        // minute; the NEAR AI apps stop a core to hand it to the Gateway
+        // (`handover`). Ended early, the pass is a scoped one: it owes its
+        // epilogue and claims nothing about the sessions it did not visit,
+        // which the next core's first pass visits.
+        if shared.shutdown.load(std::sync::atomic::Ordering::Relaxed) {
+            return finish_pass(shared, out, false, now);
+        }
         visit_session(shared, &ctx, source, session_ref, &mut out);
     }
     // Insights feed T, after the offers: a full pass only, and only while
@@ -6688,6 +6697,29 @@ mod tests {
             1,
             "settling one session must cost exactly one load"
         );
+    }
+
+    /// A stop asked for mid-pass ends the visit before the next
+    /// session, so a core handed to the Gateway stops without reading the
+    /// rest of a large folder. The pass then claims nothing about the
+    /// sessions it did not reach, and the next pass reads them (`handover`).
+    #[tokio::test]
+    async fn a_stop_ends_the_pass_before_the_next_session() {
+        let f = WatcherFixture::new();
+        f.write_session("proj", "11111111-1111-1111-1111-111111111111", 0);
+        f.shared.shutdown.store(true, Ordering::Relaxed);
+        let c = loads();
+        let report = f.settle_counted(at("2030-01-01T00:00:00Z"), &c);
+        assert_eq!(report.queued, 0, "{report:?}");
+        assert_eq!(count(&c), 0, "a stopped pass read a session");
+        assert!(
+            report.gate_blocked.is_none(),
+            "an ended pass is not exhaustive"
+        );
+
+        f.shared.shutdown.store(false, Ordering::Relaxed);
+        let report = f.settle_counted(at("2030-01-01T00:00:00Z"), &c);
+        assert_eq!(report.queued, 1, "{report:?}");
     }
 
     #[tokio::test]

@@ -14,37 +14,43 @@ final class MonitorNavigationTests: XCTestCase {
         try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
     }
 
-    /// Every Chat window draws under its hidden title bar. Without
+    /// The Chat window draws under its hidden title bar. Without
     /// `.ignoresSafeArea(.container, edges: .top)` the content starts below
     /// a clear title-bar strip, and the window's close, minimize and zoom
     /// buttons float over whatever is behind the window (the Gateway's
-    /// Chat in 1.0.36).
+    /// Chat in 1.0.36). `ChatWindowView` draws it itself, so the
+    /// Chat app's scene has it; the Gateway has no Chat scene.
     func test_chatWindowsDrawUnderTheHiddenTitleBar() throws {
-        for (file, scene) in [("TraceCommonsAppMain.swift", "struct ChatScene: Scene {"),
-                              ("Suite/SuiteApps.swift", "ChatWindowView(navigation: navigation)")] {
-            let text = try Self.text(file)
-            let start = try XCTUnwrap(text.range(of: scene), "\(file): \(scene) not found")
-            let window = text[start.lowerBound...].prefix(700)
-            XCTAssertTrue(window.contains(".ignoresSafeArea(.container, edges: .top)"),
-                          "\(file): the Chat window leaves a clear strip under its title bar")
-        }
+        let window = try Self.text("Views/Chat/ChatWindowView.swift")
+        XCTAssertTrue(window.contains("""
+                // Under the hidden title bar, as the Monitor's panes are.
+                .ignoresSafeArea(.container, edges: .top)
+            }
+        """), "the Chat window leaves a clear strip under its title bar")
+        XCTAssertTrue(try Self.text("Suite/SuiteApps.swift").contains("ChatWindowView(navigation: navigation)"))
+        XCTAssertFalse(try Self.text("TraceCommonsAppMain.swift").contains("struct ChatScene: Scene {"))
     }
 
-    /// Both Gateway Chat and the Chat app use `chatHeader` so the collapse button
-    /// sits on the traffic-lights row and the `near AI` wordmark clears them.
-    func test_chatSidebarHeaderClearsTrafficLightsInBothRoles() throws {
+    /// The Chat app's sidebar opens with its title (`chatHeader`,
+    /// `SuiteAppTitle`) under the window's bar, which holds the
+    /// window's buttons and the sidebar button (Ron, 2026-12-09).
+    func test_chatSidebarOpensWithTheAppTitle() throws {
         let sidebar = try Self.text("Views/Chat/ChatSidebarView.swift")
         let columnStart = try XCTUnwrap(sidebar.range(of: "private var sidebarColumn: some View {"))
         let columnBody = sidebar[columnStart.lowerBound...]
-        let headerRange = try XCTUnwrap(columnBody.range(of: "chatHeader"))
         let roleRange = try XCTUnwrap(columnBody.range(of: "if AppRole.current == .chat"))
-        XCTAssertLessThan(headerRange.lowerBound, roleRange.lowerBound)
+        let headerRange = try XCTUnwrap(columnBody.range(of: "chatHeader"))
+        let searchRange = try XCTUnwrap(columnBody.range(of: "searchField"))
+        XCTAssertLessThan(roleRange.lowerBound, headerRange.lowerBound)
+        XCTAssertLessThan(headerRange.lowerBound, searchRange.lowerBound)
+        XCTAssertTrue(sidebar.contains("underBar(SuiteAppTitle(name: AppsManagerWords.chatName))"))
         XCTAssertFalse(sidebar.contains("windowControlsInset"))
         XCTAssertFalse(sidebar.contains("private var headerRow"))
     }
 
-    /// Chat's sidebar always shows the mini App Launcher card with a link to
-    /// the full Apps window.
+    /// The shared Chat sidebar keeps the mini App Launcher card,
+    /// which only the Gateway's chat draws (never), and the
+    /// Chat app's window passes the way to the launcher.
     func test_chatSidebarShowsMiniAppsLauncher() throws {
         let chatWindow = try Self.text("Views/Chat/ChatWindowView.swift")
         XCTAssertTrue(chatWindow.contains("onOpenApps: { NearAISuite.openLauncher(openWindow) }"))
@@ -469,8 +475,15 @@ final class MonitorNavigationTests: XCTestCase {
                     OpenMonitor.request()
                 case .monitor:
                     OpenMonitor.request(activate: false)
-                case .focusedChat:
+                case .focusedMonitor:
         """), "first run must open alone, and a refused daemon's Monitor quietly")
+        // The Gateway's launch opens the Monitor, which has no
+        // Chat there (`NearAISuite.gatewayHasChat`; Ron, 2026-12-09).
+        XCTAssertTrue(main.contains("""
+                    guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+                    OpenMonitor.request()
+                case .focusedChat:
+        """), "a launch the person started opens the Monitor in front unless a window is up")
         XCTAssertTrue(main.contains("""
                     let replaced = dismissAutoOpenedMonitor()
                     guard !NSApp.windows.contains(where: {
@@ -479,15 +492,15 @@ final class MonitorNavigationTests: XCTestCase {
                     }) else { return }
                     OpenMonitor.request()
                 case .nothing:
-        """), "a foreground launch opens Chat unless another titled window is up")
+        """), "where Chat is primary, a foreground launch opens it unless another titled window is up")
         XCTAssertTrue(main.contains("""
-                    if dismissAutoOpenedMonitor() {
+                    if LaunchRouting.chatPrimary, dismissAutoOpenedMonitor() {
                         OpenMonitor.request(activate: false)
                     }
                 case .wait:
                     break
                 }
-        """), "a quiet launch opens nothing; on macOS 14 the auto-opened Monitor gives way to Chat")
+        """), "a quiet launch opens nothing; with no Chat the Monitor macOS 14 opened stays")
         XCTAssertTrue(main.contains("""
                 if #available(macOS 15, *) { return false }
         """), "only the Monitor macOS 14 opens by itself gives way to Chat")
@@ -507,26 +520,25 @@ final class MonitorNavigationTests: XCTestCase {
                     TraceCommonsShell<PrimaryLaunchAutomatic>.main()
                 }
         """))
-        XCTAssertTrue(main.contains("chat.defaultLaunchBehavior(.suppressed)"))
         XCTAssertTrue(main.contains("monitor.defaultLaunchBehavior(.suppressed)"))
-        XCTAssertTrue(main.contains("apps.defaultLaunchBehavior(.suppressed)"))
-        XCTAssertEqual(main.components(separatedBy: "defaultLaunchBehavior(.suppressed)").count - 1, 3,
-                       "only Chat, the Monitor and the Apps window are suppressed; first run, Settings and About keep their modifiers")
-        // macOS 14 opens the first window scene by itself: the Monitor, so a
-        // launch with Chat off is the launch from before Chat.
+        XCTAssertEqual(main.components(separatedBy: "defaultLaunchBehavior(.suppressed)").count - 1, 1,
+                       "only the Monitor is suppressed; first run, Settings and About keep their modifiers")
+        // macOS 14 opens the first window scene by itself: the Monitor.
         let monitorScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchMonitor(MonitorScene("))
-        let chatScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchChat(ChatScene("))
-        XCTAssertLessThan(monitorScene.lowerBound, chatScene.lowerBound, "the Monitor is declared before Chat")
-        // Nor may the Apps window be the one macOS 14 opens at launch.
-        let appsScene = try XCTUnwrap(main.range(of: "PrimaryLaunch.launchApps(GatewayAppsScene("))
-        XCTAssertLessThan(monitorScene.lowerBound, appsScene.lowerBound, "the Monitor is declared before the Apps window")
+        let firstRunScene = try XCTUnwrap(main.range(of: "FirstRunScene(model: model"))
+        XCTAssertLessThan(monitorScene.lowerBound, firstRunScene.lowerBound, "the Monitor is the first window scene")
+        // The Gateway has no chat window (Ron, 2026-12-09): no scene, so
+        // nothing can open one and macOS cannot restore one.
+        XCTAssertFalse(main.contains("ChatWindowView("), "Chat is an app of its own (`NearAIChatShell`)")
         XCTAssertEqual(main.components(separatedBy: "Window(\"Monitor\", id: WindowID.monitor)").count - 1, 1,
                        "one Monitor scene, inside the policy's reach")
         XCTAssertEqual(main.components(separatedBy: "@main").count - 1, 1)
-        // New Chat and Chat are always installed in MonitorCommands.
+        // New Chat and Chat are in MonitorCommands only where the Gateway
+        // has Chat, which it never does (Ron, 2026-12-09).
         XCTAssertTrue(main.contains("""
-                CommandGroup(replacing: .newItem) {
-                    Button(ChatWords.newChat) {
+                if NearAISuite.gatewayHasChat {
+                    CommandGroup(replacing: .newItem) {
+                        Button(ChatWords.newChat) {
         """))
     }
 
@@ -553,33 +565,34 @@ final class MonitorNavigationTests: XCTestCase {
                     let destination = heldDestination
                     heldForCore = false
                     heldDestination = nil
-                    let openChat = destination == nil || destination?.isChat == true
+                    let openChat = LaunchRouting.chatPrimary && (destination == nil || destination?.isChat == true)
                     openWindow(id: openChat ? WindowID.chat : WindowID.monitor)
         """), "a slow core must still put a window on screen")
     }
 
-    /// Before the core has said whether onboarding is required, a plain
-    /// request opens Chat and Monitor tab requests open the Monitor; none is
-    /// routed from the placeholder status, which reads as onboarding required.
-    /// The Launcher holds most of these requests first (`LaunchRouting.holdsForCore`).
-    func test_aRequestBeforeTheCoreAnswersOpensTheActiveWindow() {
+    /// Before the core has said whether onboarding is required, the routing
+    /// answer is the Monitor (the Gateway has no Chat:
+    /// `LaunchRouting.chatPrimary`), which waits on the core and then applies
+    /// its own gate; it is never routed from the placeholder status, which
+    /// reads as onboarding required. The Launcher holds most of these
+    /// requests first (`LaunchRouting.holdsForCore`).
+    func test_aRequestBeforeTheCoreAnswersOpensTheMonitor() {
+        XCTAssertFalse(LaunchRouting.chatPrimary)
         for destination: MonitorDestination? in [nil, .traces(entryId: nil), .traces(entryId: "entry-7"),
                                                   .home(.history), .inference, .settings(.compute)] {
             let opening = LaunchRouting.opening(destination, startup: .running, requiresOnboarding: true, onboardingKnown: false)
-            let expected: LaunchRouting.Window? = destination?.settingsSection == nil
-                ? (destination == nil ? .chat : .monitor)
-                : nil
-            XCTAssertEqual(opening.window, expected, String(describing: destination))
+            XCTAssertEqual(opening.window, destination?.settingsSection == nil ? .monitor : nil, String(describing: destination))
             XCTAssertEqual(opening.settings, destination?.settingsSection, String(describing: destination))
         }
     }
 
     /// Finishing first run hands off to the destination an earlier opener
-    /// left waiting, and to Chat only when none did.
+    /// left waiting, and to Home only when none did (the Gateway has no
+    /// Chat).
     func test_theFirstRunHandOffKeepsAPendingDestination() {
         XCTAssertEqual(LaunchRouting.handOff(pending: .traces(entryId: "entry-7")), .traces(entryId: "entry-7"))
         XCTAssertEqual(LaunchRouting.handOff(pending: .inference), .inference)
-        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .chat(threadId: nil))
+        XCTAssertEqual(LaunchRouting.handOff(pending: nil), .home(.overview))
     }
 
     /// With no request before it, installing the handler opens nothing.
@@ -611,10 +624,8 @@ final class MonitorNavigationTests: XCTestCase {
                            String(describing: destination))
             XCTAssertEqual(LaunchRouting.opening(destination, startup: .running, requiresOnboarding: true, onboardingKnown: true).window, window,
                            String(describing: destination))
-            XCTAssertEqual(
-                LaunchRouting.window(for: destination, startup: .running, requiresOnboarding: false, onboardingKnown: true),
-                destination == nil ? .chat : .monitor,
-                String(describing: destination))
+            XCTAssertEqual(LaunchRouting.window(for: destination, startup: .running, requiresOnboarding: false, onboardingKnown: true), .monitor,
+                           String(describing: destination))
         }
     }
 
@@ -909,8 +920,7 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(window.contains("Self.inspectorAvailable(shownTab, homePage: homePage, insightsDetail:"))
     }
 
-    /// Finishing first run closes it and hands off to Chat (or any pending
-    /// Monitor destination).
+    /// Finishing first run closes it and hands off to the Monitor's Home.
     func test_finishingFirstRunOpensTheMonitor() throws {
         let firstRun = try Self.text("Views/Monitor/FirstRunViews.swift")
         XCTAssertTrue(firstRun.contains("dismissWindow(id: WindowID.firstRun)"))
@@ -968,10 +978,10 @@ final class MonitorNavigationTests: XCTestCase {
     func test_theSettingsButtonOpensSettingsBeforeOnboarding() throws {
         let window = try Self.text("Views/MonitorWindowView.swift")
         let button = """
-                                GlassRoundButton(MonitorWords.table?.settingsTitle ?? "", icon: .glyph(.gear), action: onSettings)
+                    GlassRoundButton(MonitorWords.table?.settingsTitle ?? "", icon: .glyph(.gear), action: onSettings)
         """
         XCTAssertTrue(window.contains(button))
-        XCTAssertFalse(window.contains(button + "\n                        .disabled("), "the gear is dead before onboarding")
+        XCTAssertFalse(window.contains(button + "\n            .disabled("), "the gear is dead before onboarding")
         // The sections are gated in Ron's Settings modal (#1241 Task 10).
         let modal = try Self.text("Views/Monitor/SettingsModal.swift")
         XCTAssertTrue(modal.contains("""

@@ -249,9 +249,9 @@ final class ComponentParityTests: XCTestCase {
         XCTAssertEqual(GlassTokens.Space.treeInset, 8)
         XCTAssertEqual(GlassTokens.Space.mapOverlayInset, 14)
         XCTAssertEqual(GlassTokens.Radius.menuPanel, GlassTokens.Radius.card, "the menu-bar panel is #1146's popover")
-        // The panes sit at the window's edge, 10pt apart.
-        XCTAssertEqual(GlassTokens.Space.windowPadding, 0)
-        XCTAssertEqual(GlassTokens.Space.paneGap, 10)
+        // The panes are set into one window frame, 8pt round them and
+        // between them (Ron, 2026-12-09).
+        XCTAssertEqual(GlassFramedWindow.inset, 8)
     }
 
     /// A tree's top-level rows sit flush left, one level in for each level

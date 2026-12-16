@@ -1,18 +1,19 @@
 import SwiftUI
 
-/// One glass pane: the app's outermost containment. Panes float with a gap
-/// between them; there is no window chrome around them.
+/// One glass pane: the app's outermost containment. Panes are set
+/// into one window frame (`GlassFramedWindow`).
 public struct GlassPane<Content: View>: View {
     private let insets: EdgeInsets
     private let isContent: Bool
     private let edge: [GlassShadow]?
     private let content: Content
+    @Environment(\.glassPaneOnFrameMaterial) private var onFrameMaterial
 
     /// `padding` defaults to the pane padding; pass 0 for edge-to-edge
     /// content such as the Traces tree. `isContent` puts the pane in the
     /// content layer (the map): the opaque base, never Liquid Glass, so the
     /// glass controls floating on it are not glass on glass. `edge`
-    /// replaces the pane's edge (the map's `mapEdge`).
+    /// replaces the pane's edge (a framed window's `chatPaneRidge`).
     public init(
         padding: CGFloat? = GlassTokens.Space.panePadding, isContent: Bool = false, edge: [GlassShadow]? = nil,
         @ViewBuilder content: () -> Content
@@ -40,6 +41,31 @@ public struct GlassPane<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .glassTier(.pane, edge: edge)
             .environment(\.glassPaneIsContent, isContent)
+            // A pane given a ridge is set into a window frame and lies on
+            // the frame's material (`GlassWindowBacking`).
+            .environment(\.glassPaneOnFrameMaterial, onFrameMaterial || edge != nil)
+    }
+}
+
+/// A pane drawn flush on its window's frosted backing
+/// (`GlassWindowBacking.Ground.frosted`): no fill, edge or lip of its own,
+/// so its content sits on the window's own glass. The Gateway's main and
+/// inspector panes (Ron, 2026-12-14); only its map stays set in. Its
+/// content is clipped to it, as a pane's is.
+public struct GlassFlushPane<Content: View>: View {
+    private let content: Content
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
+            // What a pane is to what it holds.
+            .environment(\.glassGround, .pane)
+            .environment(\.glassPaneIsContent, false)
     }
 }
 
@@ -54,7 +80,8 @@ public enum GlassPaneInsets {
     }
 }
 
-/// Popover tier: the menu-bar panel, floating menus.
+/// What a system `.popover` holds, on the popover's own frame tinted with
+/// the popover fill (`glassPopoverSurface`).
 ///
 /// One container for VoiceOver. Escape calls `onDismiss`; whoever presents
 /// the popover closes it there and puts focus back on the control that
@@ -71,7 +98,7 @@ public struct GlassPopover<Content: View>: View {
     public var body: some View {
         content
             .padding(GlassTokens.Space.s5)
-            .glassSurface(.popover, floating: true)
+            .glassPopoverSurface()
             .focusSection()
             .onExitCommand { onDismiss?() }
             .accessibilityElement(children: .contain)
@@ -127,7 +154,7 @@ public struct GlassMenu<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(5)
             .frame(minWidth: 220, alignment: .leading)
-            .glassSurface(.menu, floating: true)
+            .glassPopoverSurface(.menu)
             .focusSection()
             .onExitCommand { onDismiss?() }
             .accessibilityElement(children: .contain)

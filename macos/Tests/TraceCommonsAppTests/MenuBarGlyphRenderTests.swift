@@ -347,18 +347,37 @@ final class MenuBarGlyphRenderTests: XCTestCase {
                             condition: condition, badge: badge, mark: mark, graph: false,
                             scheme: scheme, scale: scale, outset: 8)
                         XCTAssertEqual(alphaSum(tight), alphaSum(roomy), accuracy: 0.5, "clipped slot: \(label)")
-                        // Every slot, including the ready halo, leaves the
-                        // mark's pixels intact and a clear point after it.
+                        // A count or the attention mark sits over the
+                        // mark's lower right corner, cut 1pt round (Ron,
+                        // 2026-12-14): the mark stays whole up to that cut,
+                        // and the halo's reach past it. Anything else in
+                        // the slot (the news dot, nothing) leaves the whole
+                        // mark intact and a clear point after it.
+                        let overMark = GlassMenuBarStrip.badgeOverlapsMark(
+                            graph: false, badge: badge, condition: condition)
+                        let halo = GlassMenuBarStrip.shownMark(mark, badge: badge, condition: condition) == .ready
+                        let intact = overMark
+                            ? GlassMenuBarStrip.markSize - GlassMenuBarStrip.badgeOverMark - GlassMenuBarStrip.badgeRing
+                                - (halo ? GlassMenuBarStrip.haloReach : 0)
+                            : GlassMenuBarStrip.markSize
                         var logoDifference: CGFloat = 0
                         var gapInk: CGFloat = 0
+                        var cornerChange: CGFloat = 0
                         for y in 0..<tight.pixelsHigh {
-                            for x in 0..<Int(14 * scale) {
+                            for x in 0..<Int(intact * scale) {
                                 logoDifference += abs(alpha(tight, x: x, y: y) - alpha(logo, x: x, y: y))
+                            }
+                            for x in Int(intact * scale)..<Int(14 * scale) {
+                                cornerChange += abs(alpha(tight, x: x, y: y) - alpha(logo, x: x, y: y))
                             }
                             gapInk += alpha(tight, x: Int(15 * scale), y: y)
                         }
                         XCTAssertEqual(logoDifference, 0, accuracy: 0.01, "slot covers the mark: \(label)")
-                        XCTAssertEqual(gapInk, 0, accuracy: 0.01, "slot closes the mark's gap: \(label)")
+                        if overMark {
+                            XCTAssertGreaterThan(cornerChange, 0, "the badge is not over the mark's corner: \(label)")
+                        } else {
+                            XCTAssertEqual(gapInk, 0, accuracy: 0.01, "slot closes the mark's gap: \(label)")
+                        }
                         let graphed = try stripBitmap(
                             condition: condition, badge: badge, mark: mark, graph: true, scheme: scheme, scale: scale)
                         // Six pairs of 1pt bars, five 1pt gaps, and the
@@ -369,8 +388,17 @@ final class MenuBarGlyphRenderTests: XCTestCase {
                             || condition == .attention || condition == .unavailable
                             || (mark == .news && condition == .live && (badge ?? 0) == 0)
                         let barless = condition == .unavailable || condition == .loading
-                        XCTAssertEqual(
-                            graphed.pixelsWide - tight.pixelsWide, barless ? 0 : Int((hasSlot ? 19 : 21) * scale), label)
+                        if overMark && !barless {
+                            // Over the mark the slot steps back by half the
+                            // badge rather than out by the 2pt gap; beside
+                            // the bars a halo still sets it out.
+                            let expected = (21 + GlassMenuBarStrip.badgeOverMark
+                                + (halo ? GlassMenuBarStrip.haloReach : 0)) * scale
+                            XCTAssertEqual(CGFloat(graphed.pixelsWide - tight.pixelsWide), expected, accuracy: 1, label)
+                        } else {
+                            XCTAssertEqual(
+                                graphed.pixelsWide - tight.pixelsWide, barless ? 0 : Int((hasSlot ? 19 : 21) * scale), label)
+                        }
                     }
                 }
             }
@@ -379,16 +407,26 @@ final class MenuBarGlyphRenderTests: XCTestCase {
 
     /// Transparent pixels surrounded by opaque ink cannot be the capsule's
     /// rounded corners or the empty space around it: they are its figure.
+    @MainActor
     private func assertCutOutFigure(
         _ rep: NSBitmapImageRep, graph: Bool, scheme: ColorScheme, scale: CGFloat,
         file: StaticString = #filePath, line: UInt = #line
     ) throws {
-        let start = Int((graph ? 35 : 16) * scale)
+        // With no graph the badge starts half its side back over the mark
+        // (Ron, 2026-12-14); only its own rows are read there, so the cut
+        // round it, between the mark and the badge, is not taken for its
+        // figure.
+        let start = graph ? Int(35 * scale)
+            : Int(((GlassMenuBarStrip.markSize - GlassMenuBarStrip.badgeOverMark) * scale).rounded(.up))
         let end = rep.pixelsWide - Int((3.5 * scale).rounded(.up))
+        let badgeTop = GlassMenuBarStrip.height - GlassMenuBarStrip.badgeLift - GlassMenuBarStrip.badgeSize
+        let rows = graph ? 0..<rep.pixelsHigh
+            : Int(((badgeTop + GlassMenuBarStrip.badgeRing) * scale).rounded(.up))
+                ..< Int(((GlassMenuBarStrip.height - GlassMenuBarStrip.badgeLift - GlassMenuBarStrip.badgeRing) * scale))
         let ink: CGFloat = scheme == .dark ? 1 : 0
         var opaque = 0
         var holes = 0
-        for y in 0..<rep.pixelsHigh {
+        for y in rows {
             for x in start..<end {
                 let colour = try XCTUnwrap(rep.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB), file: file, line: line)
                 if colour.alphaComponent > 0.95 {
