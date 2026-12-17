@@ -96,7 +96,12 @@ struct GatewayInstallControl: View {
 
     var body: some View {
         switch model.state {
-        case .idle, .installed:
+        case .installed:
+            // Installed: the card opens it, whether or not it opened itself.
+            Button(AppsManagerWords.actionOpen) { _ = NearAISuite.open(.gateway) }
+                .buttonStyle(GlassButtonStyle(.glass))
+                .accessibilityLabel("\(AppsManagerWords.actionOpen) \(AppsManagerWords.gatewayName)")
+        case .idle:
             Button(AppsManagerWords.actionInstall) { model.start() }
                 .buttonStyle(GlassButtonStyle(.glass))
                 .accessibilityLabel("\(AppsManagerWords.actionInstall) \(AppsManagerWords.gatewayName)")

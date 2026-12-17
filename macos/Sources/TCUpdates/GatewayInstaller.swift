@@ -109,7 +109,10 @@ public enum CodeCheck {
         guard SecRequirementCreateWithString(requirement as CFString, [], &req) == errSecSuccess, let req else {
             throw failure
         }
-        var flags = SecCSFlags(rawValue: kSecCSStrictValidate)
+        // Revocation is checked online, as Gatekeeper would for a browser
+        // download: the installed copy carries no quarantine, so this is
+        // the only place a revoked ticket or certificate can be caught.
+        var flags: SecCSFlags = [SecCSFlags(rawValue: kSecCSStrictValidate), .enforceRevocationChecks]
         if nested {
             flags.insert(SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSCheckNestedCode))
         }
@@ -222,10 +225,11 @@ public struct GatewayInstaller: Sendable {
         do {
             try ditto(app, partial)
             try CodeCheck.verify(partial, requirement: requirement, nested: true, failure: .signature)
-            // Rename, not replace: fails rather than overwrite if something
-            // appeared at the destination meanwhile.
-            guard rename(partial.path, destination.path) == 0, fm.fileExists(atPath: destination.path) else {
-                throw GatewayInstallFailure.copy
+            // Exclusive rename: fails rather than replace anything that
+            // appeared there meanwhile, an empty folder included (plain
+            // rename(2) would replace an empty directory).
+            guard renamex_np(partial.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw errno == EEXIST ? GatewayInstallFailure.exists : GatewayInstallFailure.copy
             }
         } catch {
             try? fm.removeItem(at: partial)
@@ -304,8 +308,16 @@ public enum GatewayDownload {
             self.progress = progress
         }
 
+        private var outcome: Result<Void, Error>?
+
+        /// Resumes at once if the task already ended (a cancel can end it
+        /// before it is resumed); otherwise when it ends.
         func start(_ continuation: CheckedContinuation<Void, Error>) {
-            lock.withLock { self.continuation = continuation }
+            let ended = lock.withLock { () -> Result<Void, Error>? in
+                if outcome == nil { self.continuation = continuation }
+                return outcome
+            }
+            if let ended { continuation.resume(with: ended) }
         }
 
         private func note(_ failure: GatewayInstallFailure) {
@@ -358,19 +370,23 @@ public enum GatewayDownload {
         }
 
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-            let (continuation, failure) = lock.withLock { () -> (CheckedContinuation<Void, Error>?, GatewayInstallFailure?) in
-                defer { self.continuation = nil }
-                return (self.continuation, self.failure)
-            }
+            let failure = lock.withLock { self.failure }
+            let result: Result<Void, Error>
             if let failure {
-                continuation?.resume(throwing: failure)
+                result = .failure(failure)
             } else if let error = error as? URLError, error.code == .cancelled {
-                continuation?.resume(throwing: GatewayInstallFailure.cancelled)
+                result = .failure(GatewayInstallFailure.cancelled)
             } else if error != nil || !FileManager.default.fileExists(atPath: destination.path) {
-                continuation?.resume(throwing: GatewayInstallFailure.downloadHTTP)
+                result = .failure(GatewayInstallFailure.downloadHTTP)
             } else {
-                continuation?.resume()
+                result = .success(())
             }
+            let continuation = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+                outcome = result
+                defer { self.continuation = nil }
+                return self.continuation
+            }
+            continuation?.resume(with: result)
         }
     }
 }

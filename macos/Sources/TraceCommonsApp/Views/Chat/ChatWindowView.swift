@@ -141,10 +141,10 @@ struct ChatWindowView: View {
         ) {
             ChatSettingsDialog(store: store, onClose: { navigation.settingsRequest = nil })
         }
-        .glassModalHost()
-        .environment(\.glassModalCloseLabel, MonitorWords.table?.close ?? "")
+        // The one-time Gateway offer, in the window's modal stack beside
+        // Settings, and never over it or the terms sheet.
         .glassModal(isPresented: Binding(
-            get: { offersGateway && !model.termsSheetOpen },
+            get: { offersGateway && !model.termsSheetOpen && navigation.settingsRequest == nil },
             set: { if !$0 { closeGatewayOffer() } })
         ) {
             GlassModal(
@@ -158,6 +158,8 @@ struct ChatWindowView: View {
                 GatewayOfferBody()
             }
         }
+        .glassModalHost()
+        .environment(\.glassModalCloseLabel, MonitorWords.table?.close ?? "")
         .onChange(of: gatewayInstall.state) { _, state in
             if state == .installed { closeGatewayOffer() }
         }

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import XCTest
 @testable import TCUpdates
 
@@ -59,6 +60,16 @@ final class GatewayInstallerTests: XCTestCase {
         XCTAssertEqual(
             GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell"),
             developerID + " and identifier \"ai.tracecommons.shell\"")
+        // They parse: a malformed requirement would make every negative
+        // test above pass while refusing the real release too.
+        for requirement in [
+            GatewayInstallPolicy.imageRequirement,
+            GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell"),
+        ] {
+            var parsed: SecRequirement?
+            XCTAssertEqual(SecRequirementCreateWithString(requirement as CFString, [], &parsed), errSecSuccess)
+            XCTAssertNotNil(parsed)
+        }
     }
 
     func testRedirectsMustBeHTTPS() {

@@ -145,10 +145,14 @@ turns to Open on Chat's next activation, as today), failed.
 
 Quarantine: the copy is made without the quarantine attribute, so macOS
 does not ask "downloaded from the Internet?" on first open. Steps 2 and 4
-already require the Developer ID and the notarization ticket Gatekeeper
-would check
-(Claude's call; to keep the macOS prompt instead, set
-`com.apple.quarantine` on the copy).
+require the Developer ID and the notarization ticket, and both checks
+enforce revocation online (`kSecCSEnforceRevocationChecks`), which is the
+check Gatekeeper's first-launch assessment would otherwise add: a revoked
+ticket or certificate refuses the install (Claude's call; to keep the
+macOS prompt instead, set `com.apple.quarantine` on the copy). The
+partial copy is re-checked against the requirement, not against the code
+hash of the app checked on the image; only a process running as the same
+user could swap it between the two.
 
 ### Builds that are not production
 
