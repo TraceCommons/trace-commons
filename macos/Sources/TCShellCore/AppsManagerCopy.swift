@@ -39,6 +39,17 @@ public struct AppsManagerCopy: Decodable, Equatable, Sendable {
     public let explore: String
     /// The Private AI tab's card that opens the Chat app (Ron, 2026-12-14).
     public let openChatApp: String
+    /// The Chat app's offer and install flow for the Gateway (Zaki, 2026-12-16).
+    public let gatewayOfferTitle: String
+    public let gatewayOfferNotNow: String
+    public let gatewayDownloading: String
+    public let gatewayChecking: String
+    public let gatewayInstalling: String
+    public let gatewayHomebrewLine: String
+    public let gatewayHomebrewCopy: String
+    public let gatewayInstallFailed: String
+    public let gatewayInstallCancel: String
+    public let gatewayDownloadInBrowser: String
     public let partners: [Partner]
 
     /// Nil for JSON that does not decode, so the launcher reads as wordless
