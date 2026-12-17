@@ -34,6 +34,21 @@ TC_CHANNEL_KEYS=(
   TC_CLI_CARGO_FEATURES
 )
 
+# The standalone NEAR AI Chat app's release values (owner, 2026-12-15).
+# Optional: a channel that ships Chat sets every one of them, a channel that
+# does not (staging today) sets none, and one set without the rest is
+# refused. Chat's bundle id is not among them: the app finds Chat at the
+# Gateway's id plus ".chat" (`NearAISuite.identifier(for:)`), so
+# load_channel derives TC_CHAT_BUNDLE_ID rather than reading it.
+TC_CHANNEL_CHAT_KEYS=(
+  TC_CHAT_BUNDLE_NAME
+  TC_CHAT_DMG_VOLUME_NAME
+  TC_CHAT_SPARKLE_FEED_URL
+  TC_CHAT_ENTITLEMENTS
+  TC_CHAT_PROFILE
+  TC_CHAT_PROFILE_VAR
+)
+
 load_channel() {
   local channels_dir
   channels_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/../channels" && pwd)"
@@ -54,7 +69,7 @@ load_channel() {
   fi
 
   local key line value seen=" "
-  for key in "${TC_CHANNEL_KEYS[@]}"; do
+  for key in "${TC_CHANNEL_KEYS[@]}" "${TC_CHANNEL_CHAT_KEYS[@]}" TC_CHAT_BUNDLE_ID TC_CHANNEL_HAS_CHAT; do
     unset "$key"
   done
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -65,7 +80,7 @@ load_channel() {
     fi
     key="${BASH_REMATCH[1]}"
     value="${BASH_REMATCH[2]}"
-    if [[ " ${TC_CHANNEL_KEYS[*]} " != *" $key "* ]]; then
+    if [[ " ${TC_CHANNEL_KEYS[*]} ${TC_CHANNEL_CHAT_KEYS[*]} " != *" $key "* ]]; then
       echo "refusing: $TC_CHANNEL channel file sets unknown key $key" >&2
       return 1
     fi
@@ -105,8 +120,41 @@ load_channel() {
     echo "refusing: $TC_CHANNEL channel file's TC_DMG_VOLUME_NAME must be letters, digits, dots and spaces" >&2
     return 1
   fi
+  # Chat: all of its keys or none of them.
+  local chat_set=0
+  for key in "${TC_CHANNEL_CHAT_KEYS[@]}"; do
+    [[ "$seen" == *" $key "* ]] && chat_set=$((chat_set + 1))
+  done
+  local name_keys=(TC_SPARKLE_KEY_VAR TC_PROFILE_VAR)
+  if ((chat_set == 0)); then
+    TC_CHANNEL_HAS_CHAT=0
+  elif ((chat_set == ${#TC_CHANNEL_CHAT_KEYS[@]})); then
+    for key in "${TC_CHANNEL_CHAT_KEYS[@]}"; do
+      if [[ -z "${!key}" ]]; then
+        echo "refusing: $TC_CHANNEL channel file leaves $key empty" >&2
+        return 1
+      fi
+    done
+    # The Chat bundle's file name and its DMG's volume name.
+    for key in TC_CHAT_BUNDLE_NAME TC_CHAT_DMG_VOLUME_NAME; do
+      if [[ ! "${!key}" =~ ^[A-Za-z0-9][A-Za-z0-9.\ ]*$ ]]; then
+        echo "refusing: $TC_CHANNEL channel file's $key must be letters, digits, dots and spaces" >&2
+        return 1
+      fi
+    done
+    if [[ "$TC_CHAT_BUNDLE_NAME" == "$TC_BUNDLE_NAME" ]]; then
+      echo "refusing: $TC_CHANNEL channel file names Chat's bundle as the Gateway's" >&2
+      return 1
+    fi
+    name_keys+=(TC_CHAT_PROFILE_VAR)
+    TC_CHAT_BUNDLE_ID="$TC_BUNDLE_ID.chat"
+    TC_CHANNEL_HAS_CHAT=1
+  else
+    echo "refusing: $TC_CHANNEL channel file sets some of the Chat keys but not all: ${TC_CHANNEL_CHAT_KEYS[*]}" >&2
+    return 1
+  fi
   # Variable names, used with ${!name}: refuse anything that is not one.
-  for key in TC_SPARKLE_KEY_VAR TC_PROFILE_VAR; do
+  for key in "${name_keys[@]}"; do
     if [[ ! "${!key}" =~ ^[A-Z][A-Z0-9_]*$ ]]; then
       echo "refusing: $TC_CHANNEL channel file's $key is not a variable name" >&2
       return 1
@@ -119,6 +167,9 @@ load_channel() {
   # Testing shares staging identity, but never moves the staging update feed.
   if [[ "$TC_FEATURE_PROFILE" == testing ]]; then
     TC_SPARKLE_FEED_URL="${TC_SPARKLE_FEED_URL%/appcast.xml}/testing/appcast.xml"
+    if ((TC_CHANNEL_HAS_CHAT)); then
+      TC_CHAT_SPARKLE_FEED_URL="${TC_CHAT_SPARKLE_FEED_URL%/appcast-chat.xml}/testing/appcast-chat.xml"
+    fi
   fi
   export TC_FEATURE_PROFILE
 }

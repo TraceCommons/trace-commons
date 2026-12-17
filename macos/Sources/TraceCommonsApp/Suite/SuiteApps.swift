@@ -30,8 +30,16 @@ enum SuiteBootstrap {
             open(destination)
         }
         appDelegate.model = model
-        navigation.registerServiceStart { model.start() }
-        navigation.activateServicesIfNeeded { model.start() }
+        // The service start, as the Gateway's `startServices` has it: the
+        // core, then update checks. A released Chat has its own appcast
+        // (owner, 2026-12-15); UpdateController decides whether Sparkle runs
+        // at all, and under a Homebrew install it does not.
+        let startServices = {
+            model.start()
+            UpdateController.shared.start()
+        }
+        navigation.registerServiceStart(startServices)
+        navigation.activateServicesIfNeeded(startServices)
         NearAISuite.followCoreHost(model)
         if AppRole.current == .appsManager {
             // The menu-bar item and the edge rail are the Apps Manager's
@@ -57,6 +65,10 @@ enum SuiteBootstrap {
                 model.refreshCredentialOnActivation()
             }
         }
+        // The release job launches the signed Chat to prove it reaches the
+        // credential store (`verify-macos-entitlements.sh`), as it does the
+        // Gateway; this is the hook that answers it.
+        SelfTest.runIfRequested(model: model)
         // The Gateway's capture hook: pins one appearance for a review run.
         switch ProcessInfo.processInfo.environment["TRACE_COMMONS_APPEARANCE"] {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)

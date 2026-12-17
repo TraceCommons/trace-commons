@@ -66,6 +66,11 @@ The macOS app and CLI are distributed via a Homebrew tap:
   1.0.2 published `Near.ai-<version>.dmg`, and earlier ones
   `TraceCommons-<version>.dmg` holding `TraceCommons.app`; the cask's `url`
   and `app` stanzas name the current files.
+- `Casks/near-ai-chat.rb` installs the notarized `NEAR AI Chat.app` from
+  `NEAR-AI-Chat-<version>.dmg` (volume `NEAR AI Chat`) on the same
+  `app-v<version>` release, from 1.0.41. Chat is the Gateway's executable in
+  a bundle of its own (`ai.tracecommons.shell.chat`), so the cask
+  `depends_on cask: "trace-commons"` and the two are bumped together.
 - `Formula/trace-commons-contributor.rb` installs the signed CLI from the
   zips published as `trace-commons-contributor-<target>.zip` on releases
   tagged `contributor-v<version>`, for both `aarch64-apple-darwin` and
@@ -125,8 +130,30 @@ Both `release-apps.yml` and `release-contributor.yml` end in a `publish`
 job (gated to `github.event_name == 'push'` -- a `workflow_dispatch` run
 never cuts a Release) that downloads the platform artifacts and creates a GitHub
 Release with `gh release create`, tagged from the pushed tag. In
-`release-apps.yml`, `publish-updates` then writes `updates/latest.json` and
-the Sparkle appcast.
+`release-apps.yml`, `publish-updates` then writes `updates/latest.json`, the
+Gateway's Sparkle appcast (`updates/appcast.xml`) and NEAR AI Chat's
+(`updates/appcast-chat.xml`), both signed with the same Sparkle key.
+
+### NEAR AI Chat's signing
+
+The macOS job builds Chat with `TC_RELEASE_CHAT=1`: `make-release-dmg.sh`
+rewrites the built Gateway bundle as Chat (`macos/scripts/chat-bundle.sh`)
+before signing either, then signs Chat with
+`macos/entitlements-chat.plist` and
+`macos/TraceCommons-Chat-DeveloperID.provisionprofile`. That profile is for
+the App ID `KXSWJN7WY8.ai.tracecommons.shell.chat` and must grant the
+keychain group `KXSWJN7WY8.*`: Chat asks for the Gateway's group
+(`KXSWJN7WY8.ai.tracecommons.shell`) so the two share credentials, and a
+bundle whose profile does not grant what it asks for is killed at exec. The
+script refuses before building when the profile is not in the repository,
+and the job launches the signed Chat the same way it launches the Gateway
+(`verify-macos-entitlements.sh`).
+
+Chat is built in the same job as the Gateway, deliberately: since #2400 the
+Gateway has no chat window, so a release without Chat would take chat away
+from everyone on it. Any Chat failure (its profile missing or within 180
+days of expiry, its notarization, its launch check) therefore fails the
+Gateway's release too.
 
 No workflow touches `TraceCommons/homebrew-tap`. The cask and formula bumps
 used to run inside `publish` on a cross-repository token,
@@ -135,8 +162,8 @@ publish jobs failed after their assets were out, and that skipped the update
 feed behind them. The tap is bumped by hand now, with your own `gh` login,
 after both tag runs have succeeded:
 
-1. Download the release assets: `Gateway-<version>.dmg` from
-   `app-v<version>`, and `trace-commons-contributor-aarch64-apple-darwin.zip`
+1. Download the release assets: `Gateway-<version>.dmg` and
+   `NEAR-AI-Chat-<version>.dmg` from `app-v<version>`, and `trace-commons-contributor-aarch64-apple-darwin.zip`
    and `trace-commons-contributor-x86_64-apple-darwin.zip` from
    `contributor-v<version>`, each with its `.sha256`.
 2. Hash each file (`shasum -a 256 <file>`) and check the hash matches the
@@ -147,6 +174,9 @@ after both tag runs have succeeded:
      first bump of a release named `Gateway-<version>.dmg` must also change
      the `url` from `Near.ai-#{version}.dmg` to `Gateway-#{version}.dmg`;
      the `app` stanza stays `Near.ai.app`.
+   - `Casks/near-ai-chat.rb`: set `version` and the Chat DMG's `sha256`.
+     Bump it in the same release as `trace-commons.rb`: the two apps share
+     one core, so a Chat left a version behind the Gateway drifts from it.
    - `Formula/trace-commons-contributor.rb`: set `version`, the `on_arm`
      `sha256` to the `aarch64-apple-darwin` zip's hash, and the `on_intel`
      `sha256` to the `x86_64-apple-darwin` zip's hash. Getting these

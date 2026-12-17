@@ -380,7 +380,9 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    timeout-minutes: 60
+    # Two DMGs are notarized one after the other (the Gateway, then Chat),
+    # each allowed 20 minutes by make-release-dmg.sh.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -420,6 +422,10 @@ jobs:
           MACOS_NOTARY_ASC_KEY_ID: ${{ secrets.MACOS_NOTARY_ASC_KEY_ID }}
           MACOS_NOTARY_ASC_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ASC_ISSUER_ID }}
           TC_SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          # The standalone NEAR AI Chat app ships beside the Gateway, in a DMG
+          # of its own (owner, 2026-12-15). The script refuses before building
+          # if Chat's provisioning profile is not in the repository.
+          TC_RELEASE_CHAT: "1"
         run: |
           ./macos/scripts/make-release-dmg.sh "$SHORT_VERSION" "$BUILD_VERSION"
 
@@ -429,14 +435,20 @@ jobs:
       # line; this checks the bytes that ship, the FFI dylib and the bundled
       # CLI included, and fails the release if any of it is there.
       - name: No staging pin verifier in the shipped bundle
-        run: ./scripts/ci/assert-no-staging-markers.sh check macos/.build/Near.ai.app
+        run: |
+          set -euo pipefail
+          ./scripts/ci/assert-no-staging-markers.sh check macos/.build/Near.ai.app
+          ./scripts/ci/assert-no-staging-markers.sh check "macos/.build/NEAR AI Chat.app"
 
       # The signed app is launched here, not merely inspected. An app carrying
       # the keychain entitlement without its provisioning profile is killed by
       # the kernel at exec, and nothing else in this pipeline would notice: the
       # DMG builds, signs, notarizes and staples exactly as it should.
       - name: Verify entitlements and reach the credential store
-        run: ./scripts/ci/verify-macos-entitlements.sh macos/.build/Near.ai.app
+        run: |
+          set -euo pipefail
+          ./scripts/ci/verify-macos-entitlements.sh macos/.build/Near.ai.app
+          ./scripts/ci/verify-macos-entitlements.sh "macos/.build/NEAR AI Chat.app"
 
       - name: Verify the Gateway 1.0.11+ feature restrictions in the signed app
         if: contains(fromJSON('["1.0.11", "1.0.12", "1.0.13", "1.0.14", "1.0.15", "1.0.16", "1.0.17", "1.0.18", "1.0.19", "1.0.20", "1.0.21"]'), needs.version.outputs.short)
@@ -467,11 +479,14 @@ jobs:
           mkdir -p dist
           OUT="Gateway-${SHORT_VERSION}.dmg"
           cp macos/.build/Near.ai.dmg "dist/$OUT"
-          # The DMG is signed, notarized and stapled by this point, so this
-          # checksum already covers the final bytes -- unlike the Windows and
+          CHAT_OUT="NEAR-AI-Chat-${SHORT_VERSION}.dmg"
+          cp "macos/.build/NEAR AI Chat.dmg" "dist/$CHAT_OUT"
+          # The DMGs are signed, notarized and stapled by this point, so these
+          # checksums already cover the final bytes -- unlike the Windows and
           # CLI paths, where signing happens after packaging and the checksum
           # must be recomputed.
           ( cd dist && shasum -a 256 "$OUT" > "$OUT.sha256" )
+          ( cd dist && shasum -a 256 "$CHAT_OUT" > "$CHAT_OUT.sha256" )
 
       # After signing and stapling, so the provenance covers the bytes a
       # contributor actually downloads.
@@ -1812,6 +1827,19 @@ jobs:
             --ed-key-file "$RUNNER_TEMP/sparkle-ed-key" \
             --out dist/updates/appcast.xml
           cat dist/updates/appcast.xml
+          # NEAR AI Chat's own feed (macos/channels/production.env,
+          # TC_CHAT_SPARKLE_FEED_URL), signed with the same key: Chat's
+          # bundle carries the Gateway's SUPublicEDKey.
+          ./scripts/updates/generate-appcast.sh \
+            --short-version "$V" \
+            --build-version "$BUILD_VERSION" \
+            --dmg-url "https://github.com/$REPO/releases/download/app-v$V/NEAR-AI-Chat-$V.dmg" \
+            --dmg-path "dist/macos-dmg/NEAR-AI-Chat-$V.dmg" \
+            --sign-update "$SIGN_UPDATE" \
+            --ed-key-file "$RUNNER_TEMP/sparkle-ed-key" \
+            --title "NEAR AI Chat" \
+            --out dist/updates/appcast-chat.xml
+          cat dist/updates/appcast-chat.xml
 
       - name: Publish to the bucket
         env:
@@ -1830,4 +1858,8 @@ jobs:
           if [ -f dist/updates/appcast.xml ]; then
             gcloud storage cp --cache-control="public, max-age=300" \
               dist/updates/appcast.xml "gs://$BUCKET/updates/"
+          fi
+          if [ -f dist/updates/appcast-chat.xml ]; then
+            gcloud storage cp --cache-control="public, max-age=300" \
+              dist/updates/appcast-chat.xml "gs://$BUCKET/updates/"
           fi
