@@ -30,9 +30,30 @@ public struct HomebrewInstallState: Equatable, Sendable {
 /// a dev build or a DMG copy running beside it is not Homebrew's to update.
 public enum HomebrewDetector {
     /// The production channel's bundle identifier (macos/channels/production.env).
-    /// The cask installs only the production app, so no other identifier,
+    /// The casks install only production apps, so no other identifier,
     /// the staging one included, can be Homebrew-managed.
     public static let productionBundleIdentifier = "ai.tracecommons.shell"
+
+    /// The production NEAR AI Chat app: the Gateway's identifier plus
+    /// ".chat" (`NearAISuite.identifier(for:)`), installed by a cask of its
+    /// own.
+    public static let chatBundleIdentifier = productionBundleIdentifier + ".chat"
+
+    /// Matches the cask names in the tap. Changing one without the other
+    /// silently turns every Homebrew install of that app back into a
+    /// self-updating one.
+    public static let caskName = "trace-commons"
+    public static let chatCaskName = "near-ai-chat"
+
+    /// The cask that installs the app with this identifier, if any does.
+    /// Each app is Homebrew's only under its own cask.
+    static func caskName(for identifier: String?) -> String? {
+        switch identifier {
+        case productionBundleIdentifier: caskName
+        case chatBundleIdentifier: chatCaskName
+        default: nil
+        }
+    }
 
     /// Where Homebrew puts cask apps unless the user passed `--appdir`.
     public static let defaultAppDirectories = ["/Applications"]
@@ -57,10 +78,10 @@ public enum HomebrewDetector {
         }
     }
 
-    /// True when `running` is the production app sitting at the cask's
+    /// True when `running` is a production app sitting at its cask's
     /// target: `<appdir>/<its own name>.app`, symlinks resolved.
     static func isCaskCopy(_ running: RunningBundle) -> Bool {
-        guard running.identifier == productionBundleIdentifier else { return false }
+        guard caskName(for: running.identifier) != nil else { return false }
         let bundleURL = URL(fileURLWithPath: running.path)
         let name = bundleURL.lastPathComponent
         // Resolve the parent directories, which exist; the leaf may be a
@@ -76,10 +97,6 @@ public enum HomebrewDetector {
         return String(cString: resolved)
     }
 
-    /// Matches the cask name in the tap. Changing one without the other
-    /// silently turns every Homebrew install back into a self-updating one.
-    public static let caskName = "trace-commons"
-
     /// Apple silicon first, then the Intel prefix. Both are checked because
     /// a Rosetta or migrated install can sit under either.
     public static let defaultPrefixes = ["/opt/homebrew", "/usr/local"]
@@ -89,6 +106,7 @@ public enum HomebrewDetector {
         running: RunningBundle = .current(),
         fileManager: FileManager = .default
     ) -> HomebrewInstallState {
+        let caskName = caskName(for: running.identifier) ?? caskName
         guard isCaskCopy(running) else {
             return HomebrewInstallState(isManaged: false, caskName: caskName, caskroomPath: nil)
         }

@@ -100,6 +100,30 @@ final class HomebrewDetectorTests: XCTestCase {
         XCTAssertNil(state.caskroomPath)
     }
 
+    /// NEAR AI Chat has a cask of its own (`near-ai-chat`). Each app is
+    /// Homebrew's only under its own cask: a Chat whose Sparkle ran under
+    /// `brew` would be replaced behind Homebrew's back, and the Gateway's
+    /// cask does not install Chat.
+    func testEachAppIsManagedOnlyByItsOwnCask() throws {
+        let chat = "ai.tracecommons.shell.chat"
+        let cases: [(id: String, casks: [String], managed: Bool, cask: String)] = [
+            (chat, ["near-ai-chat"], true, "near-ai-chat"),
+            (chat, ["trace-commons"], false, "near-ai-chat"),
+            (production, ["near-ai-chat"], false, "trace-commons"),
+            (production, ["trace-commons", "near-ai-chat"], true, "trace-commons"),
+        ]
+        for (index, test) in cases.enumerated() {
+            let prefix = "case\(index)/opt/homebrew"
+            for cask in test.casks { try makeCaskroom(prefix: prefix, cask: cask) }
+            let state = HomebrewDetector.detect(
+                prefixes: prefixPaths([prefix]), running: caskCopy(id: test.id)
+            )
+            XCTAssertEqual(state.isManaged, test.managed, "\(test.id) with \(test.casks)")
+            XCTAssertEqual(state.caskName, test.cask, "\(test.id) with \(test.casks)")
+            XCTAssertEqual(state.upgradeCommand, "brew upgrade --cask \(test.cask)")
+        }
+    }
+
     func testAProductionCopyOutsideTheCaskAppDirectoryIsNotManaged() throws {
         try makeCaskroom(prefix: "opt/homebrew", cask: "trace-commons")
         let elsewhere = HomebrewDetector.RunningBundle(

@@ -77,4 +77,16 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertEqual(AppRole.current, .gateway)
         XCTAssertFalse(EdgeRailPeek.shown.contains(.chat))
     }
+    /// The released NEAR AI Chat app starts the same two launch hooks the
+    /// Gateway's does (owner, 2026-12-15). Without the self-test, the release
+    /// job's launch of the signed Chat (`verify-macos-entitlements.sh`) waits
+    /// 30 seconds for a report that never comes; without the updater, Chat's
+    /// own appcast is never read and a DMG install never updates.
+    func test_theSuiteBootstrapStartsTheUpdaterAndTheSelfTest() throws {
+        let source = try MonitorNavigationTests.text("Suite/SuiteApps.swift")
+        let start = try XCTUnwrap(source.range(of: "enum SuiteBootstrap"))
+        let bootstrap = String(source[start.lowerBound...].prefix(4000))
+        XCTAssertTrue(bootstrap.contains("UpdateController.shared.start()"))
+        XCTAssertTrue(bootstrap.contains("SelfTest.runIfRequested(model: model)"))
+    }
 }

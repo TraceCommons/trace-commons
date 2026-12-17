@@ -1163,8 +1163,11 @@ fn the_release_dmg_is_named_gateway() {
         "the production DMG's volume is named Gateway"
     );
     let dmg = read("macos/scripts/make-release-dmg.sh");
+    // package_app names each DMG's volume from its third argument; the
+    // Gateway's call passes TC_DMG_VOLUME_NAME.
     assert!(
-        dmg.contains("-volname \"$TC_DMG_VOLUME_NAME\""),
+        dmg.contains("-volname \"$VOLUME\"")
+            && dmg.contains("package_app \"$APP\" \"$DMG\" \"$TC_DMG_VOLUME_NAME\""),
         "make-release-dmg.sh must name the volume from TC_DMG_VOLUME_NAME"
     );
 }

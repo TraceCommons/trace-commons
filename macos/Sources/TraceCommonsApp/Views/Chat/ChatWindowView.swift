@@ -34,6 +34,9 @@ struct ChatWindowView: View {
     /// A question the menu-bar panel handed over (`ChatHandoff`), held until
     /// the chat can send it.
     @State private var handedPrompt: String?
+    /// The one-time offer to install the Gateway (`GatewayOffer`).
+    @State private var offersGateway = false
+    @State private var gatewayInstall = GatewayInstallModel.shared
 
     #if DEBUG
     /// Snapshot hook for deterministic capture renders (`DebugScreenshot`).
@@ -138,8 +141,28 @@ struct ChatWindowView: View {
         ) {
             ChatSettingsDialog(store: store, onClose: { navigation.settingsRequest = nil })
         }
+        // The one-time Gateway offer, in the window's modal stack beside
+        // Settings, and never over it or the terms sheet.
+        .glassModal(isPresented: Binding(
+            get: { offersGateway && !model.termsSheetOpen && navigation.settingsRequest == nil },
+            set: { if !$0 { closeGatewayOffer() } })
+        ) {
+            GlassModal(
+                title: AppsManagerWords.gatewayOfferTitle,
+                width: .narrow,
+                actions: gatewayInstall.isRunning
+                    ? [] : [.cancel(AppsManagerWords.gatewayOfferNotNow) { closeGatewayOffer() }],
+                busy: gatewayInstall.isRunning,
+                onCancel: { closeGatewayOffer() }
+            ) {
+                GatewayOfferBody()
+            }
+        }
         .glassModalHost()
         .environment(\.glassModalCloseLabel, MonitorWords.table?.close ?? "")
+        .onChange(of: gatewayInstall.state) { _, state in
+            if state == .installed { closeGatewayOffer() }
+        }
         .glassModal(item: $threadPendingDelete) { thread in
             GlassModal(
                 title: ChatWords.deleteConfirmTitle,
@@ -188,7 +211,13 @@ struct ChatWindowView: View {
                     showsLabel: false)
             }
         }
-        .onAppear { model.refreshAll() }
+        .onAppear {
+            model.refreshAll()
+            #if DEBUG
+            if capture != nil { return }
+            #endif
+            offersGateway = GatewayOffer.shouldOffer
+        }
         .onDisappear { store.discardTemporaryChatOnClose() }
         .onChange(of: navigation.chatRequests, initial: true) { _, _ in
             if navigation.pendingChatThreadId?.isEmpty == false { showsExplore = false }
@@ -307,6 +336,12 @@ struct ChatWindowView: View {
             onClose: { closeReceiptDrawer() },
             onVerifyAgain: { Task { await store.verifyInspectedReceiptAgain() } },
             onOpenLedger: { OpenMonitor.request(.inference) })
+    }
+
+    /// Dismissed or used: the offer never shows again (Explore's card stays).
+    private func closeGatewayOffer() {
+        offersGateway = false
+        GatewayOffer.markDone()
     }
 
     // MARK: Explore

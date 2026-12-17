@@ -36,6 +36,17 @@ enum AppsManagerWords {
     static var explore: String { table?.explore ?? "" }
     /// "Open NEAR AI Chat", the Private AI tab's card.
     static var openChatApp: String { table?.openChatApp ?? "" }
+    /// The Chat app's offer and install flow for the Gateway (Zaki, 2026-12-16).
+    static var gatewayOfferTitle: String { table?.gatewayOfferTitle ?? "" }
+    static var gatewayOfferNotNow: String { table?.gatewayOfferNotNow ?? "" }
+    static var gatewayDownloading: String { table?.gatewayDownloading ?? "" }
+    static var gatewayChecking: String { table?.gatewayChecking ?? "" }
+    static var gatewayInstalling: String { table?.gatewayInstalling ?? "" }
+    static var gatewayHomebrewLine: String { table?.gatewayHomebrewLine ?? "" }
+    static var gatewayHomebrewCopy: String { table?.gatewayHomebrewCopy ?? "" }
+    static var gatewayInstallFailed: String { table?.gatewayInstallFailed ?? "" }
+    static var gatewayInstallCancel: String { table?.gatewayInstallCancel ?? "" }
+    static var gatewayDownloadInBrowser: String { table?.gatewayDownloadInBrowser ?? "" }
 
     static func version(_ line: String) -> String { table?.version(line) ?? "" }
 }

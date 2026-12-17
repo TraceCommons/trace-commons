@@ -74,6 +74,20 @@ pub struct AppsManagerCopy {
     /// The Gateway Private AI tab's card that opens the Chat app (Ron,
     /// 2026-12-14).
     pub open_chat_app: &'static str,
+    /// The one-time offer in the Chat app on a Mac with no Gateway (Zaki,
+    /// 2026-12-16), and the words of its install flow, below.
+    pub gateway_offer_title: &'static str,
+    pub gateway_offer_not_now: &'static str,
+    pub gateway_downloading: &'static str,
+    pub gateway_checking: &'static str,
+    pub gateway_installing: &'static str,
+    /// Chat installed with Homebrew installs the Gateway the same way.
+    pub gateway_homebrew_line: &'static str,
+    pub gateway_homebrew_copy: &'static str,
+    pub gateway_install_failed: &'static str,
+    pub gateway_install_cancel: &'static str,
+    /// The fallback: today's download, in the browser.
+    pub gateway_download_in_browser: &'static str,
     /// "More apps", in the concept's order.
     pub partners: Vec<PartnerCopy>,
 }
@@ -112,6 +126,16 @@ pub fn apps_manager_copy() -> AppsManagerCopy {
         chat_placeholder: "Ask anything",
         explore: "Explore",
         open_chat_app: "Open NEAR AI Chat",
+        gateway_offer_title: "Add the Gateway",
+        gateway_offer_not_now: "Not now",
+        gateway_downloading: "Downloading the Gateway",
+        gateway_checking: "Checking the Gateway",
+        gateway_installing: "Installing the Gateway",
+        gateway_homebrew_line: "Install the Gateway with Homebrew:",
+        gateway_homebrew_copy: "Copy",
+        gateway_install_failed: "Couldn't install the Gateway.",
+        gateway_install_cancel: "Cancel",
+        gateway_download_in_browser: "Download in browser",
         partners: vec![
             PartnerCopy {
                 id: "recordless",

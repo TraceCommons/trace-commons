@@ -81,6 +81,8 @@ cd "$(dirname "$0")/.."
 PACKAGE_DIR="$PWD"
 # shellcheck source=channel.sh
 . ./scripts/channel.sh
+# shellcheck source=chat-bundle.sh
+. ./scripts/chat-bundle.sh
 load_channel
 # Every native release must embed a matching Apple-issued profile. An
 # override is explicit local input, never a download.
@@ -89,6 +91,37 @@ SIGNING_ENTITLEMENTS="$PACKAGE_DIR/$TC_ENTITLEMENTS"
 CONFIG=release
 APP="$PACKAGE_DIR/.build/$TC_BUNDLE_NAME.app"
 DMG="$PACKAGE_DIR/.build/$TC_BUNDLE_NAME.dmg"
+
+# The standalone NEAR AI Chat app (owner, 2026-12-15), built beside the
+# Gateway when TC_RELEASE_CHAT=1: release-apps.yml sets it, the staging
+# workflow does not. It is the Gateway bundle rewritten as Chat
+# (chat-bundle.sh) before either is signed, then signed with its own App ID's
+# profile and entitlements, and shipped in a DMG of its own.
+RELEASE_CHAT="${TC_RELEASE_CHAT:-0}"
+case "$RELEASE_CHAT" in
+  0 | 1) ;;
+  *) echo "refusing: TC_RELEASE_CHAT must be 0 or 1" >&2; exit 1 ;;
+esac
+if [ "$RELEASE_CHAT" = 1 ]; then
+  if [ "$TC_CHANNEL_HAS_CHAT" != 1 ]; then
+    echo "refusing: TC_RELEASE_CHAT=1, but the $TC_CHANNEL channel file sets no Chat values" >&2
+    exit 1
+  fi
+  CHAT_SIGNING_PROFILE="${!TC_CHAT_PROFILE_VAR:-$PACKAGE_DIR/$TC_CHAT_PROFILE}"
+  CHAT_SIGNING_ENTITLEMENTS="$PACKAGE_DIR/$TC_CHAT_ENTITLEMENTS"
+  CHAT_APP="$PACKAGE_DIR/.build/$TC_CHAT_BUNDLE_NAME.app"
+  CHAT_DMG="$PACKAGE_DIR/.build/$TC_CHAT_BUNDLE_NAME.dmg"
+  # Checked before the build: without its own profile the signed Chat would
+  # be killed at exec, and finding that out after a cold build wastes it.
+  for f in "$CHAT_SIGNING_PROFILE" "$CHAT_SIGNING_ENTITLEMENTS"; do
+    if [ ! -f "$f" ]; then
+      echo "refusing to build a release: $f is missing." >&2
+      echo "Chat ($TC_CHAT_BUNDLE_ID) needs a Developer ID provisioning profile" >&2
+      echo "for its own App ID that grants the Gateway's keychain access group." >&2
+      exit 1
+    fi
+  done
+fi
 
 require_env() {
   local name="$1"
@@ -118,6 +151,13 @@ TC_SKIP_ADHOC_SIGN=1 ./scripts/make-app-bundle.sh \
 # make-app-bundle.sh checked this too; checked again here, on the bundle
 # about to be signed, because a signature is what makes it shippable.
 assert_bundle_channel "$APP"
+
+if [ "$RELEASE_CHAT" = 1 ]; then
+  echo "--- deriving the Chat bundle"
+  derive_chat_bundle "$APP" "$CHAT_APP" "$TC_CHAT_BUNDLE_ID" \
+    "$TC_CHAT_BUNDLE_NAME" "$TC_CHAT_SPARKLE_FEED_URL"
+  assert_bundle_channel "$CHAT_APP"
+fi
 
 # A private scratch directory. RUNNER_TEMP exists only under GitHub Actions,
 # and the header advertises this as runnable for a one-off developer release
@@ -173,106 +213,171 @@ security set-key-partition-list -S apple-tool:,apple:,codesign: \
 # shellcheck disable=SC2086
 security list-keychains -d user -s "$KEYCHAIN" $ORIGINAL_KEYCHAINS
 
-echo "--- signing"
-# Nested code is signed before the bundle that contains it: codesign seals
-# what is inside, so signing the outer bundle first would be invalidated by
-# touching anything inner afterwards.
+
+# Signs one bundle in place: its Sparkle framework, dylibs and bundled CLI
+# first, then the bundle itself with its entitlements and the provisioning
+# profile that grants them, then the static checks on what was signed.
+#   sign_app <app> <provisioning profile> <entitlements>
+sign_app() {
+  local APP="$1" SIGNING_PROFILE="$2" SIGNING_ENTITLEMENTS="$3"
+  echo "--- signing"
+  # Nested code is signed before the bundle that contains it: codesign seals
+  # what is inside, so signing the outer bundle first would be invalidated by
+  # touching anything inner afterwards.
+  #
+  # `--deep` is deliberately absent and must stay absent. It would re-sign
+  # Sparkle's Downloader XPC service without the entitlement it ships with,
+  # which is the single most common way a Sparkle integration breaks. Sparkle's
+  # own documentation gives exactly this ordering.
+  SPARKLE_FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+  if [ ! -d "$SPARKLE_FRAMEWORK" ]; then
+    echo "refusing to build a release: Sparkle.framework is not in the bundle." >&2
+    echo "make-app-bundle.sh embeds it; a bundle without it builds, signs and" >&2
+    echo "notarizes cleanly and then crashes on launch." >&2
+    exit 1
+  fi
+
+  codesign --force --timestamp --options runtime \
+    --sign "$MACOS_SIGNING_IDENTITY" \
+    "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
+  # Sparkle >= 2.6 ships Downloader.xpc with its own entitlements; re-signing
+  # without preserving them removes the network access it needs.
+  codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
+    --sign "$MACOS_SIGNING_IDENTITY" \
+    "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
+  codesign --force --timestamp --options runtime \
+    --sign "$MACOS_SIGNING_IDENTITY" \
+    "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
+  codesign --force --timestamp --options runtime \
+    --sign "$MACOS_SIGNING_IDENTITY" \
+    "$SPARKLE_FRAMEWORK/Versions/B/Updater.app"
+  codesign --force --timestamp --options runtime \
+    --sign "$MACOS_SIGNING_IDENTITY" \
+    "$SPARKLE_FRAMEWORK"
+
+  # The embedded dylib is signed before the bundle that contains it, for the
+  # same reason.
+  find "$APP/Contents/Frameworks" -name '*.dylib' -print0 |
+    while IFS= read -r -d '' dylib; do
+      codesign --force --timestamp --options runtime \
+        --sign "$MACOS_SIGNING_IDENTITY" "$dylib"
+    done
+
+  # Hardened runtime is required for notarization. The entitlements file requests
+  # exactly one thing, and the app uses it: `keychain-access-groups`, which is
+  # what lets a build read the Cloud credential an earlier build stored without
+  # asking the contributor for their password. The legacy keychain binds an item
+  # to the binary that created it, so every upgrade prompted, and "Always Allow"
+  # only ever added the binary that was already running.
+  #
+  # The embedded profile is load-bearing, not decoration. A binary carrying this
+  # entitlement WITHOUT a profile that grants it is killed by the kernel at exec
+  # -- measured, not assumed. The failure is an application that does not start,
+  # which is why CI launches the signed app rather than trusting that it signed.
+  cp "$SIGNING_PROFILE" "$APP/Contents/embedded.provisionprofile"
+  # The bundled `near-ai` CLI is signed without entitlements, before the app
+  # that contains it: a command-line binary cannot carry a keychain access group.
+  codesign --force --timestamp --options runtime \
+    --sign "$MACOS_SIGNING_IDENTITY" "$APP/Contents/MacOS/near-ai"
+  codesign --force --timestamp --options runtime \
+    --entitlements "$SIGNING_ENTITLEMENTS" \
+    --sign "$MACOS_SIGNING_IDENTITY" "$APP"
+  codesign --verify --deep --strict --verbose=2 "$APP"
+  # Inspect the actual signed metadata and embedded grant before packaging.
+  # The release workflow separately runs the real launch/Keychain probe.
+  TC_VERIFY_STATIC_ONLY=1 \
+    "$PACKAGE_DIR/../scripts/ci/verify-macos-entitlements.sh" "$APP"
+
+}
+
+# Packages one signed bundle as a DMG with an Applications link, checks the
+# image, and signs it.
+#   package_app <app> <dmg> <volume name>
+package_app() {
+  local APP="$1" DMG="$2" VOLUME="$3"
+  echo "--- packaging the DMG"
+  rm -f "$DMG"
+  # Sized explicitly: without -size, hdiutil sizes the image from its own
+  # estimate of the folder, and for app-v0.18.2 that came up short ("No space
+  # left on device" while copying the app in). The app's measured size plus a
+  # quarter and 64 MB of headroom; UDZO compresses the result, so the headroom
+  # costs nothing in the shipped DMG.
+  APP_MB=$(du -sm "$APP" | awk '{print $1}')
+  DMG_MB=$(( APP_MB + APP_MB / 4 + 64 ))
+  # The image holds the signed app and an `Applications` link to
+  # /Applications, so opening it shows the usual drag-to-install pair. `ditto`
+  # keeps the signature, extended attributes and the bundle's symlinks intact.
+  DMG_ROOT="$WORK/dmg-root"
+  rm -rf "$DMG_ROOT"
+  mkdir -p "$DMG_ROOT"
+  ditto "$APP" "$DMG_ROOT/$(basename "$APP")"
+  ln -s /Applications "$DMG_ROOT/Applications"
+  hdiutil create -volname "$VOLUME" -srcfolder "$DMG_ROOT" -size "${DMG_MB}m" -ov -format UDZO "$DMG"
+  rm -rf "$DMG_ROOT"
+  # Refuse an image without both, and one whose app no longer verifies.
+  DMG_CHECK="$WORK/dmg-check"
+  mkdir -p "$DMG_CHECK"
+  hdiutil attach -nobrowse -readonly -mountpoint "$DMG_CHECK" "$DMG" >/dev/null
+  dmg_ok=1
+  [ "$(readlink "$DMG_CHECK/Applications")" = /Applications ] || { echo "FATAL: the DMG has no Applications link" >&2; dmg_ok=0; }
+  codesign --verify --deep --strict "$DMG_CHECK/$(basename "$APP")" || { echo "FATAL: the app inside the DMG does not verify" >&2; dmg_ok=0; }
+  hdiutil detach "$DMG_CHECK" >/dev/null
+  [ "$dmg_ok" = 1 ] || exit 1
+  echo "verified: the DMG holds $(basename "$APP") and an Applications link"
+  codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$DMG"
+}
+
+# Notarizes, staples and assesses one DMG. Needs the notary key written
+# below.
+#   notarize_dmg <dmg>
+notarize_dmg() {
+  local DMG="$1"
+
+  echo "--- notarizing (this waits for Apple's verdict)"
+  # --timeout, because `--wait` alone has no upper bound and a hung connection
+  # is indistinguishable from a slow queue until the job is killed. On
+  # 2026-08-20 the 0.4.0 release burned its entire 60-minute budget here: the
+  # log reached "Conducting pre-submission checks" and never printed a
+  # submission id, so nothing was ever queued, and the runner terminated
+  # notarytool as an orphan process at cleanup. The build before it took four
+  # minutes. Failing at 20 leaves room to retry inside one job rather than
+  # spending an hour to learn nothing.
+  # On failure, ask Apple what it thinks happened before giving up. A hang at
+  # the first round-trip cannot distinguish "never reached the service" from
+  # "submitted, and the client never reported it" -- and those want opposite
+  # responses. `history` answers it in one call, with the credentials already
+  # to hand, which no amount of reading the client's own silence can.
+  if ! xcrun notarytool submit "$DMG" \
+    --key "$WORK/notary.p8" \
+    --key-id "$MACOS_NOTARY_ASC_KEY_ID" \
+    --issuer "$MACOS_NOTARY_ASC_ISSUER_ID" \
+    --timeout 20m \
+    --wait
+  then
+    echo "--- notarization failed; asking Apple for this key's recent submissions" >&2
+    xcrun notarytool history \
+      --key "$WORK/notary.p8" \
+      --key-id "$MACOS_NOTARY_ASC_KEY_ID" \
+      --issuer "$MACOS_NOTARY_ASC_ISSUER_ID" >&2 || \
+      echo "history call also failed: the service is unreachable from this runner" >&2
+    exit 1
+  fi
+
+  echo "--- stapling"
+  # Stapling is what makes the DMG open without a network round trip to Apple.
+  # Skipping it produces an artifact that works on the build machine and fails
+  # for a user who is offline or behind a filtering proxy.
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+
+  echo "--- verifying Gatekeeper accepts it"
+  # The real check: what Gatekeeper says, not what codesign says. `spctl`
+  # assessment is the same evaluation the user's machine performs.
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+}
+
+# The notary key, written once for every DMG this run notarizes.
 #
-# `--deep` is deliberately absent and must stay absent. It would re-sign
-# Sparkle's Downloader XPC service without the entitlement it ships with,
-# which is the single most common way a Sparkle integration breaks. Sparkle's
-# own documentation gives exactly this ordering.
-SPARKLE_FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
-if [ ! -d "$SPARKLE_FRAMEWORK" ]; then
-  echo "refusing to build a release: Sparkle.framework is not in the bundle." >&2
-  echo "make-app-bundle.sh embeds it; a bundle without it builds, signs and" >&2
-  echo "notarizes cleanly and then crashes on launch." >&2
-  exit 1
-fi
-
-codesign --force --timestamp --options runtime \
-  --sign "$MACOS_SIGNING_IDENTITY" \
-  "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Installer.xpc"
-# Sparkle >= 2.6 ships Downloader.xpc with its own entitlements; re-signing
-# without preserving them removes the network access it needs.
-codesign --force --timestamp --options runtime --preserve-metadata=entitlements \
-  --sign "$MACOS_SIGNING_IDENTITY" \
-  "$SPARKLE_FRAMEWORK/Versions/B/XPCServices/Downloader.xpc"
-codesign --force --timestamp --options runtime \
-  --sign "$MACOS_SIGNING_IDENTITY" \
-  "$SPARKLE_FRAMEWORK/Versions/B/Autoupdate"
-codesign --force --timestamp --options runtime \
-  --sign "$MACOS_SIGNING_IDENTITY" \
-  "$SPARKLE_FRAMEWORK/Versions/B/Updater.app"
-codesign --force --timestamp --options runtime \
-  --sign "$MACOS_SIGNING_IDENTITY" \
-  "$SPARKLE_FRAMEWORK"
-
-# The embedded dylib is signed before the bundle that contains it, for the
-# same reason.
-find "$APP/Contents/Frameworks" -name '*.dylib' -print0 |
-  while IFS= read -r -d '' dylib; do
-    codesign --force --timestamp --options runtime \
-      --sign "$MACOS_SIGNING_IDENTITY" "$dylib"
-  done
-
-# Hardened runtime is required for notarization. The entitlements file requests
-# exactly one thing, and the app uses it: `keychain-access-groups`, which is
-# what lets a build read the Cloud credential an earlier build stored without
-# asking the contributor for their password. The legacy keychain binds an item
-# to the binary that created it, so every upgrade prompted, and "Always Allow"
-# only ever added the binary that was already running.
-#
-# The embedded profile is load-bearing, not decoration. A binary carrying this
-# entitlement WITHOUT a profile that grants it is killed by the kernel at exec
-# -- measured, not assumed. The failure is an application that does not start,
-# which is why CI launches the signed app rather than trusting that it signed.
-cp "$SIGNING_PROFILE" "$APP/Contents/embedded.provisionprofile"
-# The bundled `near-ai` CLI is signed without entitlements, before the app
-# that contains it: a command-line binary cannot carry a keychain access group.
-codesign --force --timestamp --options runtime \
-  --sign "$MACOS_SIGNING_IDENTITY" "$APP/Contents/MacOS/near-ai"
-codesign --force --timestamp --options runtime \
-  --entitlements "$SIGNING_ENTITLEMENTS" \
-  --sign "$MACOS_SIGNING_IDENTITY" "$APP"
-codesign --verify --deep --strict --verbose=2 "$APP"
-# Inspect the actual signed metadata and embedded grant before packaging.
-# The release workflow separately runs the real launch/Keychain probe.
-TC_VERIFY_STATIC_ONLY=1 \
-  "$PACKAGE_DIR/../scripts/ci/verify-macos-entitlements.sh" "$APP"
-
-echo "--- packaging the DMG"
-rm -f "$DMG"
-# Sized explicitly: without -size, hdiutil sizes the image from its own
-# estimate of the folder, and for app-v0.18.2 that came up short ("No space
-# left on device" while copying the app in). The app's measured size plus a
-# quarter and 64 MB of headroom; UDZO compresses the result, so the headroom
-# costs nothing in the shipped DMG.
-APP_MB=$(du -sm "$APP" | awk '{print $1}')
-DMG_MB=$(( APP_MB + APP_MB / 4 + 64 ))
-# The image holds the signed app and an `Applications` link to
-# /Applications, so opening it shows the usual drag-to-install pair. `ditto`
-# keeps the signature, extended attributes and the bundle's symlinks intact.
-DMG_ROOT="$WORK/dmg-root"
-rm -rf "$DMG_ROOT"
-mkdir -p "$DMG_ROOT"
-ditto "$APP" "$DMG_ROOT/$(basename "$APP")"
-ln -s /Applications "$DMG_ROOT/Applications"
-hdiutil create -volname "$TC_DMG_VOLUME_NAME" -srcfolder "$DMG_ROOT" -size "${DMG_MB}m" -ov -format UDZO "$DMG"
-rm -rf "$DMG_ROOT"
-# Refuse an image without both, and one whose app no longer verifies.
-DMG_CHECK="$WORK/dmg-check"
-mkdir -p "$DMG_CHECK"
-hdiutil attach -nobrowse -readonly -mountpoint "$DMG_CHECK" "$DMG" >/dev/null
-dmg_ok=1
-[ "$(readlink "$DMG_CHECK/Applications")" = /Applications ] || { echo "FATAL: the DMG has no Applications link" >&2; dmg_ok=0; }
-codesign --verify --deep --strict "$DMG_CHECK/$(basename "$APP")" || { echo "FATAL: the app inside the DMG does not verify" >&2; dmg_ok=0; }
-hdiutil detach "$DMG_CHECK" >/dev/null
-[ "$dmg_ok" = 1 ] || exit 1
-echo "verified: the DMG holds $(basename "$APP") and an Applications link"
-codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$DMG"
-
-echo "--- notarizing (this waits for Apple's verdict)"
 # The key is written to the private scratch dir and passed by path, so unlike
 # an app-specific password it never appears in this call's argv.
 #
@@ -280,9 +385,10 @@ echo "--- notarizing (this waits for Apple's verdict)"
 # -P "$MACOS_CERTIFICATE_PASSWORD"` above still passes a secret as an argument,
 # and neither tool accepts one on stdin. So the standing rules still hold, and
 # one of them now matters MORE than before: never enable shell tracing
-# (`set -x`) in this script -- with tracing on, the line below would trace the
+# (`set -x`) in this script -- with tracing on, the decode below would trace the
 # entire base64 private key. Run release builds on an isolated ephemeral
 # runner.
+#
 # Remove any stale file, decode with restricted creation mode, and set mode
 # again as belt-and-braces. rm defeats leftover-mode and symlink cases;
 # umask guards creation; chmod is what readers grep for and what actually
@@ -290,49 +396,23 @@ echo "--- notarizing (this waits for Apple's verdict)"
 rm -f "$WORK/notary.p8"
 ( umask 077; echo "$MACOS_NOTARY_ASC_KEY_P8_BASE64" | base64 --decode > "$WORK/notary.p8" )
 chmod 600 "$WORK/notary.p8"
-# --timeout, because `--wait` alone has no upper bound and a hung connection
-# is indistinguishable from a slow queue until the job is killed. On
-# 2026-08-20 the 0.4.0 release burned its entire 60-minute budget here: the
-# log reached "Conducting pre-submission checks" and never printed a
-# submission id, so nothing was ever queued, and the runner terminated
-# notarytool as an orphan process at cleanup. The build before it took four
-# minutes. Failing at 20 leaves room to retry inside one job rather than
-# spending an hour to learn nothing.
-# On failure, ask Apple what it thinks happened before giving up. A hang at
-# the first round-trip cannot distinguish "never reached the service" from
-# "submitted, and the client never reported it" -- and those want opposite
-# responses. `history` answers it in one call, with the credentials already
-# to hand, which no amount of reading the client's own silence can.
-if ! xcrun notarytool submit "$DMG" \
-  --key "$WORK/notary.p8" \
-  --key-id "$MACOS_NOTARY_ASC_KEY_ID" \
-  --issuer "$MACOS_NOTARY_ASC_ISSUER_ID" \
-  --timeout 20m \
-  --wait
-then
-  echo "--- notarization failed; asking Apple for this key's recent submissions" >&2
-  xcrun notarytool history \
-    --key "$WORK/notary.p8" \
-    --key-id "$MACOS_NOTARY_ASC_KEY_ID" \
-    --issuer "$MACOS_NOTARY_ASC_ISSUER_ID" >&2 || \
-    echo "history call also failed: the service is unreachable from this runner" >&2
-  exit 1
+
+sign_app "$APP" "$SIGNING_PROFILE" "$SIGNING_ENTITLEMENTS"
+if [ "$RELEASE_CHAT" = 1 ]; then
+  sign_app "$CHAT_APP" "$CHAT_SIGNING_PROFILE" "$CHAT_SIGNING_ENTITLEMENTS"
 fi
-
-echo "--- stapling"
-# Stapling is what makes the DMG open without a network round trip to Apple.
-# Skipping it produces an artifact that works on the build machine and fails
-# for a user who is offline or behind a filtering proxy.
-xcrun stapler staple "$DMG"
-xcrun stapler validate "$DMG"
-
-echo "--- verifying Gatekeeper accepts it"
-# The real check: what Gatekeeper says, not what codesign says. `spctl`
-# assessment is the same evaluation the user's machine performs.
-spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+package_app "$APP" "$DMG" "$TC_DMG_VOLUME_NAME"
+notarize_dmg "$DMG"
+if [ "$RELEASE_CHAT" = 1 ]; then
+  package_app "$CHAT_APP" "$CHAT_DMG" "$TC_CHAT_DMG_VOLUME_NAME"
+  notarize_dmg "$CHAT_DMG"
+fi
 
 echo
 echo "PASS: signed, notarized and stapled at $DMG"
+if [ "$RELEASE_CHAT" = 1 ]; then
+  echo "PASS: signed, notarized and stapled at $CHAT_DMG"
+fi
 echo "This still needs one manual confirmation before any release is called"
 echo "good: open the DMG on a Mac that did not build it, with the network"
 echo "off, and confirm it launches without a Gatekeeper prompt."

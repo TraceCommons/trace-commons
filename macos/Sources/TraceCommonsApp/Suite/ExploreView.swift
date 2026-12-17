@@ -89,6 +89,9 @@ struct ExploreList: View {
                     actionButton(AppsManagerWords.actionOpen, name: AppsManagerWords.gatewayName) {
                         NearAISuite.open(.gateway)
                     }
+                } else if host == .chat {
+                    // The Chat app installs it itself (Zaki, 2026-12-16).
+                    GatewayInstallControl()
                 } else if let download = AppsManagerEntry.gatewayDownload {
                     actionButton(AppsManagerWords.actionInstall, name: AppsManagerWords.gatewayName) {
                         NSWorkspace.shared.open(download)

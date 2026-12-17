@@ -35,6 +35,7 @@ on:
       - "scripts/make-appinstaller.ps1"
       - "scripts/ci/verify-macos-entitlements.sh"
       - "scripts/ci/test-verify-macos-entitlements.sh"
+      - "scripts/ci/test-macos-chat-bundle.sh"
       # The Tauri desktop workspace (clippy, tests, and macOS entitlements fixture).
       - "tauri-desktop/**"
       - "crates/trace-commons-client-server-tests/**"
@@ -100,6 +101,11 @@ jobs:
       # day. This runs its static checks against ad-hoc-signed fixtures.
       - name: Entitlement verifier against fixtures
         run: ./scripts/ci/test-verify-macos-entitlements.sh
+      # Seconds, no build. The NEAR AI Chat bundle the release derives from
+      # the Gateway's (macos/scripts/chat-bundle.sh) and the channel values
+      # behind it. Needs PlistBuddy, hence here and not in ci.yml.
+      - name: NEAR AI Chat bundle derivation
+        run: ./scripts/ci/test-macos-chat-bundle.sh
       # Both language modes and every target in the package, not a filter:
       # TCShellCore, TCUpdates, TCBridge and the app target all carry tests,
       # and a per-target list is how a new one joins untested -- the same
