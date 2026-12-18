@@ -317,7 +317,7 @@ jobs:
         working-directory: ${{ runner.temp }}/release-red-sandbox
         shell: bash
         env:
-          RTS_LIVE_NEAR_MODELS: deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,Qwen/Qwen3.8-27B-abliterated
+          RTS_LIVE_NEAR_MODELS: deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated,Qwen/Qwen3.8-27B-abliterated
         run: |
           RTS_LIVE_NEAR_ENVIRONMENT=production RTS_LIVE_COMPOSE_POLICY=mr-config-only \
             cargo test --locked --test live_attest -- --ignored --test-threads=1
@@ -338,7 +338,7 @@ jobs:
         working-directory: ${{ runner.temp }}/release-red-sandbox
         shell: bash
         env:
-          RTS_LIVE_NEAR_MODELS: deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated,Qwen/Qwen3.8-27B-abliterated
+          RTS_LIVE_NEAR_MODELS: deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated,Qwen/Qwen3.8-27B-abliterated
           RTS_LIVE_POLICY_FEED: "on"
           RTS_ATTESTATION_POLICY_PUBLIC_KEYS_HEX: 7b528575c138cd711ed863eb59a7a95d78d79d222a8a962ddb25196ccc14db5c,39982511b3d64da04fbb22cbec7e6040ae5c844ec750a428e6528f221ffd4d17
         run: |
