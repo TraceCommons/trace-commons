@@ -109,8 +109,18 @@
     <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
   </PropertyGroup>
 
+  <!--
+    The package manifest. The Gateway's by default; the release job packs the
+    same build a second time with -p:TcAppxManifest=<path> pointing at NEAR AI
+    Chat's manifest (windows/scripts/derive-chat-manifest.ps1), so both
+    packages come from one compile.
+  -->
+  <PropertyGroup Condition="'$(TcPackaged)' == 'true' And '$(TcAppxManifest)' == ''">
+    <TcAppxManifest>$(MSBuildThisFileDirectory)../../packaging/Package.appxmanifest</TcAppxManifest>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(TcPackaged)' == 'true'">
-    <AppxManifest Include="$(MSBuildThisFileDirectory)../../packaging/Package.appxmanifest">
+    <AppxManifest Include="$(TcAppxManifest)">
       <SubType>Designer</SubType>
     </AppxManifest>
     <Content Include="$(MSBuildThisFileDirectory)../../packaging/Assets/*.png">

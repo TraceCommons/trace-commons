@@ -2776,3 +2776,110 @@ fn windows_feed_is_published_as_near_ai_gateway_only() {
         "clients.yml must check that the feed's AppInstaller@Uri is its own address"
     );
 }
+
+/// NEAR AI Chat ships as its own MSIX in the same `windows-app` job as the
+/// Gateway (spec 2026-12-17-windows-chat-app section 6): one compile, the
+/// manifest derived from the Gateway's, the same stamp, pack, sign, install
+/// and virtualization checks, its own feed, and the same upload settings.
+/// Any Chat step failing fails the job, so nothing in it may be marked
+/// `continue-on-error`.
+#[test]
+fn windows_release_ships_chat_msix() {
+    const CHAT_FEED: &str = "NearAIChat.appinstaller";
+    const FEED_BASE: &str = "https://storage.googleapis.com/tracecommons-flatpak/windows/";
+
+    let workflow = read(".github/workflows/release-apps.yml");
+    let job = executable_text(extract_job(&workflow, "windows-app"));
+
+    for needle in [
+        // Derived from the stamped Gateway manifest, then stamped itself.
+        "windows\\scripts\\derive-chat-manifest.ps1",
+        "-GatewayManifest windows\\packaging\\Package.appxmanifest",
+        "-ManifestPath $chatManifest",
+        // The same msbuild pack, pointed at Chat's manifest and its own
+        // output directory, so the Gateway's exactly-one check still holds.
+        "-p:TcAppxManifest=$chatManifest",
+        "-p:AppxPackageDir=$chatDir",
+        "NEAR-AI-Chat_$($env:QUAD)_x64.msix",
+        // Signed by the same script in the same step as the Gateway.
+        "-Metadata $env:TS_METADATA -Path @($env:PKG, $env:CHAT_PKG)",
+        // Installed beside the Gateway and checked the same way.
+        "Add-AppxPackage -Path $env:CHAT_PKG",
+        "Get-AppxPackage -Name Iqlusion.NearAIChat",
+        "foreach ($name in @('Iqlusion.TraceCommons', 'Iqlusion.NearAIChat'))",
+        // Its own feed.
+        "-PackageName Iqlusion.NearAIChat",
+        "-FeedName NearAIChat.appinstaller",
+        "-OutputPath dist\\NearAIChat.appinstaller",
+        "-PackageFileName $env:CHAT_PKG_NAME",
+    ] {
+        assert!(
+            job.contains(needle),
+            "the windows-app job must ship the Chat MSIX: missing {needle}"
+        );
+    }
+    assert!(
+        job.matches("stamp-package-identity.ps1").count() >= 2,
+        "the Chat manifest must be stamped by stamp-package-identity.ps1 too"
+    );
+    assert!(
+        !job.contains("continue-on-error"),
+        "a Chat step failing must fail the job"
+    );
+
+    // Uploaded with the Gateway's cache settings: the version-named
+    // package first and cached hard, then the feed, uncacheable.
+    let pkg_upload = "gcloud storage cp \"dist\\$env:CHAT_PKG_NAME\" \"gs://$env:BUCKET/windows/$env:CHAT_PKG_NAME\"";
+    let feed_upload =
+        format!("gcloud storage cp \"dist\\{CHAT_FEED}\" \"gs://$env:BUCKET/windows/{CHAT_FEED}\"");
+    let pkg_at = job
+        .find(pkg_upload)
+        .expect("the Chat MSIX must be uploaded under its own name");
+    let feed_at = job
+        .find(&feed_upload)
+        .expect("Chat's feed must be uploaded under its own name");
+    assert!(
+        pkg_at < feed_at,
+        "the Chat package must go up before its feed"
+    );
+    let flags_after = |at: usize, len: usize| {
+        job[at + len..]
+            .lines()
+            .nth(1)
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert!(
+        flags_after(pkg_at, pkg_upload.len()).contains(
+            "--content-type=application/msix --cache-control=\"public, max-age=31536000, immutable\""
+        ),
+        "the Chat MSIX must be uploaded with the Gateway package's settings"
+    );
+    assert!(
+        flags_after(feed_at, feed_upload.len()).contains(
+            "--content-type=application/appinstaller --cache-control=\"no-cache, max-age=0\""
+        ),
+        "Chat's feed must be uploaded with the Gateway feed's settings"
+    );
+
+    // The project takes the manifest as a property, so the Chat pack is the
+    // same msbuild invocation with a different input.
+    let project = read("windows/src/TraceCommons.App/TraceCommons.App.csproj");
+    assert!(
+        project.contains("<AppxManifest Include=\"$(TcAppxManifest)\">"),
+        "the WinUI project must take its package manifest from TcAppxManifest"
+    );
+
+    // The release notes link Chat's feed beside the Gateway's.
+    let publish_job = extract_job(&workflow, "publish");
+    let gateway = publish_job
+        .find(&format!("{FEED_BASE}NearAIGateway.appinstaller"))
+        .expect("the notes must link the Gateway's feed");
+    let chat = publish_job
+        .find(&format!("{FEED_BASE}{CHAT_FEED}"))
+        .expect("the notes must link Chat's feed");
+    assert!(
+        chat > gateway,
+        "Chat's feed must be linked in the Windows app paragraph, after the Gateway's"
+    );
+}

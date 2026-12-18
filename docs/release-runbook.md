@@ -17,7 +17,9 @@ released on tags until it catches up. An `app-v*` tag push in
 `release-apps.yml` builds and publishes the macOS DMG (the GitHub Release,
 `updates/latest.json` and the Sparkle appcast) and the Windows MSIX (the
 `windows-app` job: the signed package and `NearAIGateway.appinstaller` in
-the `tracecommons-flatpak` bucket, and both on the GitHub Release). The
+the `tracecommons-flatpak` bucket, and both on the GitHub Release), with
+NEAR AI Chat's own MSIX and `NearAIChat.appinstaller` beside them (see
+"NEAR AI Chat on Windows"). The
 Homebrew cask is bumped by hand (see "Publishing, and the manual tap
 bump"). From `app-v0.23.0` until the commit that put `windows-app` back on
 tags, a tag push built macOS alone.
@@ -154,6 +156,38 @@ Gateway has no chat window, so a release without Chat would take chat away
 from everyone on it. Any Chat failure (its profile missing or within 180
 days of expiry, its notarization, its launch check) therefore fails the
 Gateway's release too.
+
+### NEAR AI Chat on Windows
+
+The `windows-app` job packs Chat from the Gateway's build, after the
+Gateway's package is located: `windows/scripts/derive-chat-manifest.ps1`
+derives Chat's manifest from the stamped
+`windows/packaging/Package.appxmanifest` (identity `Iqlusion.NearAIChat`,
+display name `NEAR AI Chat`, no `tracecommons` protocol, no startup task, no
+helper app), `stamp-package-identity.ps1` stamps it with the Gateway's
+version and certificate subject, and the Gateway's msbuild pack runs again
+with `-p:TcAppxManifest=<Chat's manifest>` and its own
+`windows/dist/msix-chat/` output directory. Nothing is compiled twice. The
+step refuses a package whose `AppxManifest.xml` does not carry Chat's
+identity and the Gateway's version.
+
+From there Chat takes the Gateway's steps: it is signed in the same
+Trusted Signing call, installed beside the Gateway with the same
+registration and version checks (it has no helper, so no alias probe), and
+put through the same write-virtualization probe inside its own container.
+`make-appinstaller.ps1 -PackageName Iqlusion.NearAIChat -FeedName
+NearAIChat.appinstaller` writes its feed. On a tag push or a publishing
+dispatch, `NEAR-AI-Chat_<quad>_x64.msix` and then `NearAIChat.appinstaller`
+go to `gs://tracecommons-flatpak/windows/` with the Gateway's content types
+and cache settings, before the Gateway's own upload. The `publish` job
+attaches the MSIX, its `.sha256` and the feed to the GitHub Release (they
+are in the `windows-msix` artifact), and the release notes link
+`https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIChat.appinstaller`
+beside the Gateway's feed. The installed app updates from that feed.
+
+As on macOS, any Chat failure fails the whole Windows job, and with it the
+Gateway's MSIX: once the Gateway hides its chat window, a release without
+Chat would take chat away.
 
 No workflow touches `TraceCommons/homebrew-tap`. The cask and formula bumps
 used to run inside `publish` on a cross-repository token,
