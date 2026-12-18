@@ -181,10 +181,10 @@ Two crates are separate Cargo workspaces with their own lockfiles, so `-p`
 from the repo root does not reach them: the GTK shell
 (`--manifest-path crates/trace-commons-contributor-gtk/Cargo.toml`) and the
 Tauri app (`--manifest-path tauri-desktop/Cargo.toml`, plus
-`pnpm test` and `pnpm build` in `tauri-desktop/frontend`). `clients.yml`
-runs `cargo clippy` and `cargo test` on the Tauri Rust workspace on macOS and
-Windows, and `ci.yml` checks its formatting; run the `pnpm` frontend checks by
-hand when you change `tauri-desktop/frontend`.
+`pnpm test` and `pnpm build` in `tauri-desktop/frontend`). The Tauri app does
+not ship, and since 2026-12-18 no CI job builds or tests it; `ci.yml` still
+checks its formatting and `cargo-deny.yml` its dependencies. Run its checks by
+hand when you change it.
 
 ### Shared compile cache (recommended)
 
@@ -357,7 +357,7 @@ names exactly: renaming a required job drops it from the gate.
 ### Client shells: `clients.yml`
 
 `.github/workflows/clients.yml` holds the client jobs: `macOS app tests`,
-`macOS contributor crates and Tauri desktop`, `macOS 15 fallback tests`, `windows contributor crates (tests, named-pipe
+`macOS contributor crates`, `macOS 15 fallback tests`, `windows contributor crates (tests, named-pipe
 ACL, update conformance)`, `install.ps1 against the real release`, `windows contributor app`, `windows contributor app (arm64)`, `linux-shell desktop entry and metainfo`,
 `linux-shell desktop integration (weston + portal)`. It runs on every push to
 `main`, on `workflow_dispatch`, and on a pull request only when it touches a
@@ -369,9 +369,8 @@ client regression surfaces on `main` after the merge.
   job that runs the whole Swift suite (`macOS 15 fallback tests` runs a
   filtered subset). Needs `cargo build -p trace-commons-contributor-ffi`
   first, because the Swift package links that dylib.
-- `macOS contributor crates and Tauri desktop` — the Tauri workspace's
-  clippy and tests, the contributor, sources, Insights and platform lib
-  suites, and the native-auth contracts, on `macos-26`. Split out of
+- `macOS contributor crates` — the contributor, sources, Insights and
+  platform lib suites, and the native-auth contracts, on `macos-26`. Split out of
   `macOS app tests` on 2026-11-20: together they took about 44 of that
   job's 45 minutes and it was cancelled at its limit.
 - `windows contributor crates (tests, named-pipe ACL, update conformance)` —
