@@ -31,6 +31,8 @@ $ErrorActionPreference = 'Stop'
 
 $chatName = 'Iqlusion.NearAIChat'
 $chatDisplayName = 'NEAR AI Chat'
+# The Chat cask's description, so the tile adds no new wording.
+$chatDescription = 'Private chat with NEAR AI models'
 
 $xml = New-Object System.Xml.XmlDocument
 $xml.PreserveWhitespace = $true
@@ -64,7 +66,7 @@ function Remove-Node($Node) {
 $app = Select-One '/f:Package/f:Applications/f:Application[@Id="App"]'
 $visual = $app.SelectSingleNode('uap:VisualElements', $ns)
 $visual.SetAttribute('DisplayName', $chatDisplayName)
-$visual.SetAttribute('Description', $chatDisplayName)
+$visual.SetAttribute('Description', $chatDescription)
 
 # The protocol and startup extensions are the Gateway's alone.
 Remove-Node (Select-One '/f:Package/f:Applications/f:Application[@Id="App"]/f:Extensions/uap:Extension[@Category="windows.protocol"]')
