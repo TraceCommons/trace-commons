@@ -1240,9 +1240,14 @@ pub unsafe extern "C" fn tc_daemon_start_chat_only(
 
 /// Test-only: whether the daemon behind `handle` was started chat-only.
 /// Not part of the C ABI.
+///
+/// # Safety
+///
+/// `handle` must be null or a handle returned by a start function that has
+/// not been stopped.
 #[cfg(any(test, feature = "test-keep-panic-messages"))]
 #[doc(hidden)]
-pub fn test_handle_is_chat_only(handle: *const tc_handle) -> bool {
+pub unsafe fn test_handle_is_chat_only(handle: *const tc_handle) -> bool {
     if !handle_pointer_is_live(handle) {
         return false;
     }

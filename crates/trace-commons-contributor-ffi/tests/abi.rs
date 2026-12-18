@@ -6632,12 +6632,12 @@ fn chat_only_start_marks_the_running_daemon_chat_only() {
     if h.is_null() {
         panic!("tc_daemon_start_chat_only failed: {}", take_owned(err));
     }
-    assert!(trace_commons_contributor_ffi::test_handle_is_chat_only(h));
+    assert!(unsafe { trace_commons_contributor_ffi::test_handle_is_chat_only(h) });
     stop(h);
 
     // The ordinary start does not.
     let other = tempfile::tempdir().unwrap();
     let h = start(other.path());
-    assert!(!trace_commons_contributor_ffi::test_handle_is_chat_only(h));
+    assert!(!unsafe { trace_commons_contributor_ffi::test_handle_is_chat_only(h) });
     stop(h);
 }
