@@ -321,6 +321,10 @@ jobs:
         run: |
           RTS_LIVE_NEAR_ENVIRONMENT=production RTS_LIVE_COMPOSE_POLICY=mr-config-only \
             cargo test --locked --test live_attest -- --ignored --test-threads=1
+          # Both environments can sit on the same AMD chip, and AMD's key
+          # server answers 429 to a second fetch of that chip's VCEK seconds
+          # after the first. Wait before asking again.
+          sleep 60
           RTS_LIVE_NEAR_ENVIRONMENT=staging RTS_LIVE_COMPOSE_POLICY=mr-config-only \
             cargo test --locked --test live_attest -- --ignored --test-threads=1
 
