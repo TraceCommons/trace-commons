@@ -110,19 +110,27 @@ public sealed class TcDaemon : IDisposable
     /// <c>set_settings</c> does; an unrecognized key is rejected, not ignored.
     /// </param>
     public TcDaemon(string configDir, string? settingsJson = null)
+        : this(configDir, settingsJson, chatOnly: false)
+    {
+    }
+
+    private TcDaemon(string configDir, string? settingsJson, bool chatOnly)
     {
         ArgumentNullException.ThrowIfNull(configDir);
 
+        string entryPoint = chatOnly ? "tc_daemon_start_chat_only" : "tc_daemon_start";
         IntPtr errPtr;
-        IntPtr handle = settingsJson is null
-            ? NativeMethods.tc_daemon_start(configDir, out errPtr)
-            : NativeMethods.tc_daemon_start_with_settings(configDir, settingsJson, out errPtr);
+        IntPtr handle = chatOnly
+            ? NativeMethods.tc_daemon_start_chat_only(configDir, out errPtr)
+            : settingsJson is null
+                ? NativeMethods.tc_daemon_start(configDir, out errPtr)
+                : NativeMethods.tc_daemon_start_with_settings(configDir, settingsJson, out errPtr);
         if (handle == IntPtr.Zero)
         {
             // The error string is owned even though the call failed; taking it
             // frees it.
             string message = NativeMethods.TakeOwnedString(errPtr) ?? "unknown error";
-            throw new TcException($"tc_daemon_start failed: {message}", message);
+            throw new TcException($"{entryPoint} failed: {message}", message);
         }
 
         // Defensive: a non-null handle with a non-null err would be an ABI
@@ -135,6 +143,14 @@ public sealed class TcDaemon : IDisposable
 
         _handle = handle;
     }
+
+    /// <summary>
+    /// Starts the daemon for the Chat app: it never refuses on undeclared
+    /// session roots and applies no settings (<c>tc_daemon_start_chat_only</c>).
+    /// Failures are the same <see cref="TcException"/> as the constructor's.
+    /// </summary>
+    public static TcDaemon StartChatOnly(string configDir) =>
+        new TcDaemon(configDir, null, chatOnly: true);
 
     /// <summary>
     /// Runs <paramref name="body"/> with the raw handle, or returns

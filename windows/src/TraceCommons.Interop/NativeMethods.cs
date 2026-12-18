@@ -100,6 +100,17 @@ internal static partial class NativeMethods
         out IntPtr err);
 
     /// <summary>
+    /// As <see cref="tc_daemon_start"/>, but never refuses on undeclared
+    /// session roots and applies no settings: for the Chat app, which uses
+    /// only the core's chat surface. Same <paramref name="err"/> ownership as
+    /// <see cref="tc_daemon_start"/>.
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr tc_daemon_start_chat_only(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string configDir,
+        out IntPtr err);
+
+    /// <summary>
     /// Stops the daemon loop. Idempotent, safe from any thread, safe with
     /// NULL. Does NOT free the handle, does NOT end subscriptions, and is NOT
     /// a teardown barrier for a second concurrent caller. Waits at most 2
