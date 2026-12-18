@@ -62,7 +62,9 @@ function Remove-Node($Node) {
 (Select-One '/f:Package/f:Properties/f:DisplayName').InnerText = $chatDisplayName
 
 $app = Select-One '/f:Package/f:Applications/f:Application[@Id="App"]'
-$app.SelectSingleNode('uap:VisualElements', $ns).SetAttribute('DisplayName', $chatDisplayName)
+$visual = $app.SelectSingleNode('uap:VisualElements', $ns)
+$visual.SetAttribute('DisplayName', $chatDisplayName)
+$visual.SetAttribute('Description', $chatDisplayName)
 
 # The protocol and startup extensions are the Gateway's alone.
 Remove-Node (Select-One '/f:Package/f:Applications/f:Application[@Id="App"]/f:Extensions/uap:Extension[@Category="windows.protocol"]')
@@ -74,6 +76,15 @@ if (@($extensions.ChildNodes | Where-Object { $_.NodeType -eq [System.Xml.XmlNod
     Remove-Node $extensions
 }
 
-Remove-Node (Select-One '/f:Package/f:Applications/f:Application[@Id="ManagedSessionHelper"]')
+$helper = Select-One '/f:Package/f:Applications/f:Application[@Id="ManagedSessionHelper"]'
+# The comment explaining the helper sits just before it; drop it too.
+$before = $helper.PreviousSibling
+while ($null -ne $before -and $before.NodeType -eq [System.Xml.XmlNodeType]::Whitespace) {
+    $before = $before.PreviousSibling
+}
+Remove-Node $helper
+if ($null -ne $before -and $before.NodeType -eq [System.Xml.XmlNodeType]::Comment) {
+    Remove-Node $before
+}
 
 $xml.Save([System.IO.Path]::GetFullPath($OutPath))

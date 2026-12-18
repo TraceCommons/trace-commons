@@ -137,6 +137,7 @@ public class ManifestBrandTests
             XElement app = Assert.Single(chat.Descendants(), e => e.Name.LocalName == "Application");
             Assert.Equal("App", (string?)app.Attribute("Id"));
             Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("DisplayName"));
+            Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("Description"));
 
             Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "Protocol");
             Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "StartupTask");
@@ -160,7 +161,7 @@ public class ManifestBrandTests
         foreach (string exe in new[] { "pwsh", "powershell" })
         {
             ProcessStartInfo start = new(exe) { RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string a in new[] { "-NoProfile", "-NonInteractive", "-File", script, "-GatewayManifest", gateway, "-OutPath", output })
+            foreach (string a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-GatewayManifest", gateway, "-OutPath", output })
             {
                 start.ArgumentList.Add(a);
             }
@@ -177,7 +178,10 @@ public class ManifestBrandTests
 
             using (process!)
             {
-                string error = process!.StandardError.ReadToEnd();
+                // Drain stdout concurrently so a chatty script cannot fill the pipe and block.
+                var stdout = process!.StandardOutput.ReadToEndAsync();
+                string error = process.StandardError.ReadToEnd();
+                stdout.GetAwaiter().GetResult();
                 process.WaitForExit();
                 Assert.True(process.ExitCode == 0, $"{exe} exited {process.ExitCode}: {error}");
                 return;
