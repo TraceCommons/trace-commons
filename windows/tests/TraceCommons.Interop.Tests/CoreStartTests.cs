@@ -21,4 +21,19 @@ public class CoreStartTests
     {
         Assert.Equal(expected, CoreStart.After(role, start, attach));
     }
+
+    [Theory]
+    [InlineData("already-running", "no-daemon-listening", 0, true)]
+    [InlineData("already-running", "no-daemon-listening", 39, true)]
+    [InlineData("already-running", "no-daemon-listening", 40, false)]
+    [InlineData("already-running", "attach-failed", 0, false)]
+    [InlineData("already-running", "state-directory-not-writable", 0, false)]
+    [InlineData("already-running", "attach-unsupported", 0, false)]
+    [InlineData("already-running", null, 0, false)]
+    [InlineData(null, null, 0, false)]
+    [InlineData("daemon-start-failed", "no-daemon-listening", 0, false)]
+    public void ShouldRetry_cases(string? start, string? attach, int attempt, bool expected)
+    {
+        Assert.Equal(expected, CoreStart.ShouldRetry(start, attach, attempt));
+    }
 }

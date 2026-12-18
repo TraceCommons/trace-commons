@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -279,9 +280,11 @@ public sealed class DaemonHost : IAsyncDisposable
     /// The daemon could not start -- because the session sources are
     /// undeclared (<see cref="TcException.IsRootsNotDeclared"/>, which the
     /// caller should route to the roots screen rather than report as a
-    /// fault), or most commonly because another instance of this app, or the
-    /// contributor CLI's daemon, already holds the lock for this state
-    /// directory.
+    /// fault), or because no core could be run or reached. Another instance
+    /// of this app, the other NEAR AI app, or the contributor CLI's daemon
+    /// holding the lock for this state directory is NOT a failure: the host
+    /// attaches to that core over its pipe, retrying while it is still
+    /// starting, and throws only when that attach fails too.
     /// </exception>
     public async Task StartAsync(
         string? settingsJson = null,
@@ -333,52 +336,78 @@ public sealed class DaemonHost : IAsyncDisposable
         string configDir = _configDir;
         TcDaemon? daemon = null;
         TcException? startFailure = null;
-        string? startLabel = null;
-        string? attachLabel = null;
-        try
+        string? startLabel;
+        string? attachLabel;
+        int attempt = 0;
+        while (true)
         {
-            daemon = await Task
-                .Run(
-                    () => role == TraceCommons.Interop.Shell.AppRole.Chat
-                        ? TcDaemon.StartChatOnly(configDir)
-                        : new TcDaemon(configDir, settingsJson),
-                    cancellationToken)
-                .ConfigureAwait(true);
-        }
-        catch (TcException exception)
-        {
-            startFailure = exception;
-            startLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
-        }
-
-        if (startLabel == TcException.AlreadyRunningLabel)
-        {
+            daemon = null;
+            startFailure = null;
+            startLabel = null;
+            attachLabel = null;
             try
             {
                 daemon = await Task
-                    .Run(() => TcDaemon.Attach(configDir), cancellationToken)
+                    .Run(
+                        () => role == TraceCommons.Interop.Shell.AppRole.Chat
+                            ? TcDaemon.StartChatOnly(configDir)
+                            : new TcDaemon(configDir, settingsJson),
+                        cancellationToken)
                     .ConfigureAwait(true);
             }
             catch (TcException exception)
             {
-                attachLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
+                startFailure = exception;
+                startLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
             }
+
+            if (startLabel == TcException.AlreadyRunningLabel)
+            {
+                try
+                {
+                    daemon = await Task
+                        .Run(() => TcDaemon.Attach(configDir), cancellationToken)
+                        .ConfigureAwait(true);
+                }
+                catch (TcException exception)
+                {
+                    attachLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
+                }
+            }
+
+            // The lock's holder may not be listening yet (it takes the lock
+            // before it binds the pipe) or any more (a core being handed over
+            // still holds the lock): wait briefly and try both again, hosting
+            // the core if the lock came free (DaemonStartup.swift:77-88).
+            if (!TraceCommons.Interop.Shell.CoreStart.ShouldRetry(startLabel, attachLabel, attempt))
+            {
+                break;
+            }
+
+            attempt++;
+            await Task.Delay(TraceCommons.Interop.Shell.CoreStart.RetryDelayMilliseconds, cancellationToken)
+                .ConfigureAwait(true);
         }
 
         switch (TraceCommons.Interop.Shell.CoreStart.After(role, startLabel, attachLabel))
         {
             case TraceCommons.Interop.Shell.CoreStartStep.NeedsRoots:
                 // Not a refusal: the caller routes it to the roots screen.
-                throw startFailure!;
+                // Rethrown with its original stack.
+                ExceptionDispatchInfo.Capture(startFailure!).Throw();
+                break;
             case TraceCommons.Interop.Shell.CoreStartStep.Refused:
                 StartRefused = true;
                 Refused?.Invoke();
                 // The caller tells roots from every other refusal by this
                 // label; a roots label here (Chat, which never asks for
                 // roots) must read as a plain refusal.
-                throw startFailure is { IsRootsNotDeclared: false }
-                    ? startFailure
-                    : new TcException("core start refused", TcException.DaemonStartFailedLabel);
+                if (startFailure is { IsRootsNotDeclared: false })
+                {
+                    ExceptionDispatchInfo.Capture(startFailure).Throw();
+                }
+
+                throw new TcException("core start refused", TcException.DaemonStartFailedLabel);
         }
 
         StartRefused = false;

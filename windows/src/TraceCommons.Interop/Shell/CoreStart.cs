@@ -55,4 +55,33 @@ public static class CoreStart
 
         return CoreStartStep.Refused;
     }
+
+    /// <summary>
+    /// Most retries of start-then-attach while the lock's holder is not
+    /// listening (<c>attempt &lt; 40</c>, DaemonStartup.swift:85).
+    /// </summary>
+    public const int MaxRetries = 40;
+
+    /// <summary>
+    /// Wait between retries, in milliseconds (<c>Thread.sleep(forTimeInterval: 0.25)</c>,
+    /// DaemonStartup.swift:87).
+    /// </summary>
+    public const int RetryDelayMilliseconds = 250;
+
+    /// <summary>The attach label for a lock holder with no pipe bound (<c>ERR_NO_DAEMON_LISTENING</c>).</summary>
+    public const string NoDaemonListeningLabel = "no-daemon-listening";
+
+    /// <summary>
+    /// Whether to wait and try both start and attach again (DaemonStartup.swift:77-88).
+    /// The daemon takes its lock before it binds the pipe, and a core being
+    /// handed over still holds the lock after it stops listening, so
+    /// <c>already-running</c> then <c>no-daemon-listening</c> is a core
+    /// starting or stopping, not an absent one. Only that pair retries, and
+    /// only while <paramref name="attempt"/> (retries already made) is below
+    /// <see cref="MaxRetries"/>.
+    /// </summary>
+    public static bool ShouldRetry(string? startLabel, string? attachLabel, int attempt) =>
+        startLabel == TcException.AlreadyRunningLabel
+        && attachLabel == NoDaemonListeningLabel
+        && attempt < MaxRetries;
 }

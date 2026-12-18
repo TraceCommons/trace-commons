@@ -1105,10 +1105,12 @@ public sealed partial class MainWindow : Window
             .CallAsync(DaemonProtocol.Methods.Status)
             .ConfigureAwait(true);
 
-        // No daemon means this process lost the race for the state
-        // directory's lock, which is what happens when the app is already
-        // running and a second copy is launched -- exactly what clicking an
-        // invite link does, since the scheme handler starts a new process.
+        // No daemon means this process could neither run the core nor
+        // attach to the one holding the state directory's lock. A second
+        // copy launched while the app is running (exactly what clicking an
+        // invite link does, since the scheme handler starts a new process)
+        // now attaches to that core over its pipe, so this is reached only
+        // when that attach failed too.
         //
         // Onboarding must NOT open here. Every call it made would fail, and
         // enroll failing shows the one fixed sentence the invite path has:
