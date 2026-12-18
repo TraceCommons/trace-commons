@@ -189,10 +189,11 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             using FileStream? held = AcquireLock(_path + ".lock");
 
-            // Missing or corrupt reads as never chosen, as at open. A file
-            // that is there but cannot be read now (a sharing violation, a
-            // permission) must not read as empty: that would write defaults
-            // over every other key. This instance's memory is the base then.
+            // A file that is missing, corrupt, or cannot be read now (a
+            // sharing violation, a permission) is never read as empty here:
+            // that would write defaults over every key and reset this
+            // instance's own. This instance's memory is the base then, as
+            // the whole record was before writes merged.
             Values merged = change(ReadForWrite(_path) ?? _values);
             string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -269,18 +270,14 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
         }
     }
 
-    /// <summary>The file's record for a write: empty for missing or corrupt, null when it could not be read now.</summary>
+    /// <summary>The file's record for a write, or null when it is missing, corrupt or cannot be read now.</summary>
     private static Values? ReadForWrite(string path)
     {
         try
         {
-            return File.Exists(path) ? JsonSerializer.Deserialize<Values>(File.ReadAllText(path)) ?? new Values() : new Values();
+            return File.Exists(path) ? JsonSerializer.Deserialize<Values>(File.ReadAllText(path)) : null;
         }
-        catch (JsonException)
-        {
-            return new Values();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return null;
         }

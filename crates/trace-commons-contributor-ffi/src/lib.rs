@@ -1138,9 +1138,10 @@ unsafe fn apply_pre_start_settings(
 /// -- deliberately never `settings_json`'s own text, since it is the one
 /// input to this function that may itself contain a filesystem path, which
 /// is exactly the content this boundary must never echo back. Any other
-/// failure (an unavailable `config_dir`, another daemon already holding the
-/// lock) reports the same opaque `"daemon-start-failed"` `tc_daemon_start`
-/// does, for the same reason.
+/// failure reports the label `tc_daemon_start` would: `"already-running"`
+/// when another daemon already holds the lock, the opaque
+/// `"daemon-start-failed"` for an unavailable `config_dir`, and the other
+/// named start failures.
 ///
 /// The returned handle, on success, is exactly a `tc_daemon_start` handle:
 /// it is freed the same way, by `tc_handle_free`, after `tc_daemon_stop`.

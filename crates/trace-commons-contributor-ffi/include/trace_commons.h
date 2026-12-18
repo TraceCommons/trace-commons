@@ -295,9 +295,10 @@ tc_handle*  tc_daemon_start(const char* config_dir, char** err);
  * tc_daemon_start -- *err, on failure, is an owned string; free it with
  * tc_string_free. A settings_json problem reports one of its own fixed
  * labels (never settings_json's own text, since it is the one input here
- * that may itself contain a filesystem path); any other failure (a bad
- * config_dir, another daemon already holding the lock) reports the same
- * opaque "daemon-start-failed" tc_daemon_start does.
+ * that may itself contain a filesystem path); any other failure reports
+ * the label tc_daemon_start would: "already-running" when another daemon
+ * already holds the lock, the opaque "daemon-start-failed" for a bad
+ * config_dir, and the other NAMED START FAILURES above.
  *
  * The returned handle, on success, is exactly a tc_daemon_start handle --
  * every rule above about tc_daemon_start's return value, and everything
