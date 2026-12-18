@@ -25,8 +25,12 @@ public enum GatewayInstallState
 /// </summary>
 public readonly record struct GatewayInstallOutcome(GatewayInstallState State, string? FailureLabel);
 
-/// <summary>A package found by name for this user: its name and Publisher.</summary>
-public sealed record GatewayPackageIdentity(string Name, string Publisher);
+/// <summary>
+/// A package found by name for this user: its name, Publisher and full name
+/// (the one identity that tells two installs of one name apart, and what a
+/// removal takes).
+/// </summary>
+public sealed record GatewayPackageIdentity(string Name, string Publisher, string FullName);
 
 /// <summary>
 /// The Windows package calls the install makes, behind one seam so the run's
@@ -45,9 +49,13 @@ public interface IPackageInstaller
     /// <summary>
     /// Every package named <paramref name="packageName"/> installed for this
     /// user, from ANY publisher, so a foreign one is seen and refused rather
-    /// than filtered out before the check. Empty for none.
+    /// than filtered out before the check. Empty for none. Runs off the UI
+    /// thread.
     /// </summary>
-    IReadOnlyList<GatewayPackageIdentity> FindInstalled(string packageName);
+    Task<IReadOnlyList<GatewayPackageIdentity>> FindInstalledAsync(string packageName);
+
+    /// <summary>Removes the package with full name <paramref name="fullName"/>. Throws on failure.</summary>
+    Task RemoveAsync(string fullName);
 
     /// <summary>
     /// Opens the first app entry of the package named
@@ -92,6 +100,9 @@ public static class GatewayInstall
 
     /// <summary>Installed and ours, but Windows did not open it.</summary>
     public const string FailureLaunch = "launch";
+
+    /// <summary>A package that is not ours appeared and could not be removed.</summary>
+    public const string FailureRemove = "remove";
 
     /// <summary>
     /// Whether Chat offers the in-place install: only the Chat app, only with
@@ -153,6 +164,29 @@ public static class GatewayInstall
         ArgumentNullException.ThrowIfNull(installer);
         ArgumentNullException.ThrowIfNull(progress);
 
+        // No Publisher to match (an unpackaged run): nothing could be checked,
+        // so nothing is installed.
+        if (string.IsNullOrEmpty(expectedPublisher))
+        {
+            return Failed(FailureNotOurs);
+        }
+
+        // What is installed under the Gateway's name before the add, from
+        // any publisher: only a package that appears during this install is
+        // ever removed. Unreadable means no install, rather than a removal
+        // that could reach a package that was already there.
+        HashSet<string> before;
+        try
+        {
+            before = (await installer.FindInstalledAsync(AppRoles.GatewayPackageName).ConfigureAwait(true))
+                .Select(package => package.FullName)
+                .ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception)
+        {
+            return Failed(FailureDownload);
+        }
+
         try
         {
             await installer.AddFromFeedAsync(GatewayFeed, progress, cancellation).ConfigureAwait(true);
@@ -167,26 +201,46 @@ public static class GatewayInstall
             return Failed(FailureDownload);
         }
 
-        // A cancel that lands just as the add returns still reads as cancelled.
-        if (cancellation.IsCancellationRequested)
-        {
-            return Failed(FailureCancelled);
-        }
-
-        bool ours;
+        // From here a cancel that came late is ignored: the add returned, so
+        // what it registered is checked, never reported as cancelled.
+        IReadOnlyList<GatewayPackageIdentity> after;
         try
         {
-            ours = installer.FindInstalled(AppRoles.GatewayPackageName)
-                .Any(package => IsOurGateway(package.Name, package.Publisher, expectedPublisher));
+            after = await installer.FindInstalledAsync(AppRoles.GatewayPackageName).ConfigureAwait(true);
         }
         catch (Exception)
         {
-            ours = false;
+            return Failed(FailureNotOurs);
         }
 
-        // Only the package of the expected Publisher is ever opened, so a
-        // foreign one installed beside ours is never launched.
-        if (!ours)
+        // Anything not ours that this install brought is removed, beside ours
+        // or not. A package that was there before, or one with our
+        // Publisher, is never touched.
+        bool removeFailed = false;
+        var appeared = after
+            .Where(package => !before.Contains(package.FullName)
+                && !string.Equals(package.Publisher, expectedPublisher, StringComparison.Ordinal))
+            .ToList();
+        foreach (GatewayPackageIdentity foreign in appeared)
+        {
+            try
+            {
+                await installer.RemoveAsync(foreign.FullName).ConfigureAwait(true);
+            }
+            catch (Exception)
+            {
+                removeFailed = true;
+            }
+        }
+
+        if (removeFailed)
+        {
+            return Failed(FailureRemove);
+        }
+
+        // Only the package of the expected Publisher is ever opened.
+        bool ours = after.Any(package => IsOurGateway(package.Name, package.Publisher, expectedPublisher));
+        if (!ours || appeared.Count > 0)
         {
             return Failed(FailureNotOurs);
         }

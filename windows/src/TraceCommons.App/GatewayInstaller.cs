@@ -25,8 +25,8 @@ internal sealed class GatewayInstaller : IPackageInstaller
     /// <summary>
     /// Installs from <see cref="GatewayInstall.GatewayFeed"/>, checks the
     /// package, opens it. Failures are recorded label-only
-    /// (<c>gateway-install-download</c>, <c>-cancelled</c>, <c>-not_ours</c>,
-    /// <c>-launch</c>): never a URL, a package name or exception text. The
+    /// (<c>gateway-install-download</c>, <c>-not_ours</c>, <c>-remove</c>,
+    /// <c>-launch</c>; a cancel is not recorded): never a URL, a package name or exception text. The
     /// Gateway's installed-answer in <see cref="SiblingApp"/> is forgotten
     /// whatever the outcome, so the menu item follows what is installed now.
     /// </summary>
@@ -36,7 +36,8 @@ internal sealed class GatewayInstaller : IPackageInstaller
             .RunAsync(this, OwnPublisher(), progress, cancellation)
             .ConfigureAwait(true);
         SiblingApp.Forget(AppRoles.GatewayPackageName);
-        if (outcome.FailureLabel is { } label)
+        // A cancel is the person's choice, not a fault: not recorded.
+        if (outcome.FailureLabel is { } label && label != GatewayInstall.FailureCancelled)
         {
             RecordFailure(label);
         }
@@ -58,8 +59,8 @@ internal sealed class GatewayInstaller : IPackageInstaller
                 case GatewayInstall.FailureDownload:
                     ThrowDownload();
                     break;
-                case GatewayInstall.FailureCancelled:
-                    ThrowCancelled();
+                case GatewayInstall.FailureRemove:
+                    ThrowRemove();
                     break;
                 case GatewayInstall.FailureNotOurs:
                     ThrowNotOurs();
@@ -77,7 +78,7 @@ internal sealed class GatewayInstaller : IPackageInstaller
 
     private static void ThrowDownload() => throw new InvalidOperationException();
 
-    private static void ThrowCancelled() => throw new InvalidOperationException();
+    private static void ThrowRemove() => throw new InvalidOperationException();
 
     private static void ThrowNotOurs() => throw new InvalidOperationException();
 
@@ -102,15 +103,25 @@ internal sealed class GatewayInstaller : IPackageInstaller
         }
     }
 
-    public IReadOnlyList<GatewayPackageIdentity> FindInstalled(string packageName)
-    {
+    public Task<IReadOnlyList<GatewayPackageIdentity>> FindInstalledAsync(string packageName) =>
         // Every publisher, on purpose: a package of this name from anyone
         // else must be seen, and refused, not filtered out before the check.
-        return new PackageManager()
+        // PackageManager has no by-name query across publishers (the
+        // two-string overload takes a family name, which carries the
+        // publisher), so this lists the user's packages, off the UI thread.
+        Task.Run<IReadOnlyList<GatewayPackageIdentity>>(() => new PackageManager()
             .FindPackagesForUser(string.Empty)
             .Where(package => string.Equals(package.Id.Name, packageName, StringComparison.Ordinal))
-            .Select(package => new GatewayPackageIdentity(package.Id.Name, package.Id.Publisher))
-            .ToList();
+            .Select(package => new GatewayPackageIdentity(package.Id.Name, package.Id.Publisher, package.Id.FullName))
+            .ToList());
+
+    public async Task RemoveAsync(string fullName)
+    {
+        DeploymentResult result = await new PackageManager().RemovePackageAsync(fullName).AsTask().ConfigureAwait(true);
+        if (result.ExtendedErrorCode is not null)
+        {
+            throw new InvalidOperationException();
+        }
     }
 
     public async Task<bool> LaunchAsync(string packageName, string publisher)

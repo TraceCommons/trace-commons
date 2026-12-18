@@ -73,6 +73,20 @@ public class GatewayInstallTests
     }
 
     [Fact]
+    public async Task A_foreign_package_that_appears_is_removed_and_one_already_there_is_left()
+    {
+        var already = new GatewayPackageIdentity(AppRoles.GatewayPackageName, "CN=Earlier", "earlier_full");
+        var fake = new FakeInstaller { InstallsPublisher = "CN=Someone Else" };
+        fake.Seed(already);
+        GatewayInstallOutcome outcome = await GatewayInstall.RunAsync(fake, Ours, new Progress<double>(), CancellationToken.None);
+
+        Assert.Equal(new GatewayInstallOutcome(GatewayInstallState.Failed, GatewayInstall.FailureNotOurs), outcome);
+        Assert.Equal(new[] { "added_full" }, fake.Removed);
+        Assert.Equal(new[] { already }, await fake.FindInstalledAsync(AppRoles.GatewayPackageName));
+        Assert.Empty(fake.Launches);
+    }
+
+    [Fact]
     public async Task cancel_leaves_state_failed_not_done()
     {
         var fake = new FakeInstaller { InstallsPublisher = Ours, WaitsForCancel = true };
@@ -83,7 +97,7 @@ public class GatewayInstallTests
         GatewayInstallOutcome outcome = await run;
 
         Assert.Equal(new GatewayInstallOutcome(GatewayInstallState.Failed, GatewayInstall.FailureCancelled), outcome);
-        Assert.Empty(fake.FindInstalled(AppRoles.GatewayPackageName));
+        Assert.Empty(await fake.FindInstalledAsync(AppRoles.GatewayPackageName));
         Assert.Empty(fake.Launches);
     }
 
@@ -104,6 +118,10 @@ public class GatewayInstallTests
 
         public Uri? Feed { get; private set; }
 
+        public List<string> Removed { get; } = new();
+
+        public void Seed(GatewayPackageIdentity package) => _installed.Add(package);
+
         public List<(string Name, string Publisher)> Launches { get; } = new();
 
         public async Task AddFromFeedAsync(Uri feed, IProgress<double> progress, CancellationToken cancellation)
@@ -115,11 +133,18 @@ public class GatewayInstallTests
                 await Task.Delay(Timeout.Infinite, cancellation);
             }
 
-            _installed.Add(new GatewayPackageIdentity(AppRoles.GatewayPackageName, InstallsPublisher));
+            _installed.Add(new GatewayPackageIdentity(AppRoles.GatewayPackageName, InstallsPublisher, "added_full"));
         }
 
-        public IReadOnlyList<GatewayPackageIdentity> FindInstalled(string packageName) =>
-            _installed.FindAll(p => p.Name == packageName);
+        public Task<IReadOnlyList<GatewayPackageIdentity>> FindInstalledAsync(string packageName) =>
+            Task.FromResult<IReadOnlyList<GatewayPackageIdentity>>(_installed.FindAll(p => p.Name == packageName));
+
+        public Task RemoveAsync(string fullName)
+        {
+            Removed.Add(fullName);
+            _installed.RemoveAll(p => p.FullName == fullName);
+            return Task.CompletedTask;
+        }
 
         public Task<bool> LaunchAsync(string packageName, string publisher)
         {
