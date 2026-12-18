@@ -57,6 +57,11 @@ public partial class App : Application
 
         var window = new MainWindow();
         _window = window;
+        // The shared core between the two NEAR AI apps: the Gateway takes it
+        // from Chat, and an app whose host went away starts its own
+        // (CoreHandover; NearAISuite.followCoreHost on macOS). The window's
+        // host owns the signals and drops them when it is disposed.
+        window.ViewModel.Host.FollowCoreHost();
         Program.ReceiveActivations(activation =>
         {
             string? invite = activation.Kind switch

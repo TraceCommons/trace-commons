@@ -164,7 +164,15 @@ public sealed class TcDaemon : IDisposable
         }
 
         _handle = handle;
+        IsAttached = entry == Entry.Attach;
     }
+
+    /// <summary>
+    /// Whether this handle is attached to a core another process runs
+    /// (<see cref="Attach"/>) rather than running it in process
+    /// (<c>TCDaemon.isAttached</c> on macOS).
+    /// </summary>
+    public bool IsAttached { get; }
 
     /// <summary>
     /// Starts the daemon for the Chat app: it never refuses on undeclared
