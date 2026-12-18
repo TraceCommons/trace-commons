@@ -360,9 +360,11 @@ pub(crate) fn try_open_browser(url: &str) -> bool {
     #[cfg(target_os = "linux")]
     let attempt = std::process::Command::new("xdg-open").arg(url).status();
     #[cfg(target_os = "windows")]
-    let attempt = std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .status();
+    let attempt = trace_commons_contributor_platform::background_process::hide_console_window(
+        &mut std::process::Command::new("cmd"),
+    )
+    .args(["/C", "start", "", url])
+    .status();
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     let attempt: std::io::Result<std::process::ExitStatus> =
         Err(std::io::Error::other("no opener"));

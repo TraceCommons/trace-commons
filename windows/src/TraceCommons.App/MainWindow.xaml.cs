@@ -2090,6 +2090,41 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
+    /// The longest the orderly shutdown may take: compute's 15 s, then the
+    /// core's drain (3 s), unsubscribe (2 s), stop (2 s) and free (1 s), with
+    /// room to spare.
+    /// </summary>
+    private static readonly TimeSpan ShutdownDeadline = TimeSpan.FromSeconds(30);
+
+    private static System.Threading.Timer? _shutdownDeadline;
+
+    /// <summary>
+    /// Ends the process if the orderly shutdown has not by
+    /// <see cref="ShutdownDeadline"/>. Once this window is closed the process
+    /// drops every activation (<see cref="ReceiveActivation"/>) yet still
+    /// holds the single-instance key, so a shutdown that never finishes
+    /// leaves an app no launch can open. Seen once with Chat on Windows
+    /// (2026-12-18): no windows, never exited, every launch swallowed.
+    /// </summary>
+    private static void StartShutdownDeadline()
+    {
+        _shutdownDeadline ??= new System.Threading.Timer(_ =>
+        {
+            try
+            {
+                // Thrown for its stack frame (CrashLog keys a fault by its top frame).
+                throw new TimeoutException();
+            }
+            catch (TimeoutException exception)
+            {
+                CrashGuard.Log.Record("shutdown-overran", exception);
+            }
+
+            Environment.Exit(0);
+        }, null, ShutdownDeadline, System.Threading.Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>
     /// Tears the daemon down on close.
     ///
     /// Fire-and-forget is unavoidable here -- Closed is not awaitable -- but
@@ -2100,6 +2135,7 @@ public sealed partial class MainWindow : Window
     private async void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        StartShutdownDeadline();
         _rootLatch.MarkClosed();
         _clockGate.SetClosed();
         StopMoveTicks();

@@ -271,6 +271,7 @@ fn git_bytes(root: &Path, args: &[&str], budget: &mut GitBudget) -> Option<Vec<u
 /// read-only flags, `-C root` and `args`, killing it at `deadline`.
 fn run_git(mut command: Command, root: &Path, args: &[&str], deadline: Instant) -> GitRun {
     use std::io::Read;
+    trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
     let spawned = command
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
