@@ -211,3 +211,63 @@ public static class ChatCopy
         }
     }
 }
+
+/// <summary>
+/// The Chat app's words for adding the Gateway, read from the core's
+/// launcher table (<c>tc_apps_manager_copy</c>, <c>apps_manager_copy.rs</c>),
+/// the same words macOS Chat shows (<c>AppsManagerWords</c>; approved by
+/// Zaki 2026-12-16). Nothing here is authored in C#: when the library or a
+/// key is missing, a word is <see cref="string.Empty"/>, and the caller
+/// shows no offer rather than blank buttons (<see cref="Complete"/>).
+/// </summary>
+public static class GatewayInstallWords
+{
+    private static readonly Lazy<ChatCopyTable?> Table = new(ReadTable);
+
+    /// <summary>"Add the Gateway": the offer's title and the menu item.</summary>
+    public static string OfferTitle => Word("gateway_offer_title");
+
+    /// <summary>The offer's body: what the Gateway is (<c>gateway_line</c>).</summary>
+    public static string GatewayLine => Word("gateway_line");
+
+    /// <summary>"Install".</summary>
+    public static string Install => Word("action_install");
+
+    /// <summary>"Not now".</summary>
+    public static string NotNow => Word("gateway_offer_not_now");
+
+    /// <summary>"Downloading the Gateway".</summary>
+    public static string Downloading => Word("gateway_downloading");
+
+    /// <summary>"Installing the Gateway".</summary>
+    public static string Installing => Word("gateway_installing");
+
+    /// <summary>"Couldn't install the Gateway."</summary>
+    public static string Failed => Word("gateway_install_failed");
+
+    /// <summary>"Download in browser".</summary>
+    public static string DownloadInBrowser => Word("gateway_download_in_browser");
+
+    /// <summary>"Cancel", beside the download's progress.</summary>
+    public static string Cancel => Word("gateway_install_cancel");
+
+    /// <summary>Whether every word above is present, so the offer can show.</summary>
+    public static bool Complete =>
+        OfferTitle.Length > 0 && GatewayLine.Length > 0 && Install.Length > 0 && NotNow.Length > 0
+        && Downloading.Length > 0 && Installing.Length > 0 && Failed.Length > 0
+        && DownloadInBrowser.Length > 0 && Cancel.Length > 0;
+
+    private static string Word(string key) => Table.Value?.Word(key) ?? string.Empty;
+
+    private static ChatCopyTable? ReadTable()
+    {
+        try
+        {
+            return ChatCopyTable.Parse(NativeMethods.TakeOwnedString(NativeMethods.tc_apps_manager_copy()));
+        }
+        catch (Exception exception) when (exception is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return null;
+        }
+    }
+}

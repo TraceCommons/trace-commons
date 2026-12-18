@@ -67,6 +67,7 @@
   "trajectory_source_mode": "unset",
   "claude_root_configured": true,
   "codex_root_configured": true,
+  "roots_declared": true,
   "private_inference_state": {
     "state": "off",
     "port": null

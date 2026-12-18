@@ -130,6 +130,23 @@ internal sealed class ChatTopBar
 
         _trailing.Children.Add(toggle);
 
+        // The Monitor pill is the Gateway's (ChatTopBarView.swift: none in
+        // the Chat app).
+        if (CurrentAppRole.Value != AppRole.Chat)
+        {
+            AddMonitorButton();
+        }
+
+        // The temporary hint under the row, padded s6 across and s3 below.
+        _hint.Text = hint;
+        _hint.Foreground = ThemeBrushes.Get("TcInkTertiaryBrush");
+        _hint.Visibility = ChatLook.Shown(temporary && hint.Length > 0);
+        _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
+        ChatLook.Refocus(_stack, focused);
+    }
+
+    private void AddMonitorButton()
+    {
         // The Monitor button and its badge (:84-98): subtle while loading,
         // the count above zero, subtle when unknown; no Paused here.
         var monitorLabel = ChatLook.Label(ChatLook.Text(Words.Word("open_monitor"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600));
@@ -145,12 +162,5 @@ internal sealed class ChatTopBar
         }
 
         _trailing.Children.Add(ChatLook.InlineButton(monitorLabel, Words.Word("open_monitor_accessibility"), () => _context.Host.OpenMonitor(MonitorTab.Home)));
-
-        // The temporary hint under the row, padded s6 across and s3 below.
-        _hint.Text = hint;
-        _hint.Foreground = ThemeBrushes.Get("TcInkTertiaryBrush");
-        _hint.Visibility = ChatLook.Shown(temporary && hint.Length > 0);
-        _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
-        ChatLook.Refocus(_stack, focused);
     }
 }

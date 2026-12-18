@@ -1241,6 +1241,9 @@ pub fn resolve_state_dir(
 #[derive(Clone)]
 pub struct ConfigStore {
     dir: PathBuf,
+    /// Runtime-only: set by an embedder that uses just the core's chat
+    /// surface. Never persisted. See [`ConfigStore::into_chat_only`].
+    chat_only: bool,
 }
 
 /// Test-lowered envelope limits, by state directory. See
@@ -1306,7 +1309,25 @@ impl ConfigStore {
                 platform_default_dir()?
             }
         };
-        Ok(Self { dir })
+        Ok(Self {
+            dir,
+            chat_only: false,
+        })
+    }
+
+    /// Mark this store, and every clone of it, as belonging to a chat-only
+    /// daemon. In memory only: nothing is written to the state directory.
+    /// `DaemonSettings::source_roots` reads it, so a claude or codex source
+    /// the contributor never declared resolves to `Off` rather than to the
+    /// conventional per-user folder. A declared `Watch` root is unaffected.
+    pub fn into_chat_only(mut self) -> Self {
+        self.chat_only = true;
+        self
+    }
+
+    /// Whether this store belongs to a chat-only daemon.
+    pub fn is_chat_only(&self) -> bool {
+        self.chat_only
     }
 
     /// Open (creating if necessary) the given directory as a contributor
@@ -1322,7 +1343,10 @@ impl ConfigStore {
             std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
                 .with_context(|| format!("setting permissions on {}", dir.display()))?;
         }
-        Ok(Self { dir })
+        Ok(Self {
+            dir,
+            chat_only: false,
+        })
     }
 
     /// The directory backing this store.

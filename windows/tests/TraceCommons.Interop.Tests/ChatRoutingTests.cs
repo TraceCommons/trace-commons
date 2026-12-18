@@ -62,6 +62,47 @@ public sealed class ChatRoutingTests
         Assert.False(ChatRouting.MonitorConsumes(new AppDestination.Chat("t-1"), requiresOnboarding: false, onboardingKnown: true));
     }
 
+    /// <summary>
+    /// The Chat app's one window (<c>NearAIChatShell</c>, SuiteApps.swift):
+    /// whatever the core says and whatever was asked for, the Chat role
+    /// opens Chat, never the Monitor, first run or Settings.
+    /// </summary>
+    [Fact]
+    public void Chat_role_always_opens_chat()
+    {
+        AppDestination?[] destinations =
+        {
+            null,
+            new AppDestination.Chat(null),
+            new AppDestination.Chat("thread-1"),
+            new AppDestination.Monitor(MonitorDestination.Home),
+            Inference,
+            new AppDestination.Monitor(MonitorDestination.Traces),
+            new AppDestination.Settings(SettingsSection.PrivateAI),
+        };
+        foreach (ChatStartup startup in Enum.GetValues<ChatStartup>())
+        {
+            foreach (bool requiresOnboarding in new[] { false, true })
+            {
+                foreach (bool onboardingKnown in new[] { false, true })
+                {
+                    foreach (AppDestination? destination in destinations)
+                    {
+                        Assert.Equal(
+                            LaunchWindow.Chat,
+                            ChatRouting.Window(destination, startup, requiresOnboarding, onboardingKnown, AppRole.Chat));
+                        Assert.Equal(
+                            new ChatOpening(LaunchWindow.Chat, null),
+                            ChatRouting.Opening(destination, startup, requiresOnboarding, onboardingKnown, AppRole.Chat));
+                    }
+                }
+            }
+        }
+
+        // The Gateway keeps its routing: a refused core still opens the Monitor.
+        Assert.Equal(LaunchWindow.Monitor, ChatRouting.Window(null, ChatStartup.Refused, false, true, AppRole.Gateway));
+    }
+
     /// <summary>LaunchRoutingChatTests.swift:175-195.</summary>
     [Fact]
     public void MainWindowNavigationSeparatesChatAndMonitorRequests()

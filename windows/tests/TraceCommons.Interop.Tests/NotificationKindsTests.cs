@@ -456,7 +456,7 @@ public class NotificationShellWiringTests
 
         string host = ShellSource("TraceCommons.App/DaemonHost.cs");
         Assert.Contains("new[] { DaemonProtocol.Events.FeatureFlagsChanged }\n            .Concat(AcceptedEvents)\n            .Concat(ChatMethods.OptInEvents)\n            .ToArray();", host);
-        Assert.Contains("_subscription = daemon.Subscribe(OnDaemonEvent, CurrentAccepts());", host);
+        Assert.Contains("_subscription = daemon!.Subscribe(OnDaemonEvent, CurrentAccepts());", host);
         Assert.Contains("ReengageNotice.From(evt)", host);
     }
 

@@ -678,8 +678,8 @@ const ERR_NO_DAEMON_LISTENING: &str = "no-daemon-listening";
 const ERR_ATTACH_FAILED: &str = "attach-failed";
 
 /// The fixed label for a platform whose daemon endpoint cannot be attached
-/// to at all. Windows today: its named pipe is a synchronous handle and a
-/// held-open connection deadlocks on the first round trip. See
+/// to at all. No shipped platform reports it: Unix attaches over its socket
+/// and Windows over its named pipe with overlapped I/O. See
 /// `daemon::attached`'s module doc.
 ///
 /// Distinct from `ERR_ATTACH_FAILED` because nothing about the machine or
@@ -716,7 +716,9 @@ const ERR_ATTACH_UNSUPPORTED: &str = "attach-unsupported";
 ///     in-process `tc_subscribe` path never receives.
 ///
 /// Returns NULL and sets `*err` to a fixed label on failure:
-/// `"no-daemon-listening"` (nothing is there) or `"attach-failed"`.
+/// `"no-daemon-listening"` (nothing is there), `"state-directory-not-writable"`,
+/// `"attach-failed"`, or `"attach-unsupported"` (a platform that cannot
+/// hold the connection open; none shipped).
 ///
 /// # Safety
 /// `config_dir` must be a valid, NUL-terminated UTF-8 C string (or NULL).
@@ -1136,9 +1138,10 @@ unsafe fn apply_pre_start_settings(
 /// -- deliberately never `settings_json`'s own text, since it is the one
 /// input to this function that may itself contain a filesystem path, which
 /// is exactly the content this boundary must never echo back. Any other
-/// failure (an unavailable `config_dir`, another daemon already holding the
-/// lock) reports the same opaque `"daemon-start-failed"` `tc_daemon_start`
-/// does, for the same reason.
+/// failure reports the label `tc_daemon_start` would: `"already-running"`
+/// when another daemon already holds the lock, the opaque
+/// `"daemon-start-failed"` for an unavailable `config_dir`, and the other
+/// named start failures.
 ///
 /// The returned handle, on success, is exactly a `tc_daemon_start` handle:
 /// it is freed the same way, by `tc_handle_free`, after `tc_daemon_stop`.
@@ -1202,6 +1205,60 @@ pub unsafe extern "C" fn tc_daemon_start_with_settings(
         let result = start_daemon_handle(store);
         Ok(finish_daemon_start(result, err))
     })
+}
+
+/// Start the daemon for a host that only uses the core's chat surface and
+/// declares no session folders (the Windows Chat app).
+///
+/// Identical to `tc_daemon_start` -- same store opening, same
+/// `start_daemon_handle`, same failure labels, same handle -- except that it
+/// does not call `roots_refusal`. That refusal exists because an unset
+/// source falls back to the contributor's real per-user agent folder. Here
+/// the store is marked chat-only (in memory, never persisted), and
+/// `DaemonSettings::source_roots` then resolves every undeclared session
+/// source to `Off`, so no conventional per-user folder is read.
+/// A declared `Watch` root is still honoured. `roots_declared` /
+/// `roots_refusal` stay the single definition of the rule: this export
+/// simply does not ask it. It applies no settings and writes none.
+///
+/// # Safety
+/// `config_dir` must be a valid, NUL-terminated UTF-8 C string (or NULL).
+/// `err`, if non-null, must point to writable `*mut c_char` storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_daemon_start_chat_only(
+    config_dir: *const c_char,
+    err: *mut *mut c_char,
+) -> *mut tc_handle {
+    guarded_scalar(err, std::ptr::null_mut(), || {
+        let store_result: anyhow::Result<ConfigStore> = (|| {
+            let dir = unsafe { borrow_str(config_dir) }?;
+            ConfigStore::open(std::path::PathBuf::from(dir))
+                .and_then(trace_commons_contributor::daemon::dev_dry_run_store)
+                .map(ConfigStore::into_chat_only)
+        })();
+        let result = store_result.and_then(start_daemon_handle);
+        Ok(finish_daemon_start(result, err))
+    })
+}
+
+/// Test-only: whether the daemon behind `handle` was started chat-only.
+/// Not part of the C ABI.
+///
+/// # Safety
+///
+/// `handle` must be null or a handle returned by a start function that has
+/// not been stopped.
+#[cfg(any(test, feature = "test-keep-panic-messages"))]
+#[doc(hidden)]
+pub unsafe fn test_handle_is_chat_only(handle: *const tc_handle) -> bool {
+    if !handle_pointer_is_live(handle) {
+        return false;
+    }
+    let handle = unsafe { &*handle };
+    let running = handle.running.lock().unwrap();
+    running
+        .as_ref()
+        .is_some_and(|r| r.embedded.shared.store.is_chat_only())
 }
 
 /// Tear down the embedded daemon (idempotent) from a dedicated OS thread

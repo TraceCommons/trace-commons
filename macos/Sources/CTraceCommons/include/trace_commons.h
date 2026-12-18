@@ -295,9 +295,10 @@ tc_handle*  tc_daemon_start(const char* config_dir, char** err);
  * tc_daemon_start -- *err, on failure, is an owned string; free it with
  * tc_string_free. A settings_json problem reports one of its own fixed
  * labels (never settings_json's own text, since it is the one input here
- * that may itself contain a filesystem path); any other failure (a bad
- * config_dir, another daemon already holding the lock) reports the same
- * opaque "daemon-start-failed" tc_daemon_start does.
+ * that may itself contain a filesystem path); any other failure reports
+ * the label tc_daemon_start would: "already-running" when another daemon
+ * already holds the lock, the opaque "daemon-start-failed" for a bad
+ * config_dir, and the other NAMED START FAILURES above.
  *
  * The returned handle, on success, is exactly a tc_daemon_start handle --
  * every rule above about tc_daemon_start's return value, and everything
@@ -312,6 +313,19 @@ tc_handle*  tc_daemon_start(const char* config_dir, char** err);
  * daemon. Declaring only one root here is refused exactly as it is above.
  */
 tc_handle*  tc_daemon_start_with_settings(const char* config_dir, const char* settings_json, char** err);
+
+/* Like tc_daemon_start, but never refuses on undeclared session roots, for a
+ * host that uses only the core's chat surface (the Windows Chat app). It
+ * applies and writes no settings. The daemon is marked chat-only in memory
+ * (never persisted): every session source with no declaration is then
+ * treated as {"mode":"off"} instead of falling back to its conventional
+ * per-user folder (~/.claude, ~/.codex and the rest), so nothing is read
+ * from them. A declared {"mode":"watch"} root is still honoured. Every
+ * other rule of tc_daemon_start -- failure labels, *err ownership, the
+ * single-instance lock, tc_daemon_stop / tc_handle_free -- applies
+ * unchanged.
+ */
+tc_handle*  tc_daemon_start_chat_only(const char* config_dir, char** err);
 
 /* Every numeric setting's valid range, in the unit set_settings itself
  * stores and validates -- seconds or bytes, never the minutes, hours or
@@ -467,15 +481,13 @@ char*       tc_state_dir_override_refused_line(void);
  *                                  connection could not be held.
  *   "attach-unsupported"           this platform's daemon endpoint cannot
  *                                  carry a held-open connection at all.
- *                                  Windows today: its named pipe is a
- *                                  synchronous handle, so a client that
- *                                  reads it from one thread while writing
- *                                  from another never completes a round
- *                                  trip. Nothing is wrong with the machine
- *                                  or the daemon and retrying will never
- *                                  help; a host there must treat
- *                                  "already-running" as terminal, as it did
- *                                  before this call existed.
+ *                                  No shipped platform reports it: Unix
+ *                                  attaches over its socket and Windows
+ *                                  over its named pipe, opened for
+ *                                  overlapped I/O. Nothing is wrong with
+ *                                  the machine or the daemon and retrying
+ *                                  will never help; a host that meets it
+ *                                  treats "already-running" as terminal.
  *
  * Unlike tc_daemon_start, this does NOT evaluate the session roots: the
  * daemon being attached to has already made that decision for itself, and

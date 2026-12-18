@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -102,5 +103,91 @@ public class ManifestBrandTests
         Assert.False(string.IsNullOrWhiteSpace(publisher));
         Assert.Equal(publisher, company);
         Assert.NotEqual("TraceCommons", company);
+    }
+
+    /// <summary>
+    /// NEAR AI Chat ships as its own package, derived from the Gateway's
+    /// manifest by derive-chat-manifest.ps1. Runs the script on the real
+    /// manifest (pwsh, else Windows PowerShell) and checks the result.
+    /// </summary>
+    [Fact]
+    public void Chat_manifest_is_derived()
+    {
+        string source = Path.Combine(AppContext.BaseDirectory, "manifest-source");
+        string output = Path.Combine(Path.GetTempPath(), $"chat-manifest-{Guid.NewGuid():N}.appxmanifest");
+        try
+        {
+            RunPowerShell(Path.Combine(source, "derive-chat-manifest.ps1"),
+                Path.Combine(source, "Package.appxmanifest.txt"), output);
+
+            XDocument gateway = Manifest();
+            XDocument chat = XDocument.Load(output);
+            static XElement Only(XContainer c, string name) => c.Descendants().Single(e => e.Name.LocalName == name);
+
+            XElement identity = Only(chat, "Identity");
+            Assert.Equal("Iqlusion.NearAIChat", (string?)identity.Attribute("Name"));
+            // Stamping owns these two; the derivation must not touch them.
+            XElement gatewayIdentity = Only(gateway, "Identity");
+            Assert.Equal((string?)gatewayIdentity.Attribute("Publisher"), (string?)identity.Attribute("Publisher"));
+            Assert.Equal((string?)gatewayIdentity.Attribute("Version"), (string?)identity.Attribute("Version"));
+
+            Assert.Equal("NEAR AI Chat", Only(Only(chat, "Properties"), "DisplayName").Value);
+
+            // The one application stays "App": UpdateRelaunch.ApplicationId.
+            XElement app = Assert.Single(chat.Descendants(), e => e.Name.LocalName == "Application");
+            Assert.Equal("App", (string?)app.Attribute("Id"));
+            Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("DisplayName"));
+            Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("Description"));
+
+            Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "Protocol");
+            Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "StartupTask");
+            Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "AppExecutionAlias");
+            Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "Extensions");
+
+            string[] capabilities = chat.Descendants().Where(e => e.Name.LocalName == "Capability")
+                .Select(e => (string)e.Attribute("Name")!).OrderBy(n => n).ToArray();
+            Assert.Equal(new[] { "packageManagement", "runFullTrust", "unvirtualizedResources" }, capabilities);
+            Assert.Equal("disabled", Only(chat, "FileSystemWriteVirtualization").Value);
+            Assert.Equal("disabled", Only(chat, "RegistryWriteVirtualization").Value);
+        }
+        finally
+        {
+            File.Delete(output);
+        }
+    }
+
+    private static void RunPowerShell(string script, string gateway, string output)
+    {
+        foreach (string exe in new[] { "pwsh", "powershell" })
+        {
+            ProcessStartInfo start = new(exe) { RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-GatewayManifest", gateway, "-OutPath", output })
+            {
+                start.ArgumentList.Add(a);
+            }
+
+            Process? process;
+            try
+            {
+                process = Process.Start(start);
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                continue; // not installed; try the next
+            }
+
+            using (process!)
+            {
+                // Drain stdout concurrently so a chatty script cannot fill the pipe and block.
+                var stdout = process!.StandardOutput.ReadToEndAsync();
+                string error = process.StandardError.ReadToEnd();
+                stdout.GetAwaiter().GetResult();
+                process.WaitForExit();
+                Assert.True(process.ExitCode == 0, $"{exe} exited {process.ExitCode}: {error}");
+                return;
+            }
+        }
+
+        Assert.Fail("Neither pwsh nor powershell is on PATH.");
     }
 }

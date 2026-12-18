@@ -33,7 +33,15 @@ public static class Program
             // or hold the key and take a real launch's activation.
             if (!IsSampleLaunch)
             {
-                var holder = AppInstance.FindOrRegisterForKey("TraceCommons.Main");
+                // The SDK scopes keys by a hash of this process's exe path
+                // (WindowsAppSDK AppInstance.cpp, ComputeAppId), not by
+                // package. Installed, the two packages' exes sit in
+                // different folders, so they never share a key; an
+                // unpackaged Debug run of both roles is one exe, though.
+                // Chat takes its own key so it is never handed to a running
+                // Gateway. The Gateway keeps the key it always had.
+                var holder = AppInstance.FindOrRegisterForKey(
+                    CurrentAppRole.Value == TraceCommons.Interop.Shell.AppRole.Chat ? "TraceCommons.Main.Chat" : "TraceCommons.Main");
                 if (!holder.IsCurrent && Redirect(holder)) return 0;
             }
         }

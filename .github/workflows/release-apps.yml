@@ -963,7 +963,9 @@ jobs:
       contents: read
       id-token: write
       attestations: write
-    timeout-minutes: 60
+    # Two packages (the Gateway, then NEAR AI Chat) are packed, signed,
+    # installed and checked one after the other.
+    timeout-minutes: 75
     # Static C runtime, for the same reason as the `windows` job: the MSIX
     # bundles no vcruntime140.dll and declares no VCLibs dependency, so a
     # cdylib that imports it fails to load on a machine without the Visual
@@ -1110,6 +1112,100 @@ jobs:
           "path=$($found[0].FullName)" >> $env:GITHUB_OUTPUT
           "name=$($found[0].Name)" >> $env:GITHUB_OUTPUT
 
+      # NEAR AI Chat is its own package from the same build (spec
+      # 2026-12-17-windows-chat-app, section 6). Its manifest is derived from
+      # the Gateway's, already stamped above, and stamped again with the same
+      # values, so the two packages cannot carry different versions or
+      # publishers. The pack is the Gateway's msbuild invocation with two
+      # inputs changed: the manifest, and an output directory of its own, so
+      # the Gateway's exactly-one check above is untouched. A second msbuild
+      # rather than makeappx over the Gateway's layout: it reuses the
+      # Gateway's build, and it regenerates the processed manifest for
+      # Chat's identity instead of reusing the Gateway's.
+      - name: Derive and package NEAR AI Chat
+        id: chatpkg
+        shell: pwsh
+        env:
+          SHORT_VERSION: ${{ needs.version.outputs.short }}
+          CERT_SUBJECT: ${{ steps.subject.outputs.subject }}
+          QUAD: ${{ steps.identity.outputs.quad }}
+          TC_FFI_LIB_DIR: ${{ github.workspace }}\target\release
+          # makepri.exe sits beside signtool.exe in the Windows SDK bin
+          # directory setup-trusted-signing.ps1 already found.
+          TS_SIGNTOOL: ${{ steps.ts.outputs.signtool }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $chatManifest = Join-Path $env:RUNNER_TEMP 'chat\Package.appxmanifest'
+          # Forward slash at the end: a trailing backslash before a closing
+          # quote would escape the quote on the msbuild command line.
+          $chatDir = "$env:GITHUB_WORKSPACE/windows/dist/msix-chat/"
+          New-Item -ItemType Directory -Force -Path (Split-Path $chatManifest) | Out-Null
+          & windows\scripts\derive-chat-manifest.ps1 `
+            -GatewayManifest windows\packaging\Package.appxmanifest `
+            -OutPath $chatManifest
+          $quad = & windows\scripts\stamp-package-identity.ps1 `
+            -ManifestPath $chatManifest `
+            -Version $env:SHORT_VERSION -Publisher $env:CERT_SUBJECT
+          if ($quad -ne $env:QUAD) {
+            throw "NEAR AI Chat was stamped $quad but the Gateway $env:QUAD"
+          }
+
+          # The resource index is named after the package identity. An
+          # incremental pack could keep the Gateway's, so remove the
+          # intermediate index and its config and let msbuild write Chat's.
+          Get-ChildItem -Recurse -File -Path windows\src\TraceCommons.App\obj -Include *.pri, priconfig* |
+            Remove-Item -Force
+
+          Push-Location windows
+          try {
+            msbuild src\TraceCommons.App\TraceCommons.App.csproj -p:Configuration=Release -p:Platform=x64 -p:TcPackaged=true -p:GenerateAppxPackageOnBuild=true "-p:TcAppxManifest=$chatManifest" "-p:AppxPackageDir=$chatDir"
+            if ($LASTEXITCODE -ne 0) { throw "msbuild packaging NEAR AI Chat failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+
+          # Exactly one, as for the Gateway, and the package must carry
+          # Chat's identity: a pack that silently reused the Gateway's
+          # processed manifest would ship a second Gateway under Chat's name.
+          $found = @(Get-ChildItem -Recurse -Filter *.msix -Path windows\dist\msix-chat)
+          if ($found.Count -ne 1) {
+            throw "expected exactly 1 NEAR AI Chat .msix, found $($found.Count): $($found.Name -join ', ')"
+          }
+          $priDir = Join-Path $env:RUNNER_TEMP 'chat-pri'
+          New-Item -ItemType Directory -Force -Path $priDir | Out-Null
+          $pri = Join-Path $priDir 'resources.pri'
+          $archive = [IO.Compression.ZipFile]::OpenRead($found[0].FullName)
+          try {
+            $entry = $archive.GetEntry("AppxManifest.xml")
+            if ($null -eq $entry) { throw "the NEAR AI Chat package has no AppxManifest.xml" }
+            $reader = New-Object IO.StreamReader($entry.Open())
+            try { [xml] $packed = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $priEntry = $archive.GetEntry("resources.pri")
+            if ($null -eq $priEntry) { throw "the NEAR AI Chat package has no resources.pri" }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($priEntry, $pri, $true)
+          } finally {
+            $archive.Dispose()
+          }
+          $identity = $packed.Package.Identity
+          if ($identity.Name -ne 'Iqlusion.NearAIChat' -or $identity.Version -ne $env:QUAD) {
+            throw "the NEAR AI Chat package carries identity $($identity.Name) $($identity.Version), expected Iqlusion.NearAIChat $env:QUAD"
+          }
+
+          # The resource index must be Chat's too, not the Gateway's carried
+          # over by an incremental pack.
+          $makepri = Join-Path (Split-Path $env:TS_SIGNTOOL) 'makepri.exe'
+          if (-not (Test-Path $makepri)) { throw "makepri.exe was not found beside signtool.exe in the Windows SDK" }
+          $dump = Join-Path $priDir 'resources.pri.xml'
+          & $makepri dump /if $pri /of $dump /o
+          if ($LASTEXITCODE -ne 0) { throw "makepri dump of the NEAR AI Chat resources.pri failed with exit code $LASTEXITCODE" }
+          if (-not (Select-String -Path $dump -SimpleMatch -Quiet 'ResourceMap name="Iqlusion.NearAIChat"')) {
+            $maps = @(Select-String -Path $dump -Pattern 'ResourceMap name="[^"]*"' -AllMatches |
+              ForEach-Object { $_.Matches.Value })
+            throw "the NEAR AI Chat resources.pri is not indexed as Iqlusion.NearAIChat; found: $($maps -join ', ')"
+          }
+          "path=$($found[0].FullName)" >> $env:GITHUB_OUTPUT
+          "name=NEAR-AI-Chat_$($env:QUAD)_x64.msix" >> $env:GITHUB_OUTPUT
+
       - name: Sign and verify
         shell: pwsh
         env:
@@ -1117,10 +1213,11 @@ jobs:
           TS_DLIB: ${{ steps.ts.outputs.dlib }}
           TS_METADATA: ${{ steps.ts.outputs.metadata }}
           PKG: ${{ steps.pkg.outputs.path }}
+          CHAT_PKG: ${{ steps.chatpkg.outputs.path }}
         run: |
           ./scripts/windows/sign-with-trusted-signing.ps1 `
             -SignTool $env:TS_SIGNTOOL -Dlib $env:TS_DLIB `
-            -Metadata $env:TS_METADATA -Path @($env:PKG)
+            -Metadata $env:TS_METADATA -Path @($env:PKG, $env:CHAT_PKG)
 
       # Installing is the only real validation of a manifest. A schema that
       # parses and a package Windows will register are different claims, and
@@ -1129,6 +1226,7 @@ jobs:
         shell: pwsh
         env:
           PKG: ${{ steps.pkg.outputs.path }}
+          CHAT_PKG: ${{ steps.chatpkg.outputs.path }}
           QUAD: ${{ steps.identity.outputs.quad }}
         run: |
           $ErrorActionPreference = "Stop"
@@ -1145,6 +1243,82 @@ jobs:
           $version = & $alias --version
           if ($LASTEXITCODE -ne 0 -or $version -notmatch '^near-ai ') {
             throw "Unable to run the installed managed-session helper through its execution alias."
+          }
+
+          # NEAR AI Chat, beside the Gateway. Its manifest drops the helper,
+          # so there is no alias to probe.
+          Add-AppxPackage -Path $env:CHAT_PKG
+          $chat = Get-AppxPackage -Name Iqlusion.NearAIChat
+          if (-not $chat) { throw "the NEAR AI Chat package did not register" }
+          if ($chat.Version -ne $env:QUAD) {
+            throw "installed NEAR AI Chat version $($chat.Version) does not match the stamped $env:QUAD"
+          }
+          Write-Host "registered $($chat.PackageFullName)"
+
+      # Registration is not launching. Start each package's app the way the
+      # Start menu does, require a TraceCommons process from that package's
+      # own install folder to be alive about 15 s later, then stop it and
+      # everything it started. One at a time, the Gateway stopped before
+      # Chat starts, so the two cannot meet over the shared core.
+      - name: Launch both packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          function Get-OwnProcesses([string] $root) {
+            @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+              $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
+            })
+          }
+          function Stop-ProcessTree([int] $id) {
+            foreach ($child in @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$id")) {
+              Stop-ProcessTree $child.ProcessId
+            }
+            Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+          }
+
+          foreach ($name in @('Iqlusion.TraceCommons', 'Iqlusion.NearAIChat')) {
+            $pkgs = @(Get-AppxPackage -Name $name)
+            if ($pkgs.Count -ne 1) {
+              throw "expected exactly 1 registered $name package, found $($pkgs.Count)"
+            }
+            $pkg = $pkgs[0]
+            $root = $pkg.InstallLocation.TrimEnd('\') + '\'
+
+            Start-Process "shell:AppsFolder\$($pkg.PackageFamilyName)!App"
+
+            $deadline = (Get-Date).AddSeconds(60)
+            $seen = @()
+            while ($seen.Count -eq 0 -and (Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 1
+              $seen = @(Get-OwnProcesses $root | Where-Object { $_.ProcessName -eq 'TraceCommons' })
+            }
+            if ($seen.Count -eq 0) {
+              throw "$name did not launch: no TraceCommons process from its package was seen within 60 s"
+            }
+            $first = $seen[0]
+            Write-Host "$name launched (pid $($first.Id)); checking it stays up"
+
+            Start-Sleep -Seconds 15
+            $alive = @(Get-OwnProcesses $root | Where-Object { $_.ProcessName -eq 'TraceCommons' })
+            if ($alive.Count -eq 0) {
+              $code = 'unknown'
+              try { if ($first.HasExited) { $code = $first.ExitCode } } catch { }
+              throw "$name launched but was gone 15 s later: process seen yes, exit code $code"
+            }
+            Write-Host "$name still running after 15 s"
+
+            foreach ($p in $alive) { Stop-ProcessTree $p.Id }
+            foreach ($p in @(Get-OwnProcesses $root)) { Stop-ProcessTree $p.Id }
+            $gone = (Get-Date).AddSeconds(30)
+            while ((Get-OwnProcesses $root).Count -gt 0 -and (Get-Date) -lt $gone) {
+              Start-Sleep -Seconds 1
+            }
+            $left = @(Get-OwnProcesses $root)
+            if ($left.Count -gt 0) {
+              throw "$name left $($left.Count) process(es) running after being stopped: $($left.ProcessName -join ', ')"
+            }
+            Write-Host "$name stopped"
           }
 
       # The virtualization check. Files a packaged desktop app creates under
@@ -1168,73 +1342,104 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          # Exactly one registration, or PackageFamilyName below is empty or
-          # an array and Invoke-CommandInDesktopPackage silently does nothing.
-          $pkgs = @(Get-AppxPackage -Name Iqlusion.TraceCommons)
-          if ($pkgs.Count -ne 1) {
-            throw "expected exactly 1 registered Iqlusion.TraceCommons package, found $($pkgs.Count): $($pkgs.PackageFullName -join ', ')"
-          }
-          $pkg = $pkgs[0]
-          Write-Host "package family name: $($pkg.PackageFamilyName)"
-          Write-Host "package full name:   $($pkg.PackageFullName)"
-
-          $dir = Join-Path $env:LOCALAPPDATA 'trace-commons'
-          $probe = Join-Path $dir 'msix-virtualization-probe.txt'
-          # Where the write lands instead when virtualization is on.
-          $shadow = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Local\trace-commons\msix-virtualization-probe.txt"
-          $log = Join-Path $env:RUNNER_TEMP 'msix-probe-inner.log'
-          foreach ($stale in @($probe, $shadow, $log)) {
-            if (Test-Path $stale) { Remove-Item $stale -Force }
-          }
-
-          # -EncodedCommand, not a quoted -Command string: the inner script
-          # has to survive Invoke-CommandInDesktopPackage's argument parsing
-          # intact, and base64 removes every nesting-quote failure mode.
-          $innerScript = @"
-          `$ErrorActionPreference = 'Continue'
-          try {
-            New-Item -ItemType Directory -Force -Path '$dir' | Out-Null
-            Set-Content -Path '$probe' -Value ok
-            "inner: wrote $probe" | Out-File -FilePath '$log' -Encoding ascii
-          } catch {
-            "inner: write failed: `$(`$_.Exception.Message)" | Out-File -FilePath '$log' -Encoding ascii
-          }
-          "@
-          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($innerScript))
-
-          Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName `
-            -AppId App `
-            -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
-            -Args "-NoProfile -NonInteractive -EncodedCommand $encoded"
-
-          # A liveness bound on the container process starting, not a
-          # tolerance for a bad verdict: a virtualized write is caught by the
-          # $shadow test and breaks out of this loop on the first poll.
-          $deadline = (Get-Date).AddSeconds(120)
-          while (-not (Test-Path $probe) -and -not (Test-Path $shadow) -and (Get-Date) -lt $deadline) {
-            Start-Sleep -Seconds 2
-          }
-
-          if (Test-Path $log) {
-            Write-Host "container process transcript:"
-            Get-Content $log | ForEach-Object { Write-Host "  $_" }
-          } else {
-            Write-Host "container process left no transcript at $log"
-          }
-
-          if (Test-Path $shadow) {
-            throw "the packaged app's write to $dir was redirected to $shadow. Write virtualization is on, which means this app would keep a second queue the contributor CLI cannot see."
-          }
-          if (-not (Test-Path $probe)) {
-            if (Test-Path $log) {
-              throw "the packaged app ran but its write to $dir landed at neither the real path nor the virtualized path. See the transcript above."
+          # The Gateway and NEAR AI Chat, each in its own container. Both write
+          # the same state directory, and each probe file is removed before the
+          # next package runs, so the two cannot read each other's result.
+          foreach ($name in @('Iqlusion.TraceCommons', 'Iqlusion.NearAIChat')) {
+            # Exactly one registration, or PackageFamilyName below is empty or
+            # an array and Invoke-CommandInDesktopPackage silently does nothing.
+            $pkgs = @(Get-AppxPackage -Name $name)
+            if ($pkgs.Count -ne 1) {
+              throw "expected exactly 1 registered $name package, found $($pkgs.Count): $($pkgs.PackageFullName -join ', ')"
             }
-            throw "the packaged app's write to $dir did not land at the real path, and the container process left no transcript, so it may never have started. Cannot confirm write virtualization is off."
+            $pkg = $pkgs[0]
+            Write-Host "package family name: $($pkg.PackageFamilyName)"
+            Write-Host "package full name:   $($pkg.PackageFullName)"
+
+            $dir = Join-Path $env:LOCALAPPDATA 'trace-commons'
+            $probe = Join-Path $dir "msix-virtualization-probe-$name.txt"
+            # Where the write lands instead when virtualization is on.
+            $shadow = Join-Path $env:LOCALAPPDATA "Packages\$($pkg.PackageFamilyName)\LocalCache\Local\trace-commons\msix-virtualization-probe-$name.txt"
+            $log = Join-Path $env:RUNNER_TEMP "msix-probe-inner-$name.log"
+            foreach ($stale in @($probe, $shadow, $log)) {
+              if (Test-Path $stale) { Remove-Item $stale -Force }
+            }
+
+            # -EncodedCommand, not a quoted -Command string: the inner script
+            # has to survive Invoke-CommandInDesktopPackage's argument parsing
+            # intact, and base64 removes every nesting-quote failure mode.
+            $innerScript = @"
+            `$ErrorActionPreference = 'Continue'
+            try {
+              New-Item -ItemType Directory -Force -Path '$dir' | Out-Null
+              Set-Content -Path '$probe' -Value ok
+              "inner: wrote $probe" | Out-File -FilePath '$log' -Encoding ascii
+            } catch {
+              "inner: write failed: `$(`$_.Exception.Message)" | Out-File -FilePath '$log' -Encoding ascii
+            }
+          "@
+            $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($innerScript))
+
+            Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName `
+              -AppId App `
+              -Command "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" `
+              -Args "-NoProfile -NonInteractive -EncodedCommand $encoded"
+
+            # A liveness bound on the container process starting, not a
+            # tolerance for a bad verdict: a virtualized write is caught by the
+            # $shadow test and breaks out of this loop on the first poll.
+            $deadline = (Get-Date).AddSeconds(120)
+            while (-not (Test-Path $probe) -and -not (Test-Path $shadow) -and (Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 2
+            }
+
+            if (Test-Path $log) {
+              Write-Host "container process transcript:"
+              Get-Content $log | ForEach-Object { Write-Host "  $_" }
+            } else {
+              Write-Host "container process left no transcript at $log"
+            }
+
+            if (Test-Path $shadow) {
+              throw "the packaged app's write to $dir was redirected to $shadow. Write virtualization is on, which means this app would keep a second queue the contributor CLI cannot see."
+            }
+            if (-not (Test-Path $probe)) {
+              if (Test-Path $log) {
+                throw "the packaged app ran but its write to $dir landed at neither the real path nor the virtualized path. See the transcript above."
+              }
+              throw "the packaged app's write to $dir did not land at the real path, and the container process left no transcript, so it may never have started. Cannot confirm write virtualization is off."
+            }
+
+            Write-Host "probe landed at the real path: $probe"
+            Remove-Item $probe -Force
+            Remove-AppxPackage -Package $pkg.PackageFullName
           }
 
-          Write-Host "probe landed at the real path: $probe"
-          Remove-Item $probe -Force
-          Remove-AppxPackage -Package $pkg.PackageFullName
+      # NEAR AI Chat's own feed, which its AppUpdater follows. Written before
+      # the Gateway's so the Gateway's step stays the one that copies its
+      # package into dist\; both land there before the provenance step below.
+      - name: Generate NEAR AI Chat's feed
+        shell: pwsh
+        env:
+          QUAD: ${{ steps.identity.outputs.quad }}
+          CERT_SUBJECT: ${{ steps.subject.outputs.subject }}
+          CHAT_PKG_NAME: ${{ steps.chatpkg.outputs.name }}
+          CHAT_PKG: ${{ steps.chatpkg.outputs.path }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item "$env:CHAT_PKG" "dist\$env:CHAT_PKG_NAME" -Force
+          ./windows/scripts/make-appinstaller.ps1 `
+            -PackageName Iqlusion.NearAIChat `
+            -Publisher $env:CERT_SUBJECT `
+            -Version $env:QUAD `
+            -ProcessorArchitecture x64 `
+            -BaseUri https://storage.googleapis.com/tracecommons-flatpak/windows `
+            -PackageFileName $env:CHAT_PKG_NAME `
+            -FeedName NearAIChat.appinstaller `
+            -OutputPath dist\NearAIChat.appinstaller
+          $hash = (Get-FileHash "dist\$env:CHAT_PKG_NAME" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $env:CHAT_PKG_NAME" | Out-File "dist\$env:CHAT_PKG_NAME.sha256" -Encoding ascii -NoNewline
 
       - name: Generate the appinstaller feed
         shell: pwsh
@@ -1312,17 +1517,30 @@ jobs:
       # unconditionally, the package name carries the version quad, and the
       # package is uploaded before the feed that names it. Re-running the
       # job converges the bucket rather than layering onto it.
+      #
+      # NEAR AI Chat's package and feed go up in the same step, in one order:
+      # both packages first, then both feeds, Chat before the Gateway each
+      # time. No feed names a package that is not there yet, and a failed
+      # package upload stops the job before any feed moves. A re-run
+      # converges in the same way.
       - name: Publish
         if: github.event_name == 'push' || inputs.publish_windows_app
         shell: pwsh
         env:
           BUCKET: tracecommons-flatpak
           PKG_NAME: ${{ steps.pkg.outputs.name }}
+          CHAT_PKG_NAME: ${{ steps.chatpkg.outputs.name }}
         run: |
           $ErrorActionPreference = "Stop"
+          gcloud storage cp "dist\$env:CHAT_PKG_NAME" "gs://$env:BUCKET/windows/$env:CHAT_PKG_NAME" `
+            --content-type=application/msix --cache-control="public, max-age=31536000, immutable"
+          if ($LASTEXITCODE -ne 0) { throw "uploading the NEAR AI Chat package failed" }
           gcloud storage cp "dist\$env:PKG_NAME" "gs://$env:BUCKET/windows/$env:PKG_NAME" `
             --content-type=application/msix --cache-control="public, max-age=31536000, immutable"
           if ($LASTEXITCODE -ne 0) { throw "uploading the package failed" }
+          gcloud storage cp "dist\NearAIChat.appinstaller" "gs://$env:BUCKET/windows/NearAIChat.appinstaller" `
+            --content-type=application/appinstaller --cache-control="no-cache, max-age=0"
+          if ($LASTEXITCODE -ne 0) { throw "uploading the NEAR AI Chat feed failed" }
           gcloud storage cp "dist\NearAIGateway.appinstaller" "gs://$env:BUCKET/windows/NearAIGateway.appinstaller" `
             --content-type=application/appinstaller --cache-control="no-cache, max-age=0"
           if ($LASTEXITCODE -ne 0) { throw "uploading the feed failed" }
@@ -1595,7 +1813,9 @@ jobs:
 
           Windows app: install the signed MSIX from
           https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIGateway.appinstaller
-          Windows keeps it up to date from that same address afterwards."
+          Windows keeps it up to date from that same address afterwards.
+          NEAR AI Chat for Windows installs the same way, from
+          https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIChat.appinstaller"
           fi
           if [ "$LINUX_RESULT" = success ]; then
             NOTES="$NOTES

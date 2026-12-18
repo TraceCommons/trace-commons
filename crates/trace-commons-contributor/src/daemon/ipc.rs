@@ -10274,6 +10274,13 @@ pub(super) fn redacted_settings(s: &DaemonSettings) -> serde_json::Value {
                 == Some("watch");
             obj.insert(format!("{source}_root_configured"), watched.into());
         }
+        // The roots rule, answered by its one definition, so a shell on an
+        // attached core (the Windows Gateway beside Chat) reads it rather
+        // than re-deriving "claude and codex declared" from the modes.
+        obj.insert(
+            "roots_declared".to_string(),
+            crate::daemon::settings::roots_declared(s).into(),
+        );
     }
     v
 }
@@ -18001,6 +18008,23 @@ mod tests {
         assert!(!body.contains('/'), "path leaked to the wire: {body}");
         assert_eq!(result["claude_root_configured"], true);
         assert_eq!(result["codex_root_configured"], true);
+    }
+
+    #[test]
+    fn get_settings_reports_the_roots_rule() {
+        use crate::daemon::settings::SourceDeclaration;
+        let s = shared();
+        let ask = |s: &DaemonShared| {
+            handle_request(s, &req("get_settings", serde_json::json!({})))
+                .result
+                .unwrap()["roots_declared"]
+                .clone()
+        };
+        assert_eq!(ask(&s), false);
+        s.settings.lock().unwrap().claude_source = Some(SourceDeclaration::Off);
+        assert_eq!(ask(&s), false, "one declaration is not both");
+        s.settings.lock().unwrap().codex_source = Some(SourceDeclaration::Off);
+        assert_eq!(ask(&s), true, "off is an answer");
     }
 
     /// The session file's path never crosses the socket, and the only path

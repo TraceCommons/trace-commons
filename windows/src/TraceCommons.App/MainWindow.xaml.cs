@@ -33,9 +33,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// The notification-area presence, and the only thing in this app that
-    /// may interrupt.
+    /// may interrupt. The Chat app has none (spec section 2).
     /// </summary>
-    private readonly TrayIcon _tray = new();
+    private readonly TrayIcon _tray = new(create: CurrentAppRole.Value == AppRole.Gateway);
 
     /// <summary>
     /// The model-calls wording, read once. The tray entry is rebuilt on every
@@ -963,6 +963,28 @@ public sealed partial class MainWindow : Window
 
     internal void BringForward()
     {
+        // The Chat app never shows this window: Chat opens instead, and with
+        // no Chat to draw the app quits rather than run with no window.
+        if (IsChatApp)
+        {
+            if (!ShowChat())
+            {
+                try
+                {
+                    // Thrown for its stack frame (CrashLog keys a fault by its top frame).
+                    throw new InvalidOperationException();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    CrashGuard.Log.Record("chat-app-no-window", exception);
+                }
+
+                QuitChatApp();
+            }
+
+            return;
+        }
+
         AppWindow.Show();
         SetHiddenToTray(false);
         Activate();
@@ -971,6 +993,14 @@ public sealed partial class MainWindow : Window
     internal void ReceiveActivation(string? invite)
     {
         if (_closed) return;
+        // Invites are the Gateway's (Chat drops the tracecommons protocol):
+        // a second launch of Chat opens Chat.
+        if (IsChatApp)
+        {
+            OpenApp(null);
+            return;
+        }
+
         if (invite is null)
         {
             // A second launch is the generic open, as the Mac's Dock reopen is.
@@ -1105,10 +1135,12 @@ public sealed partial class MainWindow : Window
             .CallAsync(DaemonProtocol.Methods.Status)
             .ConfigureAwait(true);
 
-        // No daemon means this process lost the race for the state
-        // directory's lock, which is what happens when the app is already
-        // running and a second copy is launched -- exactly what clicking an
-        // invite link does, since the scheme handler starts a new process.
+        // No daemon means this process could neither run the core nor
+        // attach to the one holding the state directory's lock. A second
+        // copy launched while the app is running (exactly what clicking an
+        // invite link does, since the scheme handler starts a new process)
+        // now attaches to that core over its pipe, so this is reached only
+        // when that attach failed too.
         //
         // Onboarding must NOT open here. Every call it made would fail, and
         // enroll failing shows the one fixed sentence the invite path has:
@@ -2091,7 +2123,19 @@ public sealed partial class MainWindow : Window
         _tray.Dispose();
 
         // No compute worker outlives the app (#2219 review, defect 3).
-        await Controls.SettingsView.ShutdownComputeAsync();
-        await _host.DisposeAsync();
+        try
+        {
+            await Controls.SettingsView.ShutdownComputeAsync();
+            await _host.DisposeAsync();
+        }
+        finally
+        {
+            // The Chat app runs OnExplicitShutdown (App.LaunchChatApp): it
+            // ends here, after the handover signals and the core are down.
+            if (IsChatApp)
+            {
+                Application.Current.Exit();
+            }
+        }
     }
 }

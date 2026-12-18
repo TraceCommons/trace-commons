@@ -1787,6 +1787,19 @@ impl DaemonSettings {
                 working_dir: None,
                 staging_dir: Some(store.dir().join(crate::source::TRAJECTORY_STAGING_SUBDIR)),
             });
+        // A chat-only daemon (`ConfigStore::into_chat_only`) never asked the
+        // contributor about any session folder, so every source with no
+        // declaration is an explicit `Off`, not its conventional per-user
+        // folder (which the settlement estimate would otherwise add). A
+        // declared `Watch` still stands. The roots rule itself stays in
+        // `roots_declared` / the FFI's `roots_refusal`.
+        if store.is_chat_only() {
+            for name in crate::source::declarable_source_names() {
+                if !roots.is_declared(name) {
+                    roots = roots.declare(name, Some(SourceDeclaration::Off));
+                }
+            }
+        }
         // Only explicit post-exit exports join discovery. Private account
         // profiles also contain opted-out sessions and must never be scanned.
         for (tool, source) in [
@@ -4969,6 +4982,50 @@ mod tests {
             !crate::source::all_sources(&loaded.source_roots(&store))
                 .iter()
                 .any(|s| s.name() == crate::source::SOURCE_GEMINI_CLI)
+        );
+    }
+
+    #[test]
+    fn a_chat_only_store_builds_no_claude_or_codex_adapter_unless_declared() {
+        let (_dir, store) = temp_store();
+        let chat = store.clone().into_chat_only();
+        let names = |roots: crate::source::SourceRoots| {
+            roots.source_identities().into_keys().collect::<Vec<_>>()
+        };
+
+        // Nothing declared: no conventional per-user folder is read, and the
+        // settlement estimate's widening adds none.
+        let roots = DaemonSettings::default().source_roots(&chat);
+        // Only the trajectory source remains: it reads the store's own
+        // staging folder, never a per-user location.
+        let estimated = crate::daemon::settlement_scan::estimation_sources(&roots);
+        assert!(
+            estimated
+                .iter()
+                .all(|source| source.name() == crate::source::SOURCE_TRAJECTORY),
+            "a chat-only core must scan no per-user source it was not told to"
+        );
+        let undeclared = names(roots);
+        assert!(!undeclared.contains(&crate::source::SOURCE_CLAUDE_CODE));
+        assert!(!undeclared.contains(&crate::source::SOURCE_CODEX));
+
+        // A declared root is still honoured under the flag.
+        let settings = DaemonSettings {
+            claude_source: Some(SourceDeclaration::Watch {
+                path: store.dir().join("declared-claude"),
+            }),
+            ..Default::default()
+        };
+        let declared = settings.source_roots(&chat).source_identities();
+        assert!(declared.contains_key(crate::source::SOURCE_CLAUDE_CODE));
+        assert!(!declared.contains_key(crate::source::SOURCE_CODEX));
+
+        // The flag lives in memory only.
+        assert!(!store.is_chat_only());
+        assert!(
+            !store
+                .daemon_path(crate::config::DAEMON_SETTINGS_FILE)
+                .exists()
         );
     }
 

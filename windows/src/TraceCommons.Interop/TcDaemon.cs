@@ -98,7 +98,9 @@ public sealed class TcDaemon : IDisposable
     /// <exception cref="TcException">
     /// The daemon could not start -- because the session roots are undeclared
     /// (<see cref="TcException.IsRootsNotDeclared"/>), or most commonly
-    /// because another daemon already holds daemon.lock for this directory.
+    /// because another daemon already holds daemon.lock for this directory
+    /// (<see cref="TcException.AlreadyRunningLabel"/>), which a host answers
+    /// with <see cref="Attach"/> rather than treating as terminal.
     /// </exception>
     /// <param name="configDir">The daemon's state directory.</param>
     /// <param name="settingsJson">
@@ -110,19 +112,49 @@ public sealed class TcDaemon : IDisposable
     /// <c>set_settings</c> does; an unrecognized key is rejected, not ignored.
     /// </param>
     public TcDaemon(string configDir, string? settingsJson = null)
+        : this(configDir, settingsJson, Entry.Start)
+    {
+    }
+
+    /// <summary>Which C ABI call produces the handle.</summary>
+    private enum Entry
+    {
+        Start,
+        ChatOnly,
+        Attach,
+    }
+
+    private TcDaemon(string configDir, string? settingsJson, Entry entry)
     {
         ArgumentNullException.ThrowIfNull(configDir);
 
+        string entryPoint;
         IntPtr errPtr;
-        IntPtr handle = settingsJson is null
-            ? NativeMethods.tc_daemon_start(configDir, out errPtr)
-            : NativeMethods.tc_daemon_start_with_settings(configDir, settingsJson, out errPtr);
+        IntPtr handle;
+        if (entry == Entry.ChatOnly)
+        {
+            entryPoint = "tc_daemon_start_chat_only";
+            handle = NativeMethods.tc_daemon_start_chat_only(configDir, out errPtr);
+        }
+        else if (entry == Entry.Attach)
+        {
+            entryPoint = "tc_daemon_attach";
+            handle = NativeMethods.tc_daemon_attach(configDir, out errPtr);
+        }
+        else
+        {
+            entryPoint = "tc_daemon_start";
+            handle = settingsJson is null
+                ? NativeMethods.tc_daemon_start(configDir, out errPtr)
+                : NativeMethods.tc_daemon_start_with_settings(configDir, settingsJson, out errPtr);
+        }
+
         if (handle == IntPtr.Zero)
         {
             // The error string is owned even though the call failed; taking it
             // frees it.
             string message = NativeMethods.TakeOwnedString(errPtr) ?? "unknown error";
-            throw new TcException($"tc_daemon_start failed: {message}", message);
+            throw new TcException($"{entryPoint} failed: {message}", message);
         }
 
         // Defensive: a non-null handle with a non-null err would be an ABI
@@ -134,7 +166,36 @@ public sealed class TcDaemon : IDisposable
         }
 
         _handle = handle;
+        IsAttached = entry == Entry.Attach;
     }
+
+    /// <summary>
+    /// Whether this handle is attached to a core another process runs
+    /// (<see cref="Attach"/>) rather than running it in process
+    /// (<c>TCDaemon.isAttached</c> on macOS).
+    /// </summary>
+    public bool IsAttached { get; }
+
+    /// <summary>
+    /// Starts the daemon for the Chat app: it never refuses on undeclared
+    /// session roots and applies no settings (<c>tc_daemon_start_chat_only</c>).
+    /// Failures are the same <see cref="TcException"/> as the constructor's.
+    /// </summary>
+    public static TcDaemon StartChatOnly(string configDir) =>
+        new TcDaemon(configDir, null, Entry.ChatOnly);
+
+    /// <summary>
+    /// Attaches to the core another process runs on this state directory
+    /// (<c>tc_daemon_attach</c>), after a start reported
+    /// <see cref="TcException.AlreadyRunningLabel"/>. The result serves
+    /// <see cref="Call"/>, <see cref="Subscribe(Action{string})"/> and
+    /// <see cref="Shutdown"/> as a started one does; stopping it closes the
+    /// connection and leaves the other process's core running, and the
+    /// in-process preview is refused (<c>preview-requires-embedded</c>).
+    /// Failures are a <see cref="TcException"/> carrying the attach's label.
+    /// </summary>
+    public static TcDaemon Attach(string configDir) =>
+        new TcDaemon(configDir, null, Entry.Attach);
 
     /// <summary>
     /// Runs <paramref name="body"/> with the raw handle, or returns
@@ -735,6 +796,16 @@ public sealed class TcException : Exception
     /// <c>crates/trace-commons-contributor-ffi/src/lib.rs</c>.
     /// </summary>
     public const string RootsNotDeclaredLabel = "roots-not-declared";
+
+    /// <summary>
+    /// The ABI's label for a start refused because another process holds the
+    /// state directory's lock (<c>ERR_ALREADY_RUNNING</c> in the FFI crate).
+    /// The core is up; <see cref="TcDaemon.Attach"/> reaches it.
+    /// </summary>
+    public const string AlreadyRunningLabel = "already-running";
+
+    /// <summary>The ABI's opaque start-failure label (<c>ERR_DAEMON_START_FAILED</c>).</summary>
+    public const string DaemonStartFailedLabel = "daemon-start-failed";
 
     public TcException(string message)
         : this(message, null)

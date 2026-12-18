@@ -1058,6 +1058,13 @@ public sealed partial class MainWindow
 
     private void ShowSettingsWindow()
     {
+        // Settings is the Gateway's window (its run-at-login switch among
+        // it): the Chat app never opens it, from any path.
+        if (IsChatApp)
+        {
+            return;
+        }
+
         if (_settingsWindow is null)
         {
             var settings = new SettingsView(_host, ViewModel.LegacyOffer, ViewModel.UpdateChecks);

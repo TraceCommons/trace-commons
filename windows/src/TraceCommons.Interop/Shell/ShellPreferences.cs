@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace TraceCommons.Interop.Shell;
 
@@ -47,28 +48,28 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
     public bool CreditIconAnimation
     {
         get => CreditCelebration.IsOn(_values.CreditIconAnimation);
-        set => Write(_values with { CreditIconAnimation = value });
+        set => Write(v => v with { CreditIconAnimation = value });
     }
 
     /// <summary>Settings' edge rail switch: off until turned on.</summary>
     public bool EdgeRail
     {
         get => _values.EdgeRail ?? false;
-        set => Write(_values with { EdgeRail = value });
+        set => Write(v => v with { EdgeRail = value });
     }
 
     /// <summary>The campaign closed with its X, as it was then; empty for none.</summary>
     public string ClosedCampaign
     {
         get => _values.ClosedCampaign ?? string.Empty;
-        set => Write(_values with { ClosedCampaign = value });
+        set => Write(v => v with { ClosedCampaign = value });
     }
 
     /// <summary>Whether the user dismissed the Red Team setup instructions in Private AI.</summary>
     public bool RedTeamSetupDismissed
     {
         get => _values.RedTeamSetupDismissed;
-        set => Write(_values with { RedTeamSetupDismissed = value });
+        set => Write(v => v with { RedTeamSetupDismissed = value });
     }
 
     /// <summary>
@@ -78,21 +79,33 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
     public string? SelectedModelId
     {
         get => _values.ChatSelectedModelId;
-        set => Write(_values with { ChatSelectedModelId = value }, notify: false);
+        set => Write(v => v with { ChatSelectedModelId = value }, notify: false);
     }
 
     /// <summary>Whether Chat's sidebar shows (<c>"chat.showsSidebar"</c>, ChatWindowView.swift:18): on unless turned off.</summary>
     public bool SidebarShown
     {
         get => _values.ChatShowsSidebar ?? true;
-        set => Write(_values with { ChatShowsSidebar = value }, notify: false);
+        set => Write(v => v with { ChatShowsSidebar = value }, notify: false);
+    }
+
+    /// <summary>
+    /// Whether Chat's one-time offer to add the Gateway was dismissed or used
+    /// (<c>"NearAIChatGatewayOfferDone"</c>, GatewayInstall.swift
+    /// <c>GatewayOffer.doneKey</c>): written on Not now or when an install
+    /// finishes, and the offer never shows again.
+    /// </summary>
+    public bool GatewayOfferSeen
+    {
+        get => _values.ChatGatewayOfferSeen;
+        set => Write(v => v with { ChatGatewayOfferSeen = value }, notify: false);
     }
 
     /// <summary>Settings' "Show promotions": on unless turned off.</summary>
     public bool ShowsPromotions
     {
         get => _values.ShowsPromotions ?? true;
-        set => Write(_values with { ShowsPromotions = value });
+        set => Write(v => v with { ShowsPromotions = value });
     }
 
     /// <summary>The remembered widths of the main pane beside the map and of the map itself.</summary>
@@ -100,7 +113,7 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
         ValidPaneWidth(_values.MonitorMainWidth, MonitorPaneLayout.MainWidth, MonitorPaneLayout.MainWidth),
         ValidPaneWidth(_values.MonitorMapWidth, MonitorPaneLayout.MapMinWidth, MonitorPaneLayout.DefaultMapWidth));
 
-    public void KeepMonitorPaneWidths(double main, double map) => Write(_values with
+    public void KeepMonitorPaneWidths(double main, double map) => Write(v => v with
     {
         MonitorMainWidth = ValidPaneWidth(main, MonitorPaneLayout.MainWidth, MonitorPaneLayout.MainWidth),
         MonitorMapWidth = ValidPaneWidth(map, MonitorPaneLayout.MapMinWidth, MonitorPaneLayout.DefaultMapWidth),
@@ -113,7 +126,7 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
     public BalanceArrival.Reading? BalanceShown
     {
         get => _values.BalanceShownReceived is long received ? new BalanceArrival.Reading(received, _values.BalanceShownRemaining) : null;
-        set => Write(_values with { BalanceShownReceived = value?.ReceivedNanos, BalanceShownRemaining = value?.RemainingNanos });
+        set => Write(v => v with { BalanceShownReceived = value?.ReceivedNanos, BalanceShownRemaining = value?.RemainingNanos });
     }
 
     /// <summary>The credit-arrival baseline saved for <paramref name="scope"/>, or null for no scope or another account's.</summary>
@@ -130,7 +143,7 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
             return;
         }
 
-        Write(_values with
+        Write(v => v with
         {
             CreditBaselineScope = scope,
             CreditBaselineReceived = receivedNanos,
@@ -138,33 +151,135 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
         });
     }
 
-    private void Write(Values values, bool notify = true)
+    /// <summary>
+    /// Applies <paramref name="change"/> in memory and to the file. The
+    /// Chat app and the Gateway share this file, each with its own
+    /// instance, so the write is a read-modify-write: under a lock file held
+    /// across processes, the file is read again, only this change is
+    /// applied to what it holds, and the result goes to a temporary file
+    /// moved into place. Keys another instance wrote since this one read
+    /// survive. Reads stay in memory and touch no file.
+    /// </summary>
+    private void Write(Func<Values, Values> change, bool notify = true)
     {
-        bool changed = values != _values;
-        _values = values;
-        if (changed && notify)
+        Values previous = _values;
+        _values = change(_values);
+        if (!ReadOnly)
+        {
+            if (Persist(change) is Values merged)
+            {
+                _values = merged;
+            }
+        }
+
+        if (notify && _values != previous)
         {
             Changed?.Invoke();
         }
+    }
 
-        if (ReadOnly)
-        {
-            return;
-        }
-
+    /// <summary>
+    /// The read-modify-write under the lock; the merged record written, or
+    /// null when nothing could be saved (the choice still holds for this run).
+    /// </summary>
+    private Values? Persist(Func<Values, Values> change)
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            string temp = _path + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(values));
-            File.Move(temp, _path, overwrite: true);
+            using FileStream? held = AcquireLock(_path + ".lock");
+
+            // A file that is missing, corrupt, or cannot be read now (a
+            // sharing violation, a permission) is never read as empty here:
+            // that would write defaults over every key and reset this
+            // instance's own. This instance's memory is the base then, as
+            // the whole record was before writes merged.
+            Values merged = change(ReadForWrite(_path) ?? _values);
+            string temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(merged));
+                MoveIntoPlace(temp, _path);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+
+            return merged;
         }
         catch (IOException)
         {
-            // A choice that could not be saved still holds for this run.
+            return null;
         }
         catch (UnauthorizedAccessException)
         {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Opens the lock file exclusively (FileShare.None, which other
+    /// processes honour on Windows and, through an advisory lock, on Unix),
+    /// retrying briefly while another instance holds it. Null when it never
+    /// comes: the write then goes ahead unlocked, still re-reading first,
+    /// rather than dropping the choice.
+    /// </summary>
+    private static FileStream? AcquireLock(string lockPath)
+    {
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            try
+            {
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(10);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Replaces the file with <paramref name="temp"/>, retrying briefly: on
+    /// Windows the move fails while a reader (another instance opening) has
+    /// the file open.
+    /// </summary>
+    private static void MoveIntoPlace(string temp, string path)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (attempt < 10 && e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(10);
+            }
+        }
+    }
+
+    /// <summary>The file's record for a write, or null when it is missing, corrupt or cannot be read now.</summary>
+    private static Values? ReadForWrite(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<Values>(File.ReadAllText(path)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
         }
     }
 
@@ -224,5 +339,8 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
 
         [JsonPropertyName("chat_shows_sidebar")]
         public bool? ChatShowsSidebar { get; init; }
+
+        [JsonPropertyName("chat_gateway_offer_seen")]
+        public bool ChatGatewayOfferSeen { get; init; }
     }
 }

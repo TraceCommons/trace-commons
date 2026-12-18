@@ -2,6 +2,7 @@ using System;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using TraceCommons.Interop;
+using TraceCommons.Interop.Shell;
 
 namespace TraceCommons.App;
 
@@ -40,6 +41,12 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (CurrentAppRole.Value == AppRole.Chat)
+        {
+            LaunchChatApp();
+            return;
+        }
+
         // Packaged installs use manifest registration; this helper only
         // registers the scheme for unpackaged installs. A recorded-sample
         // launch never points the scheme at itself.
@@ -57,6 +64,11 @@ public partial class App : Application
 
         var window = new MainWindow();
         _window = window;
+        // The shared core between the two NEAR AI apps: the Gateway takes it
+        // from Chat, and an app whose host went away starts its own
+        // (CoreHandover; NearAISuite.followCoreHost on macOS). The window's
+        // host owns the signals and drops them when it is disposed.
+        window.ViewModel.Host.FollowCoreHost();
         Program.ReceiveActivations(activation =>
         {
             string? invite = activation.Kind switch
@@ -85,5 +97,25 @@ public partial class App : Application
         {
             _ = Observed.Run(window.StartInTrayAsync(), "tray-start");
         }
+    }
+
+    /// <summary>
+    /// The Chat app (spec section 2; <c>NearAIChatShell</c> on macOS):
+    /// straight into Chat. No URL scheme or run-at-login registration (Chat
+    /// drops the protocol and the StartupTask), no invite, no tray start.
+    /// The hidden main window still owns the core and the handover, and
+    /// closing Chat closes it, which stops both.
+    /// </summary>
+    private void LaunchChatApp()
+    {
+        // Its main window is never shown, and its Chat window closes before
+        // the orderly shutdown runs: the process ends only when that
+        // shutdown says so (MainWindow.OnClosed), not with the last window.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        var window = new MainWindow();
+        _window = window;
+        window.ViewModel.Host.FollowCoreHost();
+        Program.ReceiveActivations(_ => window.DispatcherQueue.TryEnqueue(() => window.ReceiveActivation(null)));
+        window.OpenChatAppAtLaunch();
     }
 }

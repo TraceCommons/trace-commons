@@ -100,7 +100,11 @@ internal sealed class ChatSidebar
         }
 
         BuildList();
-        _launcher.Child = LauncherCard();
+        // The Monitor launcher is the Gateway's (ChatSidebarView.swift: the
+        // Chat app's sidebar has none). In its place the Chat app shows "Add
+        // the Gateway" while no Gateway is installed (spec 2026-12-17
+        // section 4): Windows has no app menu, so this is the menu item.
+        _launcher.Child = CurrentAppRole.Value == AppRole.Chat ? AddGatewayItem() : LauncherCard();
         _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
         _footer.Child = Footer();
 
@@ -124,6 +128,34 @@ internal sealed class ChatSidebar
     {
         Grid.SetRow(element, row);
         _stack.Children.Add(element);
+    }
+
+    /// <summary>
+    /// "Add the Gateway", which opens the same dialog as the one-time offer;
+    /// null once the Gateway is installed or the words are missing. The word
+    /// is also its accessible name.
+    /// </summary>
+    private UIElement? AddGatewayItem()
+    {
+        if (!ChatGatewayOffer.ShowsMenuItem)
+        {
+            return null;
+        }
+
+        string title = TraceCommons.Interop.GatewayInstallWords.OfferTitle;
+        Button item = ChatLook.InlineButton(
+            ChatLook.Text(title, GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600),
+            title,
+            () =>
+            {
+                if (Root.XamlRoot is { } root)
+                {
+                    ChatGatewayOffer.Open(root, Refresh);
+                }
+            });
+        item.HorizontalAlignment = HorizontalAlignment.Stretch;
+        item.HorizontalContentAlignment = HorizontalAlignment.Left;
+        return item;
     }
 
     /// <summary>The wordmark at 16 high and the collapse button (ChatSidebarView.swift:69-80).</summary>
@@ -422,11 +454,14 @@ internal sealed class ChatSidebar
         }
 
         Button gear = ChatLook.RoundButton(Words.Word("account_settings_accessibility"), ChatLook.Glyph(GlassGlyphs.Gear, "TcInkPrimaryBrush"), small: true, _context.Host.OpenSettings);
+        // Settings is the Gateway's window; the Chat app has none to open.
+        gear.Visibility = ChatLook.Shown(CurrentAppRole.Value != AppRole.Chat);
         Grid.SetColumn(gear, 1);
         row.Children.Add(gear);
 
-        // Quit (owner, 2026-12-07): with no tray, closing Chat keeps the app
-        // running, so Chat carries the tray's Quit, confirmation included.
+        // Quit (owner, 2026-12-07): with no tray, closing Chat keeps the
+        // Gateway running, so Chat carries the tray's Quit, its confirmation
+        // included; the Chat app quits at once, as closing its window does.
         // The core's Quit word is both what shows and the accessible name.
         string quitWord = MonitorWords.Quit;
         Button quit = ChatLook.InlineButton(

@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using TraceCommons.Interop;
+using TraceCommons.Interop.Shell;
 using Windows.ApplicationModel;
 using Windows.Management.Deployment;
 
@@ -37,15 +38,16 @@ public sealed class AppUpdater
     }
 
     /// <summary>
-    /// The feed the deployment service polls and this class hands back to.
+    /// The feed the deployment service polls and this class hands back to,
+    /// for <paramref name="role"/>: the Gateway and Chat each update from
+    /// their own.
     ///
     /// Hard-coded rather than configurable. A configurable update source is
     /// a configurable place to be handed a different app, and the signature
     /// check that would have to defend it happens inside Windows, against
     /// whatever URI it is given.
     /// </summary>
-    public static Uri FeedUri { get; } =
-        new Uri("https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIGateway.appinstaller");
+    public static Uri FeedUriFor(AppRole role) => AppRoles.FeedUriFor(role);
 
     /// <summary>
     /// Asks the deployment service whether the feed offers something newer.
@@ -190,7 +192,7 @@ public sealed class AppUpdater
             var manager = new PackageManager();
             DeploymentResult result = await manager
                 .RequestAddPackageByAppInstallerFileAsync(
-                    FeedUri,
+                    FeedUriFor(CurrentAppRole.Value),
                     AddPackageByAppInstallerOptions.ForceTargetAppShutdown,
                     null!)
                 .AsTask()

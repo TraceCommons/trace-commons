@@ -70,6 +70,10 @@ final class DaemonDataKeyCoverageTests: XCTestCase {
             "source_revisions", "source_revisions.claude_source", "source_revisions.codex_source",
             "source_revisions.gemini_source", "source_revisions.cline_source",
             "source_revisions.opencode_source", "source_revisions.trajectory_source",
+            // Whether the user ever declared a session folder. The Windows
+            // shell reads it from get_settings; the Mac applies the same
+            // rule through `SessionRoots`.
+            "roots_declared",
         ]
         // Staging builds only: where the signed NEAR AI pin set stands, and
         // the last attestation outcome under it (owner decision S16):
