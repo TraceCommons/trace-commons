@@ -113,7 +113,9 @@ pub fn verify(path: &std::path::Path) -> Result<(), AuthenticodeError> {
          $stdout.Flush()"
     );
 
-    let output = Command::new(&shell)
+    let mut command = Command::new(&shell);
+    trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
+    let output = command
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()
         .map_err(|_| AuthenticodeError::VerifierUnavailable)?;

@@ -802,6 +802,7 @@ mod driver {
 
     fn command(executable: &Path, login: &LoginSpec, workdir: &Path, session: &str) -> Command {
         let mut command = Command::new(executable);
+        trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
         command
             .args(["--tools", "", "--strict-mcp-config", "--settings", SETTINGS])
             .args(["--session-id", session])

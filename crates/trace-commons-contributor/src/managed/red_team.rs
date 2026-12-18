@@ -171,14 +171,11 @@ impl rts::session::Host for WindowsSetupCheckHost {
         argv: &[String],
         timeout: std::time::Duration,
     ) -> std::io::Result<rts::mvm::RunOutput> {
-        use std::os::windows::process::CommandExt;
-        use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
-
         let (program, args) = argv
             .split_first()
             .ok_or_else(|| std::io::Error::other("empty argv"))?;
         let mut command = std::process::Command::new(program);
-        command.args(args).creation_flags(CREATE_NO_WINDOW);
+        command.args(args);
         let output = super::profiles::bounded_output_with_timeout(command, timeout)
             .map_err(std::io::Error::other)?;
         Ok(rts::mvm::RunOutput {

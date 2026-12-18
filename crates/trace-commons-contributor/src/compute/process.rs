@@ -642,7 +642,9 @@ impl WorkerProcess {
             .fill(&mut seed)
             .map_err(|_| anyhow::anyhow!("worker-random-failed"))?;
         let credential = wire::Credential::from_seed(&seed)?;
-        let mut command = Command::new(&self.config.binary);
+        let mut command = std::process::Command::new(&self.config.binary);
+        trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
+        let mut command = Command::from(command);
         command
             .args([
                 "node",

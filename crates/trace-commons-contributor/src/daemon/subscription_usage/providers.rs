@@ -483,7 +483,9 @@ async fn collect_codex_when_idle(
         .clone()
         .or_else(|| crate::managed::profiles::find_native(crate::managed::ToolId::Codex).ok())
         .ok_or_else(|| failure("native_cli_unavailable", current_identity.clone()))?;
-    let mut command = Command::new(executable);
+    let mut command = std::process::Command::new(executable);
+    trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
+    let mut command = Command::from(command);
     command.args(["-s", "read-only", "-a", "never"]);
     // Only file-backed native credentials are supported. Neither keyring nor
     // auto is allowed to reach the native executable, even on explicit Refresh.

@@ -23,6 +23,8 @@
 //! round trips and macOS entitlement probes exist to reach the real store.
 
 #[doc(hidden)]
+pub mod background_process;
+#[doc(hidden)]
 pub mod credential_store;
 #[doc(hidden)]
 pub mod local_files;

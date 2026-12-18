@@ -328,6 +328,7 @@ fn bounded_output_inner(
     use std::process::Stdio;
     let mut stdout = capture_file()?;
     let mut stderr = capture_file()?;
+    trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
     command
         .stdin(if input.is_some() {
             Stdio::piped()

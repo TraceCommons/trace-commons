@@ -236,6 +236,7 @@ fn isolated_git(repo: &Path) -> Command {
     configure_git(Command::new("git"), repo)
 }
 fn configure_git(mut command: Command, repo: &Path) -> Command {
+    trace_commons_contributor_platform::background_process::hide_console_window(&mut command);
     // Preserve executable lookup and Windows runtime directories only. In particular,
     // no inherited GIT_DIR, worktree, alternate objects, config injection, SSH or pager.
     command.env_clear();
