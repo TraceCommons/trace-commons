@@ -1210,12 +1210,13 @@ pub unsafe extern "C" fn tc_daemon_start_with_settings(
 /// Identical to `tc_daemon_start` -- same store opening, same
 /// `start_daemon_handle`, same failure labels, same handle -- except that it
 /// does not call `roots_refusal`. That refusal exists because an unset
-/// source falls back to the contributor's real per-user agent folder; a
-/// Chat-only host never adds a source declaration, and an undeclared source
-/// builds no adapter and scans nothing here. `roots_declared` /
+/// source falls back to the contributor's real per-user agent folder. Here
+/// the store is marked chat-only (in memory, never persisted), and
+/// `DaemonSettings::source_roots` then resolves an undeclared claude or
+/// codex source to `Off`, so nothing under ~/.claude or ~/.codex is read.
+/// A declared `Watch` root is still honoured. `roots_declared` /
 /// `roots_refusal` stay the single definition of the rule: this export
-/// simply does not ask it. It applies no settings and writes none, so it
-/// cannot declare a source either.
+/// simply does not ask it. It applies no settings and writes none.
 ///
 /// # Safety
 /// `config_dir` must be a valid, NUL-terminated UTF-8 C string (or NULL).
@@ -1230,6 +1231,7 @@ pub unsafe extern "C" fn tc_daemon_start_chat_only(
             let dir = unsafe { borrow_str(config_dir) }?;
             ConfigStore::open(std::path::PathBuf::from(dir))
                 .and_then(trace_commons_contributor::daemon::dev_dry_run_store)
+                .map(ConfigStore::into_chat_only)
         })();
         let result = store_result.and_then(start_daemon_handle);
         Ok(finish_daemon_start(result, err))

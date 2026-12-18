@@ -6623,3 +6623,30 @@ fn chat_only_start_writes_no_declaration() {
     assert!(after.claude_source.is_none() && after.codex_source.is_none());
     assert_eq!(std::fs::read(&file).ok(), before, "settings file changed");
 }
+
+#[test]
+fn chat_only_core_reads_no_unasked_session_folder() {
+    use trace_commons_contributor::daemon::settings::{DaemonSettings, SourceDeclaration};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store =
+        trace_commons_contributor::config::ConfigStore::open(dir.path().to_path_buf()).unwrap();
+    let chat = store.clone().into_chat_only();
+    // The same store a chat-only start hands the daemon: no claude or codex
+    // adapter without a declaration, and the file is never written.
+    let none = DaemonSettings::default()
+        .source_roots(&chat)
+        .source_identities();
+    assert!(!none.contains_key("claude-code") && !none.contains_key("codex"));
+    assert!(!dir.path().join("daemon-settings.json").exists());
+
+    let declared = DaemonSettings {
+        codex_source: Some(SourceDeclaration::Watch {
+            path: dir.path().join("codex-root"),
+        }),
+        ..Default::default()
+    }
+    .source_roots(&chat)
+    .source_identities();
+    assert!(declared.contains_key("codex"));
+}

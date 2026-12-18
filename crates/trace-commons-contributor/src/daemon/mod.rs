@@ -400,7 +400,9 @@ pub fn dev_dry_run_store(real: ConfigStore) -> Result<ConfigStore> {
     if !dev_dry_run_enabled() {
         return Ok(real);
     }
-    isolate_dev_dry_run_store(&real, dev_dry_run_dir()?)
+    let chat_only = real.is_chat_only();
+    let dry = isolate_dev_dry_run_store(&real, dev_dry_run_dir()?)?;
+    Ok(if chat_only { dry.into_chat_only() } else { dry })
 }
 
 /// Open `dir` as the dry-run store. The first time, seed it with a copy of

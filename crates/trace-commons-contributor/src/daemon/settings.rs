@@ -1757,6 +1757,18 @@ impl DaemonSettings {
     /// refreshes it on a schedule, which is a separate, reviewed piece of
     /// work; see [`crate::source::SourceRoots::with_routing`].
     pub fn source_roots(&self, store: &ConfigStore) -> crate::source::SourceRoots {
+        // A chat-only daemon (`ConfigStore::into_chat_only`) never asked the
+        // contributor about session folders, so an absent claude or codex
+        // declaration is an explicit `Off`, not the conventional per-user
+        // folder. A declared `Watch` still stands. The roots rule itself
+        // stays in `roots_declared` / the FFI's `roots_refusal`.
+        let unasked = |declaration: Option<SourceDeclaration>| {
+            if store.is_chat_only() && declaration.is_none() {
+                Some(SourceDeclaration::Off)
+            } else {
+                declaration
+            }
+        };
         let mut roots = crate::source::SourceRoots::new()
             .with_managed_opencode(store.dir().join(crate::managed::opencode::STAGING))
             // A home is read at its store on every pass, so a store made
@@ -1765,12 +1777,15 @@ impl DaemonSettings {
                 crate::source::SOURCE_CLAUDE_CODE,
                 read_at_store(
                     crate::source::SOURCE_CLAUDE_CODE,
-                    self.claude_source.clone(),
+                    unasked(self.claude_source.clone()),
                 ),
             )
             .declare(
                 crate::source::SOURCE_CODEX,
-                read_at_store(crate::source::SOURCE_CODEX, self.codex_source.clone()),
+                read_at_store(
+                    crate::source::SOURCE_CODEX,
+                    unasked(self.codex_source.clone()),
+                ),
             )
             .declare(crate::source::SOURCE_GEMINI_CLI, self.gemini_source.clone())
             .declare(crate::source::SOURCE_CLINE, self.cline_source.clone())
@@ -4969,6 +4984,39 @@ mod tests {
             !crate::source::all_sources(&loaded.source_roots(&store))
                 .iter()
                 .any(|s| s.name() == crate::source::SOURCE_GEMINI_CLI)
+        );
+    }
+
+    #[test]
+    fn a_chat_only_store_builds_no_claude_or_codex_adapter_unless_declared() {
+        let (_dir, store) = temp_store();
+        let chat = store.clone().into_chat_only();
+        let names = |roots: crate::source::SourceRoots| {
+            roots.source_identities().into_keys().collect::<Vec<_>>()
+        };
+
+        // Nothing declared: the conventional per-user folders are not read.
+        let undeclared = names(DaemonSettings::default().source_roots(&chat));
+        assert!(!undeclared.contains(&crate::source::SOURCE_CLAUDE_CODE));
+        assert!(!undeclared.contains(&crate::source::SOURCE_CODEX));
+
+        // A declared root is still honoured under the flag.
+        let settings = DaemonSettings {
+            claude_source: Some(SourceDeclaration::Watch {
+                path: store.dir().join("declared-claude"),
+            }),
+            ..Default::default()
+        };
+        let declared = settings.source_roots(&chat).source_identities();
+        assert!(declared.contains_key(crate::source::SOURCE_CLAUDE_CODE));
+        assert!(!declared.contains_key(crate::source::SOURCE_CODEX));
+
+        // The flag lives in memory only.
+        assert!(!store.is_chat_only());
+        assert!(
+            !store
+                .daemon_path(crate::config::DAEMON_SETTINGS_FILE)
+                .exists()
         );
     }
 
