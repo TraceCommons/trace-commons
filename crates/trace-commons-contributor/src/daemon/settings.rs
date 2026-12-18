@@ -4996,9 +4996,14 @@ mod tests {
         // Nothing declared: no conventional per-user folder is read, and the
         // settlement estimate's widening adds none.
         let roots = DaemonSettings::default().source_roots(&chat);
+        // Only the trajectory source remains: it reads the store's own
+        // staging folder, never a per-user location.
+        let estimated = crate::daemon::settlement_scan::estimation_sources(&roots);
         assert!(
-            crate::daemon::settlement_scan::estimation_sources(&roots).is_empty(),
-            "a chat-only core must scan nothing it was not told to"
+            estimated
+                .iter()
+                .all(|source| source.name() == crate::source::SOURCE_TRAJECTORY),
+            "a chat-only core must scan no per-user source it was not told to"
         );
         let undeclared = names(roots);
         assert!(!undeclared.contains(&crate::source::SOURCE_CLAUDE_CODE));
