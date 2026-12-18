@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using TraceCommons.Interop.Shell;
 using Windows.ApplicationModel;
@@ -40,24 +39,33 @@ internal static class SiblingApp
             return false;
         }
 
+        IReadOnlyList<AppListEntry> entries;
         try
         {
-            IReadOnlyList<AppListEntry> entries = await package.GetAppListEntriesAsync().AsTask().ConfigureAwait(true);
+            entries = await package.GetAppListEntriesAsync().AsTask().ConfigureAwait(true);
             if (entries.Count == 0)
             {
-                CrashGuard.Log.Record("sibling-app-no-entry", new InvalidOperationException());
-                return false;
+                // Thrown for its stack frame, so the log keeps it apart from the other labels.
+                throw new InvalidOperationException();
             }
-
-            bool launched = await entries[0].LaunchAsync().AsTask().ConfigureAwait(true);
-            if (!launched)
-            {
-                CrashGuard.Log.Record("sibling-app-launch-refused", new InvalidOperationException());
-            }
-
-            return launched;
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or COMException or InvalidOperationException)
+        catch (Exception exception)
+        {
+            // Any failure here means the caller opens its own window.
+            CrashGuard.Log.Record("sibling-app-no-entry", exception);
+            return false;
+        }
+
+        try
+        {
+            if (!await entries[0].LaunchAsync().AsTask().ConfigureAwait(true))
+            {
+                throw new InvalidOperationException();
+            }
+
+            return true;
+        }
+        catch (Exception exception)
         {
             CrashGuard.Log.Record("sibling-app-launch", exception);
             return false;
@@ -81,8 +89,9 @@ internal static class SiblingApp
             string publisher = Package.Current.Id.Publisher;
             return new PackageManager().FindPackagesForUser(string.Empty, packageName, publisher).FirstOrDefault();
         }
-        catch (Exception exception) when (exception is UnauthorizedAccessException or COMException or InvalidOperationException)
+        catch (Exception exception)
         {
+            // Any failure reads as not installed: the caller keeps its own window.
             CrashGuard.Log.Record("sibling-app-find", exception);
             return null;
         }

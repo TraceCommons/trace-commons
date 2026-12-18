@@ -969,7 +969,16 @@ public sealed partial class MainWindow : Window
         {
             if (!ShowChat())
             {
-                CrashGuard.Log.Record("chat-app-no-window", new InvalidOperationException());
+                try
+                {
+                    // Thrown for its stack frame (CrashLog keys a fault by its top frame).
+                    throw new InvalidOperationException();
+                }
+                catch (InvalidOperationException exception)
+                {
+                    CrashGuard.Log.Record("chat-app-no-window", exception);
+                }
+
                 QuitChatApp();
             }
 
