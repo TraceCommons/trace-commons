@@ -429,8 +429,9 @@ internal sealed class ChatSidebar
         Grid.SetColumn(gear, 1);
         row.Children.Add(gear);
 
-        // Quit (owner, 2026-12-07): with no tray, closing Chat keeps the app
-        // running, so Chat carries the tray's Quit, confirmation included.
+        // Quit (owner, 2026-12-07): with no tray, closing Chat keeps the
+        // Gateway running, so Chat carries the tray's Quit, its confirmation
+        // included; the Chat app quits at once, as closing its window does.
         // The core's Quit word is both what shows and the accessible name.
         string quitWord = MonitorWords.Quit;
         Button quit = ChatLook.InlineButton(

@@ -2123,7 +2123,19 @@ public sealed partial class MainWindow : Window
         _tray.Dispose();
 
         // No compute worker outlives the app (#2219 review, defect 3).
-        await Controls.SettingsView.ShutdownComputeAsync();
-        await _host.DisposeAsync();
+        try
+        {
+            await Controls.SettingsView.ShutdownComputeAsync();
+            await _host.DisposeAsync();
+        }
+        finally
+        {
+            // The Chat app runs OnExplicitShutdown (App.LaunchChatApp): it
+            // ends here, after the handover signals and the core are down.
+            if (IsChatApp)
+            {
+                Application.Current.Exit();
+            }
+        }
     }
 }

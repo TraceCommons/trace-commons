@@ -319,7 +319,9 @@ public sealed partial class MainWindow
     /// </summary>
     private bool OpensInChatApp(AppDestination? destination)
     {
-        if (IsChatApp || !SiblingApp.IsInstalled(AppRoles.ChatPackageName))
+        // This window's own Chat, already open, stays the one Chat: one core
+        // never has two chat windows.
+        if (IsChatApp || _chatWindow is { IsOpen: true } || !SiblingApp.IsInstalled(AppRoles.ChatPackageName))
         {
             return false;
         }
@@ -387,12 +389,39 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task SignInFromChatAppAsync()
     {
-        Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
-        await page.ViewModel.ContinueCredentialAsync(await page.ViewModel.StartCredentialAsync());
-        if (!_closed)
+        // One ceremony at a time: the buttons are disabled while it runs
+        // (SigningIn), and a click that still lands is dropped.
+        if (_chatSignInRunning)
         {
-            await RefreshChatFactsAsync();
+            return;
         }
+
+        SetChatSignInRunning(true);
+        try
+        {
+            Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
+            await page.ViewModel.ContinueCredentialAsync(await page.ViewModel.StartCredentialAsync());
+        }
+        finally
+        {
+            SetChatSignInRunning(false);
+            // Success or not, Chat reads the account again: its own footer
+            // and composer say where the sign-in ended.
+            if (!_closed)
+            {
+                await RefreshChatFactsAsync();
+            }
+        }
+    }
+
+    private bool _chatSignInRunning;
+    private bool _chatAddFundsRunning;
+
+    private void SetChatSignInRunning(bool running)
+    {
+        _chatSignInRunning = running;
+        _chatSnapshot = null;
+        _chatHost?.Changed();
     }
 
     /// <summary>
@@ -402,10 +431,29 @@ public sealed partial class MainWindow
     /// </summary>
     private async Task AddFundsFromChatAppAsync()
     {
-        Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
-        await page.ViewModel.LoadCredentialAsync();
-        await page.ViewModel.Funding.RefreshAsync();
-        await page.ViewModel.Funding.AddFundsAsync();
+        if (_chatAddFundsRunning)
+        {
+            return;
+        }
+
+        _chatAddFundsRunning = true;
+        try
+        {
+            Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
+            await page.ViewModel.LoadCredentialAsync();
+            await page.ViewModel.Funding.RefreshAsync();
+            await page.ViewModel.Funding.AddFundsAsync();
+        }
+        finally
+        {
+            _chatAddFundsRunning = false;
+            // A funding read that found no destination opens nothing: the
+            // balance read again is what Chat shows either way.
+            if (!_closed)
+            {
+                await RefreshChatFactsAsync();
+            }
+        }
     }
 
     /// <summary>
@@ -435,11 +483,12 @@ public sealed partial class MainWindow
                 {
                     _chatWindow = null;
                     _chatStore = null;
-                    // The Chat app quits with its window (spec section 2), on
-                    // the next turn, outside this window's own close.
+                    // The Chat app quits with its window (spec section 2),
+                    // now: the orderly shutdown in OnClosed ends the process
+                    // (the Chat app runs OnExplicitShutdown, App.LaunchChatApp).
                     if (IsChatApp)
                     {
-                        DispatcherQueue.TryEnqueue(QuitChatApp);
+                        QuitChatApp();
                     }
                 }
             };
@@ -707,7 +756,7 @@ public sealed partial class MainWindow
             DecisionsOwed: _chatStatus?.DecisionsOwed,
             BalanceLine: _chatBalance.RemainingNanos is null ? null : NearAiBalanceSurface.Amount(_chatBalance.RemainingNanos, _chatBalance.Scale),
             OffersNearAiSignIn: HomeFacts.BalanceOffersSignIn(_chatBalance.State),
-            SigningIn: false,
+            SigningIn: _chatSignInRunning,
             PrivateAiStatusLine: _tray.PrivateAILine,
             PrivateAiDot: ViewModel.PrivateInferenceDot)
         {

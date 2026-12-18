@@ -23,8 +23,29 @@ namespace TraceCommons.App;
 /// </remarks>
 internal static class SiblingApp
 {
-    /// <summary>Whether <paramref name="packageName"/> is installed for this user, from this package's publisher.</summary>
-    internal static bool IsInstalled(string packageName) => Find(packageName) is not null;
+    /// <summary>How long an answer of <see cref="IsInstalled"/> is kept.</summary>
+    private static readonly TimeSpan InstalledFor = TimeSpan.FromSeconds(30);
+
+    private static readonly Dictionary<string, (bool Installed, long At)> Installed = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether <paramref name="packageName"/> is installed for this user,
+    /// from this package's publisher. Kept for <see cref="InstalledFor"/>, so
+    /// the package query does not run on the UI thread at every Chat entry
+    /// point. UI thread only.
+    /// </summary>
+    internal static bool IsInstalled(string packageName)
+    {
+        long now = Environment.TickCount64;
+        if (Installed.TryGetValue(packageName, out var kept) && now - kept.At < (long)InstalledFor.TotalMilliseconds)
+        {
+            return kept.Installed;
+        }
+
+        bool installed = Find(packageName) is not null;
+        Installed[packageName] = (installed, now);
+        return installed;
+    }
 
     /// <summary>
     /// Opens the first app entry of <paramref name="packageName"/>. False when

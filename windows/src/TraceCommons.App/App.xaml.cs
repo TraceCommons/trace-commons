@@ -108,6 +108,10 @@ public partial class App : Application
     /// </summary>
     private void LaunchChatApp()
     {
+        // Its main window is never shown, and its Chat window closes before
+        // the orderly shutdown runs: the process ends only when that
+        // shutdown says so (MainWindow.OnClosed), not with the last window.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
         var window = new MainWindow();
         _window = window;
         window.ViewModel.Host.FollowCoreHost();
