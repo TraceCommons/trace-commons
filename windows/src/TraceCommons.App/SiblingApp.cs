@@ -48,6 +48,13 @@ internal static class SiblingApp
     }
 
     /// <summary>
+    /// Drops the kept answer for <paramref name="packageName"/>, so the next
+    /// <see cref="IsInstalled"/> asks Windows again: after Chat installs the
+    /// Gateway, its "Add the Gateway" item goes at once. UI thread only.
+    /// </summary>
+    internal static void Forget(string packageName) => Installed.Remove(packageName);
+
+    /// <summary>
     /// Opens the first app entry of <paramref name="packageName"/>. False when
     /// it is not installed or Windows refused the launch; the caller falls
     /// back to its own window.

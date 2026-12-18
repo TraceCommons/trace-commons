@@ -48,6 +48,10 @@ public sealed class ChatWindow : Window
     private bool _closed;
     private bool _loaded;
     private bool _offeredSignIn;
+
+    /// <summary>Whether this window already weighed the one-time Gateway offer.</summary>
+    private bool _offeredGateway;
+
     private (bool Running, bool Starting) _attachment;
 
     public ChatWindow(ChatStore store, ChatWords words, IChatHost host)
@@ -103,6 +107,15 @@ public sealed class ChatWindow : Window
             if (_root.XamlRoot is not null)
             {
                 _root.XamlRoot.Changed += (_, _) => ApplyMinimumSize();
+
+                // The one-time offer to add the Gateway, on the Chat app's
+                // first open on a PC with none (ChatWindowView.swift
+                // .onAppear, GatewayOffer.shouldOffer).
+                if (!_offeredGateway)
+                {
+                    _offeredGateway = true;
+                    ChatGatewayOffer.OfferOnce(_root.XamlRoot, () => _sidebar.Refresh());
+                }
             }
         };
 

@@ -88,6 +88,18 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
         set => Write(_values with { ChatShowsSidebar = value }, notify: false);
     }
 
+    /// <summary>
+    /// Whether Chat's one-time offer to add the Gateway was dismissed or used
+    /// (<c>"NearAIChatGatewayOfferDone"</c>, GatewayInstall.swift
+    /// <c>GatewayOffer.doneKey</c>): written on Not now or when an install
+    /// finishes, and the offer never shows again.
+    /// </summary>
+    public bool GatewayOfferSeen
+    {
+        get => _values.ChatGatewayOfferSeen;
+        set => Write(_values with { ChatGatewayOfferSeen = value }, notify: false);
+    }
+
     /// <summary>Settings' "Show promotions": on unless turned off.</summary>
     public bool ShowsPromotions
     {
@@ -224,5 +236,8 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
 
         [JsonPropertyName("chat_shows_sidebar")]
         public bool? ChatShowsSidebar { get; init; }
+
+        [JsonPropertyName("chat_gateway_offer_seen")]
+        public bool ChatGatewayOfferSeen { get; init; }
     }
 }

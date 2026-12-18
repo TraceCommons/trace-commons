@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using TraceCommons.Interop.Shell;
+using Windows.ApplicationModel;
+using Windows.ApplicationModel.Core;
+using Windows.Foundation;
+using Windows.Management.Deployment;
+
+namespace TraceCommons.App;
+
+/// <summary>
+/// The Chat app's install of the Gateway through <c>PackageManager</c> (spec
+/// 2026-12-17 section 4). The decisions are <see cref="GatewayInstall"/>'s;
+/// this is the Windows side of its <see cref="IPackageInstaller"/> seam.
+/// Per-user MSIX: no administrator prompt. Windows itself refuses a package
+/// whose signature does not chain to a trusted certificate or whose identity
+/// does not match the feed; <see cref="GatewayInstall.RunAsync"/> then
+/// requires the name and this package's own Publisher on what was installed.
+/// </summary>
+internal sealed class GatewayInstaller : IPackageInstaller
+{
+    /// <summary>
+    /// Installs from <see cref="GatewayInstall.GatewayFeed"/>, checks the
+    /// package, opens it. Failures are recorded label-only
+    /// (<c>gateway-install-download</c>, <c>-cancelled</c>, <c>-not_ours</c>,
+    /// <c>-launch</c>): never a URL, a package name or exception text. The
+    /// Gateway's installed-answer in <see cref="SiblingApp"/> is forgotten
+    /// whatever the outcome, so the menu item follows what is installed now.
+    /// </summary>
+    internal async Task<GatewayInstallOutcome> InstallAsync(IProgress<double> progress, CancellationToken cancellation)
+    {
+        GatewayInstallOutcome outcome = await GatewayInstall
+            .RunAsync(this, OwnPublisher(), progress, cancellation)
+            .ConfigureAwait(true);
+        SiblingApp.Forget(AppRoles.GatewayPackageName);
+        if (outcome.FailureLabel is { } label)
+        {
+            // Thrown for its stack frame, so the log keeps each label apart.
+            CrashGuard.Log.Record("gateway-install-" + label, new InvalidOperationException());
+        }
+
+        return outcome;
+    }
+
+    public async Task AddFromFeedAsync(Uri feed, IProgress<double> progress, CancellationToken cancellation)
+    {
+        var manager = new PackageManager();
+        IAsyncOperationWithProgress<DeploymentResult, DeploymentProgress> operation =
+            manager.AddPackageByAppInstallerFileAsync(
+                feed,
+                AddPackageByAppInstallerOptions.None,
+                manager.GetDefaultPackageVolume());
+        var fraction = new Progress<DeploymentProgress>(p => progress.Report(Math.Clamp(p.percentage / 100.0, 0.0, 1.0)));
+
+        // Cancel cancels the operation itself.
+        DeploymentResult result = await operation.AsTask(cancellation, fraction).ConfigureAwait(true);
+        if (result.ExtendedErrorCode is not null)
+        {
+            // A refused package is a failure, whether or not it threw.
+            throw new InvalidOperationException();
+        }
+    }
+
+    public IReadOnlyList<GatewayPackageIdentity> FindInstalled(string packageName)
+    {
+        // Every publisher, on purpose: a package of this name from anyone
+        // else must be seen, and refused, not filtered out before the check.
+        return new PackageManager()
+            .FindPackagesForUser(string.Empty)
+            .Where(package => string.Equals(package.Id.Name, packageName, StringComparison.Ordinal))
+            .Select(package => new GatewayPackageIdentity(package.Id.Name, package.Id.Publisher))
+            .ToList();
+    }
+
+    public async Task<bool> LaunchAsync(string packageName, string publisher)
+    {
+        Package? package = new PackageManager().FindPackagesForUser(string.Empty, packageName, publisher).FirstOrDefault();
+        if (package is null)
+        {
+            return false;
+        }
+
+        IReadOnlyList<AppListEntry> entries = await package.GetAppListEntriesAsync().AsTask().ConfigureAwait(true);
+        return entries.Count > 0 && await entries[0].LaunchAsync().AsTask().ConfigureAwait(true);
+    }
+
+    /// <summary>The running Chat package's Publisher; empty when unpackaged, which matches nothing.</summary>
+    private static string OwnPublisher()
+    {
+        if (!PackageIdentity.IsPackaged())
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            return Package.Current.Id.Publisher;
+        }
+        catch (InvalidOperationException)
+        {
+            return string.Empty;
+        }
+    }
+}

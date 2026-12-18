@@ -101,8 +101,10 @@ internal sealed class ChatSidebar
 
         BuildList();
         // The Monitor launcher is the Gateway's (ChatSidebarView.swift: the
-        // Chat app's sidebar has none).
-        _launcher.Child = CurrentAppRole.Value == AppRole.Chat ? null : LauncherCard();
+        // Chat app's sidebar has none). In its place the Chat app shows "Add
+        // the Gateway" while no Gateway is installed (spec 2026-12-17
+        // section 4): Windows has no app menu, so this is the menu item.
+        _launcher.Child = CurrentAppRole.Value == AppRole.Chat ? AddGatewayItem() : LauncherCard();
         _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
         _footer.Child = Footer();
 
@@ -126,6 +128,34 @@ internal sealed class ChatSidebar
     {
         Grid.SetRow(element, row);
         _stack.Children.Add(element);
+    }
+
+    /// <summary>
+    /// "Add the Gateway", which opens the same dialog as the one-time offer;
+    /// null once the Gateway is installed or the words are missing. The word
+    /// is also its accessible name.
+    /// </summary>
+    private UIElement? AddGatewayItem()
+    {
+        if (!ChatGatewayOffer.ShowsMenuItem)
+        {
+            return null;
+        }
+
+        string title = TraceCommons.Interop.GatewayInstallWords.OfferTitle;
+        Button item = ChatLook.InlineButton(
+            ChatLook.Text(title, GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600),
+            title,
+            () =>
+            {
+                if (Root.XamlRoot is { } root)
+                {
+                    ChatGatewayOffer.Open(root, Refresh);
+                }
+            });
+        item.HorizontalAlignment = HorizontalAlignment.Stretch;
+        item.HorizontalContentAlignment = HorizontalAlignment.Left;
+        return item;
     }
 
     /// <summary>The wordmark at 16 high and the collapse button (ChatSidebarView.swift:69-80).</summary>
