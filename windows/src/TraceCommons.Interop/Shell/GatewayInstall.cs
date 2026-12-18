@@ -104,6 +104,13 @@ public static class GatewayInstall
     public const string FailureRemove = "remove";
 
     /// <summary>
+    /// The add returned but what is installed could not be read, twice:
+    /// nothing is opened and nothing is removed, since only the list tells
+    /// a package this install brought from one that was already there.
+    /// </summary>
+    public const string FailureCheck = "check";
+
+    /// <summary>
     /// Whether Chat offers the in-place install: only the Chat app, only with
     /// no Gateway installed, and only the production Chat package (the feed
     /// serves the production Gateway). Any other build keeps the browser.
@@ -171,15 +178,18 @@ public static class GatewayInstall
         }
 
         // What is installed under the Gateway's name before the add, from
-        // any publisher: only a package that appears during this install is
-        // ever removed. Unreadable means no install, rather than a removal
-        // that could reach a package that was already there.
-        HashSet<string> before;
+        // any publisher, by (Name, Publisher), which fixes the package
+        // family: an add that updates a package already there gives it a new
+        // full name (the version is part of it) in the same family, so the
+        // full name cannot tell "updated" from "appeared". Only a family
+        // absent here is ever removed. Unreadable means no install, rather
+        // than a removal that could reach a package that was already there.
+        HashSet<(string Name, string Publisher)> before;
         try
         {
             before = (await installer.FindInstalledAsync(AppRoles.GatewayPackageName).ConfigureAwait(true))
-                .Select(package => package.FullName)
-                .ToHashSet(StringComparer.Ordinal);
+                .Select(package => (package.Name, package.Publisher))
+                .ToHashSet();
         }
         catch (Exception)
         {
@@ -202,22 +212,35 @@ public static class GatewayInstall
 
         // From here a cancel that came late is ignored: the add returned, so
         // what it registered is checked, never reported as cancelled.
-        IReadOnlyList<GatewayPackageIdentity> after;
-        try
+        // The lookup is read a second time when the first throws. When both
+        // throw, nothing is removed: a removal needs the full name only the
+        // list gives, and the rule "absent before" can only be applied to a
+        // list. A foreign package the add brought may then stay installed,
+        // but it is never opened, and nothing that was there before is
+        // touched.
+        IReadOnlyList<GatewayPackageIdentity>? after = null;
+        for (int attempt = 0; attempt < 2 && after is null; attempt++)
         {
-            after = await installer.FindInstalledAsync(AppRoles.GatewayPackageName).ConfigureAwait(true);
-        }
-        catch (Exception)
-        {
-            return Failed(FailureNotOurs);
+            try
+            {
+                after = await installer.FindInstalledAsync(AppRoles.GatewayPackageName).ConfigureAwait(true);
+            }
+            catch (Exception)
+            {
+            }
         }
 
-        // Anything not ours that this install brought is removed, beside ours
-        // or not. A package that was there before, or one with our
-        // Publisher, is never touched.
+        if (after is null)
+        {
+            return Failed(FailureCheck);
+        }
+
+        // Anything not ours whose family this install brought is removed,
+        // beside ours or not. A family that was there before (updated in
+        // place or not), or one with our Publisher, is never touched.
         bool removeFailed = false;
         var appeared = after
-            .Where(package => !before.Contains(package.FullName)
+            .Where(package => !before.Contains((package.Name, package.Publisher))
                 && !string.Equals(package.Publisher, expectedPublisher, StringComparison.Ordinal))
             .ToList();
         foreach (GatewayPackageIdentity foreign in appeared)

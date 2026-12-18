@@ -678,8 +678,8 @@ const ERR_NO_DAEMON_LISTENING: &str = "no-daemon-listening";
 const ERR_ATTACH_FAILED: &str = "attach-failed";
 
 /// The fixed label for a platform whose daemon endpoint cannot be attached
-/// to at all. Windows today: its named pipe is a synchronous handle and a
-/// held-open connection deadlocks on the first round trip. See
+/// to at all. No shipped platform reports it: Unix attaches over its socket
+/// and Windows over its named pipe with overlapped I/O. See
 /// `daemon::attached`'s module doc.
 ///
 /// Distinct from `ERR_ATTACH_FAILED` because nothing about the machine or
@@ -716,7 +716,9 @@ const ERR_ATTACH_UNSUPPORTED: &str = "attach-unsupported";
 ///     in-process `tc_subscribe` path never receives.
 ///
 /// Returns NULL and sets `*err` to a fixed label on failure:
-/// `"no-daemon-listening"` (nothing is there) or `"attach-failed"`.
+/// `"no-daemon-listening"` (nothing is there), `"state-directory-not-writable"`,
+/// `"attach-failed"`, or `"attach-unsupported"` (a platform that cannot
+/// hold the connection open; none shipped).
 ///
 /// # Safety
 /// `config_dir` must be a valid, NUL-terminated UTF-8 C string (or NULL).

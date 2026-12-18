@@ -98,7 +98,9 @@ public sealed class TcDaemon : IDisposable
     /// <exception cref="TcException">
     /// The daemon could not start -- because the session roots are undeclared
     /// (<see cref="TcException.IsRootsNotDeclared"/>), or most commonly
-    /// because another daemon already holds daemon.lock for this directory.
+    /// because another daemon already holds daemon.lock for this directory
+    /// (<see cref="TcException.AlreadyRunningLabel"/>), which a host answers
+    /// with <see cref="Attach"/> rather than treating as terminal.
     /// </exception>
     /// <param name="configDir">The daemon's state directory.</param>
     /// <param name="settingsJson">

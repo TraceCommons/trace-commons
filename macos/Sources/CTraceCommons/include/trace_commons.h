@@ -480,15 +480,13 @@ char*       tc_state_dir_override_refused_line(void);
  *                                  connection could not be held.
  *   "attach-unsupported"           this platform's daemon endpoint cannot
  *                                  carry a held-open connection at all.
- *                                  Windows today: its named pipe is a
- *                                  synchronous handle, so a client that
- *                                  reads it from one thread while writing
- *                                  from another never completes a round
- *                                  trip. Nothing is wrong with the machine
- *                                  or the daemon and retrying will never
- *                                  help; a host there must treat
- *                                  "already-running" as terminal, as it did
- *                                  before this call existed.
+ *                                  No shipped platform reports it: Unix
+ *                                  attaches over its socket and Windows
+ *                                  over its named pipe, opened for
+ *                                  overlapped I/O. Nothing is wrong with
+ *                                  the machine or the daemon and retrying
+ *                                  will never help; a host that meets it
+ *                                  treats "already-running" as terminal.
  *
  * Unlike tc_daemon_start, this does NOT evaluate the session roots: the
  * daemon being attached to has already made that decision for itself, and

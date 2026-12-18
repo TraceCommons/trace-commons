@@ -100,6 +100,45 @@ public class HomeWiringTests
         }
     }
 
+    /// <summary>
+    /// Chat and the Gateway each hold a ShellPreferences on the one file.
+    /// Both are opened before either writes, so each one's memory lacks the
+    /// other's keys; every write must still keep them.
+    /// </summary>
+    [Fact]
+    public void TwoInstancesOnOneFileKeepEachOthersKeys()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "tc-prefs-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(dir, "shell-preferences.json");
+        try
+        {
+            var gateway = new ShellPreferences(path);
+            var chat = new ShellPreferences(path);
+
+            gateway.EdgeRail = true;
+            chat.SelectedModelId = "model-a";
+            gateway.ShowsPromotions = false;
+            chat.GatewayOfferSeen = true;
+            gateway.ClosedCampaign = "campaign";
+            chat.SidebarShown = false;
+
+            var reopened = new ShellPreferences(path);
+            Assert.True(reopened.EdgeRail);
+            Assert.False(reopened.ShowsPromotions);
+            Assert.Equal("campaign", reopened.ClosedCampaign);
+            Assert.Equal("model-a", reopened.SelectedModelId);
+            Assert.True(reopened.GatewayOfferSeen);
+            Assert.False(reopened.SidebarShown);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     [Fact]
     public void RedTeamSetupDismissalPersistsAndCanBeReopened()
     {

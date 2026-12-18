@@ -87,6 +87,38 @@ public class GatewayInstallTests
     }
 
     [Fact]
+    public async Task A_package_already_there_that_the_add_updates_is_never_removed()
+    {
+        // The add updates a Gateway that was already installed under a
+        // foreign Publisher: same name and Publisher, new full name (the
+        // version is in it). It was there before, so it is not removed.
+        var already = new GatewayPackageIdentity(AppRoles.GatewayPackageName, "CN=Someone Else", "earlier_full");
+        var fake = new FakeInstaller { InstallsPublisher = "CN=Someone Else", ReplacesSameIdentity = true };
+        fake.Seed(already);
+        GatewayInstallOutcome outcome = await GatewayInstall.RunAsync(fake, Ours, new Progress<double>(), CancellationToken.None);
+
+        Assert.Equal(new GatewayInstallOutcome(GatewayInstallState.Failed, GatewayInstall.FailureNotOurs), outcome);
+        Assert.Empty(fake.Removed);
+        Assert.Equal(
+            new[] { new GatewayPackageIdentity(AppRoles.GatewayPackageName, "CN=Someone Else", "added_full") },
+            await fake.FindInstalledAsync(AppRoles.GatewayPackageName));
+        Assert.Empty(fake.Launches);
+    }
+
+    [Fact]
+    public async Task An_unreadable_result_removes_nothing_and_opens_nothing()
+    {
+        var already = new GatewayPackageIdentity(AppRoles.GatewayPackageName, "CN=Earlier", "earlier_full");
+        var fake = new FakeInstaller { InstallsPublisher = "CN=Someone Else", FindFailsAfterAdd = true };
+        fake.Seed(already);
+        GatewayInstallOutcome outcome = await GatewayInstall.RunAsync(fake, Ours, new Progress<double>(), CancellationToken.None);
+
+        Assert.Equal(new GatewayInstallOutcome(GatewayInstallState.Failed, GatewayInstall.FailureCheck), outcome);
+        Assert.Empty(fake.Removed);
+        Assert.Empty(fake.Launches);
+    }
+
+    [Fact]
     public async Task cancel_leaves_state_failed_not_done()
     {
         var fake = new FakeInstaller { InstallsPublisher = Ours, WaitsForCancel = true };
@@ -114,6 +146,14 @@ public class GatewayInstallTests
 
         public bool WaitsForCancel { get; init; }
 
+        /// <summary>The add replaces a package of the same name and Publisher, as an update does.</summary>
+        public bool ReplacesSameIdentity { get; init; }
+
+        /// <summary>Every lookup after the add throws.</summary>
+        public bool FindFailsAfterAdd { get; init; }
+
+        private bool _added;
+
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Uri? Feed { get; private set; }
@@ -133,11 +173,24 @@ public class GatewayInstallTests
                 await Task.Delay(Timeout.Infinite, cancellation);
             }
 
+            if (ReplacesSameIdentity)
+            {
+                _installed.RemoveAll(p => p.Name == AppRoles.GatewayPackageName && p.Publisher == InstallsPublisher);
+            }
+
             _installed.Add(new GatewayPackageIdentity(AppRoles.GatewayPackageName, InstallsPublisher, "added_full"));
+            _added = true;
         }
 
-        public Task<IReadOnlyList<GatewayPackageIdentity>> FindInstalledAsync(string packageName) =>
-            Task.FromResult<IReadOnlyList<GatewayPackageIdentity>>(_installed.FindAll(p => p.Name == packageName));
+        public Task<IReadOnlyList<GatewayPackageIdentity>> FindInstalledAsync(string packageName)
+        {
+            if (FindFailsAfterAdd && _added)
+            {
+                throw new InvalidOperationException();
+            }
+
+            return Task.FromResult<IReadOnlyList<GatewayPackageIdentity>>(_installed.FindAll(p => p.Name == packageName));
+        }
 
         public Task RemoveAsync(string fullName)
         {

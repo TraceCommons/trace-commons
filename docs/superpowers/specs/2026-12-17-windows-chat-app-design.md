@@ -167,7 +167,7 @@ The install:
 1. `PackageManager.AddPackageByAppInstallerFileAsync` (or
    `RequestAddPackageByAppInstallerFileAsync`) with the Gateway's feed,
    `https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIGateway.appinstaller`,
-   a constant beside `AppUpdater.FeedUri`, never read from the network.
+   a constant in `AppRoles` (`AppRoles.GatewayFeed`), never read from the network.
    This registers the feed, so the Gateway keeps updating itself as
    today.
 2. Windows itself refuses a package whose signature does not chain to a

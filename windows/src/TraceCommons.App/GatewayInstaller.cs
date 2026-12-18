@@ -26,7 +26,7 @@ internal sealed class GatewayInstaller : IPackageInstaller
     /// Installs from <see cref="GatewayInstall.GatewayFeed"/>, checks the
     /// package, opens it. Failures are recorded label-only
     /// (<c>gateway-install-download</c>, <c>-not_ours</c>, <c>-remove</c>,
-    /// <c>-launch</c>; a cancel is not recorded): never a URL, a package name or exception text. The
+    /// <c>-check</c>, <c>-launch</c>; a cancel is not recorded): never a URL, a package name or exception text. The
     /// Gateway's installed-answer in <see cref="SiblingApp"/> is forgotten
     /// whatever the outcome, so the menu item follows what is installed now.
     /// </summary>
@@ -65,6 +65,9 @@ internal sealed class GatewayInstaller : IPackageInstaller
                 case GatewayInstall.FailureNotOurs:
                     ThrowNotOurs();
                     break;
+                case GatewayInstall.FailureCheck:
+                    ThrowCheck();
+                    break;
                 default:
                     ThrowLaunch();
                     break;
@@ -81,6 +84,8 @@ internal sealed class GatewayInstaller : IPackageInstaller
     private static void ThrowRemove() => throw new InvalidOperationException();
 
     private static void ThrowNotOurs() => throw new InvalidOperationException();
+
+    private static void ThrowCheck() => throw new InvalidOperationException();
 
     private static void ThrowLaunch() => throw new InvalidOperationException();
 
