@@ -316,10 +316,10 @@ tc_handle*  tc_daemon_start_with_settings(const char* config_dir, const char* se
 /* Like tc_daemon_start, but never refuses on undeclared session roots, for a
  * host that uses only the core's chat surface (the Windows Chat app). It
  * applies and writes no settings. The daemon is marked chat-only in memory
- * (never persisted): a claude or codex source with no declaration is then
- * treated as {"mode":"off"} instead of falling back to the real ~/.claude
- * or ~/.codex, so nothing is read from them. A declared {"mode":"watch"}
- * root is still honoured. Every
+ * (never persisted): every session source with no declaration is then
+ * treated as {"mode":"off"} instead of falling back to its conventional
+ * per-user folder (~/.claude, ~/.codex and the rest), so nothing is read
+ * from them. A declared {"mode":"watch"} root is still honoured. Every
  * other rule of tc_daemon_start -- failure labels, *err ownership, the
  * single-instance lock, tc_daemon_stop / tc_handle_free -- applies
  * unchanged.

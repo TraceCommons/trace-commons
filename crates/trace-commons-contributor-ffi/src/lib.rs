@@ -1212,8 +1212,8 @@ pub unsafe extern "C" fn tc_daemon_start_with_settings(
 /// does not call `roots_refusal`. That refusal exists because an unset
 /// source falls back to the contributor's real per-user agent folder. Here
 /// the store is marked chat-only (in memory, never persisted), and
-/// `DaemonSettings::source_roots` then resolves an undeclared claude or
-/// codex source to `Off`, so nothing under ~/.claude or ~/.codex is read.
+/// `DaemonSettings::source_roots` then resolves every undeclared session
+/// source to `Off`, so no conventional per-user folder is read.
 /// A declared `Watch` root is still honoured. `roots_declared` /
 /// `roots_refusal` stay the single definition of the rule: this export
 /// simply does not ask it. It applies no settings and writes none.
@@ -1236,6 +1236,21 @@ pub unsafe extern "C" fn tc_daemon_start_chat_only(
         let result = store_result.and_then(start_daemon_handle);
         Ok(finish_daemon_start(result, err))
     })
+}
+
+/// Test-only: whether the daemon behind `handle` was started chat-only.
+/// Not part of the C ABI.
+#[cfg(any(test, feature = "test-keep-panic-messages"))]
+#[doc(hidden)]
+pub fn test_handle_is_chat_only(handle: *const tc_handle) -> bool {
+    if !handle_pointer_is_live(handle) {
+        return false;
+    }
+    let handle = unsafe { &*handle };
+    let running = handle.running.lock().unwrap();
+    running
+        .as_ref()
+        .is_some_and(|r| r.embedded.shared.store.is_chat_only())
 }
 
 /// Tear down the embedded daemon (idempotent) from a dedicated OS thread
