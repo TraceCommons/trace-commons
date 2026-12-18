@@ -2135,8 +2135,8 @@ public sealed partial class MainWindow : Window
     private async void OnClosed(object sender, WindowEventArgs args)
     {
         _closed = true;
-        StartShutdownDeadline();
         _rootLatch.MarkClosed();
+        StartShutdownDeadline();
         _clockGate.SetClosed();
         StopMoveTicks();
         _settingsWindow?.Close();
