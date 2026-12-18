@@ -36,8 +36,9 @@ on:
       - "scripts/ci/verify-macos-entitlements.sh"
       - "scripts/ci/test-verify-macos-entitlements.sh"
       - "scripts/ci/test-macos-chat-bundle.sh"
-      # The Tauri desktop workspace (clippy, tests, and macOS entitlements fixture).
-      - "tauri-desktop/**"
+      # The entitlement verifier's fixtures compare against the Tauri app's
+      # entitlements; the Tauri workspace itself is not built or tested.
+      - "tauri-desktop/src-tauri/entitlements.plist"
       - "crates/trace-commons-client-server-tests/**"
       - "crates/trace-commons-contributor/**"
       - "crates/trace-commons-contributor-sources/**"
@@ -79,9 +80,9 @@ jobs:
     # `macos/` was covered by `swift build` in the release workflow and
     # nothing else -- the tests were real, ran locally, and gated nothing.
     runs-on: macos-26
-    # The Tauri workspace and the contributor crates run in
-    # `macos-contributor-crates`, beside this job. Together they took about
-    # 44 minutes of a 45-minute limit (Tauri 10, FFI 4, contributor libs 14,
+    # The contributor crates run in `macos-contributor-crates`, beside this
+    # job. Together with the Tauri workspace (no longer tested: it does not
+    # ship) they took about 44 minutes of a 45-minute limit (Tauri 10, FFI 4, contributor libs 14,
     # contracts 3, swift test 8.5, Release build 4.5), and the job was
     # cancelled at its limit on slower runners.
     timeout-minutes: 45
@@ -137,7 +138,7 @@ jobs:
   # (see there) so neither job runs up against its limit. Not a required
   # check, like every job in this workflow.
   macos-contributor-crates:
-    name: macOS contributor crates and Tauri desktop
+    name: macOS contributor crates
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -147,16 +148,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - name: Clippy and test the Tauri desktop workspace
-        shell: bash
-        run: |
-          mkdir -p tauri-desktop/frontend/dist
-          cargo clippy --locked --manifest-path tauri-desktop/Cargo.toml \
-            --all-targets -- -D warnings \
-            -A clippy::type_complexity -A clippy::collapsible_if \
-            -A clippy::manual_option_as_slice -A clippy::useless_vec \
-            -A clippy::redundant_pattern_matching
-          cargo test --locked --manifest-path tauri-desktop/Cargo.toml
       # The whole contributor lib suite, not a filter. Several credential
       # tests are `#[cfg(target_os = "macos")]` and compile nowhere else: the
       # data-protection store's unentitled answer (a CI runner is exactly an
@@ -265,16 +256,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - name: Clippy and test the Tauri desktop workspace
-        shell: bash
-        run: |
-          mkdir -p tauri-desktop/frontend/dist
-          cargo clippy --locked --manifest-path tauri-desktop/Cargo.toml \
-            --all-targets -- -D warnings \
-            -A clippy::type_complexity -A clippy::collapsible_if \
-            -A clippy::manual_option_as_slice -A clippy::useless_vec \
-            -A clippy::redundant_pattern_matching
-          cargo test --locked --manifest-path tauri-desktop/Cargo.toml
       # RUSTFLAGS=-D warnings comes from the workflow-level env, so an
       # unused import behind a cfg gate fails here the way it would in the
       # unix jobs. trace-commons-contributor-sources holds the session
