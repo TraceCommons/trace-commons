@@ -74,11 +74,10 @@ public static class GatewayInstall
 {
     /// <summary>
     /// The Gateway's App Installer feed, the same constant as
-    /// <c>AppUpdater.FeedUri</c>. Never read from the network: installing
+    /// <see cref="AppRoles.GatewayFeed"/>. Never read from the network: installing
     /// through it also registers it, so the Gateway keeps updating itself.
     /// </summary>
-    public static readonly Uri GatewayFeed =
-        new("https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIGateway.appinstaller");
+    public static readonly Uri GatewayFeed = AppRoles.GatewayFeed;
 
     /// <summary>
     /// The browser download for any failure and for builds that do not

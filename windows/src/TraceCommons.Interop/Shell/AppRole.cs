@@ -19,6 +19,14 @@ public static class AppRoles
 
     public const string GatewayPackageName = "Iqlusion.TraceCommons";
 
+    /// <summary>The Gateway's App Installer feed.</summary>
+    public static readonly Uri GatewayFeed =
+        new("https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIGateway.appinstaller");
+
+    /// <summary>The Chat app's App Installer feed.</summary>
+    public static readonly Uri ChatFeed =
+        new("https://storage.googleapis.com/tracecommons-flatpak/windows/NearAIChat.appinstaller");
+
     /// <summary>The environment variable a debug, unpackaged run reads.</summary>
     public const string RoleEnvironmentVariable = "NEAR_AI_APP_ROLE";
 
@@ -36,4 +44,11 @@ public static class AppRoles
 
         return packageName == ChatPackageName ? AppRole.Chat : AppRole.Gateway;
     }
+
+    /// <summary>The App Installer feed a role updates from: its own, never the other's.</summary>
+    public static Uri FeedUriFor(AppRole role) => role == AppRole.Chat ? ChatFeed : GatewayFeed;
+
+    /// <summary>The package name of a role.</summary>
+    public static string PackageNameFor(AppRole role) =>
+        role == AppRole.Chat ? ChatPackageName : GatewayPackageName;
 }

@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using TraceCommons.Interop;
+using TraceCommons.Interop.Shell;
 using Xunit;
 
 namespace TraceCommons.Interop.Tests;
@@ -87,6 +88,24 @@ public class UpdateRelaunchTests
         Assert.Contains("UpdateRelaunch.Script(", source, StringComparison.Ordinal);
         Assert.Contains("UpdateRelaunch.Arguments(", source, StringComparison.Ordinal);
         Assert.Contains("helper?.Kill()", source, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(AppRole.Gateway, "Iqlusion.TraceCommons", "NearAIGateway.appinstaller")]
+    [InlineData(AppRole.Chat, "Iqlusion.NearAIChat", "NearAIChat.appinstaller")]
+    public void Relaunch_targets_own_role(AppRole role, string package, string feedFile)
+    {
+        Assert.Equal(package, AppRoles.PackageNameFor(role));
+        Assert.Equal(
+            "https://storage.googleapis.com/tracecommons-flatpak/windows/" + feedFile,
+            AppRoles.FeedUriFor(role).AbsoluteUri);
+
+        // The helper polls and relaunches the role's own package, never the other.
+        string script = UpdateRelaunch.Script(AppRoles.PackageNameFor(role), package + "_v13bsb4pn17ym", Version);
+        Assert.Contains($"Get-AppxPackage -Name '{package}'", script, StringComparison.Ordinal);
+        Assert.Contains($"{package}_v13bsb4pn17ym!App", script, StringComparison.Ordinal);
+        string other = AppRoles.PackageNameFor(role == AppRole.Chat ? AppRole.Gateway : AppRole.Chat);
+        Assert.DoesNotContain(other, script, StringComparison.Ordinal);
     }
 
     private static int CountOf(string haystack, string needle)
