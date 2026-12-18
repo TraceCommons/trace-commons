@@ -2733,8 +2733,9 @@ fn windows_feed_is_published_as_near_ai_gateway_only() {
     );
     assert_eq!(
         publish_step.matches("gcloud storage cp").count(),
-        2,
-        "the publish step uploads the package and one feed, nothing else"
+        4,
+        "the publish step uploads the Gateway's package and feed and NEAR AI \
+         Chat's package and feed, nothing else"
     );
 
     // The old name is neither generated nor uploaded, anywhere it runs.
@@ -2749,11 +2750,23 @@ fn windows_feed_is_published_as_near_ai_gateway_only() {
         publish_job.contains(&format!("{FEED_BASE}{NEW_FEED}")) && !publish_job.contains(OLD_FEED),
         "the release notes must point contributors at {NEW_FEED}"
     );
+    // The installed app's feed addresses have one definition, AppRoles,
+    // chosen by role. The Gateway's is NEW_FEED, and nothing else there
+    // names it: Chat has a feed of its own.
+    let roles = read("windows/src/TraceCommons.Interop/Shell/AppRole.cs");
+    assert!(
+        roles.contains(&format!(
+            "GatewayFeed =\n        new(\"{FEED_BASE}{NEW_FEED}\")"
+        )) && roles.matches(NEW_FEED).count() == 1
+            && !roles.contains(OLD_FEED),
+        "AppRoles.GatewayFeed must be the {NEW_FEED} address, and the only one"
+    );
     let updater = read("windows/src/TraceCommons.App/AppUpdater.cs");
     assert!(
-        updater.contains(&format!("new Uri(\"{FEED_BASE}{NEW_FEED}\")"))
+        updater.contains("AppRoles.FeedUriFor(")
+            && !updater.contains(FEED_BASE)
             && !updater.contains(OLD_FEED),
-        "AppUpdater.FeedUri must be the {NEW_FEED} address"
+        "AppUpdater must take its feed from AppRoles, not a literal of its own"
     );
     let site = read("community/public/app.js");
     assert!(
@@ -2807,6 +2820,16 @@ fn windows_release_ships_chat_msix() {
         "Add-AppxPackage -Path $env:CHAT_PKG",
         "Get-AppxPackage -Name Iqlusion.NearAIChat",
         "foreach ($name in @('Iqlusion.TraceCommons', 'Iqlusion.NearAIChat'))",
+        // Both packages are launched, one after the other, and must still be
+        // running about 15 s later.
+        "- name: Launch both packages",
+        "Start-Process \"shell:AppsFolder\\$($pkg.PackageFamilyName)!App\"",
+        "Start-Sleep -Seconds 15",
+        "Stop-ProcessTree",
+        // Chat's resource index is Chat's, not the Gateway's.
+        "-Include *.pri, priconfig*",
+        "& $makepri dump /if $pri /of $dump /o",
+        "ResourceMap name=\"Iqlusion.NearAIChat\"",
         // Its own feed.
         "-PackageName Iqlusion.NearAIChat",
         "-FeedName NearAIChat.appinstaller",
@@ -2818,6 +2841,16 @@ fn windows_release_ships_chat_msix() {
             "the windows-app job must ship the Chat MSIX: missing {needle}"
         );
     }
+    let step_at = |name: &str| {
+        job.find(&format!("- name: {name}"))
+            .unwrap_or_else(|| panic!("the windows-app job must have the step {name}"))
+    };
+    assert!(
+        step_at("Install it on the runner") < step_at("Launch both packages")
+            && step_at("Launch both packages")
+                < step_at("Confirm the state directory is not virtualized"),
+        "both packages must be launched after they are installed and before the probes"
+    );
     assert!(
         job.matches("stamp-package-identity.ps1").count() >= 2,
         "the Chat manifest must be stamped by stamp-package-identity.ps1 too"
@@ -2838,9 +2871,16 @@ fn windows_release_ships_chat_msix() {
     let feed_at = job
         .find(&feed_upload)
         .expect("Chat's feed must be uploaded under its own name");
+    // One order: both packages, then both feeds, Chat before the Gateway.
+    let gateway_pkg_at = job
+        .find("gs://$env:BUCKET/windows/$env:PKG_NAME")
+        .expect("the Gateway package must be uploaded");
+    let gateway_feed_at = job
+        .find("gs://$env:BUCKET/windows/NearAIGateway.appinstaller")
+        .expect("the Gateway feed must be uploaded");
     assert!(
-        pkg_at < feed_at,
-        "the Chat package must go up before its feed"
+        pkg_at < gateway_pkg_at && gateway_pkg_at < feed_at && feed_at < gateway_feed_at,
+        "uploads must run Chat package, Gateway package, Chat feed, Gateway feed"
     );
     let flags_after = |at: usize, len: usize| {
         job[at + len..]
