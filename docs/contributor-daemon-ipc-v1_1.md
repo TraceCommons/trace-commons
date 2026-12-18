@@ -506,6 +506,11 @@ something it can corroborate, rather than to a string a client invented.
   must never cross this socket. The last two are local filesystem paths. All
   five are configured-or-not facts an app may render as a checkmark, never as
   text containing the actual value.
+- `get_settings` also reports `roots_declared`: whether both the Claude Code
+  and Codex sources are declared (`watch` or `off`), answered by
+  `daemon::settings::roots_declared`, the rule a contributing start enforces.
+  A shell attached to another app's core reads this flag rather than deriving
+  the rule from the `*_source_mode` fields.
 - `preview` returns a **summary** over the socket -- counts, labels, and
   sizes. The full redacted event body is a separate call, `preview_body`,
   because it does not fit one frame and has to be paged. Both carry trace

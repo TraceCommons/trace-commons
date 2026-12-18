@@ -143,8 +143,13 @@ public class SettingsGateTests
         Assert.Contains("HealthCopy.CoreDownTitle()", sections);
 
         string host = ShellSource("TraceCommons.App/DaemonHost.cs");
-        Assert.Contains("catch (TcException exception) when (!exception.IsRootsNotDeclared)", host);
-        Assert.Contains("StartRefused = true;", host);
+        // A roots refusal is rethrown as itself, before the refused branch
+        // marks the core down (CoreStart.After's NeedsRoots step).
+        int needsRoots = host.IndexOf("case TraceCommons.Interop.Shell.CoreStartStep.NeedsRoots:", StringComparison.Ordinal);
+        int rethrow = host.IndexOf("ExceptionDispatchInfo.Capture(startFailure!).Throw();", StringComparison.Ordinal);
+        int refused = host.IndexOf("case TraceCommons.Interop.Shell.CoreStartStep.Refused:", StringComparison.Ordinal);
+        Assert.True(needsRoots >= 0 && needsRoots < rethrow && rethrow < refused, "roots refusal is not rethrown ahead of the refused branch");
+        Assert.True(refused < host.IndexOf("StartRefused = true;", StringComparison.Ordinal));
         Assert.Contains("StartRefused = false;", host);
     }
 

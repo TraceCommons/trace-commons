@@ -39,6 +39,11 @@ public class CoreHandoverTests
         Assert.Equal(HandoverAction.StopCoreAndPostReleased, chat.Step(Chat(2, ready: true)));
         Assert.False(chat.ShouldAskReady(S(4)));
 
+        // The stop takes 8 s; the 20 s wait for Hosted starts at the post, not before it.
+        Assert.Equal(HandoverAction.None, chat.Step(Chat(9, link: CoreLink.None)));
+        chat.ReleasePosted(S(10));
+        Assert.Equal(HandoverAction.None, chat.Step(Chat(25, link: CoreLink.None)));
+
         // The Gateway takes it on the release.
         Assert.Equal(
             HandoverAction.StartCoreAndPostHosted,
@@ -46,9 +51,8 @@ public class CoreHandoverTests
         Assert.Equal(HandoverAction.None, gateway.Step(Gateway(4, link: CoreLink.Hosting)));
 
         // Chat, stopped, attaches once the Gateway says it runs the core.
-        Assert.Equal(HandoverAction.None, chat.Step(Chat(3, link: CoreLink.None)));
-        Assert.Equal(HandoverAction.Reattach, chat.Step(Chat(4, link: CoreLink.None, signal: HandoverSignal.CoreHosted)));
-        Assert.Equal(HandoverAction.None, chat.Step(Chat(30, link: CoreLink.None)));
+        Assert.Equal(HandoverAction.Reattach, chat.Step(Chat(26, link: CoreLink.None, signal: HandoverSignal.CoreHosted)));
+        Assert.Equal(HandoverAction.None, chat.Step(Chat(40, link: CoreLink.None)));
     }
 
     [Fact]
@@ -61,8 +65,17 @@ public class CoreHandoverTests
         var chat = new CoreHandover(AppRole.Chat);
         chat.Step(Chat(0, signal: HandoverSignal.CoreWanted));
         Assert.Equal(HandoverAction.StopCoreAndPostReleased, chat.Step(Chat(0, ready: true)));
-        Assert.Equal(HandoverAction.None, chat.Step(Chat(19.9, link: CoreLink.None)));
-        Assert.Equal(HandoverAction.Reattach, chat.Step(Chat(20, link: CoreLink.None)));
+        chat.ReleasePosted(S(5));
+        Assert.Equal(HandoverAction.None, chat.Step(Chat(24.9, link: CoreLink.None)));
+        Assert.Equal(HandoverAction.Reattach, chat.Step(Chat(25, link: CoreLink.None)));
+
+        // A stop that freed nothing posts no release: no wait, no Reattach.
+        var leaked = new CoreHandover(AppRole.Chat);
+        leaked.Step(Chat(0, signal: HandoverSignal.CoreWanted));
+        Assert.Equal(HandoverAction.StopCoreAndPostReleased, leaked.Step(Chat(0, ready: true)));
+        Assert.Equal(HandoverAction.None, leaked.Step(Chat(1, link: CoreLink.Attached)));
+        leaked.ReleasePosted(S(2));
+        Assert.Equal(HandoverAction.None, leaked.Step(Chat(60, link: CoreLink.None)));
     }
 
     [Fact]
@@ -111,21 +124,33 @@ public class CoreHandoverTests
     [Fact]
     public void host_gone_starts_own_core_after_timeout()
     {
-        // The Gateway starts at once (macOS waitForHost is nil for it).
+        // Every app starts at once; only how long it tries attaching first differs.
         var gateway = new CoreHandover(AppRole.Gateway);
         Assert.Equal(HandoverAction.StartOwnCore, gateway.Step(Gateway(0, hostGone: true)));
-
-        // Chat, while the Gateway runs, gives it waitForGateway first.
         var chat = new CoreHandover(AppRole.Chat);
-        Assert.Equal(HandoverAction.None, chat.Step(Chat(0, link: CoreLink.Attached, hostGone: true)));
-        Assert.Equal(HandoverAction.None, chat.Step(Chat(9.9, link: CoreLink.Attached, hostGone: true)));
-        Assert.Equal(HandoverAction.StartOwnCore, chat.Step(Chat(10, link: CoreLink.Attached, hostGone: true)));
+        Assert.Equal(HandoverAction.StartOwnCore, chat.Step(Chat(0, link: CoreLink.Attached, hostGone: true)));
 
-        // Without the Gateway, Chat starts at once.
-        var alone = new CoreHandover(AppRole.Chat);
-        Assert.Equal(
-            HandoverAction.StartOwnCore,
-            alone.Step(Chat(0, link: CoreLink.Attached, gatewayRunning: false, hostGone: true)));
+        // macOS waitForHost: attach first for 10 s only in a non-Gateway app while the Gateway runs.
+        Assert.Null(CoreHandover.AttachFirstWait(AppRole.Gateway, gatewayRunning: true));
+        Assert.Equal(S(10), CoreHandover.AttachFirstWait(AppRole.Chat, gatewayRunning: true));
+        Assert.Null(CoreHandover.AttachFirstWait(AppRole.Chat, gatewayRunning: false));
+    }
+
+    [Theory]
+    // One gone answer is not enough: a timed-out call on a busy core says daemon-disconnected too.
+    [InlineData(new[] { "daemon-disconnected" }, false)]
+    [InlineData(new[] { "daemon-disconnected", "daemon-disconnected" }, true)]
+    [InlineData(new[] { "attached-transport-failed", "daemon-disconnected" }, true)]
+    [InlineData(new[] { "daemon-disconnected", "ok", "daemon-disconnected" }, false)]
+    public void host_gone_needs_two_answers_in_a_row(string[] answers, bool gone)
+    {
+        int run = 0;
+        foreach (string answer in answers)
+        {
+            run = CoreHandover.NextGoneRun(run, answer == "ok" ? null : new DaemonError { Code = "unavailable", Message = answer });
+        }
+
+        Assert.Equal(gone, run >= CoreHandover.HostGoneConfirmations);
     }
 
     [Fact]
@@ -165,11 +190,11 @@ public class CoreHandoverTests
     }
 
     [Theory]
-    [InlineData("{\"id\":1,\"result\":{\"claude_source_mode\":\"watch\",\"codex_source_mode\":\"off\"}}", true)]
-    [InlineData("{\"id\":1,\"result\":{\"claude_source_mode\":\"watch\",\"codex_source_mode\":\"unset\"}}", false)]
-    [InlineData("{\"id\":1,\"result\":{\"claude_source_mode\":\"off\"}}", false)]
+    [InlineData("{\"id\":1,\"result\":{\"roots_declared\":true}}", true)]
+    [InlineData("{\"id\":1,\"result\":{\"roots_declared\":false,\"claude_source_mode\":\"watch\",\"codex_source_mode\":\"off\"}}", false)]
+    [InlineData("{\"id\":1,\"result\":{\"claude_source_mode\":\"watch\",\"codex_source_mode\":\"off\"}}", false)]
     [InlineData("{\"id\":1,\"error\":{\"code\":\"unavailable\",\"message\":\"daemon-disconnected\"}}", false)]
-    public void roots_declared_reads_both_declarations(string json, bool expected)
+    public void roots_declared_is_the_cores_answer(string json, bool expected)
     {
         Assert.Equal(expected, CoreHandover.RootsDeclaredFrom(DaemonResponse.Parse(json)));
     }

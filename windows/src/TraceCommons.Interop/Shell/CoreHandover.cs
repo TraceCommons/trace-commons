@@ -61,7 +61,8 @@ public enum HandoverAction
     Reattach,
 
     /// <summary>
-    /// An attached app whose host went away drops the dead connection and
+    /// An attached app whose host went away drops the dead connection,
+    /// tries attaching for <see cref="CoreHandover.AttachFirstWait"/>, then
     /// starts the usual way, which runs the core when no app does.
     /// </summary>
     StartOwnCore,
@@ -83,7 +84,7 @@ public enum HandoverAction
 /// <see cref="CoreHandover.ShouldAskReady"/> said so; null when not asked.
 /// </param>
 /// <param name="Signal">A signal that arrived, or null for a timer step.</param>
-/// <param name="HostGone">The attached connection failed as a closed pipe does (<see cref="CoreHandover.IsHostGone"/>).</param>
+/// <param name="HostGone">The attached connection failed as a closed pipe does, <see cref="CoreHandover.HostGoneConfirmations"/> probes in a row (<see cref="CoreHandover.NextGoneRun"/>).</param>
 /// <param name="Now">The step's time.</param>
 public readonly record struct HandoverInput(
     CoreLink Link,
@@ -110,9 +111,9 @@ public readonly record struct HandoverInput(
 /// <item>The old host starts again on hearing it, or after
 /// <see cref="WaitForRelease"/>, and attaches.</item>
 /// </list>
-/// An attached app whose host went away starts its own core: at once, or for
-/// a non-Gateway app while the Gateway runs, after
-/// <see cref="WaitForGateway"/> (<c>CoreHandover.waitForHost</c>).
+/// An attached app whose host went away starts its own core at once; a
+/// non-Gateway app while the Gateway runs first tries attaching for
+/// <see cref="WaitForGateway"/> (<see cref="AttachFirstWait"/>).
 /// Pure: time comes in as <see cref="HandoverInput.Now"/>, and every effect
 /// is an action the app performs.
 /// </summary>
@@ -187,6 +188,30 @@ public sealed class CoreHandover
         error is { Code: "unavailable", Message: "daemon-disconnected" or "attached-transport-failed" };
 
     /// <summary>
+    /// How many gone answers in a row make the host gone. The C ABI also says
+    /// <c>daemon-disconnected</c> for a call that timed out on a live but
+    /// busy core, so one answer is not enough.
+    /// </summary>
+    public const int HostGoneConfirmations = 2;
+
+    /// <summary>
+    /// The run of gone answers after one more probe: one longer for a gone
+    /// answer (<see cref="IsHostGone"/>), back to zero for any other. The host
+    /// is gone once the run reaches <see cref="HostGoneConfirmations"/>.
+    /// </summary>
+    public static int NextGoneRun(int run, DaemonError? error) => IsHostGone(error) ? run + 1 : 0;
+
+    /// <summary>
+    /// How long an app whose host went away tries to attach before it runs
+    /// the core itself: <see cref="WaitForGateway"/> for a non-Gateway app
+    /// while the Gateway runs, so the Gateway runs it; otherwise not at all
+    /// (<c>CoreHandover.waitForHost</c>, <c>.attachFirst</c> in
+    /// DaemonStartup.swift:136-137).
+    /// </summary>
+    public static TimeSpan? AttachFirstWait(AppRole role, bool gatewayRunning) =>
+        role != AppRole.Gateway && gatewayRunning ? WaitForGateway : null;
+
+    /// <summary>
     /// The host's <c>core_handover_ready</c> answer, failing closed: true only
     /// for a success frame whose <c>ready</c> is exactly true.
     /// </summary>
@@ -196,27 +221,16 @@ public sealed class CoreHandover
         && ready.ValueKind == JsonValueKind.True;
 
     /// <summary>
-    /// Whether a <c>get_settings</c> answer carries both session declarations.
-    /// The rule is <c>daemon::settings::roots_declared</c> (claude and codex
-    /// declared); this only reads their presence, which <c>get_settings</c>
-    /// reports as <c>claude_source_mode</c> / <c>codex_source_mode</c>:
-    /// <c>watch</c> or <c>off</c> is declared, <c>unset</c> or anything else is
-    /// not. An error frame is undeclared.
+    /// Whether a <c>get_settings</c> answer says the core has both session
+    /// declarations: its <c>roots_declared</c>, which the core answers with
+    /// <c>daemon::settings::roots_declared</c>, the rule's one definition.
+    /// Read, never re-derived; anything but exactly true (an error frame, an
+    /// older core without the field) is undeclared.
     /// </summary>
-    public static bool RootsDeclaredFrom(DaemonResponse? response)
-    {
-        if (response is not { IsError: false, Result: { ValueKind: JsonValueKind.Object } result })
-        {
-            return false;
-        }
-
-        return Declared(result, "claude_source_mode") && Declared(result, "codex_source_mode");
-
-        static bool Declared(JsonElement settings, string key) =>
-            settings.TryGetProperty(key, out JsonElement mode)
-            && mode.ValueKind == JsonValueKind.String
-            && mode.GetString() is "watch" or "off";
-    }
+    public static bool RootsDeclaredFrom(DaemonResponse? response) =>
+        response is { IsError: false, Result: { ValueKind: JsonValueKind.Object } result }
+        && result.TryGetProperty("roots_declared", out JsonElement declared)
+        && declared.ValueKind == JsonValueKind.True;
 
     /// <summary>
     /// Whether the Gateway's host-first start tries running the core again:
@@ -239,10 +253,8 @@ public sealed class CoreHandover
     // The host's checking.
     private bool _checking;
     private TimeSpan _nextCheck;
+    private bool _releasing;
     private TimeSpan? _awaitingHostedUntil;
-
-    // An attached app whose host went away.
-    private TimeSpan? _hostGoneUntil;
 
     public CoreHandover(AppRole role) => _role = role;
 
@@ -253,6 +265,22 @@ public sealed class CoreHandover
     /// </summary>
     public bool ShouldAskReady(TimeSpan now) => _checking && now >= _nextCheck;
 
+    /// <summary>
+    /// The host stopped its core after <see cref="HandoverAction.StopCoreAndPostReleased"/>
+    /// and is about to post <see cref="HandoverSignal.CoreReleased"/>: the
+    /// <see cref="WaitForRelease"/> for the Gateway's Hosted starts now, after
+    /// the stop and before the post, as macOS counts it
+    /// (<c>nextHosted()</c>, CoreHandover.swift:143-148).
+    /// </summary>
+    public void ReleasePosted(TimeSpan now)
+    {
+        if (_releasing)
+        {
+            _releasing = false;
+            _awaitingHostedUntil = now + WaitForRelease;
+        }
+    }
+
     /// <summary>One step: a signal that arrived, or a timer tick.</summary>
     public HandoverAction Step(HandoverInput input)
     {
@@ -262,7 +290,6 @@ public sealed class CoreHandover
         {
             _askedThisAttachment = false;
             _askUntil = null;
-            _hostGoneUntil = null;
         }
 
         if (input.Link != CoreLink.Hosting)
@@ -270,21 +297,20 @@ public sealed class CoreHandover
             _checking = false;
         }
 
-        // The host went away: start as usual, at once, or for a non-Gateway
-        // app while the Gateway runs, after waitForGateway so the Gateway
-        // gets to run it (AppModel.takeOverCoreIfHostQuit, CoreHandover.waitForHost).
+        // The host went away: start at once, attaching first for
+        // AttachFirstWait so the Gateway gets to run it
+        // (AppModel.takeOverCoreIfHostQuit, CoreHandover.waitForHost).
         if (input.Link == CoreLink.Attached && input.HostGone)
         {
-            _hostGoneUntil ??= now + (_role != AppRole.Gateway && input.GatewayRunning ? WaitForGateway : TimeSpan.Zero);
-            if (now >= _hostGoneUntil)
-            {
-                _hostGoneUntil = null;
-                _askedThisAttachment = false;
-                _askUntil = null;
-                return HandoverAction.StartOwnCore;
-            }
+            _askedThisAttachment = false;
+            _askUntil = null;
+            return HandoverAction.StartOwnCore;
+        }
 
-            return HandoverAction.None;
+        // A stop that freed nothing posts no release; the app starts again.
+        if (_releasing && input.Link != CoreLink.None)
+        {
+            _releasing = false;
         }
 
         switch (input.Signal)
@@ -299,7 +325,7 @@ public sealed class CoreHandover
 
             case HandoverSignal.CoreWanted
                 when _role != AppRole.Gateway && input.Link == CoreLink.Hosting
-                    && !_checking && _awaitingHostedUntil is null:
+                    && !_checking && !_releasing && _awaitingHostedUntil is null:
                 _checking = true;
                 _nextCheck = now;
                 break;
@@ -339,7 +365,8 @@ public sealed class CoreHandover
                 if (ready)
                 {
                     _checking = false;
-                    _awaitingHostedUntil = now + WaitForRelease;
+                    // The wait for Hosted starts at ReleasePosted, once stopped.
+                    _releasing = true;
                     return HandoverAction.StopCoreAndPostReleased;
                 }
             }

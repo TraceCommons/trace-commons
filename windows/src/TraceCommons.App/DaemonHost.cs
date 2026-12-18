@@ -385,7 +385,8 @@ public sealed class DaemonHost : IAsyncDisposable
     private async Task StartDaemonAsync(
         string? settingsJson,
         CancellationToken cancellationToken,
-        TimeSpan? hostFirst = null)
+        TimeSpan? hostFirst = null,
+        TimeSpan? attachFirst = null)
     {
         Directory.CreateDirectory(_configDir);
 
@@ -407,9 +408,14 @@ public sealed class DaemonHost : IAsyncDisposable
         // stopping core lets go of the lock; until then that core still
         // answers, and attaching to it would leave this app on a core that
         // then goes (CoreHandover.swift step 4, DaemonStartup.Preference.hostFirst).
+        //
+        // An app whose host went away attaches first, for a while, when the
+        // Gateway may run the core (DaemonStartup.Preference.attachFirst).
         TcDaemon? daemon = hostFirst is TimeSpan wait && role == TraceCommons.Interop.Shell.AppRole.Gateway
             ? await HostFirstAsync(configDir, settingsJson, wait, cancellationToken).ConfigureAwait(true)
-            : null;
+            : attachFirst is TimeSpan attachWait
+                ? await AttachFirstAsync(configDir, attachWait, cancellationToken).ConfigureAwait(true)
+                : null;
         TcException? startFailure = null;
         string? startLabel = null;
         string? attachLabel = null;
@@ -464,6 +470,15 @@ public sealed class DaemonHost : IAsyncDisposable
                 .ConfigureAwait(true);
         }
 
+        // The host was disposed while the start ran: nothing may keep the
+        // core it made (or the connection it opened).
+        if (_disposed && daemon is not null)
+        {
+            TcDaemon late = daemon;
+            await Task.Run(() => late.Shutdown()).ConfigureAwait(true);
+            return;
+        }
+
         switch (TraceCommons.Interop.Shell.CoreStart.After(role, startLabel, attachLabel))
         {
             case TraceCommons.Interop.Shell.CoreStartStep.NeedsRoots:
@@ -487,6 +502,7 @@ public sealed class DaemonHost : IAsyncDisposable
 
         StartRefused = false;
         _hostGone = false;
+        _goneRun = 0;
         _daemon = daemon!;
         ConnectionGeneration++;
         // feature_flags_changed and Chat opt-in events always, as the Mac does;
@@ -522,6 +538,35 @@ public sealed class DaemonHost : IAsyncDisposable
             }
 
             if (!CoreHandover.ShouldRetryHost(label, clock.Elapsed, wait))
+            {
+                return null;
+            }
+
+            await Task.Delay(CoreHandover.HostFirstRetry, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>
+    /// Attaches to the core another app runs, trying every
+    /// <see cref="CoreHandover.HostFirstRetry"/> for up to
+    /// <paramref name="wait"/>; null when none answered, and the usual
+    /// start-then-attach follows (the <c>attach</c> closure,
+    /// DaemonStartup.swift:92-98).
+    /// </summary>
+    private static async Task<TcDaemon?> AttachFirstAsync(string configDir, TimeSpan wait, CancellationToken cancellationToken)
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return await Task.Run(() => TcDaemon.Attach(configDir), cancellationToken).ConfigureAwait(true);
+            }
+            catch (TcException)
+            {
+            }
+
+            if (clock.Elapsed >= wait)
             {
                 return null;
             }
@@ -791,6 +836,8 @@ public sealed class DaemonHost : IAsyncDisposable
     private readonly Queue<HandoverSignal> _pendingSignals = new();
     private bool _handoverBusy;
     private bool _hostGone;
+    private int _goneRun;
+    private bool _probing;
     private TimeSpan _nextHostProbe;
 
     /// <summary>A <c>resync_required</c> frame, fed to <see cref="OnDaemonEvent"/> after the core changes under the screens.</summary>
@@ -886,17 +933,15 @@ public sealed class DaemonHost : IAsyncDisposable
     private async Task StepHandoverAsync(CoreHandover handover, CoreHandoverSignals signals, HandoverSignal? signal)
     {
         // An attached app reads the core's settings every CheckEvery: a closed
-        // pipe is the host gone (Windows has no sibling-quit notification),
-        // and the Gateway learns whether the core has both declarations.
-        if (signal is null && Link == CoreLink.Attached && !_hostGone && _handoverClock.Elapsed >= _nextHostProbe)
+        // pipe is the host gone (Windows has no sibling-quit notification, and
+        // the attached subscription sends nothing when the pipe closes), and
+        // the Gateway learns whether the core has both declarations. Off this
+        // pass: an attached call can wait up to 60 s on a busy core.
+        if (signal is null && Link == CoreLink.Attached && !_hostGone && !_probing
+            && _handoverClock.Elapsed >= _nextHostProbe)
         {
             _nextHostProbe = _handoverClock.Elapsed + CoreHandover.CheckEvery;
-            DaemonResponse settings = await CallAsync(DaemonProtocol.Methods.GetSettings).ConfigureAwait(true);
-            _hostGone = CoreHandover.IsHostGone(settings.Error);
-            if (!_hostGone && !settings.IsError && _role == TraceCommons.Interop.Shell.AppRole.Gateway && IsAttached)
-            {
-                RootsDeclared = CoreHandover.RootsDeclaredFrom(settings);
-            }
+            _ = Observed.Run(ProbeHostAsync(), "core-handover-probe");
         }
 
         bool? ready = null;
@@ -926,11 +971,18 @@ public sealed class DaemonHost : IAsyncDisposable
                 signals.Reset(HandoverSignal.CoreHosted);
                 if (await TearDownAsync().ConfigureAwait(true) == TcDaemon.ShutdownOutcome.Freed)
                 {
+                    // The 20 s wait for Hosted starts here, after the stop and
+                    // before the post, so the Gateway's answer cannot come
+                    // first (CoreHandover.swift:143-148).
+                    handover.ReleasePosted(_handoverClock.Elapsed);
                     signals.Post(HandoverSignal.CoreReleased);
                 }
                 else
                 {
                     // Teardown left the core running: nothing to hand over.
+                    // The start below may attach to that leaked core, still in
+                    // this process; the Mac's restartCore(.either) after a
+                    // stop that was not .freed has the same shape.
                     await RestartSharedAsync(null).ConfigureAwait(true);
                 }
 
@@ -951,9 +1003,41 @@ public sealed class DaemonHost : IAsyncDisposable
                 break;
 
             case HandoverAction.StartOwnCore:
+                TimeSpan? attachFirst = CoreHandover.AttachFirstWait(_role, signals.GatewayRunning);
                 await TearDownAsync().ConfigureAwait(true);
-                await RestartSharedAsync(null).ConfigureAwait(true);
+                await RestartSharedAsync(null, attachFirst).ConfigureAwait(true);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// One probe of the attached core, on the UI thread around an off-thread
+    /// call. An answer for a connection replaced meanwhile is dropped. The
+    /// host is gone only after <see cref="CoreHandover.HostGoneConfirmations"/>
+    /// gone answers in a row: a timed-out call says the same as a closed pipe.
+    /// </summary>
+    private async Task ProbeHostAsync()
+    {
+        long generation = ConnectionGeneration;
+        _probing = true;
+        try
+        {
+            DaemonResponse settings = await CallAsync(DaemonProtocol.Methods.GetSettings).ConfigureAwait(true);
+            if (generation != ConnectionGeneration || !IsAttached)
+            {
+                return;
+            }
+
+            _goneRun = CoreHandover.NextGoneRun(_goneRun, settings.Error);
+            _hostGone = _goneRun >= CoreHandover.HostGoneConfirmations;
+            if (!settings.IsError && _role == TraceCommons.Interop.Shell.AppRole.Gateway)
+            {
+                RootsDeclared = CoreHandover.RootsDeclaredFrom(settings);
+            }
+        }
+        finally
+        {
+            _probing = false;
         }
     }
 
@@ -968,6 +1052,7 @@ public sealed class DaemonHost : IAsyncDisposable
         _daemon = null;
         _subscription = null;
         _hostGone = false;
+        _goneRun = 0;
         ConnectionGeneration++;
         if (daemon is null)
         {
@@ -983,7 +1068,7 @@ public sealed class DaemonHost : IAsyncDisposable
     /// core. A refusal is the start's own (<see cref="Refused"/>); the
     /// screens re-read everything once a core is up.
     /// </summary>
-    private async Task RestartSharedAsync(TimeSpan? hostFirst)
+    private async Task RestartSharedAsync(TimeSpan? hostFirst, TimeSpan? attachFirst = null)
     {
         if (_disposed)
         {
@@ -992,7 +1077,7 @@ public sealed class DaemonHost : IAsyncDisposable
 
         try
         {
-            await _startGate.RunAsync(() => StartDaemonAsync(null, CancellationToken.None, hostFirst), () => _daemon is not null)
+            await _startGate.RunAsync(() => StartDaemonAsync(null, CancellationToken.None, hostFirst, attachFirst), () => _daemon is not null)
                 .ConfigureAwait(true);
             await SettleAttachedRootsAsync(null, CancellationToken.None).ConfigureAwait(true);
         }
