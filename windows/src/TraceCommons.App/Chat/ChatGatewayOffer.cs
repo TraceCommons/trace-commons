@@ -129,19 +129,30 @@ internal static class ChatGatewayOffer
             control.Content = button;
         }
 
+        // The progress row is built once per install and updated in place,
+        // so focus on Cancel and a click on it survive every progress tick;
+        // only a change of stage redraws it.
+        var bar = new ProgressBar { Width = 80, Minimum = 0, Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
+        GatewayInstallState? shownStage = null;
+
         void ShowStage(GatewayInstallState stage, double fraction)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S4 };
             bool downloading = stage == GatewayInstallState.Downloading;
-            row.Children.Add(new ProgressBar
+            bar.Value = fraction;
+            bar.IsIndeterminate = !downloading || fraction <= 0;
+            if (shownStage == stage)
             {
-                Width = 80,
-                Minimum = 0,
-                Maximum = 1,
-                Value = fraction,
-                IsIndeterminate = !downloading || fraction <= 0,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
+                return;
+            }
+
+            shownStage = stage;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S4 };
+            if (bar.Parent is Panel previous)
+            {
+                previous.Children.Remove(bar);
+            }
+
+            row.Children.Add(bar);
             string words = downloading ? GatewayInstallWords.Downloading : GatewayInstallWords.Installing;
             TextBlock line = ChatLook.Text(words, GlassTokens.Type.Body, "TcInkSecondaryBrush");
             line.VerticalAlignment = VerticalAlignment.Center;
@@ -194,6 +205,7 @@ internal static class ChatGatewayOffer
 
             _running = true;
             dialog.CloseButtonText = string.Empty;
+            shownStage = null;
             cancel = new CancellationTokenSource();
             ShowStage(GatewayInstallState.Downloading, 0);
             var progress = new Progress<double>(fraction =>
@@ -204,16 +216,17 @@ internal static class ChatGatewayOffer
                 }
             });
 
+            CancellationTokenSource running = cancel;
             GatewayInstallOutcome outcome;
             try
             {
-                outcome = await new GatewayInstaller().InstallAsync(progress, cancel.Token).ConfigureAwait(true);
+                outcome = await new GatewayInstaller().InstallAsync(progress, running.Token).ConfigureAwait(true);
             }
             finally
             {
                 _running = false;
-                cancel.Dispose();
                 cancel = null;
+                running.Dispose();
             }
 
             changed();

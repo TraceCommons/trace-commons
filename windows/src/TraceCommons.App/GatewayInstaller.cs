@@ -38,12 +38,50 @@ internal sealed class GatewayInstaller : IPackageInstaller
         SiblingApp.Forget(AppRoles.GatewayPackageName);
         if (outcome.FailureLabel is { } label)
         {
-            // Thrown for its stack frame, so the log keeps each label apart.
-            CrashGuard.Log.Record("gateway-install-" + label, new InvalidOperationException());
+            RecordFailure(label);
         }
 
         return outcome;
     }
+
+    /// <summary>
+    /// Records a failure label. The crash log keeps one entry per exception
+    /// type and top stack frame a run, not per label, so each label is thrown
+    /// from its own method: one label never hides another.
+    /// </summary>
+    private static void RecordFailure(string label)
+    {
+        try
+        {
+            switch (label)
+            {
+                case GatewayInstall.FailureDownload:
+                    ThrowDownload();
+                    break;
+                case GatewayInstall.FailureCancelled:
+                    ThrowCancelled();
+                    break;
+                case GatewayInstall.FailureNotOurs:
+                    ThrowNotOurs();
+                    break;
+                default:
+                    ThrowLaunch();
+                    break;
+            }
+        }
+        catch (InvalidOperationException exception)
+        {
+            CrashGuard.Log.Record("gateway-install-" + label, exception);
+        }
+    }
+
+    private static void ThrowDownload() => throw new InvalidOperationException();
+
+    private static void ThrowCancelled() => throw new InvalidOperationException();
+
+    private static void ThrowNotOurs() => throw new InvalidOperationException();
+
+    private static void ThrowLaunch() => throw new InvalidOperationException();
 
     public async Task AddFromFeedAsync(Uri feed, IProgress<double> progress, CancellationToken cancellation)
     {
