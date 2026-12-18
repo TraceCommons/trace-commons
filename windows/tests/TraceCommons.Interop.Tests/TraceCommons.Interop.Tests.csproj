@@ -279,6 +279,11 @@
     <None Include="$(MSBuildThisFileDirectory)../../packaging/Package.appxmanifest"
           Link="manifest-source/Package.appxmanifest.txt"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Chat manifest script, which ManifestBrandTests runs on the real
+         manifest above. -->
+    <None Include="$(MSBuildThisFileDirectory)../../scripts/derive-chat-manifest.ps1"
+          Link="manifest-source/derive-chat-manifest.ps1"
+          CopyToOutputDirectory="PreserveNewest" />
     <!-- The app's project file, for the exe's version resource names
          (ManifestBrandTests): Task Manager and Startup apps show them. -->
     <None Include="$(MSBuildThisFileDirectory)../../src/TraceCommons.App/TraceCommons.App.csproj"
