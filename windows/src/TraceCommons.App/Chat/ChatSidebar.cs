@@ -100,7 +100,9 @@ internal sealed class ChatSidebar
         }
 
         BuildList();
-        _launcher.Child = LauncherCard();
+        // The Monitor launcher is the Gateway's (ChatSidebarView.swift: the
+        // Chat app's sidebar has none).
+        _launcher.Child = CurrentAppRole.Value == AppRole.Chat ? null : LauncherCard();
         _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
         _footer.Child = Footer();
 
@@ -422,6 +424,8 @@ internal sealed class ChatSidebar
         }
 
         Button gear = ChatLook.RoundButton(Words.Word("account_settings_accessibility"), ChatLook.Glyph(GlassGlyphs.Gear, "TcInkPrimaryBrush"), small: true, _context.Host.OpenSettings);
+        // Settings is the Gateway's window; the Chat app has none to open.
+        gear.Visibility = ChatLook.Shown(CurrentAppRole.Value != AppRole.Chat);
         Grid.SetColumn(gear, 1);
         row.Children.Add(gear);
 

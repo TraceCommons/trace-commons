@@ -107,10 +107,21 @@ public static class ChatRouting
 
     private static bool Generic(AppDestination? destination) => destination is null || destination.IsChat;
 
-    /// <summary><c>window(for:...)</c> (MonitorNavigation.swift).</summary>
+    /// <summary>
+    /// <c>window(for:...)</c> (MonitorNavigation.swift). The Chat app has one
+    /// window (<c>NearAIChatShell</c>, SuiteApps.swift): in that role every
+    /// request opens Chat, never the Monitor or first run, since Chat asks
+    /// for sign-in only and shows nothing of the Gateway.
+    /// </summary>
     public static LaunchWindow Window(
-        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown)
+        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown,
+        AppRole role = AppRole.Gateway)
     {
+        if (role == AppRole.Chat)
+        {
+            return LaunchWindow.Chat;
+        }
+
         if (startup == ChatStartup.Refused)
         {
             return LaunchWindow.Monitor;
@@ -153,16 +164,22 @@ public static class ChatRouting
         };
     }
 
-    /// <summary><c>opening(...)</c> (MonitorNavigation.swift): a Settings destination opens Settings alone.</summary>
+    /// <summary>
+    /// <c>opening(...)</c> (MonitorNavigation.swift): a Settings destination
+    /// opens Settings alone. In the Chat role it opens Chat: the Settings
+    /// window is the Gateway's (macOS Chat's Settings is a dialog over its
+    /// one window, <c>ChatAppLaunch</c>, SuiteApps.swift).
+    /// </summary>
     public static ChatOpening Opening(
-        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown)
+        AppDestination? destination, ChatStartup startup, bool requiresOnboarding, bool onboardingKnown,
+        AppRole role = AppRole.Gateway)
     {
-        if (destination?.SettingsSection is SettingsSection section)
+        if (role != AppRole.Chat && destination?.SettingsSection is SettingsSection section)
         {
             return new ChatOpening(null, section);
         }
 
-        return new ChatOpening(Window(destination, startup, requiresOnboarding, onboardingKnown), null);
+        return new ChatOpening(Window(destination, startup, requiresOnboarding, onboardingKnown, role), null);
     }
 
     /// <summary><c>holdsForCore(...)</c> (MonitorNavigation.swift).</summary>

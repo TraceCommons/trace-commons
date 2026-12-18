@@ -193,8 +193,13 @@ public sealed class TrayIcon : IDisposable
     /// tray: the window is the primary surface and it is still there, so a
     /// shell that refuses the icon costs an indicator, not the product. There
     /// is no code path anywhere that tells someone to fix their tray.
+    /// <para>
+    /// <paramref name="create"/> false leaves it absent from the start, as a
+    /// failed creation does: the Chat app has no tray icon (macOS Chat has no
+    /// menu-bar item).
+    /// </para>
     /// </remarks>
-    public TrayIcon()
+    public TrayIcon(bool create = true)
     {
         // Rooted in a field: the native window class holds a raw function
         // pointer to this delegate for as long as the window lives, and
@@ -208,6 +213,11 @@ public sealed class TrayIcon : IDisposable
         // RegisterClassEx fails on a duplicate -- which would silently cost
         // the tray icon if this were ever constructed twice.
         _className = "TraceCommonsTray_" + Guid.NewGuid().ToString("N");
+
+        if (!create)
+        {
+            return;
+        }
 
         try
         {

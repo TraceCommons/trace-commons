@@ -33,9 +33,9 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// The notification-area presence, and the only thing in this app that
-    /// may interrupt.
+    /// may interrupt. The Chat app has none (spec section 2).
     /// </summary>
-    private readonly TrayIcon _tray = new();
+    private readonly TrayIcon _tray = new(create: CurrentAppRole.Value == AppRole.Gateway);
 
     /// <summary>
     /// The model-calls wording, read once. The tray entry is rebuilt on every
@@ -963,6 +963,19 @@ public sealed partial class MainWindow : Window
 
     internal void BringForward()
     {
+        // The Chat app never shows this window: Chat opens instead, and with
+        // no Chat to draw the app quits rather than run with no window.
+        if (IsChatApp)
+        {
+            if (!ShowChat())
+            {
+                CrashGuard.Log.Record("chat-app-no-window", new InvalidOperationException());
+                QuitChatApp();
+            }
+
+            return;
+        }
+
         AppWindow.Show();
         SetHiddenToTray(false);
         Activate();
@@ -971,6 +984,14 @@ public sealed partial class MainWindow : Window
     internal void ReceiveActivation(string? invite)
     {
         if (_closed) return;
+        // Invites are the Gateway's (Chat drops the tracecommons protocol):
+        // a second launch of Chat opens Chat.
+        if (IsChatApp)
+        {
+            OpenApp(null);
+            return;
+        }
+
         if (invite is null)
         {
             // A second launch is the generic open, as the Mac's Dock reopen is.

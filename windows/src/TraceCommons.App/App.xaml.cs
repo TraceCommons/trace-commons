@@ -2,6 +2,7 @@ using System;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using TraceCommons.Interop;
+using TraceCommons.Interop.Shell;
 
 namespace TraceCommons.App;
 
@@ -40,6 +41,12 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        if (CurrentAppRole.Value == AppRole.Chat)
+        {
+            LaunchChatApp();
+            return;
+        }
+
         // Packaged installs use manifest registration; this helper only
         // registers the scheme for unpackaged installs. A recorded-sample
         // launch never points the scheme at itself.
@@ -90,5 +97,21 @@ public partial class App : Application
         {
             _ = Observed.Run(window.StartInTrayAsync(), "tray-start");
         }
+    }
+
+    /// <summary>
+    /// The Chat app (spec section 2; <c>NearAIChatShell</c> on macOS):
+    /// straight into Chat. No URL scheme or run-at-login registration (Chat
+    /// drops the protocol and the StartupTask), no invite, no tray start.
+    /// The hidden main window still owns the core and the handover, and
+    /// closing Chat closes it, which stops both.
+    /// </summary>
+    private void LaunchChatApp()
+    {
+        var window = new MainWindow();
+        _window = window;
+        window.ViewModel.Host.FollowCoreHost();
+        Program.ReceiveActivations(_ => window.DispatcherQueue.TryEnqueue(() => window.ReceiveActivation(null)));
+        window.OpenChatAppAtLaunch();
     }
 }

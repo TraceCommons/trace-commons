@@ -100,13 +100,24 @@ public sealed partial class MainWindow
             return;
         }
 
-        if (window == LaunchWindow.Chat && ShowChat())
+        if (window == LaunchWindow.Chat && (OpensInChatApp(null) || ShowChat()))
         {
             return;
         }
 
         // The Monitor; its first activation opens first run when it is wanted (OnFirstActivated).
         BringForward();
+    }
+
+    /// <summary>
+    /// The Chat app's launch (<c>NearAIChatShell</c>, whose window is up at
+    /// launch): Chat at once, no hold, and this window never shown.
+    /// </summary>
+    internal void OpenChatAppAtLaunch()
+    {
+        // Never on screen: the Monitor's clocks stay idle, as at a tray start.
+        SetHiddenToTray(true);
+        OpenApp(null);
     }
 
     /// <summary>One wait of the launch's hold: the status, alone, is asked for once the daemon runs.</summary>
@@ -186,7 +197,9 @@ public sealed partial class MainWindow
         }
 
         _chatNavigation.Record(destination);
-        if (ChatRouting.HoldsForCore(destination, OnboardingKnown(ChatStartupNow)))
+        // The Chat app opens its one window at once: it shows the core's
+        // state itself, and nothing it opens depends on onboarding.
+        if (!IsChatApp && ChatRouting.HoldsForCore(destination, OnboardingKnown(ChatStartupNow)))
         {
             // A request made before the core has said waits for it
             // (TraceCommonsAppMain.swift:840-848, holdForCore), so a person
@@ -246,7 +259,7 @@ public sealed partial class MainWindow
         ChatOpening opening = held
             ? new ChatOpening(
                 ChatRouting.WindowAfterHold(startup, _chatStatusRead, requiresOnboarding, destination), null)
-            : ChatRouting.Opening(destination, startup, requiresOnboarding, onboardingKnown);
+            : ChatRouting.Opening(destination, startup, requiresOnboarding, onboardingKnown, CurrentAppRole.Value);
         if (opening.Settings is not null)
         {
             ShowSettingsWindow();
@@ -256,8 +269,14 @@ public sealed partial class MainWindow
         switch (opening.Window)
         {
             case LaunchWindow.Chat:
+                if (OpensInChatApp(destination))
+                {
+                    break;
+                }
+
                 if (!ShowChat())
                 {
+                    // In the Chat app this quits (BringForward): it has no Monitor to fall back to.
                     BringForward();
                 }
 
@@ -287,6 +306,108 @@ public sealed partial class MainWindow
         _ => MonitorTab.Home,
     };
 
+    /// <summary>Whether this process is the Chat app (<see cref="CurrentAppRole"/>).</summary>
+    private static bool IsChatApp => CurrentAppRole.Value == AppRole.Chat;
+
+    /// <summary>
+    /// The Gateway with the Chat app installed (spec section 7; the Mac's
+    /// Gateway, which has no Chat window, <c>NearAISuite.gatewayHasChat</c>):
+    /// a Chat place opens the Chat app (<c>openInChatApp</c>), and a generic
+    /// open opens the Monitor, as the Mac's does once Chat is not primary
+    /// (<c>LaunchRouting.chatPrimary</c>). False when this is the Chat app or
+    /// Chat is not installed: this window's own Chat opens.
+    /// </summary>
+    private bool OpensInChatApp(AppDestination? destination)
+    {
+        if (IsChatApp || !SiblingApp.IsInstalled(AppRoles.ChatPackageName))
+        {
+            return false;
+        }
+
+        if (destination is AppDestination.Chat)
+        {
+            _ = Observed.Run(OpenChatAppAsync(), "open-chat-app");
+        }
+        else
+        {
+            BringForward();
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Launches the Chat app's entry. A thread or a new chat that was asked
+    /// for has no carrier to it on Windows (the Mac's <c>ChatHandoff</c> is
+    /// not ported), so Chat opens as it was. A refused launch opens this
+    /// window's own Chat, the thread included (recorded label-only by
+    /// <see cref="SiblingApp"/>).
+    /// </summary>
+    private async Task OpenChatAppAsync()
+    {
+        if (await SiblingApp.LaunchAsync(AppRoles.ChatPackageName).ConfigureAwait(true))
+        {
+            _chatNavigation.PendingChatThreadId = null;
+            _newChatSeen = _chatNavigation.NewChatRequests;
+            return;
+        }
+
+        if (_closed)
+        {
+            return;
+        }
+
+        if (!ShowChat())
+        {
+            BringForward();
+        }
+    }
+
+    /// <summary>
+    /// The Chat app's quit: closing its last Chat window, or its Quit
+    /// button, closes this hidden window, whose <see cref="OnClosed"/> runs
+    /// the orderly shutdown (the handover signals, then the core). Never
+    /// the Gateway's confirmation: that dialog sits on the Monitor.
+    /// </summary>
+    private void QuitChatApp()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        _quitConfirmed = true;
+        Close();
+    }
+
+    /// <summary>
+    /// The Chat app's NEAR AI sign-in: the Private AI tab's own sign-in
+    /// (<see cref="SignInFromHomeAsync"/>), begun on its page without showing
+    /// the Monitor, then Chat's facts read again.
+    /// </summary>
+    private async Task SignInFromChatAppAsync()
+    {
+        Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
+        await page.ViewModel.ContinueCredentialAsync(await page.ViewModel.StartCredentialAsync());
+        if (!_closed)
+        {
+            await RefreshChatFactsAsync();
+        }
+    }
+
+    /// <summary>
+    /// The Chat app's Add funds: the Private AI tab's funding row
+    /// (<see cref="NearAiFunding.AddFundsAsync"/>), read first, since that
+    /// page has not been shown in this app.
+    /// </summary>
+    private async Task AddFundsFromChatAppAsync()
+    {
+        Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
+        await page.ViewModel.LoadCredentialAsync();
+        await page.ViewModel.Funding.RefreshAsync();
+        await page.ViewModel.Funding.AddFundsAsync();
+    }
+
     /// <summary>
     /// Opens or focuses Chat, then hands it what was asked for: a thread
     /// (<c>consumePendingChatThread</c>, ChatWindowView.swift:320-324) or a
@@ -314,6 +435,12 @@ public sealed partial class MainWindow
                 {
                     _chatWindow = null;
                     _chatStore = null;
+                    // The Chat app quits with its window (spec section 2), on
+                    // the next turn, outside this window's own close.
+                    if (IsChatApp)
+                    {
+                        DispatcherQueue.TryEnqueue(QuitChatApp);
+                    }
                 }
             };
             RegisterChatAccelerators(window.Root);
@@ -359,6 +486,12 @@ public sealed partial class MainWindow
     /// </summary>
     private async void OnChatWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        // The Chat app: the window closes, and its Closed quits the app.
+        if (IsChatApp)
+        {
+            return;
+        }
+
         CloseRequestOutcome outcome = CloseBehavior.OnWindowClose(_quitConfirmed, _tray.IsPresent, _quitDialogOpen, MonitorVisible);
         switch (outcome)
         {
@@ -470,6 +603,15 @@ public sealed partial class MainWindow
         }
 
         Add(VirtualKey.N, VirtualKeyModifiers.Control, RequestNewChat);
+        if (IsChatApp)
+        {
+            // The Chat app's menu keeps New chat alone of these
+            // (ChatAppCommands, SuiteApps.swift): the Monitor's tabs,
+            // Settings and Private AI are the Gateway's.
+            root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
+            return;
+        }
+
         Add(VirtualKey.Number0, VirtualKeyModifiers.Control, () => OpenApp(new AppDestination.Chat(null)));
         VirtualKey[] digits = { VirtualKey.Number1, VirtualKey.Number2, VirtualKey.Number3, VirtualKey.Number4 };
         for (int i = 0; i < digits.Length; i++)
@@ -607,6 +749,13 @@ public sealed partial class MainWindow
 
         public void OpenMonitor(MonitorTab? tab)
         {
+            // The Chat app shows nothing of the Gateway (its top bar and
+            // sidebar draw no Monitor places).
+            if (IsChatApp)
+            {
+                return;
+            }
+
             _owner.BringForward();
             if (tab is MonitorTab t)
             {
@@ -614,18 +763,66 @@ public sealed partial class MainWindow
             }
         }
 
-        /// <summary>Settings at Private AI (ChatWindowView.swift:313-316).</summary>
-        public void OpenSettings() => _owner.ShowPrivateAISettings();
+        /// <summary>
+        /// Settings at Private AI (ChatWindowView.swift:313-316). The Chat
+        /// app has no Settings window: the Gateway's is not shown there.
+        /// </summary>
+        public void OpenSettings()
+        {
+            if (IsChatApp)
+            {
+                return;
+            }
 
-        /// <summary>The tray's Quit path (<see cref="OnTrayQuitRequested"/>), confirmation and all.</summary>
-        public void Quit() => _owner.OnTrayQuitRequested();
+            _owner.ShowPrivateAISettings();
+        }
+
+        /// <summary>
+        /// The tray's Quit path (<see cref="OnTrayQuitRequested"/>),
+        /// confirmation and all; the Chat app quits at once.
+        /// </summary>
+        public void Quit()
+        {
+            if (IsChatApp)
+            {
+                _owner.QuitChatApp();
+                return;
+            }
+
+            _owner.OnTrayQuitRequested();
+        }
 
         public void OpenLedger() => OpenMonitor(MonitorTab.Inference);
 
-        /// <summary>Sign-in lives on the Private AI tab in this shell; Chat opens it there (Not ported, listed).</summary>
-        public void StartNearAiSignIn() => OpenMonitor(MonitorTab.Inference);
+        /// <summary>
+        /// Sign-in lives on the Private AI tab in this shell; Chat opens it
+        /// there (Not ported, listed). The Chat app asks for sign-in only
+        /// and has no Monitor: it begins the same sign-in in place.
+        /// </summary>
+        public void StartNearAiSignIn()
+        {
+            if (IsChatApp)
+            {
+                _ = Observed.Run(_owner.SignInFromChatAppAsync(), "chat-app-sign-in");
+                return;
+            }
 
-        /// <summary>Funding lives on the Private AI tab in this shell; Chat opens it there (Not ported, listed).</summary>
-        public void AddFunds() => OpenMonitor(MonitorTab.Inference);
+            OpenMonitor(MonitorTab.Inference);
+        }
+
+        /// <summary>
+        /// Funding lives on the Private AI tab in this shell; Chat opens it
+        /// there (Not ported, listed). The Chat app begins it in place.
+        /// </summary>
+        public void AddFunds()
+        {
+            if (IsChatApp)
+            {
+                _ = Observed.Run(_owner.AddFundsFromChatAppAsync(), "chat-app-add-funds");
+                return;
+            }
+
+            OpenMonitor(MonitorTab.Inference);
+        }
     }
 }

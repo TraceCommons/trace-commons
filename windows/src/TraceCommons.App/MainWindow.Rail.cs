@@ -25,7 +25,8 @@ public sealed partial class MainWindow
             _tray.FlyoutRequested += anchor => DispatcherQueue.TryEnqueue(() => ShowFlyout(anchor));
         }
 
-        if (_closed)
+        // The Chat app has no rail, whatever the shared preference says.
+        if (_closed || IsChatApp)
         {
             return;
         }
