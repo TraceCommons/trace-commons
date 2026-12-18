@@ -267,6 +267,13 @@ pub const PRIVATE_PREFERRED: &[&str] = &[
     "deepseek/deepseek-v3.2",
 ];
 
+/// Red Team's default main model, first listed first ([`default_for`]):
+/// the newest abliterated DeepSeek, which rts v0.1.12 also defaults to.
+/// NEAR AI lists the older `-1017-` build first while it serves both
+/// (`/v1/models`, read 2026-12-17), so without this list Red Team would
+/// start on it. Owner's choice, 2026-12-17.
+pub const RED_TEAM_PREFERRED: &[&str] = &["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"];
+
 /// Whether `id` names an abliterated model variant (the only main models
 /// offered for Red Team sandbox sessions).
 pub fn is_abliterated(id: &str) -> bool {
@@ -303,7 +310,8 @@ pub fn main_models(tool: ToolId, models: &[ChatModel]) -> Vec<ChatModel> {
 /// [`PRIVATE_PREFERRED`] that is listed, then the tool's own preference:
 /// its family, then vendor, then first listed. Codex starts with the first
 /// listed model in [`CODEX_PREFERRED`], from every tier, then the newest GPT.
-/// Red Team considers only abliterated models.
+/// Red Team considers only abliterated models, the first listed of
+/// [`RED_TEAM_PREFERRED`] first.
 /// A model the person chose is never replaced ([`select`]).
 pub fn default_for(tool: ToolId, models: &[ChatModel]) -> Option<&ChatModel> {
     let eligible = |m: &&ChatModel| tool != ToolId::RedTeam || is_abliterated(&m.id);
@@ -319,10 +327,25 @@ pub fn default_for(tool: ToolId, models: &[ChatModel]) -> Option<&ChatModel> {
                 .iter()
                 .filter(eligible)
                 .filter(move |m| m.tier == Some(best));
-            listed(PRIVATE_PREFERRED, pool.clone()).or_else(|| preferred(tool, pool))
+            red_team_listed(tool, pool.clone())
+                .or_else(|| listed(PRIVATE_PREFERRED, pool.clone()))
+                .or_else(|| preferred(tool, pool))
         }
-        _ => preferred(tool, models.iter().filter(eligible)),
+        _ => {
+            let pool = models.iter().filter(eligible);
+            red_team_listed(tool, pool.clone()).or_else(|| preferred(tool, pool))
+        }
     }
+}
+
+/// For Red Team, the first of [`RED_TEAM_PREFERRED`] that `models` holds.
+fn red_team_listed<'a>(
+    tool: ToolId,
+    models: impl Iterator<Item = &'a ChatModel> + Clone,
+) -> Option<&'a ChatModel> {
+    (tool == ToolId::RedTeam)
+        .then(|| listed(RED_TEAM_PREFERRED, models))
+        .flatten()
 }
 
 /// The first of `ids` that `models` holds.
@@ -1815,6 +1838,10 @@ mod tests {
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
                 ModelTier::NearAi,
             ),
+            model(
+                "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated",
+                ModelTier::NearAi,
+            ),
             model("Qwen/Qwen3.8-27B-abliterated", ModelTier::NearAi),
             model("openai/gpt-5.4", ModelTier::Incognito),
         ];
@@ -1824,12 +1851,15 @@ mod tests {
             main_ids,
             vec![
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
+                "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated",
                 "Qwen/Qwen3.8-27B-abliterated",
             ]
         );
+        // NEAR AI lists the older abliterated DeepSeek first; Red Team still
+        // starts on the newest one (RED_TEAM_PREFERRED).
         assert_eq!(
             default_for(ToolId::RedTeam, &all).map(|m| m.id.as_str()),
-            Some("deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated")
+            Some("deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated")
         );
         let bg = background_table_for(ToolId::RedTeam, &main, &all);
         assert_eq!(
@@ -1851,6 +1881,7 @@ mod tests {
                 "z-ai/glm-5.3-flash",
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017",
                 "deepseek-ai/DeepSeek-V4.1-Flash-1017-abliterated",
+                "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated",
             ]
         );
     }
