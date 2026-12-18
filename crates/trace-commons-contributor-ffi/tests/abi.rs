@@ -30,9 +30,9 @@ use trace_commons_contributor_ffi::{
     tc_contribution_attestation_tone, tc_contribution_eligibility_control,
     tc_contribution_eligibility_line, tc_contribution_eligibility_reason_line,
     tc_contribution_eligibility_tone, tc_contribution_group_control, tc_contribution_withheld_line,
-    tc_daemon_start, tc_daemon_start_with_settings, tc_daemon_stop, tc_describe_folder,
-    tc_discover_opencode_export, tc_discover_sources, tc_grant_void_notice, tc_handle,
-    tc_handle_free, tc_invite_issuer_host, tc_last_error, tc_legacy_migration_notice,
+    tc_daemon_start, tc_daemon_start_chat_only, tc_daemon_start_with_settings, tc_daemon_stop,
+    tc_describe_folder, tc_discover_opencode_export, tc_discover_sources, tc_grant_void_notice,
+    tc_handle, tc_handle_free, tc_invite_issuer_host, tc_last_error, tc_legacy_migration_notice,
     tc_near_ai_credential_action, tc_near_ai_credential_state_line,
     tc_near_ai_credential_state_tone, tc_near_ai_enroll_line, tc_near_ai_enroll_tone, tc_preview,
     tc_preview_body, tc_preview_open, tc_preview_search, tc_preview_summary_json,
@@ -6574,4 +6574,52 @@ fn apps_manager_copy_crosses_whole() {
         ids,
         ["recordless", "phone", "market", "financial-agent", "cloud"]
     );
+}
+
+// --- tc_daemon_start_chat_only: a Chat-only host declares no session
+// folders and must still get a running core. ---
+
+#[test]
+fn chat_only_start_runs_with_roots_undeclared() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let mut err: *mut c_char = std::ptr::null_mut();
+    let refused = unsafe { tc_daemon_start(cstr(dir.path()).as_ptr(), &mut err) };
+    assert!(
+        refused.is_null(),
+        "tc_daemon_start must refuse undeclared roots"
+    );
+    assert_eq!(take_owned(err), "roots-not-declared");
+
+    let mut err: *mut c_char = std::ptr::null_mut();
+    let h = unsafe { tc_daemon_start_chat_only(cstr(dir.path()).as_ptr(), &mut err) };
+    if h.is_null() {
+        panic!("tc_daemon_start_chat_only failed: {}", take_owned(err));
+    }
+    stop(h);
+}
+
+#[test]
+fn chat_only_start_writes_no_declaration() {
+    use trace_commons_contributor::daemon::settings::DaemonSettings;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store =
+        trace_commons_contributor::config::ConfigStore::open(dir.path().to_path_buf()).unwrap();
+    // A persisted file with no source declaration, so the byte check has
+    // something to compare.
+    DaemonSettings::default().save(&store).unwrap();
+    let file = dir.path().join("daemon-settings.json");
+    let before = std::fs::read(&file).ok();
+
+    let mut err: *mut c_char = std::ptr::null_mut();
+    let h = unsafe { tc_daemon_start_chat_only(cstr(dir.path()).as_ptr(), &mut err) };
+    if h.is_null() {
+        panic!("tc_daemon_start_chat_only failed: {}", take_owned(err));
+    }
+    stop(h);
+
+    let after = DaemonSettings::load(&store).unwrap();
+    assert!(after.claude_source.is_none() && after.codex_source.is_none());
+    assert_eq!(std::fs::read(&file).ok(), before, "settings file changed");
 }

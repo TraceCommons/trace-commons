@@ -1204,6 +1204,38 @@ pub unsafe extern "C" fn tc_daemon_start_with_settings(
     })
 }
 
+/// Start the daemon for a host that only uses the core's chat surface and
+/// declares no session folders (the Windows Chat app).
+///
+/// Identical to `tc_daemon_start` -- same store opening, same
+/// `start_daemon_handle`, same failure labels, same handle -- except that it
+/// does not call `roots_refusal`. That refusal exists because an unset
+/// source falls back to the contributor's real per-user agent folder; a
+/// Chat-only host never adds a source declaration, and an undeclared source
+/// builds no adapter and scans nothing here. `roots_declared` /
+/// `roots_refusal` stay the single definition of the rule: this export
+/// simply does not ask it. It applies no settings and writes none, so it
+/// cannot declare a source either.
+///
+/// # Safety
+/// `config_dir` must be a valid, NUL-terminated UTF-8 C string (or NULL).
+/// `err`, if non-null, must point to writable `*mut c_char` storage.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tc_daemon_start_chat_only(
+    config_dir: *const c_char,
+    err: *mut *mut c_char,
+) -> *mut tc_handle {
+    guarded_scalar(err, std::ptr::null_mut(), || {
+        let store_result: anyhow::Result<ConfigStore> = (|| {
+            let dir = unsafe { borrow_str(config_dir) }?;
+            ConfigStore::open(std::path::PathBuf::from(dir))
+                .and_then(trace_commons_contributor::daemon::dev_dry_run_store)
+        })();
+        let result = store_result.and_then(start_daemon_handle);
+        Ok(finish_daemon_start(result, err))
+    })
+}
+
 /// Tear down the embedded daemon (idempotent) from a dedicated OS thread
 /// that carries no tokio context of its own, so waiting on it (now with a
 /// deadline, through a channel) is always safe regardless of the calling thread's own

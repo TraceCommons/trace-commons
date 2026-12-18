@@ -313,6 +313,16 @@ tc_handle*  tc_daemon_start(const char* config_dir, char** err);
  */
 tc_handle*  tc_daemon_start_with_settings(const char* config_dir, const char* settings_json, char** err);
 
+/* Like tc_daemon_start, but never refuses on undeclared session roots, for a
+ * host that uses only the core's chat surface (the Windows Chat app). It
+ * applies and writes no settings, so it declares no source: an undeclared
+ * source builds no adapter and scans nothing under this entry point. Every
+ * other rule of tc_daemon_start -- failure labels, *err ownership, the
+ * single-instance lock, tc_daemon_stop / tc_handle_free -- applies
+ * unchanged.
+ */
+tc_handle*  tc_daemon_start_chat_only(const char* config_dir, char** err);
+
 /* Every numeric setting's valid range, in the unit set_settings itself
  * stores and validates -- seconds or bytes, never the minutes, hours or
  * megabytes a shell's own control is scaled in. A shell draws its
