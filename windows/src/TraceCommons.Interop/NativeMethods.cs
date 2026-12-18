@@ -111,6 +111,21 @@ internal static partial class NativeMethods
         out IntPtr err);
 
     /// <summary>
+    /// Attaches to a daemon already running in another process, over its
+    /// named pipe: the answer to a start that reported <c>already-running</c>.
+    /// The handle is a <see cref="tc_daemon_start"/> handle for
+    /// <see cref="tc_call"/>, <c>tc_subscribe</c>, <c>tc_unsubscribe</c> and
+    /// <see cref="tc_handle_free"/>; <see cref="tc_daemon_stop"/> on it closes
+    /// the connection and leaves the daemon running. Same
+    /// <paramref name="err"/> ownership as <see cref="tc_daemon_start"/>, with
+    /// its own fixed labels (<c>no-daemon-listening</c>, <c>attach-failed</c>, ...).
+    /// </summary>
+    [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr tc_daemon_attach(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string configDir,
+        out IntPtr err);
+
+    /// <summary>
     /// Stops the daemon loop. Idempotent, safe from any thread, safe with
     /// NULL. Does NOT free the handle, does NOT end subscriptions, and is NOT
     /// a teardown barrier for a second concurrent caller. Waits at most 2

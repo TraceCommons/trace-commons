@@ -53,9 +53,10 @@ public class NativeBindingTests
     /// NativeMethods.cs, 14 in NativeMethods.Settings.cs, no entry point twice).
     /// 155 after Gateway Chat Wave 1C/2A: tc_chat_copy_json and
     /// tc_chat_tier_disclosure_line. 156 with tc_daemon_start_chat_only (the
-    /// Chat app's start).
+    /// Chat app's start). 157 with tc_daemon_attach (attach to a running
+    /// core instead of refusing).
     /// </summary>
-    private const int BoundFunctions = 156;
+    private const int BoundFunctions = 157;
 
     /// <summary>How many functions the header declares (both copies are identical).
     /// 193 with tc_apps_manager_copy (the NEAR AI launcher's words; macOS only,

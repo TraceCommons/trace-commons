@@ -25,6 +25,7 @@ public sealed class DaemonHost : IAsyncDisposable
 {
     private readonly DispatcherQueue _dispatcher;
     private readonly string _configDir;
+    private readonly TraceCommons.Interop.Shell.AppRole _role = CurrentAppRole.Value;
     private TcDaemon? _daemon;
     private TcSubscription? _subscription;
 
@@ -317,31 +318,77 @@ public sealed class DaemonHost : IAsyncDisposable
         Directory.CreateDirectory(_configDir);
 
         // Nothing is watched that the contributor did not name. With no
-        // settings passed, the daemon reads what is persisted and refuses to
-        // start when that does not declare both sources -- it does NOT fall
-        // back to the real ~/.claude and ~/.codex. That fallback is what this
-        // client used to get, and it meant a contributor's whole session
-        // history was scanned on the strength of never having been asked.
-        TcDaemon daemon;
+        // settings passed, the Gateway's daemon reads what is persisted and
+        // refuses to start when that does not declare both sources -- it does
+        // NOT fall back to the real ~/.claude and ~/.codex. That fallback is
+        // what this client used to get, and it meant a contributor's whole
+        // session history was scanned on the strength of never having been
+        // asked. Chat starts chat-only: it watches nothing it was not told to,
+        // so it never needs the roots question.
+        //
+        // When another process holds the state directory's lock (the other
+        // app, or the CLI's daemon), the core this app wants is already up:
+        // attach to it over the pipe rather than refusing (spec section 3).
+        TraceCommons.Interop.Shell.AppRole role = _role;
+        string configDir = _configDir;
+        TcDaemon? daemon = null;
+        TcException? startFailure = null;
+        string? startLabel = null;
+        string? attachLabel = null;
         try
         {
             daemon = await Task
-                .Run(() => new TcDaemon(_configDir, settingsJson), cancellationToken)
+                .Run(
+                    () => role == TraceCommons.Interop.Shell.AppRole.Chat
+                        ? TcDaemon.StartChatOnly(configDir)
+                        : new TcDaemon(configDir, settingsJson),
+                    cancellationToken)
                 .ConfigureAwait(true);
         }
-        catch (TcException exception) when (!exception.IsRootsNotDeclared)
+        catch (TcException exception)
         {
-            StartRefused = true;
-            Refused?.Invoke();
-            throw;
+            startFailure = exception;
+            startLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
+        }
+
+        if (startLabel == TcException.AlreadyRunningLabel)
+        {
+            try
+            {
+                daemon = await Task
+                    .Run(() => TcDaemon.Attach(configDir), cancellationToken)
+                    .ConfigureAwait(true);
+            }
+            catch (TcException exception)
+            {
+                attachLabel = exception.Label ?? TcException.DaemonStartFailedLabel;
+            }
+        }
+
+        switch (TraceCommons.Interop.Shell.CoreStart.After(role, startLabel, attachLabel))
+        {
+            case TraceCommons.Interop.Shell.CoreStartStep.NeedsRoots:
+                // Not a refusal: the caller routes it to the roots screen.
+                throw startFailure!;
+            case TraceCommons.Interop.Shell.CoreStartStep.Refused:
+                StartRefused = true;
+                Refused?.Invoke();
+                // The caller tells roots from every other refusal by this
+                // label; a roots label here (Chat, which never asks for
+                // roots) must read as a plain refusal.
+                throw startFailure is { IsRootsNotDeclared: false }
+                    ? startFailure
+                    : new TcException("core start refused", TcException.DaemonStartFailedLabel);
         }
 
         StartRefused = false;
-        _daemon = daemon;
+        _daemon = daemon!;
         ConnectionGeneration++;
         // feature_flags_changed and Chat opt-in events always, as the Mac does;
-        // reengage_due only while the tray can show it (AcceptedEvents).
-        _subscription = daemon.Subscribe(OnDaemonEvent, CurrentAccepts());
+        // reengage_due only while the tray can show it (AcceptedEvents). An
+        // attached core's events arrive over the pipe through the same
+        // subscription.
+        _subscription = daemon!.Subscribe(OnDaemonEvent, CurrentAccepts());
         Started?.Invoke();
     }
 
