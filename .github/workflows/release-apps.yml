@@ -1119,9 +1119,9 @@ jobs:
       # publishers. The pack is the Gateway's msbuild invocation with two
       # inputs changed: the manifest, and an output directory of its own, so
       # the Gateway's exactly-one check above is untouched. A second msbuild
-      # rather than makeappx over the Gateway's layout: the build compiles
-      # nothing new, and it regenerates the processed manifest and
-      # resources.pri for Chat's identity instead of reusing the Gateway's.
+      # rather than makeappx over the Gateway's layout: it reuses the
+      # Gateway's build, and it regenerates the processed manifest for
+      # Chat's identity instead of reusing the Gateway's.
       - name: Derive and package NEAR AI Chat
         id: chatpkg
         shell: pwsh
