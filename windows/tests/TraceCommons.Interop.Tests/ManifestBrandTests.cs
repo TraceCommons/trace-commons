@@ -137,7 +137,7 @@ public class ManifestBrandTests
             XElement app = Assert.Single(chat.Descendants(), e => e.Name.LocalName == "Application");
             Assert.Equal("App", (string?)app.Attribute("Id"));
             Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("DisplayName"));
-            Assert.Equal("NEAR AI Chat", (string?)Only(app, "VisualElements").Attribute("Description"));
+            Assert.Equal("Private chat with NEAR AI models", (string?)Only(app, "VisualElements").Attribute("Description"));
 
             Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "Protocol");
             Assert.DoesNotContain(chat.Descendants(), e => e.Name.LocalName == "StartupTask");
