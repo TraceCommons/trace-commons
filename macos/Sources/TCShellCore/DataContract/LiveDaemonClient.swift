@@ -768,7 +768,7 @@ public enum DaemonFrame {
     /// `attached-transport-failed` are `tc_call`'s own; `handle-freed` is
     /// `TCDaemon`'s answer once teardown has begun; `null-handle` and
     /// `invalid-handle-pointer` mean there is no live handle to ask.
-    static let unreachableMessages: Set<String> = [
+    public static let unreachableMessages: Set<String> = [
         "daemon-stopped", "daemon-disconnected", "attached-transport-failed", "handle-freed",
         "null-handle", "invalid-handle-pointer",
     ]
