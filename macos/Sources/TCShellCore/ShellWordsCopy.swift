@@ -167,6 +167,30 @@ public struct ShellWordsCopy: Decodable, Equatable, Sendable {
     /// optional table let a missing one remove every mode control from
     /// Settings > Projects.
     public let projectsManager: ProjectsManager
+    /// A failed action's line (`shell_words_copy::ActionFailedWords`,
+    /// approved by the owner 2026-12-18). Required like `projectsManager`:
+    /// the core is bundled with the app.
+    public let actionFailed: ActionFailed
+
+    /// `shell_words_copy::ActionFailedWords`.
+    public struct ActionFailed: Decodable, Equatable, Sendable {
+        /// Keyed by the daemon call's name, as sent (`set_settings`): the
+        /// snake-case decoder leaves a dictionary's keys alone.
+        public let lines: [String: String]
+        public let other: String
+        public let daemonAway: String
+
+        /// The line for one daemon call, by its name.
+        public func line(for method: String) -> String {
+            lines[method] ?? other
+        }
+
+        /// The banner for a failed call: its line, then `daemonAway` when
+        /// the daemon could not be reached.
+        public func banner(for method: String, daemonAway away: Bool) -> String {
+            away ? line(for: method) + " " + daemonAway : line(for: method)
+        }
+    }
 
     /// `shell_words_copy::ProjectsManagerWords`.
     public struct ProjectsManager: Decodable, Equatable, Sendable {

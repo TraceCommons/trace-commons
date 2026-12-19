@@ -35,7 +35,9 @@ final class UnreachableDaemonReadsTests: XCTestCase {
 
         model.resume()
         try await waitUntil { model.lastActionError != nil }
-        XCTAssertEqual(model.lastActionError, "resume: daemon-disconnected")
+        XCTAssertEqual(
+            model.lastActionError,
+            "Couldn't resume watching. Gateway isn't running right now. Try again in a moment.")
     }
 
     @MainActor

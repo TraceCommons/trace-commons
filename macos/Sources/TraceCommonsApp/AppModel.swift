@@ -4901,6 +4901,12 @@ final class AppModel: ObservableObject {
                         // told that in the core's words (Settings copy pass 2,
                         // P136), not the call's name.
                         self.lastActionError = line
+                    } else if let words = ShellWords.table?.actionFailed {
+                        // The core's sentence for what the person tried
+                        // (approved 2026-12-18), never the call's name.
+                        let away = (error as? DaemonClient.Failure)
+                            .map { DaemonFrame.unreachableMessages.contains($0.message) } ?? false
+                        self.lastActionError = words.banner(for: label, daemonAway: away)
                     } else if let failure = error as? DaemonClient.Failure {
                         self.lastActionError = "\(label): \(failure.message)"
                     } else {
