@@ -29,28 +29,28 @@ impl ReleasePin {
     }
 }
 
-/// Pinned `nearai/nearai-red-sandbox` release archive (`v0.1.12`, aarch64-apple-darwin).
-/// SHA-256 from the release's `SHA256SUMS` (`9500d1be...`), checked against the
+/// Pinned `nearai/nearai-red-sandbox` release archive (`v0.1.13`, aarch64-apple-darwin).
+/// SHA-256 from the release's `SHA256SUMS` (`97ba4b7f...`), checked against the
 /// downloaded archive.
 pub const RTS_RELEASE: ReleasePin = ReleasePin {
-    url: "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.12/rts-0.1.12-aarch64-apple-darwin.tar.gz",
+    url: "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.13/rts-0.1.13-aarch64-apple-darwin.tar.gz",
     sha256: [
-        0x95, 0x00, 0xd1, 0xbe, 0xcd, 0x1e, 0x1f, 0xec, 0x41, 0xf8, 0x3d, 0xb4, 0x4b, 0x12, 0x73,
-        0xf4, 0x8f, 0x26, 0x2c, 0xbc, 0xcc, 0x86, 0x8e, 0x16, 0x26, 0xe0, 0xb9, 0xe0, 0x1c, 0x63,
-        0x2e, 0x4f,
+        0x97, 0xba, 0x4b, 0x7f, 0x2b, 0x56, 0xa8, 0xbe, 0x47, 0xf3, 0x96, 0xfe, 0xc8, 0x74, 0xee,
+        0xbf, 0x66, 0xb5, 0x3e, 0x20, 0x79, 0x73, 0x46, 0xb9, 0x8f, 0xb6, 0x70, 0xd5, 0xde, 0x60,
+        0x12, 0xe6,
     ],
 };
 
 /// Pinned release archive for Windows (`x86_64-pc-windows-msvc`: `rts.exe`,
 /// `rts-egress.exe` and the plugin), from the same `nearai/nearai-red-sandbox`
-/// `v0.1.12` release as the macOS one. SHA-256 from the release's `SHA256SUMS`
-/// (`1477fca0...`), checked against the downloaded archive.
+/// `v0.1.13` release as the macOS one. SHA-256 from the release's `SHA256SUMS`
+/// (`23122ca2...`), checked against the downloaded archive.
 pub const RTS_RELEASE_WINDOWS: ReleasePin = ReleasePin {
-    url: "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.12/rts-0.1.12-x86_64-pc-windows-msvc.tar",
+    url: "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.13/rts-0.1.13-x86_64-pc-windows-msvc.tar",
     sha256: [
-        0x14, 0x77, 0xfc, 0xa0, 0xad, 0x39, 0x09, 0xc3, 0xf3, 0xa0, 0x70, 0x64, 0xfa, 0x76, 0xba,
-        0xf0, 0xff, 0x49, 0x0e, 0x0c, 0x81, 0x37, 0x0c, 0xae, 0x98, 0xe6, 0x5f, 0x6d, 0xa1, 0x68,
-        0x40, 0x43,
+        0x23, 0x12, 0x2c, 0xa2, 0x15, 0x5f, 0x08, 0xbe, 0x97, 0x4d, 0x98, 0x57, 0x4b, 0x15, 0xa4,
+        0x98, 0x5f, 0xb9, 0x3c, 0xfa, 0x78, 0x53, 0x63, 0xf2, 0x93, 0x4f, 0xea, 0x95, 0x08, 0x1e,
+        0x4f, 0xc7,
     ],
 };
 
@@ -81,7 +81,7 @@ mod tests {
     }
 
     #[test]
-    fn both_pins_are_the_verified_0_1_12_digests() {
+    fn both_pins_are_the_verified_0_1_13_digests() {
         let hex = |pin: &ReleasePin| {
             pin.sha256
                 .iter()
@@ -90,16 +90,16 @@ mod tests {
         };
         assert_eq!(
             hex(&RTS_RELEASE),
-            "9500d1becd1e1fec41f83db44b1273f48f262cbccc868e1626e0b9e01c632e4f"
+            "97ba4b7f2b56a8be47f396fec874eebf66b53e20797346b98fb670d5de6012e6"
         );
         assert_eq!(
             hex(&RTS_RELEASE_WINDOWS),
-            "1477fca0ad3909c3f3a07064fa76baf0ff490e0c81370cae98e65f6da1684043"
+            "23122ca2155f08be974d98574b15a4985fb93cfa785363f2934fea95081e4fc7"
         );
         assert!(
             RTS_RELEASE
                 .url
-                .ends_with("v0.1.12/rts-0.1.12-aarch64-apple-darwin.tar.gz")
+                .ends_with("v0.1.13/rts-0.1.13-aarch64-apple-darwin.tar.gz")
         );
     }
 
@@ -126,12 +126,12 @@ mod tests {
     #[test]
     fn the_windows_pin_names_the_msvc_tar_of_the_same_release() {
         assert!(RTS_RELEASE_WINDOWS.url.starts_with(
-            "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.12/"
+            "https://github.com/nearai/nearai-red-sandbox/releases/download/v0.1.13/"
         ));
         assert!(
             RTS_RELEASE_WINDOWS
                 .url
-                .ends_with("rts-0.1.12-x86_64-pc-windows-msvc.tar")
+                .ends_with("rts-0.1.13-x86_64-pc-windows-msvc.tar")
         );
     }
 
