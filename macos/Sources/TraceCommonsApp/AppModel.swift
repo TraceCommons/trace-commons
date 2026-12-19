@@ -4851,6 +4851,15 @@ final class AppModel: ObservableObject {
         refreshAutomaticGrant()
     }
 
+    /// The `perform` labels that are reads the app makes on its own, not
+    /// actions a person took. Listed rather than inferred so a new action is
+    /// never silenced by default: a read left off only keeps the old banner.
+    static let backgroundReads: Set<String> = [
+        "managed_snapshot", "harness_list", "list_audit", "status", "list_pending",
+        "list_history", "history_rollup", "list_projects", "automatic_grant",
+        "arming_suggestion", "get_settings", "consent_options", "queue_outcome_counts",
+    ]
+
     @discardableResult
     private func perform<T: Sendable>(
         _ label: String,
@@ -4873,6 +4882,18 @@ final class AppModel: ObservableObject {
                     onSuccess(value)
                 case .failure(let error):
                     self.recordRead(label, answered: false)
+                    // A background read that finds the daemon away (in the
+                    // first seconds after launch, or while it restarts) is
+                    // retried on the next refresh, and its view shows the
+                    // read as unavailable from `failedReads`. A banner here
+                    // only repeated an internal label nobody acted on. An
+                    // action the person took still reports its failure.
+                    if Self.backgroundReads.contains(label),
+                       let failure = error as? DaemonClient.Failure,
+                       DaemonFrame.unreachableMessages.contains(failure.message) {
+                        onFailure?()
+                        return
+                    }
                     // `error.message` is a fixed label by contract, never a
                     // path, a token, or a server response body.
                     if label == "set_project_mode", let line = ShellWords.table?.settings.projectModeFailed {
