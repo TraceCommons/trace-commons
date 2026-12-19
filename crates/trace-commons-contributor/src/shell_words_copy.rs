@@ -606,6 +606,39 @@ pub fn paused_notice_words() -> PausedNoticeWords {
 }
 
 // ---------------------------------------------------------------------------
+// A failed action's line
+
+/// What the shell says when an action the person took fails, in place of
+/// the call's name and the daemon's fixed label ("pause: daemon-stopped").
+/// The words were approved by the owner 2026-12-18.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct ActionFailedWords {
+    /// Each daemon call's name to its line. `set_project_mode` keeps
+    /// [`SettingsWords::project_mode_failed`].
+    pub lines: BTreeMap<&'static str, &'static str>,
+    /// Any call [`Self::lines`] does not name.
+    pub other: &'static str,
+    /// Added after the line when the daemon could not be reached.
+    pub daemon_away: &'static str,
+}
+
+#[must_use]
+pub fn action_failed_words() -> ActionFailedWords {
+    ActionFailedWords {
+        lines: BTreeMap::from([
+            ("approve", "Couldn't approve this trace."),
+            ("dismiss", "Couldn't dismiss this trace."),
+            ("pause", "Couldn't pause watching."),
+            ("resume", "Couldn't resume watching."),
+            ("set_settings", "Couldn't save your Private AI settings."),
+            ("decline_arming", "Couldn't dismiss this suggestion."),
+        ]),
+        other: "Something went wrong. Try again.",
+        daemon_away: "Gateway isn't running right now. Try again in a moment.",
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Settings > Projects' summary and Manage sheet
 
 /// The words of Settings > Projects' summary card and its Manage sheet
@@ -713,6 +746,7 @@ pub struct ShellWordsCopy {
     pub settings: SettingsWords,
     pub paused_notice: PausedNoticeWords,
     pub projects_manager: ProjectsManagerWords,
+    pub action_failed: ActionFailedWords,
 }
 
 #[must_use]
@@ -726,12 +760,47 @@ pub fn shell_words_copy() -> ShellWordsCopy {
         settings: settings_words(),
         paused_notice: paused_notice_words(),
         projects_manager: projects_manager_words(),
+        action_failed: action_failed_words(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed action reads as a sentence about what the person tried,
+    /// never as the call's name or a daemon label, and covers each action
+    /// the macOS shell reports this way.
+    #[test]
+    fn a_failed_action_is_a_plain_sentence() {
+        let words = action_failed_words();
+        assert_eq!(
+            words.lines.keys().copied().collect::<Vec<_>>(),
+            [
+                "approve",
+                "decline_arming",
+                "dismiss",
+                "pause",
+                "resume",
+                "set_settings"
+            ]
+        );
+        let all = words
+            .lines
+            .values()
+            .chain([&words.other, &words.daemon_away]);
+        for text in all {
+            assert!(text.ends_with('.'), "{text}");
+            for banned in ["daemon", "_", ":"] {
+                assert!(!text.contains(banned), "{text} says {banned}");
+            }
+        }
+        assert_eq!(words.lines["pause"], "Couldn't pause watching.");
+        assert_eq!(
+            words.daemon_away,
+            "Gateway isn't running right now. Try again in a moment."
+        );
+    }
 
     /// Settings > Projects' Manage sheet: short words that never name the
     /// background service, a passkey or a NEAR AI subject, with only the

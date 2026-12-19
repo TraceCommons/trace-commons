@@ -27,6 +27,7 @@ final class ShellWordsCopyExportTests: XCTestCase {
             ("history", copy.history), ("scrubbing", copy.scrubbing), ("settings", copy.settings),
             ("paused_notice", copy.pausedNotice),
             ("projects_manager", copy.projectsManager),
+            ("action_failed", copy.actionFailed),
         ]
         for (name, decoded) in tables {
             let nested = try XCTUnwrap(object[name] as? [String: Any], name)
@@ -46,6 +47,20 @@ final class ShellWordsCopyExportTests: XCTestCase {
 
     /// Settings > Projects' Manage sheet words arrive, and a bulk Never
     /// is titled through the one Never confirmation's words.
+    /// Each action's line is found by the call's own snake-case name (the
+    /// decoder keeps the map's keys); any other call gets the general line,
+    /// and an unreachable daemon adds its sentence.
+    func testTheActionFailedLinesAreFoundByCallName() throws {
+        let words = try XCTUnwrap(ShellWordsCopy.decode(fromJSON: TCCoreCopy.shellWordsCopyJSON())).actionFailed
+        XCTAssertEqual(words.line(for: "set_settings"), "Couldn't save your Private AI settings.")
+        XCTAssertEqual(words.line(for: "decline_arming"), "Couldn't dismiss this suggestion.")
+        XCTAssertEqual(words.line(for: "pause"), "Couldn't pause watching.")
+        XCTAssertEqual(words.line(for: "list_audit"), words.other)
+        XCTAssertEqual(
+            words.banner(for: "resume", daemonAway: true),
+            "Couldn't resume watching. Gateway isn't running right now. Try again in a moment.")
+    }
+
     func testTheProjectsManagerWordsDecode() throws {
         let copy = try XCTUnwrap(ShellWordsCopy.decode(fromJSON: TCCoreCopy.shellWordsCopyJSON()))
         let words = copy.projectsManager
