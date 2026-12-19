@@ -268,11 +268,15 @@ pub const PRIVATE_PREFERRED: &[&str] = &[
 ];
 
 /// Red Team's default main model, first listed first ([`default_for`]):
-/// the newest abliterated DeepSeek, which rts v0.1.12 also defaults to.
-/// NEAR AI lists the older `-1017-` build first while it serves both
-/// (`/v1/models`, read 2026-12-17), so without this list Red Team would
-/// start on it. Owner's choice, 2026-12-17.
-pub const RED_TEAM_PREFERRED: &[&str] = &["deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated"];
+/// the abliterated Kimi K3.1 Pro (new in rts v0.1.13), then the newest
+/// abliterated DeepSeek, which rts v0.1.13 itself starts on. NEAR AI lists
+/// the older `-1017-` DeepSeek first while it serves both (`/v1/models`,
+/// read 2026-12-18), so without this list Red Team would start on it.
+/// Owner's choice, 2026-12-18.
+pub const RED_TEAM_PREFERRED: &[&str] = &[
+    "moonshotai/kimi-k3.1-pro-abliterated",
+    "deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated",
+];
 
 /// Whether `id` names an abliterated model variant (the only main models
 /// offered for Red Team sandbox sessions).
@@ -1855,11 +1859,24 @@ mod tests {
                 "Qwen/Qwen3.8-27B-abliterated",
             ]
         );
-        // NEAR AI lists the older abliterated DeepSeek first; Red Team still
-        // starts on the newest one (RED_TEAM_PREFERRED).
+        // Without the abliterated Kimi, NEAR AI lists the older abliterated
+        // DeepSeek first; Red Team still starts on the newest one
+        // (RED_TEAM_PREFERRED's fallback).
         assert_eq!(
             default_for(ToolId::RedTeam, &all).map(|m| m.id.as_str()),
             Some("deepseek-ai/DeepSeek-V4.1-Flash-1214-abliterated")
+        );
+        // Listed after the DeepSeeks, the abliterated Kimi is still where Red
+        // Team starts; its non-abliterated twin is never a Red Team model.
+        let mut with_kimi = all.clone();
+        with_kimi.push(model("moonshotai/kimi-k3.1-pro", ModelTier::NearAi));
+        with_kimi.push(model(
+            "moonshotai/kimi-k3.1-pro-abliterated",
+            ModelTier::NearAi,
+        ));
+        assert_eq!(
+            default_for(ToolId::RedTeam, &with_kimi).map(|m| m.id.as_str()),
+            Some("moonshotai/kimi-k3.1-pro-abliterated")
         );
         let bg = background_table_for(ToolId::RedTeam, &main, &all);
         assert_eq!(

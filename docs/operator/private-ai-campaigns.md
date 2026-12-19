@@ -51,7 +51,7 @@ publication.
   "schema_version": 1,
   "id": "near-ai-red-cybersecurity-models",
   "title": "NEAR AI Red: AI that helps with security work",
-  "body": "The newest abliterated DeepSeek V4.1 Flash, plus Qwen 3.8, answers security questions instead of refusing them. They run in NEAR AI's secure enclaves, so your findings stay private. NEAR AI private.",
+  "body": "The new abliterated Kimi K3.1 Pro, plus DeepSeek V4.1 Flash, answers security questions instead of refusing them. They run in NEAR AI's secure enclaves, so your findings stay private. NEAR AI private.",
   "action_title": "Explore NEAR AI Red",
   "action_url": "https://near.ai/red",
   "symbol": "cpu",
