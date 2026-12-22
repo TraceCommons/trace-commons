@@ -447,7 +447,7 @@ final class SettingsParityTests: XCTestCase {
             if section == .payouts {
                 let modal = try Self.text("Views/Monitor/SettingsModal.swift")
                 XCTAssertTrue(modal.contains("if item != .payouts || payoutsShown,"), "Payouts' rule is drawn while empty")
-                XCTAssertFalse(SettingsModal.rows.contains(.payouts), "Payouts has a row of its own")
+                XCTAssertFalse(SettingsSection.listed.contains(.payouts), "Payouts has a row of its own")
                 continue
             }
             if Self.localOnlySections.contains(section) {
