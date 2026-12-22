@@ -256,7 +256,7 @@ struct DaemonStatus: Decodable, Equatable {
     let tenantID: String?
     /// CLI setup completion for this daemon's current enrollment. An older
     /// daemon omits it; the existing tenant-keyed GUI marker still applies.
-    let setupComplete: Bool?
+    var setupComplete: Bool?
     /// Stable enrollment fingerprint for completing setup after settings writes.
     let setupScope: String?
     var accountScope: String?

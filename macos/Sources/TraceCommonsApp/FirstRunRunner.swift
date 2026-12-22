@@ -40,11 +40,12 @@ protocol FirstRunDaemon: AnyObject {
     func enrollInvite(_ invite: String) async -> Bool
     func signInNearAI() async -> Bool
     /// The near.ai login: signed in once the daemon keeps a near.ai
-    /// session, after the browser sign-in when it kept none; cancelled when
+    /// session, after a browser sign-in when it kept none or enrollment
+    /// rejected the previous session (`fresh`); cancelled when
     /// the daemon ended the attempt as the person's (see
     /// `NearAILoginPoll.cancelled`), which the first run does not report as a
     /// failure; failed otherwise.
-    func nearAILoginOutcome() async -> NearAILoginOutcome
+    func nearAILoginOutcome(fresh: Bool) async -> NearAILoginOutcome
     /// End the browser sign-in `nearAILogin` is waiting on
     /// (`near_ai_credential_cancel`). True only once the daemon took it.
     func cancelNearAILogin() async -> Bool
@@ -160,6 +161,9 @@ final class FirstRunRunner: ObservableObject {
     @Published var referralCode = ""
     /// The login `signInWaiting` covers, so Cancel can end its wait.
     private var loginTask: Task<NearAILoginOutcome, Never>?
+    /// The daemon can still report a stored login after Cloud refused it.
+    /// Keep asking for a fresh attempt across cancellation and Back.
+    private var needsFreshLogin = false
     /// The daemon's answer to a Cancel, awaited before the commit ends so
     /// a Continue pressed straight after cannot start a sign-in the cancel
     /// then ends.
@@ -200,6 +204,11 @@ final class FirstRunRunner: ObservableObject {
         let restored = OnboardingNavigation.recordConnectedNearAI(state, session: session)
         guard restored != state else { return }
         verifiedCompletionScope = daemon.completionAccountScope
+        needsFreshLogin = false
+        switch failure {
+        case .nearAIEnrollFailed?, .signInFailed?: failure = nil
+        default: break
+        }
         state = restored
     }
 
@@ -362,7 +371,8 @@ final class FirstRunRunner: ObservableObject {
             state.signedIn = true
         case .nearAILogin:
             let daemon = self.daemon
-            let login = Task { await daemon.nearAILoginOutcome() }
+            let fresh = needsFreshLogin
+            let login = Task { await daemon.nearAILoginOutcome(fresh: fresh) }
             loginTask = login
             signInWaiting = true
             let outcome = await login.value
@@ -390,6 +400,7 @@ final class FirstRunRunner: ObservableObject {
                 state = FirstRunNavigation.returnToJoin(afterNearAIFailure: state)
                 return fail(.signInFailed)
             }
+            needsFreshLogin = false
         case .enrollNearAI:
             switch await daemon.enrollNearAI(referralCode: Self.sentReferralCode(referralCode)) {
             case .enrolled:
@@ -398,6 +409,7 @@ final class FirstRunRunner: ObservableObject {
                 state.signedIn = true
                 state.signedOutOfEnrolment = false
             case .refused(let label):
+                needsFreshLogin = label == "near_ai_enroll_token_unavailable" || label == "near_ai_enroll_no_session"
                 state = FirstRunNavigation.returnToJoin(afterNearAIFailure: state)
                 return fail(.nearAIEnrollFailed(label: label))
             }

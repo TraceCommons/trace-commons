@@ -22,7 +22,7 @@ struct AccountLoginChangePresenter: ViewModifier {
                     AccountLoginChangeSheet(model: model, page: page)
                 }
             }
-            .task(id: app.payoutLinkDaemonClient.map(ObjectIdentifier.init)) {
+            .task(id: app.payoutLinkDaemonClient.map(ObjectIdentifier.init)) { [app] in
                 model.attach(
                     app.payoutLinkDaemonClient,
                     openBrowser: { [weak app] url in app?.openBrowser(url) },

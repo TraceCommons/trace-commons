@@ -57,19 +57,23 @@ var card = document.querySelector(".card");
 var heading = document.getElementById("heading");
 var message = document.getElementById("message");
 var next = document.getElementById("next");
-function complete(ok) {
+function complete(ok, conflict) {
   card.dataset.state = ok ? "success" : "error";
   heading.textContent = ok ? "You're signed in" : "Sign-in couldn't finish";
-  message.textContent = ok
-    ? "Your NEAR AI account is connected. Return to __APP_NAME__ to continue."
-    : "Return to __APP_NAME__ and start sign-in again.";
+  if (ok) {
+    message.textContent = "Your NEAR AI account is connected. Return to __APP_NAME__ to continue.";
+  } else if (conflict) {
+    message.textContent = "This email is already linked to another sign-in method. Return to __APP_NAME__ and use your original sign-in method.";
+  } else {
+    message.textContent = "Return to __APP_NAME__ and start sign-in again.";
+  }
   next.textContent = "You can close this tab.";
 }
 var h = location.hash.slice(1);
 location.hash = "";
 var u = encodeURIComponent(navigator.userAgent);
 fetch("__DEPOSIT_PATH__", { method: "POST", body: "state=__STATE__&ua=" + u + "&" + h })
-  .then(function (r) { complete(r.ok); })
+  .then(function (r) { complete(r.ok, r.status === 409); })
   .catch(function () { complete(false); });
 </script>
 </body>

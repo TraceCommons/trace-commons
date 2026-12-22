@@ -124,7 +124,13 @@ pub struct BrowserSession {
     pub user_agent: String,
 }
 
-/// Decode one deposit body into the session tokens it carries.
+/// Either response ends the browser wait. Malformed deposits leave it open.
+enum Deposit {
+    Session(BrowserSession),
+    ProviderConflict,
+}
+
+/// Decode one deposit from the browser's callback page.
 ///
 /// The `state` check is the whole of the local binding, and its limit should
 /// be stated rather than implied: it stops a process that did not see the page
@@ -133,7 +139,7 @@ pub struct BrowserSession {
 /// platform this ships to. What it buys is that the port is ephemeral, the
 /// window is one ceremony long, and a blind poster is refused -- which is the
 /// same bar the enrollment ceremony's callback holds itself to.
-fn parse_deposit(body: &str, state: &str) -> Result<BrowserSession> {
+fn parse_deposit(body: &str, state: &str) -> Result<Deposit> {
     if body.len() > MAX_BODY_BYTES {
         bail!("near_ai_credential_callback_invalid")
     }
@@ -144,6 +150,7 @@ fn parse_deposit(body: &str, state: &str) -> Result<BrowserSession> {
     let mut seen_state = None;
     let mut access_token = None;
     let mut refresh_token = None;
+    let mut error = None;
     let mut user_agent = None;
     for (key, value) in url.query_pairs() {
         let slot = match key.as_ref() {
@@ -157,6 +164,7 @@ fn parse_deposit(body: &str, state: &str) -> Result<BrowserSession> {
             // rename on the wire.
             "token" => &mut access_token,
             "refresh_token" => &mut refresh_token,
+            "error" => &mut error,
             _ => continue,
         };
         // A repeated key is a malformed deposit, not a last-one-wins.
@@ -168,14 +176,7 @@ fn parse_deposit(body: &str, state: &str) -> Result<BrowserSession> {
     if seen_state.as_deref() != Some(state) {
         bail!("near_ai_credential_callback_invalid")
     }
-    let access_token =
-        access_token.ok_or_else(|| anyhow!("near_ai_credential_callback_invalid"))?;
-    let refresh_token =
-        refresh_token.ok_or_else(|| anyhow!("near_ai_credential_callback_invalid"))?;
     let user_agent = user_agent.unwrap_or_default();
-    if access_token.is_empty() || refresh_token.is_empty() {
-        bail!("near_ai_credential_callback_invalid")
-    }
     // A browser that reported no agent cannot be refreshed later, and the
     // failure would land minutes afterwards on a screen that says nothing
     // about sign-in. Refuse it here, where the contributor is still looking
@@ -183,13 +184,23 @@ fn parse_deposit(body: &str, state: &str) -> Result<BrowserSession> {
     if user_agent.trim().is_empty() || user_agent.len() > MAX_USER_AGENT_BYTES {
         bail!("near_ai_credential_callback_invalid")
     }
-    Ok(BrowserSession {
-        tokens: SessionTokens {
-            access_token,
-            refresh_token,
-        },
-        user_agent,
-    })
+    match (error.as_deref(), access_token, refresh_token) {
+        // Cloud redirects a conflicting login with this error instead of
+        // tokens. Ignore the provider and description, even on failure.
+        (Some("oauth_provider_conflict"), None, None) => Ok(Deposit::ProviderConflict),
+        (None, Some(access_token), Some(refresh_token))
+            if !access_token.is_empty() && !refresh_token.is_empty() =>
+        {
+            Ok(Deposit::Session(BrowserSession {
+                tokens: SessionTokens {
+                    access_token,
+                    refresh_token,
+                },
+                user_agent,
+            }))
+        }
+        _ => bail!("near_ai_credential_callback_invalid"),
+    }
 }
 
 /// One request, as the routes below need it.
@@ -301,7 +312,7 @@ where
             continue;
         }
         match parse_deposit(&request.body, state) {
-            Ok(session) => {
+            Ok(Deposit::Session(session)) => {
                 // Receiving tokens is not success: key minting and durable
                 // credential replacement must finish before the browser is told
                 // to return to a signed-in app. Never expose the service error.
@@ -324,6 +335,16 @@ where
                 .await;
                 return outcome;
             }
+            Ok(Deposit::ProviderConflict) => {
+                respond(
+                    &mut stream,
+                    "409 Conflict",
+                    "text/plain; charset=utf-8",
+                    "Sign-in method conflict.",
+                )
+                .await;
+                bail!("near_ai_credential_callback_invalid")
+            }
             Err(_) => {
                 respond(
                     &mut stream,
@@ -344,6 +365,15 @@ mod tests {
 
     /// Post one deposit and read the status line back.
     async fn deposit(address: std::net::SocketAddr, body: &str) -> String {
+        deposit_response(address, body)
+            .await
+            .lines()
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    async fn deposit_response(address: std::net::SocketAddr, body: &str) -> String {
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
         stream
             .write_all(
@@ -357,20 +387,18 @@ mod tests {
             .unwrap();
         let mut response = Vec::new();
         stream.read_to_end(&mut response).await.unwrap();
-        String::from_utf8_lossy(&response)
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .to_string()
+        String::from_utf8_lossy(&response).into_owned()
     }
 
     #[test]
     fn a_deposit_is_accepted_only_with_this_ceremonys_state() {
-        let tokens = parse_deposit(
+        let Deposit::Session(tokens) = parse_deposit(
             "state=abc&ua=Mozilla/5.0%20Test&token=jwt&refresh_token=rt_x",
             "abc",
         )
-        .unwrap();
+        .unwrap() else {
+            panic!("expected a session")
+        };
         assert_eq!(tokens.tokens.access_token, "jwt");
         assert_eq!(tokens.tokens.refresh_token, "rt_x");
         assert_eq!(tokens.user_agent, "Mozilla/5.0 Test");
@@ -503,6 +531,59 @@ mod tests {
         assert_eq!(tokens.tokens.access_token, "jwt");
         assert_eq!(tokens.tokens.refresh_token, "rt_x");
         assert_eq!(tokens.user_agent, "Mozilla/5.0 Test");
+    }
+
+    #[tokio::test]
+    async fn oauth_provider_conflict_ends_the_browser_wait_without_finishing_login() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            receive_session::<(), _, _>(listener, "abc", |_| async {
+                panic!("a provider conflict must not mint a credential")
+            })
+            .await
+        });
+        let response = deposit_response(
+            address,
+            "state=abc&ua=Mozilla%2F5.0&error=oauth_provider_conflict\
+             &error_description=private+detail&existing_provider=github",
+        )
+        .await;
+        assert!(response.starts_with("HTTP/1.1 409 Conflict"));
+        assert!(!response.contains("private") && !response.contains("github"));
+        let error = tokio::time::timeout(Duration::from_secs(2), server)
+            .await
+            .expect("the app must not wait for the browser deadline")
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.to_string(), "near_ai_credential_callback_invalid");
+    }
+
+    #[tokio::test]
+    async fn malformed_oauth_errors_neither_sign_in_nor_consume_the_attempt() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            receive_session(listener, "abc", |session| async { Ok(session) }).await
+        });
+        for body in [
+            "state=wrong&ua=agent&error=oauth_provider_conflict",
+            "state=abc&error=oauth_provider_conflict",
+            "state=abc&ua=%20&error=oauth_provider_conflict",
+            "state=abc&ua=agent&error=unrelated",
+            "state=abc&ua=agent&error=oauth_provider_conflict&error=oauth_provider_conflict",
+            "state=abc&ua=agent&error=oauth_provider_conflict&token=j",
+            "state=abc&ua=agent&error=oauth_provider_conflict&refresh_token=r",
+            "state=abc&ua=agent&error=oauth_provider_conflict&token=j&refresh_token=r",
+            "state=abc&ua=agent&token=j&refresh_token=r&error=unrelated",
+        ] {
+            assert_eq!(deposit(address, body).await, "HTTP/1.1 400 Bad Request");
+        }
+        assert_eq!(
+            deposit(address, "state=abc&ua=agent&token=valid&refresh_token=r").await,
+            "HTTP/1.1 200 OK"
+        );
+        assert_eq!(server.await.unwrap().unwrap().tokens.access_token, "valid");
     }
 
     #[tokio::test]

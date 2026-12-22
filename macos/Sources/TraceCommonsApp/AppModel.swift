@@ -5045,11 +5045,8 @@ extension AppModel: FirstRunDaemon {
         return session.signedIn == true
     }
 
-    /// The near.ai login for a first run without an invite: done at once if
-    /// the daemon keeps a session, else the browser sign-in, waited on
-    /// until it ends (`NearAILoginPoll`). Called directly rather than
-    /// through `startNearAiCredential`, whose failure writes the Settings
-    /// notice; the first run says its own (`folders.sign_in_failed`).
+    /// The legacy account move can reuse a kept login. Join requests a
+    /// fresh attempt when enrollment has refused the stored session.
     func nearAILoginOutcome() async -> NearAILoginOutcome { await nearAILoginOutcome(fresh: false) }
 
     /// `fresh`: sign in even when a NEAR AI login is stored, because NEAR AI
@@ -5186,7 +5183,10 @@ extension AppModel: FirstRunDaemon {
                 return .refused(label: "near_ai_enroll_unavailable")
             }
         }.value
-        if outcome == .enrolled { refreshStatus() }
+        // A transport failure can lose the reply after enrollment was
+        // persisted. Let the coordinator verify the current account, too.
+        guard self.client === client else { return .refused(label: "near_ai_enroll_unavailable") }
+        refreshStatus()
         return outcome
     }
 
@@ -5307,9 +5307,16 @@ extension AppModel: FirstRunDaemon {
         guard self.client === client, status.loggedIn, let tenant = status.tenantID, !tenant.isEmpty,
               originalTenant == nil || originalTenant == tenant else { return false }
         if let scope = status.setupScope {
+            let generation = accountReadGeneration
+            let owner = status.accountScope
             guard case .success(true) = await firstRunCall({ try $0.completeSetup(expectedScope: scope) }),
-                  self.client === client, status.setupScope == scope else { return false }
+                  accountReadIsCurrent(client, scope: owner, generation: generation),
+                  status.loggedIn, status.tenantID == tenant, status.setupScope == scope else { return false }
+            // The daemon verified the marker for this enrollment. The window
+            // watches status, so publish it even if the next read is lost.
+            // A later status still supersedes this, including on sign-out.
             finishedFirstRunThisLaunch = true
+            status.setupComplete = true
             refreshStatus()
             return true
         }
