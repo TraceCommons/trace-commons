@@ -5029,11 +5029,18 @@ extension AppModel: FirstRunDaemon {
         // so awaiting it would never end.
         guard !daemonStartup.isStarting, !configDirectory.isEmpty else { return false }
         let path = configDirectory
-        return await withCheckedContinuation { continuation in
+        let started = await withCheckedContinuation { continuation in
             startDaemon(at: path, settingsJSON: settingsJSON) { startup in
                 continuation.resume(returning: startup == .running)
             }
         }
+        // Attached to a core another app runs (Chat's chat-only core, say):
+        // the start's settings were dropped on that path (`DaemonStartup`),
+        // so the declaration goes through `set_settings` as it would to a
+        // core already running here.
+        guard started else { return false }
+        if daemon?.isAttached == true { return await setSourceSettings(settingsJSON: settingsJSON) }
+        return true
     }
 
     func recordTermsAcceptance(_ terms: AcceptedTerms) async -> Bool {

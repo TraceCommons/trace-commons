@@ -28,6 +28,7 @@ enum AppsManagerWords {
     /// 2026-12-08): one name and one line, here and in the first run.
     static var menuBarName: String { table?.menuBarName ?? "" }
     static var menuBarLine: String { table?.menuBarLine ?? "" }
+    static var menuBarReady: String { table?.menuBarReady ?? "" }
     static var gatewayName: String { table?.gatewayName ?? "" }
     static var gatewayLine: String { table?.gatewayLine ?? "" }
     static var gatewayMenuLine: String { table?.gatewayMenuLine ?? "" }

@@ -231,6 +231,23 @@ public final class TCDaemon: @unchecked Sendable {
         try self.init(handleOrNil: h, errPtr: errPtr)
     }
 
+    /// Starts the daemon for the Chat app (`tc_daemon_start_chat_only`): it
+    /// never refuses on undeclared session roots, because the store is marked
+    /// chat-only in memory and every undeclared session source resolves to
+    /// off, so no per-user agent folder is read. A declared root is still
+    /// watched. It applies no settings and writes none. Fails as `init(configDir:)`
+    /// does, `alreadyRunning` included. Windows' Chat starts the same way
+    /// (`TcDaemon.StartChatOnly`).
+    public convenience init(chatOnlyConfigDir configDir: String) throws {
+        var errPtr: UnsafeMutablePointer<CChar>?
+        let h: OpaquePointer? = configDir.withCString { cDir in
+            withUnsafeMutablePointer(to: &errPtr) { errOut in
+                tc_daemon_start_chat_only(cDir, errOut)
+            }
+        }
+        try self.init(handleOrNil: h, errPtr: errPtr)
+    }
+
     /// Attach to a daemon ALREADY RUNNING in another process.
     ///
     /// This is what `TCError.alreadyRunning` is for. The daemon holding the

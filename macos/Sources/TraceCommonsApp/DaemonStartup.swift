@@ -54,7 +54,7 @@ final class DaemonStartup {
             var attempt = 0
             while true {
                 do {
-                    return try TCDaemon(configDir: directory, settingsJSON: settings)
+                    return try DaemonStartup.hostHere(directory, settings)
                 } catch TCDaemon.TCError.alreadyRunning {
                     // Another process holds this state directory's lock -- a
                     // previous instance of this app that has not exited, or a
@@ -98,7 +98,7 @@ final class DaemonStartup {
             }
         },
         host: @escaping Host = { directory, settings in
-            try TCDaemon(configDir: directory, settingsJSON: settings)
+            try DaemonStartup.hostHere(directory, settings)
         },
         shutdown: @escaping Shutdown = { daemon in daemon.shutdown() }
     ) {
@@ -106,6 +106,21 @@ final class DaemonStartup {
         self.attach = attach
         self.host = host
         self.shutdown = shutdown
+    }
+
+    /// Runs the core in this process. The Chat app starts it chat-only
+    /// (`TCDaemon(chatOnlyConfigDir:)`): only the Gateway's first run
+    /// declares the session roots, so a plain start would refuse with
+    /// `rootsNotDeclared` on a Mac with Chat alone, and Chat's sign-in and
+    /// chats would have no core. Chat sends no settings.
+    nonisolated static func hostHere(_ directory: String, _ settings: String?) throws -> TCDaemon {
+        try hostHere(directory, settings, chatOnly: AppRole.current == .chat)
+    }
+
+    nonisolated static func hostHere(_ directory: String, _ settings: String?, chatOnly: Bool) throws -> TCDaemon {
+        chatOnly
+            ? try TCDaemon(chatOnlyConfigDir: directory)
+            : try TCDaemon(configDir: directory, settingsJSON: settings)
     }
 
     /// Refuses a duplicate while a start is pending. The synchronous C

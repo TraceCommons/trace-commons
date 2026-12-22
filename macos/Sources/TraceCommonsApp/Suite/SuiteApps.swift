@@ -236,7 +236,7 @@ private struct AppsManagerRoot: View {
 
     var body: some View {
         if firstRun {
-            SuiteFirstRunView { firstRun = false }
+            SuiteFirstRunView(host: .appsManager) { firstRun = false }
         } else {
             AppsManagerView()
         }
@@ -424,7 +424,7 @@ struct NearAIChatShell: App {
 
     var body: some Scene {
         Window(AppRole.chat.bundleName ?? ChatWords.windowTitle, id: WindowID.chat) {
-            ChatWindowView(navigation: navigation)
+            ChatAppRoot(navigation: navigation)
                 .environmentObject(model)
                 .modifier(ChatAppLaunch(model: model, navigation: navigation, appDelegate: appDelegate))
                 .tint(GlassTokens.Color.purpleSoft.color)
@@ -438,6 +438,86 @@ struct NearAIChatShell: App {
         .commands { ChatAppCommands(navigation: navigation) }
 
         AboutScene()
+    }
+}
+
+/// The Chat window: the first run on this Mac's first launch of Chat, the
+/// chat after it (Zaki, 2026-12-21). The launch work is on the window
+/// either way (`ChatAppLaunch`), so the core starts behind the first run.
+private struct ChatAppRoot: View {
+    let navigation: MainWindowNavigation
+    @State private var firstRun = SuiteFirstRunGate.needed
+    @State private var windowSize = SuiteFirstRunWindowSize()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Group {
+            if firstRun {
+                SuiteFirstRunView(host: .chat) {
+                    firstRun = false
+                    windowSize.end(reduceMotion: reduceMotion)
+                }
+            } else {
+                ChatWindowView(navigation: navigation)
+            }
+        }
+        .background(
+            GlassWindowProbe { if firstRun { windowSize.begin($0) } }
+                .frame(width: 0, height: 0))
+    }
+}
+
+/// Chat's window while its first run is up: the size of the Gateway's
+/// first-run window (Ron, 2026-12-21: at the chat's own size it was "way
+/// too big"), then the size the chat had, or its default, about the same
+/// centre.
+@MainActor
+final class SuiteFirstRunWindowSize {
+    private weak var window: NSWindow?
+    private var chatSize: CGSize?
+
+    func begin(_ window: NSWindow) {
+        guard self.window !== window else { return }
+        self.window = window
+        GlassWindowFrame.onNextTurn { [self] in
+            guard chatSize == nil, !window.styleMask.contains(.fullScreen) else { return }
+            // The title bar is over the content, and in the frame.
+            let bar = window.frame.height - window.contentLayoutRect.height
+            let stage = CGSize(
+                width: FirstRunProgress.minimumSize.width, height: FirstRunProgress.minimumSize.height + bar)
+            chatSize = Self.chatSize(from: window.frame.size, stage: stage)
+            window.setFrame(Self.frame(of: window, size: stage), display: true)
+        }
+    }
+
+    func end(reduceMotion: Bool) {
+        // After the chat has replaced the first run, whose minimum differs.
+        GlassWindowFrame.onNextTurn { [self] in
+            guard let window, let chatSize, !window.styleMask.contains(.fullScreen) else { return }
+            self.chatSize = nil
+            window.setFrame(Self.frame(of: window, size: chatSize), display: true, animate: !reduceMotion)
+        }
+    }
+
+    /// What the window goes back to: its own size, unless a first run left
+    /// part way saved the small one, then the chat's default.
+    static func chatSize(from current: CGSize, stage: CGSize) -> CGSize {
+        current.width > stage.width
+            ? current
+            : CGSize(width: GlassTokens.Size.chatWindowWidth, height: GlassTokens.Size.chatWindowHeight)
+    }
+
+    /// `size` about the window's centre, kept on its screen.
+    private static func frame(of window: NSWindow, size: CGSize) -> CGRect {
+        frame(from: window.frame, size: size, visible: window.screen?.visibleFrame ?? window.frame)
+    }
+
+    static func frame(from current: CGRect, size: CGSize, visible: CGRect) -> CGRect {
+        let width = min(size.width, visible.width), height = min(size.height, visible.height)
+        return CGRect(
+            x: min(max(current.midX - width / 2, visible.minX), visible.maxX - width),
+            y: min(max(current.midY - height / 2, visible.minY), visible.maxY - height),
+            width: width, height: height)
     }
 }
 
