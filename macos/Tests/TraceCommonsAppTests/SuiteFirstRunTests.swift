@@ -73,6 +73,32 @@ final class SuiteFirstRunTests: XCTestCase {
             [W.readyBody, W.readyGatewayMissing])
     }
 
+    /// Chat signs in with its own near.ai login, which needs no Gateway
+    /// enrollment, and reads it as its composer does.
+    func testChatCountsItsOwnLoginAsSignedInOnceReported() {
+        for state in ["", "absent", "cancelled", "failed", "obtaining"] {
+            XCTAssertFalse(SuiteFirstRunSignIn.chatSignedIn(CredentialStatus(state: state)), state)
+        }
+        XCTAssertFalse(SuiteFirstRunSignIn.chatSignedIn(.unreported))
+        XCTAssertTrue(SuiteFirstRunSignIn.chatSignedIn(CredentialStatus(state: "present")))
+    }
+
+    /// The Gateway's account sign-in is refused on a Mac it never enrolled,
+    /// so Chat's Join must not use it.
+    func testChatsJoinUsesTheNearAILoginNotTheGatewaysAccountSignIn() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Sources/TraceCommonsApp/Suite/SuiteFirstRun.swift"),
+            encoding: .utf8)
+        XCTAssertTrue(source.contains("""
+                    if host == .chat {
+                        await signInChat()
+                    } else if await model.signInNearAI() {
+        """))
+        XCTAssertTrue(source.contains("await model.signInToNearAI()"))
+    }
+
     func testNoWordPointsAtTheRetiredAppsManager() {
         XCTAssertFalse(SuiteFirstRunWords.gatewayNote.contains("Apps Manager"))
     }

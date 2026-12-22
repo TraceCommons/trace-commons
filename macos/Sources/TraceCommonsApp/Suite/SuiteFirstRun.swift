@@ -174,6 +174,16 @@ enum SuiteFirstRunGate {
     }
 }
 
+/// Whether Chat holds a near.ai login, read as Chat's composer reads it
+/// (`ChatStore.needsSignIn`): an unreported status is not one.
+enum SuiteFirstRunSignIn {
+    static let notSignedIn: Set<String> = ["", "absent", "cancelled", "failed", "obtaining"]
+
+    static func chatSignedIn(_ credential: CredentialStatus) -> Bool {
+        !notSignedIn.contains(credential.state)
+    }
+}
+
 /// What Ready says, apart from the view so each host's lines are tested:
 /// only what holds on this Mac.
 enum SuiteFirstRunReady {
@@ -280,13 +290,26 @@ struct SuiteFirstRunView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             companion.refresh()
         }
-        .onChange(of: model.status.loggedIn, initial: true) { _, loggedIn in
+        .onChange(of: signedIn, initial: true) { _, signedIn in
             if SuiteFirstRunGate.endsAtWelcome(
-                host: host, loggedIn: loggedIn, step: step, forcedForReview: SuiteFirstRunGate.forcedForReview)
+                host: host, loggedIn: signedIn, step: step, forcedForReview: SuiteFirstRunGate.forcedForReview)
             {
                 finish {}
             }
         }
+        // The credential is refreshed after the browser login returns, so
+        // Join moves on when it arrives.
+        .onChange(of: model.credentialStatus) { _, _ in
+            Task { await advanceOnceChatSignedIn() }
+        }
+    }
+
+    /// Signed in for this host: Chat counts its own near.ai login, which
+    /// an existing Chat user already has, as well as a Gateway enrollment.
+    private var signedIn: Bool {
+        host == .chat
+            ? model.status.loggedIn || SuiteFirstRunSignIn.chatSignedIn(model.credentialStatus)
+            : model.status.loggedIn
     }
 
     private func go(to next: SuiteFirstRunStep) {
@@ -463,13 +486,38 @@ struct SuiteFirstRunView: View {
         }
         signInFailed = false
         Task {
-            if await model.signInNearAI() {
+            if host == .chat {
+                await signInChat()
+            } else if await model.signInNearAI() {
                 await handOverTerms()
                 move(by: 1)
             } else {
                 signInFailed = true
             }
         }
+    }
+
+    /// Chat's sign-in: the near.ai login Chat's own composer offers
+    /// (`signInToNearAI`), which needs no enrollment. The Gateway's
+    /// account sign-in (`signInNearAI`) is refused on a Mac the Gateway
+    /// never enrolled (`account-enrollment-required`). Ready follows once
+    /// the credential reads signed in (`advanceOnceChatSignedIn`); a
+    /// cancelled login stays on Join with nothing to report.
+    private func signInChat() async {
+        if !SuiteFirstRunSignIn.chatSignedIn(model.credentialStatus) {
+            await model.signInToNearAI()
+            if model.nearAiSignInFailed {
+                signInFailed = true
+                return
+            }
+        }
+        await advanceOnceChatSignedIn()
+    }
+
+    private func advanceOnceChatSignedIn() async {
+        guard host == .chat, step == .join, SuiteFirstRunSignIn.chatSignedIn(model.credentialStatus) else { return }
+        await handOverTerms()
+        if step == .join { move(by: 1) }
     }
 
     /// Hand the terms read and accepted on Terms to the core, as the
