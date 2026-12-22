@@ -614,7 +614,8 @@ struct JoinScreen: View {
     }
 
     private var nearAICard: some View {
-        HStack(spacing: GlassTokens.Space.s8) {
+        let chosen = runner.committing == .signIn && JoinScreenLayout.nearAIChosen(runner.state)
+        return HStack(spacing: GlassTokens.Space.s8) {
             VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                 Text(copy.join.nearAiEyebrow)
                     .glassType(GlassTokens.TypeScale.bodyStrong)
@@ -630,6 +631,10 @@ struct JoinScreen: View {
             signInActions.fixedSize()
         }
         .firstRunCard(padding: EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(chosen ? GlassTokens.Color.toggleOn.color : .clear, lineWidth: 1.5))
+        .animation(GlassMotion.standard(reduceMotion), value: chosen)
     }
 
     private var signInActions: some View {
