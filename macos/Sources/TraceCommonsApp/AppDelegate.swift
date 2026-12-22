@@ -74,6 +74,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         openForInitialActivation()
+        // A companion may have been installed with Homebrew or in Finder.
+        switch AppRole.current {
+        case .gateway: CompanionInstallModel.chat.refresh()
+        case .chat: CompanionInstallModel.gateway.refresh()
+        case .appsManager: break
+        }
     }
 
     private func openForInitialActivation() {

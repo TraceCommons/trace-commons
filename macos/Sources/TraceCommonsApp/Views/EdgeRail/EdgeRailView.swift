@@ -76,6 +76,12 @@ struct EdgeRailView: View {
                 handle
             }
         }
+        .onChange(of: NearAISuite.railHasMiniChat) { _, available in
+            if !available, state.peek == .chat {
+                state.peek = .privateAI
+                state.pinned = false
+            }
+        }
         // Let go of (the mini chat lost the keyboard, or its reply ended)
         // with the pointer elsewhere: close as leaving the rail does.
         .onChange(of: state.pinned) { _, pinned in

@@ -88,6 +88,12 @@ pub struct AppsManagerCopy {
     pub gateway_install_cancel: &'static str,
     /// The fallback: today's download, in the browser.
     pub gateway_download_in_browser: &'static str,
+    /// The same install controls in the Gateway, targeting NEAR AI Chat.
+    pub chat_downloading: &'static str,
+    pub chat_checking: &'static str,
+    pub chat_installing: &'static str,
+    pub chat_homebrew_line: &'static str,
+    pub chat_install_failed: &'static str,
     /// "More apps", in the concept's order.
     pub partners: Vec<PartnerCopy>,
 }
@@ -136,6 +142,11 @@ pub fn apps_manager_copy() -> AppsManagerCopy {
         gateway_install_failed: "Couldn't install the Gateway.",
         gateway_install_cancel: "Cancel",
         gateway_download_in_browser: "Download in browser",
+        chat_downloading: "Downloading NEAR AI Chat",
+        chat_checking: "Checking NEAR AI Chat",
+        chat_installing: "Installing NEAR AI Chat",
+        chat_homebrew_line: "Install NEAR AI Chat with Homebrew",
+        chat_install_failed: "Couldn't install NEAR AI Chat.",
         partners: vec![
             PartnerCopy {
                 id: "recordless",

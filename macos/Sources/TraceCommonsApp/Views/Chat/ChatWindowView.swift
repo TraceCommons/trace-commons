@@ -36,7 +36,7 @@ struct ChatWindowView: View {
     @State private var handedPrompt: String?
     /// The one-time offer to install the Gateway (`GatewayOffer`).
     @State private var offersGateway = false
-    @State private var gatewayInstall = GatewayInstallModel.shared
+    private let gatewayInstall = CompanionInstallModel.gateway
 
     #if DEBUG
     /// Snapshot hook for deterministic capture renders (`DebugScreenshot`).
@@ -352,7 +352,7 @@ struct ChatWindowView: View {
     private var explorePane: some View {
         GlassPane(padding: 0, edge: GlassTokens.Shadow.chatPaneRidge) {
             ScrollView {
-                ExploreList(host: .chat)
+                ExploreList(companion: gatewayInstall)
                     .padding(GlassTokens.Space.panePadding)
             }
             .scrollIndicators(.never)

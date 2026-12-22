@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import TCDesign
 import TCShellCore
+import TCUpdates
 import XCTest
 @testable import TraceCommonsApp
 
@@ -9,6 +10,32 @@ import XCTest
 /// compact left pane's and the inspector's widths (P24, P25) from the sample
 /// daemon. Set `TRACE_COMMONS_SCREENSHOT_DIR` to keep the images.
 final class PrivateAIRenderTests: XCTestCase {
+    @MainActor
+    func testChatInstallAndOpenInTheCompactPane() throws {
+        guard let output = ProcessInfo.processInfo.environment["TRACE_COMMONS_SCREENSHOT_DIR"] else {
+            throw XCTSkip("Set TRACE_COMMONS_SCREENSHOT_DIR to capture the companion controls")
+        }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let install = CompanionInstallModel(target: .chat, detect: { _ in false })
+        let installed = CompanionInstallModel(target: .chat, detect: { _ in true })
+        let brew = CompanionInstallModel(target: .chat, detect: { _ in false })
+        brew.start(hostIdentifier: HomebrewDetector.productionBundleIdentifier,
+                   homebrew: .init(isManaged: true, caskName: HomebrewDetector.caskName, caskroomPath: "/brew"))
+        try render(
+            VStack(spacing: GlassTokens.Space.cardGap) {
+                OpenChatAppCard(model: install)
+                OpenChatAppCard(model: brew)
+                OpenChatAppCard(model: installed)
+            },
+            size: CGSize(width: 360, height: 440), to: directory.appendingPathComponent("private-ai-chat.png"))
+        for (name, model) in [("install", install), ("open", installed)] {
+            try render(
+                ExploreList(companion: model),
+                size: CGSize(width: 474, height: 880), to: directory.appendingPathComponent("explore-\(name).png"))
+        }
+    }
+
     @MainActor
     func test_thePageAndTheInspectorRenderAtTheirPaneWidths() async throws {
         let model = AppModel()

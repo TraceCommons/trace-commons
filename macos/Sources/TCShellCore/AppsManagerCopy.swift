@@ -50,6 +50,11 @@ public struct AppsManagerCopy: Decodable, Equatable, Sendable {
     public let gatewayInstallFailed: String
     public let gatewayInstallCancel: String
     public let gatewayDownloadInBrowser: String
+    public let chatDownloading: String
+    public let chatChecking: String
+    public let chatInstalling: String
+    public let chatHomebrewLine: String
+    public let chatInstallFailed: String
     public let partners: [Partner]
 
     /// Nil for JSON that does not decode, so the launcher reads as wordless
