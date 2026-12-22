@@ -920,17 +920,30 @@ final class MonitorNavigationTests: XCTestCase {
         XCTAssertTrue(window.contains("Self.inspectorAvailable(shownTab, homePage: homePage, insightsDetail:"))
     }
 
-    /// Finishing first run closes it and hands off to the Monitor's Home.
+    /// Finishing first run closes it and hands off to the Monitor's Home,
+    /// straight away or from the NEAR AI Ready that a first run finished in
+    /// this window ends on once (`SuiteFirstRunGate.showsAfterGatewayFirstRun`).
     func test_finishingFirstRunOpensTheMonitor() throws {
         let firstRun = try Self.text("Views/Monitor/FirstRunViews.swift")
-        XCTAssertTrue(firstRun.contains("dismissWindow(id: WindowID.firstRun)"))
         XCTAssertTrue(firstRun.contains("""
                 .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
                     guard !requires else { return }
-                    dismissWindow(id: WindowID.firstRun)
-                    OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
-                }
         """), "the hand-off must follow requiresOnboarding turning false, on the always-present container")
+        XCTAssertTrue(firstRun.contains("""
+                    if SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: entered, needed: SuiteFirstRunGate.needed) {
+                        showsSuiteReady = true
+                    } else {
+                        leave()
+                    }
+        """), "an onboarded person, or a Ready already shown, hands off at once")
+        XCTAssertTrue(firstRun.contains("SuiteFirstRunView(host: .gateway) { leave() }"),
+                      "Ready hands off the same way when it ends")
+        XCTAssertTrue(firstRun.contains("""
+            private func leave() {
+                dismissWindow(id: WindowID.firstRun)
+                OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
+            }
+        """))
     }
 
     /// The first run is bounded by the window: the stage takes the

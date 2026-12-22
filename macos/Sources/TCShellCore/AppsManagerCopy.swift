@@ -27,6 +27,8 @@ public struct AppsManagerCopy: Decodable, Equatable, Sendable {
     public let chatLine: String
     public let menuBarName: String
     public let menuBarLine: String
+    /// The NEAR AI first run's Ready where the edge rail is off.
+    public let menuBarReady: String
     public let gatewayName: String
     public let gatewayLine: String
     public let gatewayMenuLine: String

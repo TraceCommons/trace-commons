@@ -53,6 +53,9 @@ pub struct AppsManagerCopy {
     pub chat_line: &'static str,
     pub menu_bar_name: &'static str,
     pub menu_bar_line: &'static str,
+    /// The NEAR AI first run's Ready, where the edge rail is off or out of
+    /// the app's sight: where to find NEAR AI on this Mac.
+    pub menu_bar_ready: &'static str,
     pub gateway_name: &'static str,
     pub gateway_line: &'static str,
     /// The Gateway's line in the menu-bar panel, shorter than its card's.
@@ -123,6 +126,7 @@ pub fn apps_manager_copy() -> AppsManagerCopy {
         chat_line: "Answered by Private AI, with proof on every reply.",
         menu_bar_name: "Menu bar and edge rail",
         menu_bar_line: "Ask a question or open an app from anywhere on your Mac.",
+        menu_bar_ready: "Select the icon in your menu bar.",
         gateway_name: "Gateway",
         gateway_line: "Connect coding tools to Private AI and share the traces you choose.",
         gateway_menu_line: "Coding tools and traces",

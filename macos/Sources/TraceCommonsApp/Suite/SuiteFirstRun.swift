@@ -60,8 +60,9 @@ enum SuiteFirstRunWords {
     static let readyTitleBold = "is ready"
     static let readyBody = "Select the icon in your menu bar, or move the pointer to the right edge of the screen."
     /// Ready's line where the edge rail is off, as it is in a Gateway
-    /// until Settings turns it on, or out of this app's sight (Chat).
-    static let readyBodyMenuBar = "Select the icon in your menu bar."
+    /// until Settings turns it on, or out of this app's sight (Chat). New
+    /// wording, so the core's (`apps_manager_copy`).
+    static var readyBodyMenuBar: String { AppsManagerWords.menuBarReady }
     /// The Apps step's second card: the menu bar and the edge rail are
     /// shared by every NEAR AI app and come with the install (Ron,
     /// 2026-12-08).
