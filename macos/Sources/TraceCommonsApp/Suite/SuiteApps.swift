@@ -236,7 +236,7 @@ private struct AppsManagerRoot: View {
 
     var body: some View {
         if firstRun {
-            SuiteFirstRunView { firstRun = false }
+            SuiteFirstRunView(host: .appsManager) { firstRun = false }
         } else {
             AppsManagerView()
         }
@@ -424,7 +424,7 @@ struct NearAIChatShell: App {
 
     var body: some Scene {
         Window(AppRole.chat.bundleName ?? ChatWords.windowTitle, id: WindowID.chat) {
-            ChatWindowView(navigation: navigation)
+            ChatAppRoot(navigation: navigation)
                 .environmentObject(model)
                 .modifier(ChatAppLaunch(model: model, navigation: navigation, appDelegate: appDelegate))
                 .tint(GlassTokens.Color.purpleSoft.color)
@@ -438,6 +438,22 @@ struct NearAIChatShell: App {
         .commands { ChatAppCommands(navigation: navigation) }
 
         AboutScene()
+    }
+}
+
+/// The Chat window: the first run on this Mac's first launch of Chat, the
+/// chat after it (Zaki, 2026-12-21). The launch work is on the window
+/// either way (`ChatAppLaunch`), so the core starts behind the first run.
+private struct ChatAppRoot: View {
+    let navigation: MainWindowNavigation
+    @State private var firstRun = SuiteFirstRunGate.needed
+
+    var body: some View {
+        if firstRun {
+            SuiteFirstRunView(host: .chat) { firstRun = false }
+        } else {
+            ChatWindowView(navigation: navigation)
+        }
     }
 }
 

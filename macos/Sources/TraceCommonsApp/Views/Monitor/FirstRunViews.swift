@@ -23,11 +23,16 @@ struct FirstRunWindowView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismissWindow) private var dismissWindow
     @State private var entered = false
+    /// The NEAR AI first run's Ready, with Chat's card, after this first
+    /// run finished (`SuiteFirstRunView`; Zaki, 2026-12-21).
+    @State private var showsSuiteReady = false
 
     var body: some View {
         ZStack(alignment: .top) {
             FirstRunBackdrop()
-            if OnboardingNavigation.hostsFirstRun(
+            if showsSuiteReady {
+                SuiteFirstRunView(host: .gateway) { leave() }
+            } else if OnboardingNavigation.hostsFirstRun(
                 startup: model.startup, requiresOnboarding: model.requiresOnboarding, entered: entered)
             {
                 // Start writes its marker (the tenant's, or watching only's)
@@ -84,9 +89,19 @@ struct FirstRunWindowView: View {
         // the Monitor instead.
         .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
             guard !requires else { return }
-            dismissWindow(id: WindowID.firstRun)
-            OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
+            // A first run finished here ends on the NEAR AI Ready, once per
+            // Mac; an onboarded person opening this window never sees it.
+            if SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: entered, needed: SuiteFirstRunGate.needed) {
+                showsSuiteReady = true
+            } else {
+                leave()
+            }
         }
+    }
+
+    private func leave() {
+        dismissWindow(id: WindowID.firstRun)
+        OpenMonitor.request(LaunchRouting.handOff(pending: navigation.pending))
     }
 }
 

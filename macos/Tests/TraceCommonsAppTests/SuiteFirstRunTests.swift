@@ -1,0 +1,79 @@
+import Foundation
+import TCShellCore
+import XCTest
+@testable import TraceCommonsApp
+
+/// The NEAR AI first run in each app that shows it (Zaki, 2026-12-21): which
+/// steps, when it ends early, and what Ready says.
+@MainActor
+final class SuiteFirstRunTests: XCTestCase {
+    func testEachHostShowsOnlyTheStepsThatHoldForIt() {
+        XCTAssertEqual(SuiteFirstRunStep.steps(for: .appsManager), SuiteFirstRunStep.allCases)
+        // Chat draws no menu-bar item or rail, so no Apps step.
+        XCTAssertEqual(SuiteFirstRunStep.steps(for: .chat), [.welcome, .gateway, .terms, .join, .ready])
+        // The Gateway's own first run read the terms and signed in.
+        XCTAssertEqual(SuiteFirstRunStep.steps(for: .gateway), [.ready])
+    }
+
+    func testTheThreadNamesTheMiddleStepsWithOneLabelEach() {
+        XCTAssertEqual(SuiteFirstRunStep.threadSteps(for: .chat), [.gateway, .terms, .join])
+        XCTAssertEqual(SuiteFirstRunStep.threadLabels(for: .chat).count, 3)
+        XCTAssertEqual(SuiteFirstRunStep.threadLabels(for: .chat).first, SuiteFirstRunWords.stepGateway)
+        XCTAssertEqual(SuiteFirstRunStep.threadSteps(for: .appsManager), [.apps, .gateway, .terms, .join])
+        XCTAssertEqual(SuiteFirstRunStep.threadSteps(for: .gateway), [])
+    }
+
+    func testMovingFollowsTheHostsStepsAndStopsAtEitherEnd() {
+        XCTAssertEqual(SuiteFirstRunStep.welcome.moved(by: 1, for: .chat), .gateway)
+        XCTAssertEqual(SuiteFirstRunStep.gateway.moved(by: -1, for: .chat), .welcome)
+        XCTAssertEqual(SuiteFirstRunStep.welcome.moved(by: 1, for: .appsManager), .apps)
+        XCTAssertNil(SuiteFirstRunStep.welcome.moved(by: -1, for: .chat))
+        XCTAssertNil(SuiteFirstRunStep.ready.moved(by: 1, for: .chat))
+        XCTAssertNil(SuiteFirstRunStep.ready.moved(by: 1, for: .gateway))
+        // A step the host does not show goes nowhere.
+        XCTAssertNil(SuiteFirstRunStep.apps.moved(by: 1, for: .chat))
+    }
+
+    func testSomeoneAlreadySignedInSkipsChatsFirstRunAtWelcomeOnly() {
+        XCTAssertTrue(SuiteFirstRunGate.endsAtWelcome(host: .chat, loggedIn: true, step: .welcome, forcedForReview: false))
+        XCTAssertFalse(SuiteFirstRunGate.endsAtWelcome(host: .chat, loggedIn: false, step: .welcome, forcedForReview: false))
+        // A sign-in made on Join still ends on Ready.
+        XCTAssertFalse(SuiteFirstRunGate.endsAtWelcome(host: .chat, loggedIn: true, step: .join, forcedForReview: false))
+        XCTAssertFalse(SuiteFirstRunGate.endsAtWelcome(host: .chat, loggedIn: true, step: .welcome, forcedForReview: true))
+        // The Gateway's Ready always follows a first run that signed in.
+        XCTAssertFalse(SuiteFirstRunGate.endsAtWelcome(host: .gateway, loggedIn: true, step: .ready, forcedForReview: false))
+    }
+
+    func testTheGatewayEndsOnReadyOnlyAfterItsOwnFirstRunAndOnce() {
+        XCTAssertTrue(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: true))
+        // An onboarded person opening the first-run window never sees it.
+        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: false, needed: true))
+        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: false))
+    }
+
+    func testReadySaysOnlyWhatHoldsOnThisMac() {
+        typealias W = SuiteFirstRunWords
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .gateway, addGateway: false, gatewayInstalled: false, edgeRail: false),
+            [W.readyBodyMenuBar])
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .gateway, addGateway: false, gatewayInstalled: false, edgeRail: true),
+            [W.readyBody])
+        // Chat draws no menu-bar item: it says nothing of one without the Gateway.
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .chat, addGateway: false, gatewayInstalled: false, edgeRail: true), [])
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .chat, addGateway: true, gatewayInstalled: false, edgeRail: true),
+            [W.readyGatewayMissing])
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .chat, addGateway: true, gatewayInstalled: true, edgeRail: false),
+            [W.readyBodyMenuBar, W.readyGatewayInstalled])
+        XCTAssertEqual(
+            SuiteFirstRunReady.lines(host: .appsManager, addGateway: true, gatewayInstalled: false, edgeRail: false),
+            [W.readyBody, W.readyGatewayMissing])
+    }
+
+    func testNoWordPointsAtTheRetiredAppsManager() {
+        XCTAssertFalse(SuiteFirstRunWords.gatewayNote.contains("Apps Manager"))
+    }
+}
