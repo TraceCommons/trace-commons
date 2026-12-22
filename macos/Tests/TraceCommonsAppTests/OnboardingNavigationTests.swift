@@ -21,6 +21,24 @@ final class OnboardingNavigationTests: XCTestCase {
         XCTAssertEqual(OnboardingCoordinatorView(onComplete: {}).startAt, .welcome)
     }
 
+    /// Sharing starts on Automatic, already picked, with Ask each time the
+    /// careful choice (owner, 2026-12-21). Uses shows it selected, and Start
+    /// grants it only after both disclosures and with an enrollment.
+    func test_theFirstRunStartsOnAutomatic() {
+        for step: Step in FirstRunNavigation.steps {
+            let state = OnboardingNavigation.initialState(startAt: step, daemonRunning: false, enrolled: false)
+            XCTAssertEqual(state.sharing, .automatic, "\(step)")
+            XCTAssertTrue(state.sharingChosen, "\(step)")
+            XCTAssertEqual(UsesScreenLayout.sharingSelection(state), .automatic)
+        }
+        let enrolled = OnboardingNavigation.initialState(startAt: .join, daemonRunning: true, enrolled: true)
+        XCTAssertEqual(enrolled.sharing, .automatic)
+        XCTAssertFalse(enrolled.grantReady, "no grant without both disclosures")
+        XCTAssertTrue(SharingDisclosureFlow.isNeeded(for: enrolled))
+        // Ask each time is still the person's to pick.
+        XCTAssertEqual(UsesScreenLayout.choosingSharing(enrolled, .askMe).sharing, .askMe)
+    }
+
     /// A daemon already running (a returning person whose first run did
     /// not finish) is not started again: its declaration is re-sent whole,
     /// since what it holds is unknown here.

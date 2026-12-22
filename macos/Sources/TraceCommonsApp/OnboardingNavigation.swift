@@ -16,10 +16,20 @@ enum OnboardingNavigation {
     /// holds is unknown here, so `startedSettingsJSON` stays nil and the
     /// whole declaration is re-sent. A daemon already enrolled is recorded
     /// too (`recordEnrolment`).
+    ///
+    /// Sharing starts on Automatic, picked for the person, with Ask each
+    /// time as the careful choice on Uses (owner, 2026-12-21, replacing the
+    /// 2026-10-27 "neither is chosen"). Start still grants it only after
+    /// both disclosures, and only with an enrollment the daemon holds.
     static func initialState(startAt: Step, daemonRunning: Bool, enrolled: Bool) -> FirstRunState {
-        let state = FirstRunState(step: startAt, daemonStarted: daemonRunning)
+        var state = FirstRunState(step: startAt, daemonStarted: daemonRunning)
+        state.sharing = defaultSharing
+        state.sharingChosen = true
         return enrolled ? recordEnrolment(state) : state
     }
+
+    /// The Sharing choice a first run starts on (owner, 2026-12-21).
+    static let defaultSharing: SharingPath = .automatic
 
     /// The daemon holds an enrollment this first run did not make: an
     /// earlier first run joined and was quit before Start. Its invite (whose
