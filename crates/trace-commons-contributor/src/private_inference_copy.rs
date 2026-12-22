@@ -964,7 +964,8 @@ pub const HARNESS_DISCONNECT: &str = "Disconnect";
 pub const HARNESS_CONNECT_ALL: &str = "Connect all detected tools";
 
 /// The heading over the preview Connect all shows: every tool's change at
-/// once, before any is written. DRAFT, mirrors [`HARNESS_PREVIEW_TITLE`].
+/// once, before any is written. Mirrors [`HARNESS_PREVIEW_TITLE`]; approved by
+/// the owner 2026-12-21.
 pub const HARNESS_PREVIEW_ALL_TITLE: &str = "Change these tools' settings?";
 
 /// The heading over the preview shown before anything is written.

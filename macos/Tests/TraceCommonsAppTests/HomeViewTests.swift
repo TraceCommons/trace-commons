@@ -291,14 +291,14 @@ final class HomeViewTests: XCTestCase {
     /// its own place only while it is the one picked; the sent-traces line
     /// only while none is.
     func test_homeAsksForOneThingAtATime() throws {
-        XCTAssertEqual(HomeNeedsYou.allCases, [.accountSignIn, .noCredit, .notContributed, .privateAISignIn])
+        XCTAssertEqual(HomeNeedsYou.allCases, [.accountSignIn, .creditUseOff, .notContributed, .privateAISignIn])
         XCTAssertNil(HomeNeedsYou.pick([]))
         XCTAssertEqual(HomeNeedsYou.pick(Set(HomeNeedsYou.allCases)), .accountSignIn)
-        XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn, .notContributed, .noCredit]), .noCredit)
+        XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn, .notContributed, .creditUseOff]), .creditUseOff)
         XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn, .notContributed]), .notContributed)
         XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn]), .privateAISignIn)
         let home = try Self.flat("Views/Monitor/HomeViews.swift")
-        for needle in ["guard needsYou == .accountSignIn,", "if let words, needsYou == .noCredit {",
+        for needle in ["guard needsYou == .accountSignIn,", "if let words, needsYou == .creditUseOff {",
                        "let showsUncontributed = needsYou == .notContributed",
                        "signedIn || needsYou == .privateAISignIn {",
                        "history: store.history, shown: needsYou == nil)",

@@ -817,7 +817,8 @@ public struct MonitorHomeHistoryCopy: MonitorWordTable {
     public let noCreditBody: String
     public let noCreditOpenSettings: String
     /// Home's summary line (owner request 2026-12-21), `{count}` the traces
-    /// shared; the pending forms while credit waits to settle. DRAFT.
+    /// shared; the pending forms while credit waits to settle. Approved by
+    /// the owner 2026-12-21.
     public let summaryShared: String
     public let summarySharedOne: String
     public let summarySharedPending: String

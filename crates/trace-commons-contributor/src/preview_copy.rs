@@ -1488,8 +1488,8 @@ pub struct MonitorHomeHistoryCopy {
     /// 2026-12-21: "12 traces shared, credits pending"). `{count}` is the
     /// traces shared, all time; the pending forms while credit waits to
     /// settle. They say "still being scored", the table's own words for it,
-    /// because a bare "pending" is ruled out here (D6). DRAFT, NEEDS
-    /// APPROVAL beyond the owner's example.
+    /// because a bare "pending" is ruled out here (D6). Approved by the
+    /// owner 2026-12-21.
     pub summary_shared: &'static str,
     pub summary_shared_one: &'static str,
     pub summary_shared_pending: &'static str,

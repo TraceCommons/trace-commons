@@ -226,7 +226,7 @@ private struct HomeOverview: View {
         }
         if words != nil,
            NoCreditNotice.showsOnHome(loggedIn: model.status.loggedIn, scopes: model.status.consentScopes) {
-            present.insert(.noCredit)
+            present.insert(.creditUseOff)
         }
         if !showsTracesWalkthrough, uncontributed.count > 0, HomeFormat.cardHeading(words?.uncontributed) != nil {
             present.insert(.notContributed)
@@ -507,7 +507,7 @@ private struct HomeOverview: View {
     /// use is on.
     @ViewBuilder
     private var noCredit: some View {
-        if let words, needsYou == .noCredit {
+        if let words, needsYou == .creditUseOff {
             NoCreditNotice(line: words.noCreditBody, action: words.noCreditOpenSettings, perform: openSettings)
         }
     }
@@ -870,7 +870,7 @@ enum HomePrivateAI {
 /// asked only when none of these is.
 enum HomeNeedsYou: CaseIterable, Equatable, Hashable {
     case accountSignIn
-    case noCredit
+    case creditUseOff
     case notContributed
     case privateAISignIn
 
