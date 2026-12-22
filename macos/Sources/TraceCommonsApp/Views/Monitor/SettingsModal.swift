@@ -28,18 +28,12 @@ struct SettingsModal: View {
     /// Every section, in order, in one body.
     static let sections: [SettingsSection] = SettingsSection.allCases
 
-    /// The sections the list can name, in order (the Settings IA review's
-    /// groups, owner 2026-11-04).
-    static let listed: [SettingsSection] = SettingsSection.listed
+    /// The rows the list draws: one per group (owner, 2026-12-21: shrink
+    /// Settings), each scrolling the body to its group's first section.
+    static let rows: [SettingsSection] = SettingsSection.listed
 
-    /// Whether anything in Payouts applies; its row is listed only then (D2).
+    /// Whether anything in Payouts applies; its rule is drawn only then (D2).
     @State private var payoutsShown = false
-
-    /// The rows the list draws now: every listed section but Payouts while
-    /// nothing in it applies.
-    static func rows(payoutsShown: Bool) -> [SettingsSection] {
-        listed.filter { $0 != .payouts || payoutsShown }
-    }
 
     var body: some View {
         // The window's own surface, edge to edge on the opaque pane base:
@@ -90,15 +84,9 @@ struct SettingsModal: View {
             HStack(alignment: .top, spacing: 0) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 1) {
-                        let rows = Self.rows(payoutsShown: payoutsShown)
-                        ForEach(rows) { item in
-                            // A hairline between groups, and no group
-                            // headings (D17).
-                            if SettingsSection.startsGroup(item, in: rows) {
-                                GlassHairline(GlassColor.ink(Self.navRuleInk))
-                                    .padding(.vertical, GlassTokens.Space.s3)
-                                    .accessibilityHidden(true)
-                            }
+                        // One row per group, so no hairlines between
+                        // them.
+                        ForEach(Self.rows) { item in
                             // A section whose copy has not loaded is a
                             // disabled placeholder, never a missing row.
                             let row = item.listRow(words?.settingsNav)

@@ -222,6 +222,14 @@ public sealed record PrivateInferenceCopy
     [JsonPropertyName("harness_connect")]
     public string HarnessConnect { get; init; } = string.Empty;
 
+    /// <summary>Connects every tool that can still be connected, after one preview. macOS draws it.</summary>
+    [JsonPropertyName("harness_connect_all")]
+    public string HarnessConnectAll { get; init; } = string.Empty;
+
+    /// <summary>The heading over Connect all's one preview. macOS draws it.</summary>
+    [JsonPropertyName("harness_preview_all_title")]
+    public string HarnessPreviewAllTitle { get; init; } = string.Empty;
+
     [JsonPropertyName("harness_disconnect")]
     public string HarnessDisconnect { get; init; } = string.Empty;
 
@@ -848,6 +856,8 @@ public sealed record PrivateInferenceCopy
             HarnessConnectedNothingSeen,
             HarnessAnswering,
             HarnessConnect,
+            HarnessConnectAll,
+            HarnessPreviewAllTitle,
             HarnessDisconnect,
             HarnessPreviewTitle,
             HarnessPreviewConfirm,

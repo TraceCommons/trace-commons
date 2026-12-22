@@ -101,8 +101,9 @@ final class DesignRulings20261020Tests: XCTestCase {
         let home = try Self.text("Views/Monitor/HomeViews.swift")
         // A Debug build's review switch draws it signed in as well
         // (`AppModel.reviewPrivateAISignedIn`, 2026-11-09).
-        XCTAssertTrue(home.contains("review || model.managedSnapshot != nil {"))
-        XCTAssertTrue(home.contains("if review || model.managedSnapshot?.nearAiSignedIn == true {"))
+        XCTAssertTrue(home.contains("review || model.managedSnapshot != nil, signedIn || needsYou == .privateAISignIn {"))
+        XCTAssertTrue(home.contains("let signedIn = review || model.managedSnapshot?.nearAiSignedIn == true"))
+        XCTAssertTrue(home.contains("if signedIn {"))
         XCTAssertTrue(home.contains("line: words.privateAISignIn, button: model.managedText(\"sign_in_near_ai\"),"))
         XCTAssertTrue(home.contains("NearAiSignIn.begin(model, openURL: openURL)"))
         // The core's managed words, which reach the model with its snapshot.

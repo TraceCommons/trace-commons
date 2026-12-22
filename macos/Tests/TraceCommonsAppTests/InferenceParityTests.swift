@@ -350,7 +350,10 @@ final class InferenceParityTests: XCTestCase {
                            + "            set: { if !$0 { model.cancelHarnessPreview() } })"] {
             XCTAssertTrue(source.contains(needle), "HarnessListView.swift lacks \(needle)")
         }
-        XCTAssertEqual(source.components(separatedBy: ".glassModal(").count - 1, 2, "exactly the two questions")
+        XCTAssertEqual(source.components(separatedBy: ".glassModal(").count - 1, 3,
+                       "exactly the two questions and Connect all's preview")
+        XCTAssertTrue(source.contains("get: { model.harnessBatchPreview != nil },\n"
+                                      + "            set: { if !$0 { model.cancelHarnessBatchPreview() } })"))
         XCTAssertFalse(source.contains(".sheet("), "both questions are glass modals")
         XCTAssertFalse(source.contains(".task(") || source.contains(".onAppear") || source.contains(".onReceive("),
                        "the list is refreshed by the model, not by a view that may not be drawn")
@@ -383,10 +386,39 @@ final class InferenceParityTests: XCTestCase {
                        "GlassModalBody { details }", "GlassModalBody { question }"] {
             XCTAssertTrue(source.contains(needle), "HarnessListView.swift lacks \(needle)")
         }
-        XCTAssertEqual(source.components(separatedBy: "width: .narrow").count - 1, 2, "both modals keep one width")
-        XCTAssertEqual(source.components(separatedBy: "Button(").count - 1, 1,
-                       "the row's action, and nothing that would take a slot over")
-        XCTAssertEqual(source.components(separatedBy: "GlassModalAction(").count - 1, 2, "the two answers that act")
+        XCTAssertEqual(source.components(separatedBy: "width: .narrow").count - 1, 3, "every modal keeps one width")
+        XCTAssertEqual(source.components(separatedBy: "Button(").count - 1, 2,
+                       "the row's action and Connect all, and nothing that would take a slot over")
+        XCTAssertEqual(source.components(separatedBy: "GlassModalAction(").count - 1, 3, "the three answers that act")
+    }
+
+    /// Connect all (owner request 2026-12-21) is offered only for two or
+    /// more tools still to connect, asks the exposure question like one
+    /// row's Connect, and shows every change before any is made: its Apply
+    /// exists only while a plan is committable.
+    func test_connectAllShowsEveryChangeBeforeMakingAny() throws {
+        XCTAssertFalse(AppModel.offersConnectAll([]))
+        XCTAssertFalse(AppModel.offersConnectAll(["claude"]))
+        XCTAssertTrue(AppModel.offersConnectAll(["claude", "codex"]))
+        let source = try Self.text("Views/HarnessListView.swift")
+        for needle in ["let connectAll = AppModel.connectAllIDs(visibleHarnesses, calls: model.harnessCalls)\n"
+                           + "                if AppModel.offersConnectAll(connectAll) {\n"
+                           + "                    Button(copy.harnessConnectAll) {\n"
+                           + "                        model.beginHarnessConnectAll(ids: connectAll)\n",
+                       "title: copy.harnessPreviewAllTitle, width: .narrow, actions: actions, busy: model.harnessBusy,\n",
+                       ".cancel(copy.harnessPreviewCancel) { model.cancelHarnessBatchPreview() },\n",
+                       "if plans.contains(where: { HarnessSurface.canCommit($0, calls: model.harnessCalls) }) {\n"
+                           + "            actions.append(GlassModalAction(\n"
+                           + "                copy.harnessPreviewConfirm, isDefault: true, isEnabled: !model.harnessBusy\n"
+                           + "            ) { model.confirmHarnessBatchPreview() })\n"] {
+            XCTAssertTrue(source.contains(needle), "HarnessListView.swift lacks \(needle)")
+        }
+        let appModel = try Self.text("AppModel.swift")
+        for needle in ["harnessExposureRequest = HarnessRequest(id: first, action: .connect, batch: ids)",
+                       "rows.filter { HarnessSurface.action($0, calls: calls) == .connect }.map(\\.id)",
+                       "let planIDs = plans.filter { HarnessSurface.canCommit($0, calls: harnessCalls) }.compactMap(\\.planID)"] {
+            XCTAssertTrue(appModel.contains(needle), "AppModel.swift lacks \(needle)")
+        }
     }
 
     /// P24: #1146's tool row. Flat, ruled off by a hairline, no icon tile

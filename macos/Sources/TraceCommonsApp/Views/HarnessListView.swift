@@ -81,6 +81,17 @@ struct HarnessListSection: View {
                     .foregroundStyle(GlassColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
+                // Connect all: every tool still to connect, after one
+                // preview of every change (owner request 2026-12-21). Only
+                // with two or more; with one, its row's Connect is the same.
+                let connectAll = AppModel.connectAllIDs(visibleHarnesses, calls: model.harnessCalls)
+                if AppModel.offersConnectAll(connectAll) {
+                    Button(copy.harnessConnectAll) {
+                        model.beginHarnessConnectAll(ids: connectAll)
+                    }
+                    .buttonStyle(GlassButtonStyle(.glass))
+                    .disabled(model.harnessBusy)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     ForEach(visibleHarnesses) { row in
                         HarnessRowView(row: row, copy: copy)
@@ -97,6 +108,23 @@ struct HarnessListSection: View {
                 HarnessPreviewSheet(plan: plan, copy: copy)
             }
         }
+        .glassModal(isPresented: batchPreviewBinding) {
+            if let plans = model.harnessBatchPreview {
+                HarnessBatchPreviewSheet(plans: plans, names: toolNames, copy: copy)
+            }
+        }
+    }
+
+    /// Each tool's name by its id, so Connect all's preview heads each
+    /// change with the tool it belongs to.
+    private var toolNames: [String: String] {
+        Dictionary(model.harnesses.harnesses.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var batchPreviewBinding: Binding<Bool> {
+        Binding(
+            get: { model.harnessBatchPreview != nil },
+            set: { if !$0 { model.cancelHarnessBatchPreview() } })
     }
 
     /// Dismissing either modal (Escape, or its cancel) is the same as
@@ -308,6 +336,90 @@ private struct HarnessPreviewSheet: View {
                             .glassType(GlassTokens.TypeScale.mono)
                             .foregroundStyle(GlassColor.textSecondary)
                             .textSelection(.enabled)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Connect all's changes, every tool's at once, before any is made.
+///
+/// The same rule as `HarnessPreviewSheet`: Apply appears only while at least
+/// one plan is committable, and commits only the plans the daemon minted ids
+/// for. A tool with nothing to change says why, in the shared table's words.
+private struct HarnessBatchPreviewSheet: View {
+    @EnvironmentObject private var model: AppModel
+    let plans: [HarnessPlan]
+    let names: [String: String]
+    let copy: PrivateInferenceCopy
+
+    var body: some View {
+        GlassModal(
+            title: copy.harnessPreviewAllTitle, width: .narrow, actions: actions, busy: model.harnessBusy,
+            onCancel: { model.cancelHarnessBatchPreview() }
+        ) {
+            GlassModalBody { details }
+        }
+    }
+
+    private var actions: [GlassModalAction] {
+        var actions: [GlassModalAction] = [
+            .cancel(copy.harnessPreviewCancel) { model.cancelHarnessBatchPreview() },
+        ]
+        if plans.contains(where: { HarnessSurface.canCommit($0, calls: model.harnessCalls) }) {
+            actions.append(GlassModalAction(
+                copy.harnessPreviewConfirm, isDefault: true, isEnabled: !model.harnessBusy
+            ) { model.confirmHarnessBatchPreview() })
+        }
+        return actions
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s8) {
+            ForEach(Array(plans.enumerated()), id: \.offset) { _, plan in
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
+                    // IronWire's own name for the tool, verbatim.
+                    Text(verbatim: names[plan.id] ?? plan.id)
+                        .glassType(GlassTokens.TypeScale.bodyStrong)
+                        .foregroundStyle(GlassColor.textPrimary)
+                    if let path = plan.path {
+                        Text(path)
+                            .glassType(GlassTokens.TypeScale.mono)
+                            .foregroundStyle(GlassColor.textSecondary)
+                            .textSelection(.enabled)
+                    }
+                    if let sentence = HarnessSurface.outcomeSentence(plan, calls: model.harnessCalls) {
+                        Text(sentence)
+                            .glassType(GlassTokens.TypeScale.body)
+                            .foregroundStyle(GlassColor.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    ForEach(Array(plan.changes.enumerated()), id: \.offset) { _, change in
+                        Text(change)
+                            .glassType(GlassTokens.TypeScale.mono)
+                            .foregroundStyle(GlassColor.textPrimary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    // Reported, never offered, as in one tool's preview.
+                    if !plan.occupied.isEmpty {
+                        Text(HarnessSurface.occupiedSentence(copy: copy))
+                            .glassType(GlassTokens.TypeScale.body)
+                            .foregroundStyle(GlassColor.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        ForEach(Array(plan.occupied.enumerated()), id: \.offset) { _, slot in
+                            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                                Text(slot.slot)
+                                    .glassType(GlassTokens.TypeScale.mono)
+                                    .foregroundStyle(GlassColor.textPrimary)
+                                Text(slot.current)
+                                    .glassType(GlassTokens.TypeScale.mono)
+                                    .foregroundStyle(GlassColor.textSecondary)
+                                    .textSelection(.enabled)
+                            }
+                        }
                     }
                 }
             }

@@ -77,8 +77,9 @@ enum UsesScreenLayout {
             || state.pastSelections.values.contains { !$0.isEmpty }
     }
 
-    /// The Sharing radios' selection: none until the person picks one
-    /// (owner, 2026-10-27), then their pick.
+    /// The Sharing radios' selection: Automatic as a first run starts
+    /// (owner, 2026-12-21, `OnboardingNavigation.defaultSharing`), then the
+    /// person's pick; none only where a state was made without one.
     static func sharingSelection(_ state: FirstRunState) -> SharingPath? {
         state.sharingChosen ? state.sharing : nil
     }

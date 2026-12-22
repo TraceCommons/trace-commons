@@ -98,11 +98,14 @@ struct SentTracesTrainingLine: View {
     @ObservedObject var model: SentTracesTrainingModel
     /// Home's History, whose every re-read re-reads the count.
     let history: [DaemonData.HistoryRow]?
+    /// Whether Home lets the line be drawn: only while nothing else needs
+    /// the person (`HomeNeedsYou`). The count is read either way.
+    var shown = true
 
     var body: some View {
         // Always present, so `.task` runs even while nothing is drawn.
         VStack(alignment: .leading, spacing: 0) {
-            if let copy = model.copy, let count = model.state.count {
+            if shown, let copy = model.copy, let count = model.state.count {
                 GlassCard(quiet: true) {
                     HStack(alignment: .firstTextBaseline, spacing: GlassTokens.Space.s3) {
                         Text(copy.line(count: count))

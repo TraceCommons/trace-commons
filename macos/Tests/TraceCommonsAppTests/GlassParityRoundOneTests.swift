@@ -235,7 +235,7 @@ final class GlassParityRoundOneTests: XCTestCase {
         }
         XCTAssertEqual(
             try TracesParityTests.text("Views/HarnessListView.swift").components(separatedBy: "busy: model.harnessBusy").count - 1,
-            2, "the preview and the exposure question both wait on the write")
+            3, "the preview, Connect all's preview and the exposure question all wait on the write")
     }
 
     /// The Runtime tile reads the core's `runtime_word`; no Swift switch

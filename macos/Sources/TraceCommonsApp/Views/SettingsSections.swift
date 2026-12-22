@@ -7,7 +7,7 @@ import TCShellCore
 /// what is shared, then Private AI, then the app's own preferences, then the
 /// advanced sections. It began as #1146's twelve (spec, "Settings
 /// navigation"; R11 of #1173). The body draws every case in this order; the
-/// list names the listed ones, with a hairline between groups (D17). Each
+/// list names one row per group (owner, 2026-12-21: shrink Settings). Each
 /// names the section `GlassSettingsContent` draws for it.
 enum SettingsSection: String, CaseIterable, Identifiable {
     // Account (D1, D2, D5).
@@ -63,8 +63,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The group a section belongs to; the list draws a hairline where the
-    /// group changes (D17: no group headings).
+    /// The group a section belongs to. The list names each group once, by
+    /// its first section (owner, 2026-12-21: shrink Settings), and the body
+    /// still heads every section with its own rule.
     enum Group: Equatable {
         case account, capture, sharing, privateAI, app, advanced
     }
@@ -80,24 +81,37 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Whether the list names this section. Notifications is drawn in the
-    /// body under Startup's name, as #1146 draws it under "Startup &
-    /// notifications", and Watched folders under Watching's (D12); a request
-    /// for either still scrolls to it.
-    var isListed: Bool { self != .notifications && self != .watchedFolders }
-
-    /// Whether the list draws a hairline above this row: the first row of
-    /// every group but the first (D17).
-    static func startsGroup(_ section: SettingsSection, in rows: [SettingsSection]) -> Bool {
-        guard let index = rows.firstIndex(of: section), index > 0 else { return false }
-        return rows[index - 1].group != section.group
+    /// Whether the list names this section: only the first section of each
+    /// group, so the list is six rows rather than seventeen (owner,
+    /// 2026-12-21). The rest are reached by scrolling the body, where each
+    /// keeps its own rule.
+    var isListed: Bool {
+        Self.allCases.first { $0.group == group } == self
     }
 
-    /// The sections the list names, in its order.
+    /// The sections the list names, in its order: one per group.
     static let listed: [SettingsSection] = allCases.filter(\.isListed)
 
+    /// The name the list gives this section's row: its group's name from
+    /// the core's table. Nil for a section that is not a group's first,
+    /// and while the table has not loaded; the list then draws a disabled
+    /// placeholder (`ListRow`).
+    func listName(_ nav: MonitorSettingsNavCopy?) -> String? {
+        guard isListed else { return nil }
+        if self == .general { return SettingsWords.general }
+        guard let nav else { return nil }
+        switch group {
+        case .account: return nav.account
+        case .capture: return nav.watching
+        case .sharing: return nav.sharing
+        case .privateAI: return nav.privateAI
+        case .app: return SettingsWords.general
+        case .advanced: return nav.advanced
+        }
+    }
+
     /// The name #1146 lists this section by, from the core's table: the
-    /// list's row and the rule that opens the section in the body. Nil for
+    /// rule that opens the section in the body. Nil for
     /// a section drawn under the one before it, and while the table has not
     /// loaded; the list then draws a disabled placeholder (`ListRow`)
     /// rather than inventing a name or hiding the section.
@@ -136,9 +150,9 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The row the list draws for this section.
+    /// The row the list draws for this section: its group's name.
     func listRow(_ nav: MonitorSettingsNavCopy?) -> ListRow {
-        ListRow.row(title: navName(nav))
+        ListRow.row(title: listName(nav))
     }
 
     /// What the list draws for a section: its title, or, while the copy

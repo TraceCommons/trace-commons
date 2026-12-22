@@ -205,6 +205,53 @@ private struct HomeOverview: View {
 
     private var words: MonitorHomeHistoryCopy? { MonitorWords.table?.homeHistory }
 
+    /// What waits on this Mac, not yet contributed (`notContributed`).
+    private var uncontributed: HomeUncontributed {
+        // A failed status read draws no dollar line rather than an old one.
+        let settlement = SummaryFacts.fresh(store.status, unless: store.failures["status"])?.settlementEstimate
+        return HomeUncontributed(traces.tree.allSessions, settlement: settlement)
+    }
+
+    /// Home's one needs-you item (owner request 2026-12-21): of everything
+    /// Home could ask the person for, only the first in `HomeNeedsYou`'s
+    /// order is drawn, each in its own place; the rest wait their turn.
+    private var needsYou: HomeNeedsYou? {
+        var present: Set<HomeNeedsYou> = []
+        if HomeFormat.cardHeading(words?.accountNoData) != nil,
+           HomeFormat.cardHeading(model.managedText("sign_in_near_ai")) != nil,
+           HomeFormat.accountNeedsSignIn(
+               credit: freshCredit, balanceState: model.balanceStatus.state,
+               renewalFailure: model.accountRenewalFailure, signInFailed: model.nearAiSignInFailed) {
+            present.insert(.accountSignIn)
+        }
+        if words != nil,
+           NoCreditNotice.showsOnHome(loggedIn: model.status.loggedIn, scopes: model.status.consentScopes) {
+            present.insert(.creditUseOff)
+        }
+        if !showsTracesWalkthrough, uncontributed.count > 0, HomeFormat.cardHeading(words?.uncontributed) != nil {
+            present.insert(.notContributed)
+        }
+        if words != nil, model.privateInferenceCopy != nil, case .running = model.startup,
+           !AppModel.reviewPrivateAISignedIn, let snapshot = model.managedSnapshot, !snapshot.nearAiSignedIn {
+            present.insert(.privateAISignIn)
+        }
+        return HomeNeedsYou.pick(present)
+    }
+
+    /// One line over Home (owner request 2026-12-21): the traces shared and
+    /// whether their credit is still being scored. Nothing before the
+    /// rollup answers, after a failed read, or with nothing shared.
+    @ViewBuilder
+    private var summary: some View {
+        if let line = words?.summary(
+            shared: freshRollup?.allTime?.contributed, pending: (freshRollup?.creditPending ?? 0) > 0) {
+            Text(line)
+                .glassType(GlassTokens.TypeScale.body)
+                .foregroundStyle(GlassColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// The glance, unless its last read failed: a stale day is not drawn
     /// as today's.
     private var freshGlance: DaemonData.InsightsGlance? {
@@ -240,7 +287,9 @@ private struct HomeOverview: View {
                 // The core's health, the undos, the offers and the
                 // first-contribution note are the Traces tab's popover
                 // notices (owner, 2026-10-19, `MonitorNotices`), not Home's.
-                // No Watching card (owner, 2026-10-12): the tiles lead.
+                // No Watching card (owner, 2026-10-12): the tiles lead,
+                // under one summary line (owner request 2026-12-21).
+                summary
                 // Over the cards below, so the Balance tile's coins fall
                 // over them too.
                 stats
@@ -280,7 +329,10 @@ private struct HomeOverview: View {
                 // Sent traces without Train coding models, and Review, under
                 // the Insights card while there are any. Not closed with the
                 // card: it is the way back to a choice, not a promotion.
-                SentTracesTrainingLine(model: model.sentTracesTraining, history: store.history)
+                // Drawn only while nothing else needs the person: it is the
+                // last thing Home asks for (`HomeNeedsYou`).
+                SentTracesTrainingLine(
+                    model: model.sentTracesTraining, history: store.history, shown: needsYou == nil)
                 if missionsEnabled, store.missions != nil, let catalogue = words?.missionCatalogue {
                     hostedCard(
                         systemImage: Self.catalogueIcon, title: catalogue,
@@ -363,8 +415,8 @@ private struct HomeOverview: View {
     /// opens Private AI.
     private var stats: some View {
         // A failed status read draws no dollar line rather than an old one.
-        let settlement = SummaryFacts.fresh(store.status, unless: store.failures["status"])?.settlementEstimate
-        let uncontributed = HomeUncontributed(traces.tree.allSessions, settlement: settlement)
+        let uncontributed = self.uncontributed
+        let showsUncontributed = needsYou == .notContributed
         // Three groups, each under its title: Private AI first (owner,
         // 2026-11-02: back at the top, where it was before 2026-10-28), then
         // Traces (the tiles and what is not contributed across both columns),
@@ -390,12 +442,12 @@ private struct HomeOverview: View {
                                          loading: store.isLoading("history_rollup"), action: openHistory)
                             // With nothing to say beyond its count, it is a
                             // third tile on this line (Ron, 2026-11-05).
-                            if uncontributed.count > 0, uncontributed.detail(words) == nil,
+                            if showsUncontributed, uncontributed.detail(words) == nil,
                                let title = HomeFormat.cardHeading(words?.uncontributed) {
                                 notContributed(uncontributed, title: title)
                             }
                         }
-                        if uncontributed.count > 0, uncontributed.detail(words) != nil,
+                        if showsUncontributed, uncontributed.detail(words) != nil,
                            let title = HomeFormat.cardHeading(words?.uncontributed) {
                             GridRow {
                                 notContributed(uncontributed, title: title)
@@ -455,7 +507,7 @@ private struct HomeOverview: View {
     /// use is on.
     @ViewBuilder
     private var noCredit: some View {
-        if let words, NoCreditNotice.showsOnHome(loggedIn: model.status.loggedIn, scopes: model.status.consentScopes) {
+        if let words, needsYou == .creditUseOff {
             NoCreditNotice(line: words.noCreditBody, action: words.noCreditOpenSettings, perform: openSettings)
         }
     }
@@ -468,11 +520,9 @@ private struct HomeOverview: View {
     /// does. The Account cards carry no sign-in words of their own. Nil, and
     /// nothing drawn, otherwise.
     private var accountSignIn: AnyView? {
-        guard let noData = HomeFormat.cardHeading(words?.accountNoData),
-              let signIn = HomeFormat.cardHeading(model.managedText("sign_in_near_ai")),
-              HomeFormat.accountNeedsSignIn(
-                  credit: freshCredit, balanceState: model.balanceStatus.state,
-                  renewalFailure: model.accountRenewalFailure, signInFailed: model.nearAiSignInFailed)
+        guard needsYou == .accountSignIn,
+              let noData = HomeFormat.cardHeading(words?.accountNoData),
+              let signIn = HomeFormat.cardHeading(model.managedText("sign_in_near_ai"))
         else { return nil }
         let route = HomeFormat.accountSignInRoute(credit: freshCredit)
         return AnyView(HomeAccountSignIn(
@@ -501,10 +551,13 @@ private struct HomeOverview: View {
     @ViewBuilder
     private var privateAI: some View {
         let review = AppModel.reviewPrivateAISignedIn
+        let signedIn = review || model.managedSnapshot?.nearAiSignedIn == true
+        // Signed out, the section is the sign-in card, drawn only while it
+        // is Home's one needs-you item (`HomeNeedsYou`).
         if let words, model.privateInferenceCopy != nil, case .running = model.startup,
-           review || model.managedSnapshot != nil {
+           review || model.managedSnapshot != nil, signedIn || needsYou == .privateAISignIn {
             HomeSection(words.sectionPrivateAI) {
-                if review || model.managedSnapshot?.nearAiSignedIn == true {
+                if signedIn {
                     let totals = review ? (reviewTotals ?? (nil, nil)) : HomePrivateAI.totals(inference)
                     HomePrivateAIRow(
                         figures: [
@@ -806,6 +859,25 @@ enum HomePrivateAI {
             total = sum.partialValue
         }
         return Int(exactly: total)
+    }
+}
+
+/// Home's one "needs you" item (owner request 2026-12-21: one at a time,
+/// in place of several cards asking at once). In the order Home asks:
+/// what keeps the account's figures from being read, then what keeps
+/// traces from earning, then traces waiting to be shared, then the
+/// optional Private AI sign-in. Sent traces without Train coding models is
+/// asked only when none of these is.
+enum HomeNeedsYou: CaseIterable, Equatable, Hashable {
+    case accountSignIn
+    case creditUseOff
+    case notContributed
+    case privateAISignIn
+
+    /// The first present item in that order, or nil when nothing needs the
+    /// person.
+    static func pick(_ present: Set<HomeNeedsYou>) -> HomeNeedsYou? {
+        allCases.first(where: present.contains)
     }
 }
 

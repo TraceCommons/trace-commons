@@ -1294,6 +1294,13 @@ pub struct MonitorSettingsNavCopy {
     /// `changes_heading`. Approved 2026-10-08 (button rule).
     pub log: &'static str,
     pub compute: &'static str,
+    /// macOS's list row for the sharing group (projects, data uses, the
+    /// public profile and the change log), one row since the owner asked to
+    /// shrink Settings (2026-12-21).
+    pub sharing: &'static str,
+    /// macOS's list row for the advanced group (the redaction witness and
+    /// Compute). Owner request 2026-12-21.
+    pub advanced: &'static str,
 }
 
 /// Ron's #1146 words for the monitor's toolbar, the Traces graph's focus
@@ -1477,6 +1484,16 @@ pub struct MonitorHomeHistoryCopy {
     /// its one click to Settings.
     pub no_credit_body: &'static str,
     pub no_credit_open_settings: &'static str,
+    /// Home's summary line, over everything else on Home (owner request
+    /// 2026-12-21: "12 traces shared, credits pending"). `{count}` is the
+    /// traces shared, all time; the pending forms while credit waits to
+    /// settle. They say "still being scored", the table's own words for it,
+    /// because a bare "pending" is ruled out here (D6). Approved by the
+    /// owner 2026-12-21.
+    pub summary_shared: &'static str,
+    pub summary_shared_one: &'static str,
+    pub summary_shared_pending: &'static str,
+    pub summary_shared_pending_one: &'static str,
     /// Home's Credit earned tile: the account's whole total under this
     /// Mac's figure, `{amount}` the commons' lifetime points (product
     /// owner, 2026-10-29: show the account-wide total, and leave the change
@@ -1851,6 +1868,10 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             traces_hero_step_use_detail: "Spend your credit on Claude Code, Codex or OpenCode sessions through Private AI.",
             no_credit_body: crate::consent_copy::NO_CREDIT_REMINDER,
             no_credit_open_settings: "Open Settings",
+            summary_shared: "{count} traces shared",
+            summary_shared_one: "1 trace shared",
+            summary_shared_pending: "{count} traces shared, credit still being scored",
+            summary_shared_pending_one: "1 trace shared, credit still being scored",
             credit_account_total: "{amount} across your account",
             insights_today: "{total} tokens today",
             insights_teaser: "See where your agents spend their tokens.",
@@ -1910,6 +1931,8 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             projects: "Projects",
             log: "Change log",
             compute: "Compute",
+            sharing: "Sharing",
+            advanced: "Advanced",
         },
         edge_rail: MonitorEdgeRailCopy {
             setting_toggle: "Show the edge rail",
@@ -2374,8 +2397,11 @@ mod tests {
         let nav = &screens.settings_nav;
         let names: Vec<String> = words_of(nav).into_iter().map(|(_, word)| word).collect();
         // #1146's twelve, plus macOS's Account and Payouts (2026-11-04)
-        // and its General.
-        assert_eq!(names.len(), 15, "#1146's twelve and three more: {names:?}");
+        // and its General, and its Sharing and Advanced group rows
+        // (2026-12-21).
+        assert_eq!(names.len(), 17, "#1146's twelve and five more: {names:?}");
+        assert_eq!(nav.sharing, "Sharing");
+        assert_eq!(nav.advanced, "Advanced");
         assert_eq!(nav.general, "General");
         assert_eq!(nav.connection, "Connection");
         assert_eq!(nav.account, "Account");
