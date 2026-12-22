@@ -637,10 +637,92 @@ final class AppModel: ObservableObject {
     /// first: the preview is the only route to a commit.
     @Published private(set) var harnessPreview: HarnessPlan?
 
+    /// Connect all's worked-out changes, one per tool, waiting to be shown
+    /// together (owner request 2026-12-21). The same rule as
+    /// `harnessPreview`: nothing is written without these having been shown,
+    /// and each commit names only a plan the daemon minted.
+    @Published private(set) var harnessBatchPreview: [HarnessPlan]?
+
     /// One tool and one action, held while the exposure question is put.
+    /// Connect all holds every tool it would connect in `batch`.
     struct HarnessRequest: Equatable {
         let id: String
         let action: HarnessAction
+        var batch: [String]? = nil
+    }
+
+    /// The tools Connect all would connect: every row whose one action is
+    /// Connect, in the list's order.
+    static func connectAllIDs(_ rows: [HarnessRow], calls: HarnessCalls) -> [String] {
+        rows.filter { HarnessSurface.action($0, calls: calls) == .connect }.map(\.id)
+    }
+
+    /// Whether Connect all is offered: two or more tools to connect. With
+    /// one, its row's own Connect is the same action.
+    static func offersConnectAll(_ ids: [String]) -> Bool { ids.count >= 2 }
+
+    /// The contributor pressed Connect all. As one row's Connect: the
+    /// exposure question first while nothing here answers model calls, then
+    /// every tool's change worked out and shown at once. Writes nothing.
+    func beginHarnessConnectAll(ids: [String]) {
+        guard let first = ids.first, !harnessBusy, harnessPreview == nil, harnessBatchPreview == nil,
+            harnessExposureRequest == nil
+        else { return }
+        if HarnessSurface.connectNeedsExposure(listenerOn: daemonSettings?.privateInferenceOn ?? false) {
+            harnessExposureRequest = HarnessRequest(id: first, action: .connect, batch: ids)
+            return
+        }
+        planHarnessBatch(ids: ids)
+    }
+
+    /// Works every tool's change out and shows them together. Writes
+    /// nothing. A tool whose plan cannot be worked out is left out of the
+    /// preview rather than failing the rest; with none, it is the same
+    /// failure one row's Connect reports.
+    private func planHarnessBatch(ids: [String]) {
+        guard let client else {
+            reportHarnessFailure()
+            return
+        }
+        harnessBusy = true
+        Task.detached(priority: .userInitiated) {
+            let plans = ids.compactMap { id in try? client.harnessPlan(id: id, action: .connect) }
+            await MainActor.run {
+                self.harnessBusy = false
+                if plans.isEmpty {
+                    self.reportHarnessFailure()
+                } else {
+                    self.harnessBatchPreview = plans
+                }
+            }
+        }
+    }
+
+    /// The contributor said no to Connect all's changes. Every file keeps
+    /// every value it has; the plans expire on the far side.
+    func cancelHarnessBatchPreview() {
+        guard !harnessBusy else { return }
+        harnessBatchPreview = nil
+    }
+
+    /// The contributor said yes to Connect all's changes. Each committable
+    /// plan is committed by the id the daemon minted, one after another; a
+    /// plan that fails is reported and not retried, and the rest still go.
+    func confirmHarnessBatchPreview() {
+        guard let plans = harnessBatchPreview, let client, !harnessBusy else { return }
+        let planIDs = plans.filter { HarnessSurface.canCommit($0, calls: harnessCalls) }.compactMap(\.planID)
+        guard !planIDs.isEmpty else { return }
+        harnessBusy = true
+        Task.detached(priority: .userInitiated) {
+            let failed = planIDs.map { planID in Result { try client.harnessCommit(planID: planID) } }
+                .contains { if case .failure = $0 { true } else { false } }
+            await MainActor.run {
+                self.harnessBusy = false
+                self.harnessBatchPreview = nil
+                if failed { self.reportHarnessFailure() }
+                self.refreshHarnesses()
+            }
+        }
     }
 
     /// The connect that is waiting on the exposure question, if any.
@@ -662,7 +744,8 @@ final class AppModel: ObservableObject {
     /// on this machine, and that does not follow from connecting one tool.
     /// A disconnect never asks -- it only ever removes something.
     func beginHarnessAction(id: String, action: HarnessAction) {
-        guard !harnessBusy, harnessPreview == nil, harnessExposureRequest == nil else { return }
+        guard !harnessBusy, harnessPreview == nil, harnessBatchPreview == nil, harnessExposureRequest == nil
+        else { return }
         if action == .connect,
             HarnessSurface.connectNeedsExposure(
                 listenerOn: daemonSettings?.privateInferenceOn ?? false)
@@ -694,17 +777,28 @@ final class AppModel: ObservableObject {
         // or Escape meanwhile cannot abandon it (#1280 review).
         harnessBusy = true
         Task.detached(priority: .userInitiated) {
-            let outcome = Result { () -> (DaemonSettingsView, HarnessPlan?) in
+            let outcome = Result { () -> (DaemonSettingsView, [HarnessPlan]) in
                 let settings = try client.setPrivateInference(true)
-                return (settings, try client.harnessPlan(id: request.id, action: request.action))
+                // Connect all: every tool's plan, leaving out one that
+                // cannot be worked out rather than failing the rest.
+                if let batch = request.batch {
+                    let plans = batch.compactMap { id in try? client.harnessPlan(id: id, action: request.action) }
+                    return (settings, plans)
+                }
+                let plan = try client.harnessPlan(id: request.id, action: request.action)
+                return (settings, plan.map { [$0] } ?? [])
             }
             await MainActor.run {
                 self.harnessBusy = false
                 self.harnessExposureRequest = nil
                 switch outcome {
-                case .success(let (settings, plan)):
+                case .success(let (settings, plans)):
                     self.publishIfChanged(\.daemonSettings, settings)
-                    self.harnessPreview = plan
+                    if request.batch != nil {
+                        if plans.isEmpty { self.reportHarnessFailure() } else { self.harnessBatchPreview = plans }
+                    } else {
+                        self.harnessPreview = plans.first
+                    }
                 case .failure:
                     self.reportHarnessFailure()
                 }

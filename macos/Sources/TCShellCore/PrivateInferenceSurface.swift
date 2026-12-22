@@ -67,6 +67,11 @@ public struct PrivateInferenceCopy: Decodable, Equatable, Sendable {
     /// The only per-harness state that means a call was answered.
     public let harnessAnswering: String
     public let harnessConnect: String
+    /// Connects every tool that can still be connected, after one preview
+    /// of every change (owner request 2026-12-21).
+    public let harnessConnectAll: String
+    /// The heading over that one preview.
+    public let harnessPreviewAllTitle: String
     public let harnessDisconnect: String
     public let harnessPreviewTitle: String
     public let harnessPreviewConfirm: String
@@ -359,6 +364,8 @@ public struct PrivateInferenceCopy: Decodable, Equatable, Sendable {
         case harnessConnectedNothingSeen = "harness_connected_nothing_seen"
         case harnessAnswering = "harness_answering"
         case harnessConnect = "harness_connect"
+        case harnessConnectAll = "harness_connect_all"
+        case harnessPreviewAllTitle = "harness_preview_all_title"
         case harnessDisconnect = "harness_disconnect"
         case harnessPreviewTitle = "harness_preview_title"
         case harnessPreviewConfirm = "harness_preview_confirm"

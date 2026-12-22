@@ -603,6 +603,10 @@ pub struct PrivateInferenceCopy {
     pub harness_connected_nothing_seen: &'static str,
     pub harness_answering: &'static str,
     pub harness_connect: &'static str,
+    /// [`HARNESS_CONNECT_ALL`].
+    pub harness_connect_all: &'static str,
+    /// [`HARNESS_PREVIEW_ALL_TITLE`].
+    pub harness_preview_all_title: &'static str,
     pub harness_disconnect: &'static str,
     pub harness_preview_title: &'static str,
     pub harness_preview_confirm: &'static str,
@@ -952,6 +956,16 @@ pub const HARNESS_CONNECT: &str = "Connect";
 /// being changed is the tool's, and the listener is left exactly as it was
 /// for every other tool.
 pub const HARNESS_DISCONNECT: &str = "Disconnect";
+
+/// The action that connects every tool found on this computer that can
+/// still be connected, in one go. Each tool's change is still shown before
+/// anything is written, in one preview (owner request 2026-12-21, which
+/// named the words).
+pub const HARNESS_CONNECT_ALL: &str = "Connect all detected tools";
+
+/// The heading over the preview Connect all shows: every tool's change at
+/// once, before any is written. DRAFT, mirrors [`HARNESS_PREVIEW_TITLE`].
+pub const HARNESS_PREVIEW_ALL_TITLE: &str = "Change these tools' settings?";
 
 /// The heading over the preview shown before anything is written.
 ///
@@ -2606,6 +2620,8 @@ pub fn private_inference_copy() -> PrivateInferenceCopy {
         harness_connected_nothing_seen: HARNESS_CONNECTED_NOTHING_SEEN,
         harness_answering: HARNESS_ANSWERING,
         harness_connect: HARNESS_CONNECT,
+        harness_connect_all: HARNESS_CONNECT_ALL,
+        harness_preview_all_title: HARNESS_PREVIEW_ALL_TITLE,
         harness_disconnect: HARNESS_DISCONNECT,
         harness_preview_title: HARNESS_PREVIEW_TITLE,
         harness_preview_confirm: HARNESS_PREVIEW_CONFIRM,
@@ -5225,10 +5241,11 @@ mod tests {
         // 187 plus `sign_in_tooltip` and `harnesses_precedence_tooltip`
         // (Settings copy pass 2, P3 and P177, 2026-11-04), less
         // `quit_also_stops` (the quit prompt is one core sentence since
-        // 2026-11-12, `quit_copy`).
+        // 2026-11-12, `quit_copy`), plus `harness_connect_all` and
+        // `harness_preview_all_title` (Connect all, 2026-12-21).
         assert_eq!(
             fields.len(),
-            188,
+            190,
             "the payload's field count changed -- update the shells' decoders \
              and the tests that pin the set"
         );

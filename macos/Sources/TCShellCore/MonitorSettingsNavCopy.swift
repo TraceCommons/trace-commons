@@ -27,6 +27,13 @@ public struct MonitorSettingsNavCopy: MonitorWordTable {
     public let projects: String
     public let log: String
     public let compute: String
+    /// The list's one row for the sharing group: Projects, Data uses, the
+    /// public profile and the change log (owner, 2026-12-21: shrink
+    /// Settings).
+    public let sharing: String
+    /// The list's one row for the advanced group: the redaction witness
+    /// and Compute (owner, 2026-12-21).
+    public let advanced: String
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case connection
@@ -44,6 +51,8 @@ public struct MonitorSettingsNavCopy: MonitorWordTable {
         case projects
         case log
         case compute
+        case sharing
+        case advanced
     }
 
     public static var consumedFields: [String] { CodingKeys.allCases.map(\.rawValue) }

@@ -27,32 +27,30 @@ final class SettingsSectionsTests: XCTestCase {
         }, groups, "a group is split")
     }
 
-    /// The list names seventeen rows in the core's words, with a hairline
-    /// before the first row of every group but the first (D17: no group
-    /// headings). Watched folders sits under Watching (D12) and Notifications
-    /// under "Startup & notifications"; Updates has its own row (D19).
-    func test_theListIsGroupedInTheCoresWords() throws {
-        XCTAssertEqual(SettingsSection.listed, [
-            .account, .payouts, .referrals, .watching, .tools, .insights, .projects, .consent, .publicProfile,
-            .changes, .privateAI, .savedAccounts, .general, .startup, .updates, .witness, .compute,
-        ])
+    /// The list names six rows, one per group, in the core's words (owner,
+    /// 2026-12-21: shrink Settings). Each row scrolls to its group's first
+    /// section; the body still heads every section with its own rule, so
+    /// Payouts, Referrals, Tools, Data uses and the rest keep their names
+    /// there.
+    func test_theListNamesOneRowPerGroupInTheCoresWords() throws {
+        XCTAssertEqual(SettingsSection.listed, [.account, .watching, .projects, .privateAI, .general, .witness])
+        XCTAssertEqual(SettingsSection.listed.map(\.group), [.account, .capture, .sharing, .privateAI, .app, .advanced])
         let nav = try XCTUnwrap(MonitorWords.table?.settingsNav)
         XCTAssertEqual(SettingsSection.listed.map { $0.listRow(nav).text }, [
+            "Account", "Watching", "Sharing", "Private AI", "General", "Advanced",
+        ])
+        // A section that is not its group's first has no row of its own.
+        for section in SettingsSection.allCases where !SettingsSection.listed.contains(section) {
+            XCTAssertNil(section.listName(nav), "\(section)")
+        }
+        // The body's rules keep each section's own name.
+        XCTAssertEqual(SettingsSection.allCases.compactMap { $0.navName(nav) }, [
             "Account", "Payouts", "Referrals", "Watching", "Tools", "Insights", "Projects", "Data uses",
             "Public profile", "Change log", "Private AI", "Saved accounts", "General", "Startup & notifications", "Updates",
             "Redaction witness", "Compute",
         ])
         XCTAssertNil(SettingsSection.notifications.navName(nav))
         XCTAssertNil(SettingsSection.watchedFolders.navName(nav))
-        let rows = SettingsSection.listed
-        XCTAssertEqual(rows.filter { SettingsSection.startsGroup($0, in: rows) },
-                       [.watching, .projects, .privateAI, .general, .witness])
-        // Payouts is listed only while something in it applies (D2); the
-        // hairlines follow the rows actually drawn.
-        let withoutPayouts = SettingsModal.rows(payoutsShown: false)
-        XCTAssertFalse(withoutPayouts.contains(.payouts))
-        XCTAssertEqual(SettingsModal.rows(payoutsShown: true), rows)
-        XCTAssertFalse(SettingsSection.startsGroup(.referrals, in: withoutPayouts))
     }
 
     /// Before first run only the sections that write nothing first run asks

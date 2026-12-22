@@ -113,17 +113,15 @@ final class SettingsModalTests: XCTestCase {
     /// height of sections not yet drawn, and Public profile landed in
     /// Projects).
     func test_everyListRowJumpsToItsOwnSectionInOrder() throws {
-        for shown in [false, true] {
-            let rows = SettingsModal.rows(payoutsShown: shown)
-            var last = -1
-            for row in rows {
-                let at = try XCTUnwrap(SettingsModal.sections.firstIndex(of: row), "\(row) has no section")
-                XCTAssertGreaterThan(at, last, "\(row) is out of order")
-                last = at
-            }
-            XCTAssertEqual(Set(rows).count, rows.count)
+        let rows = SettingsModal.rows
+        var last = -1
+        for row in rows {
+            let at = try XCTUnwrap(SettingsModal.sections.firstIndex(of: row), "\(row) has no section")
+            XCTAssertGreaterThan(at, last, "\(row) is out of order")
+            last = at
         }
-        XCTAssertEqual(SettingsModal.rows(payoutsShown: true), SettingsSection.listed)
+        XCTAssertEqual(Set(rows).count, rows.count)
+        XCTAssertEqual(rows, SettingsSection.listed)
         let modal = try Self.text("Views/Monitor/SettingsModal.swift")
         let body = try XCTUnwrap(modal.components(separatedBy: "ForEach(Self.sections)").first?
             .components(separatedBy: "rule(.vertical)").last)
@@ -148,10 +146,10 @@ final class SettingsModalTests: XCTestCase {
         XCTAssertFalse(modal.contains("frame(height: 1)"), "a 1pt hairline is left")
         XCTAssertTrue(modal.contains(".buttonStyle(GlassSectionNavRowStyle())"))
         XCTAssertFalse(modal.contains("GlassMenuRowStyle"), "the list still uses the blue menu selection")
-        // The rows drawn now (Payouts only while it applies, D2), with a
-        // hairline in the list's own ink between groups (D17).
-        XCTAssertTrue(modal.contains("let rows = Self.rows(payoutsShown: payoutsShown)\n                        ForEach(rows) { item in"))
-        XCTAssertTrue(modal.contains("if SettingsSection.startsGroup(item, in: rows) {\n                                GlassHairline(GlassColor.ink(Self.navRuleInk))"))
+        // One row per group (owner, 2026-12-21), so no hairlines between
+        // rows.
+        XCTAssertTrue(modal.contains("ForEach(Self.rows) { item in"))
+        XCTAssertFalse(modal.contains("startsGroup"))
         XCTAssertTrue(modal.contains("item.listRow(words?.settingsNav)"))
         XCTAssertTrue(modal.contains("GlassSectionRule(name)"), "no section rule opens a section")
         XCTAssertEqual(SettingsModal.navRuleInk, 0.1)

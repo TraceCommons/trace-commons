@@ -1294,6 +1294,13 @@ pub struct MonitorSettingsNavCopy {
     /// `changes_heading`. Approved 2026-10-08 (button rule).
     pub log: &'static str,
     pub compute: &'static str,
+    /// macOS's list row for the sharing group (projects, data uses, the
+    /// public profile and the change log), one row since the owner asked to
+    /// shrink Settings (2026-12-21).
+    pub sharing: &'static str,
+    /// macOS's list row for the advanced group (the redaction witness and
+    /// Compute). Owner request 2026-12-21.
+    pub advanced: &'static str,
 }
 
 /// Ron's #1146 words for the monitor's toolbar, the Traces graph's focus
@@ -1910,6 +1917,8 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             projects: "Projects",
             log: "Change log",
             compute: "Compute",
+            sharing: "Sharing",
+            advanced: "Advanced",
         },
         edge_rail: MonitorEdgeRailCopy {
             setting_toggle: "Show the edge rail",
@@ -2374,8 +2383,11 @@ mod tests {
         let nav = &screens.settings_nav;
         let names: Vec<String> = words_of(nav).into_iter().map(|(_, word)| word).collect();
         // #1146's twelve, plus macOS's Account and Payouts (2026-11-04)
-        // and its General.
-        assert_eq!(names.len(), 15, "#1146's twelve and three more: {names:?}");
+        // and its General, and its Sharing and Advanced group rows
+        // (2026-12-21).
+        assert_eq!(names.len(), 17, "#1146's twelve and five more: {names:?}");
+        assert_eq!(nav.sharing, "Sharing");
+        assert_eq!(nav.advanced, "Advanced");
         assert_eq!(nav.general, "General");
         assert_eq!(nav.connection, "Connection");
         assert_eq!(nav.account, "Account");

@@ -47,6 +47,7 @@ enum PrivateInferenceCopyFixture {
          "harness_not_connected":"H-NOT-CONNECTED",
          "harness_connected_nothing_seen":"H-NOTHING-SEEN",
          "harness_answering":"H-ANSWERING","harness_connect":"H-CONNECT",
+         "harness_connect_all":"H-CONNECT-ALL","harness_preview_all_title":"H-PREVIEW-ALL",
          "harness_disconnect":"H-DISCONNECT",
          "harness_preview_title":"H-PREVIEW","harness_preview_confirm":"H-CONFIRM",
          "harness_preview_cancel":"H-CANCEL","harness_slot_taken":"H-TAKEN",
