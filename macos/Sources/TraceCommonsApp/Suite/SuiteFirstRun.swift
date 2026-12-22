@@ -158,10 +158,13 @@ enum SuiteFirstRunGate {
         UserDefaults.standard.set(true, forKey: doneKey)
     }
     /// Whether the Gateway's first-run window ends on Ready rather than
-    /// closing: only when its own first run was on screen (`entered`) and
-    /// this Gateway has not shown Ready before.
-    static func showsAfterGatewayFirstRun(entered: Bool, needed: Bool) -> Bool {
-        entered && needed
+    /// closing: only when its own first run was on screen (`entered`), this
+    /// Gateway has not shown Ready before, and Chat is not on this Mac.
+    /// Each app keeps its own `doneKey`, so a person who started in Chat
+    /// and then added the Gateway would otherwise see Ready twice (Ron's
+    /// review of #2423); Ready's offer is Chat, which they already have.
+    static func showsAfterGatewayFirstRun(entered: Bool, needed: Bool, chatInstalled: Bool) -> Bool {
+        entered && needed && !chatInstalled
     }
 
     /// Whether a first run still on Welcome ends at once: someone already
@@ -586,7 +589,11 @@ struct SuiteFirstRunView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            CompanionInstallControl(model: companion)
+            // Once Chat is installed, Start chatting below opens it: one
+            // control for it, not two (Ron's review of #2423).
+            if !companion.isInstalled {
+                CompanionInstallControl(model: companion)
+            }
         }
         .frame(width: SuiteFirstRunLayout.cardWidth, alignment: .leading)
         .firstRunCard(padding: SuiteFirstRunLayout.cardPadding)

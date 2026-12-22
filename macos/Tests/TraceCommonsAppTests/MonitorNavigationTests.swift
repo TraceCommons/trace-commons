@@ -930,7 +930,10 @@ final class MonitorNavigationTests: XCTestCase {
                     guard !requires else { return }
         """), "the hand-off must follow requiresOnboarding turning false, on the always-present container")
         XCTAssertTrue(firstRun.contains("""
-                    if SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: entered, needed: SuiteFirstRunGate.needed) {
+                    if SuiteFirstRunGate.showsAfterGatewayFirstRun(
+                        entered: entered, needed: SuiteFirstRunGate.needed,
+                        chatInstalled: CompanionInstallModel.chat.isInstalled)
+                    {
                         showsSuiteReady = true
                     } else {
                         leave()

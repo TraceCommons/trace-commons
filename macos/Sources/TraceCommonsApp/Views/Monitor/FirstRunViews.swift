@@ -89,9 +89,13 @@ struct FirstRunWindowView: View {
         // the Monitor instead.
         .onChange(of: model.requiresOnboarding, initial: true) { _, requires in
             guard !requires else { return }
-            // A first run finished here ends on the NEAR AI Ready, once per
-            // Mac; an onboarded person opening this window never sees it.
-            if SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: entered, needed: SuiteFirstRunGate.needed) {
+            // A first run finished here ends on the NEAR AI Ready, once,
+            // and not where Chat already is; an onboarded person opening
+            // this window never sees it.
+            if SuiteFirstRunGate.showsAfterGatewayFirstRun(
+                entered: entered, needed: SuiteFirstRunGate.needed,
+                chatInstalled: CompanionInstallModel.chat.isInstalled)
+            {
                 showsSuiteReady = true
             } else {
                 leave()

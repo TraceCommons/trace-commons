@@ -45,10 +45,12 @@ final class SuiteFirstRunTests: XCTestCase {
     }
 
     func testTheGatewayEndsOnReadyOnlyAfterItsOwnFirstRunAndOnce() {
-        XCTAssertTrue(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: true))
+        XCTAssertTrue(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: true, chatInstalled: false))
         // An onboarded person opening the first-run window never sees it.
-        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: false, needed: true))
-        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: false))
+        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: false, needed: true, chatInstalled: false))
+        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: false, chatInstalled: false))
+        // Started in Chat, then added the Gateway: Chat's Ready was enough.
+        XCTAssertFalse(SuiteFirstRunGate.showsAfterGatewayFirstRun(entered: true, needed: true, chatInstalled: true))
     }
 
     func testReadySaysOnlyWhatHoldsOnThisMac() {
