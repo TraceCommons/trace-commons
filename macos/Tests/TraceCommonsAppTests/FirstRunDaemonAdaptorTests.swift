@@ -71,6 +71,17 @@ final class FirstRunDaemonAdaptorTests: XCTestCase {
         XCTAssertTrue(enrolled.finishedFirstRunThisLaunch)
     }
 
+    func test_refusedSetupDoesNotReleaseTheOnboardingWindow() async {
+        let enrolled = model([
+            "status": #"{"result":{"logged_in":true,"tenant_id":"test-refused-setup","setup_scope":"scope","setup_complete":false}}"#,
+            "complete_setup": #"{"result":{"complete":false}}"#,
+        ])
+        let done = await enrolled.markComplete()
+        XCTAssertFalse(done)
+        XCTAssertFalse(enrolled.finishedFirstRunThisLaunch)
+        XCTAssertTrue(enrolled.requiresOnboarding)
+    }
+
     func test_completeWithNoTenantIsNotReportedAsDone() async {
         let noClient = AppModel()
         let done = await noClient.markComplete()

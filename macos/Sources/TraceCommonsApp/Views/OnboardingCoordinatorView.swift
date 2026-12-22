@@ -94,7 +94,7 @@ struct OnboardingCoordinatorView: View {
 }
 
 /// The current step's screen, and what spans the steps.
-private struct FirstRunSteps: View {
+struct FirstRunSteps: View {
     @EnvironmentObject private var model: AppModel
     let copy: FirstRunCopy
     @ObservedObject var runner: FirstRunRunner
@@ -137,7 +137,9 @@ private struct FirstRunSteps: View {
             if completed { onComplete() }
         }
         .onChange(of: model.status.loggedIn, initial: true) { _, _ in recordEnrolment() }
-        .task(id: model.status.loggedIn ? [model.status.tenantID, model.status.accountScope] : []) {
+        // Enrollment can be published before the sign-in call returns. If
+        // its reply is lost, check the account again once the runner is idle.
+        .task(id: model.status.loggedIn && !runner.isCommitting ? [model.status.tenantID, model.status.accountScope] : []) {
             recordEnrolment()
             guard model.status.loggedIn, !runner.isCommitting, runner.state.enrolledInvite == "",
                   let session = await model.resumedFirstRunAccountSession(),

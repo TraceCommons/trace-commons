@@ -458,6 +458,7 @@ struct JoinScreen: View {
 
     private var joinFrame: some View {
         let required = UsesScreenLayout.requiredScope(model.consentScopes)
+        let signedIn = JoinScreenLayout.showsSignedIn(runner.state)
         return FirstRunFrame(
             copy: copy,
             state: $runner.state,
@@ -483,19 +484,25 @@ struct JoinScreen: View {
         ) {
             orbit
         } title: {
-            VStack(spacing: GlassTokens.Space.s3) {
-                FirstRunTitle(light: copy.join.titleLight, bold: copy.join.titleBold)
-                Text(copy.join.body)
-                    .glassType(GlassTokens.TypeScale.body)
-                    .foregroundStyle(GlassColor.textSecondary)
-                    .multilineTextAlignment(.center)
+            if signedIn {
+                FirstRunTitle(light: "", bold: copy.join.signedIn)
+            } else {
+                VStack(spacing: GlassTokens.Space.s3) {
+                    FirstRunTitle(light: copy.join.titleLight, bold: copy.join.titleBold)
+                    Text(copy.join.body)
+                        .glassType(GlassTokens.TypeScale.body)
+                        .foregroundStyle(GlassColor.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
             }
         } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
-                    nearAICard
-                    if let words = referralWords {
-                        nearAIReferralField(words)
+                    if !signedIn {
+                        nearAICard
+                        if let words = referralWords {
+                            nearAIReferralField(words)
+                        }
                     }
                     if runner.state.holdsEnrolment {
                         PayoutLinkView()
@@ -607,26 +614,43 @@ struct JoinScreen: View {
     }
 
     private var nearAICard: some View {
-        accountCard(
-            title: copy.join.nearAiEyebrow,
-            text: JoinScreenLayout.nearAILine(runner.state, copy: copy.join),
-            done: JoinScreenLayout.showsSignedIn(runner.state) ? copy.join.signedIn : nil,
-            chosen: JoinScreenLayout.showsSignedIn(runner.state)
-        ) {
-            HStack(spacing: GlassTokens.Space.s3) {
-                if runner.signInWaiting {
-                    Button(copy.frame.cancel) { Task { await runner.cancelSignIn() } }
-                        .buttonStyle(GlassButtonStyle(.secondary))
+        let chosen = runner.committing == .signIn && JoinScreenLayout.nearAIChosen(runner.state)
+        return HStack(spacing: GlassTokens.Space.s8) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                Text(copy.join.nearAiEyebrow)
+                    .glassType(GlassTokens.TypeScale.bodyStrong)
+                    .foregroundStyle(GlassColor.textPrimary)
+                if let text = JoinScreenLayout.nearAILine(runner.state, copy: copy.join) {
+                    Text(text)
+                        .glassType(GlassTokens.TypeScale.label.weight(.regular))
+                        .foregroundStyle(GlassColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Button(action: signIn) {
-                    HStack(spacing: GlassTokens.Space.s3) {
-                        if runner.isCommitting, !starting, runner.state.account == .nearAI { GlassSpinner() }
-                        Text(JoinScreenLayout.nearAIAction(runner.state, copy: copy))
-                    }
-                }
-                .buttonStyle(GlassButtonStyle(.glass))
-                .disabled(runner.isCommitting || !JoinScreenLayout.canToggleNearAI(runner.state))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            signInActions.fixedSize()
+        }
+        .firstRunCard(padding: EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(chosen ? GlassTokens.Color.toggleOn.color : .clear, lineWidth: 1.5))
+        .animation(GlassMotion.standard(reduceMotion), value: chosen)
+    }
+
+    private var signInActions: some View {
+        HStack(spacing: GlassTokens.Space.s3) {
+            if runner.signInWaiting {
+                Button(copy.frame.cancel) { Task { await runner.cancelSignIn() } }
+                    .buttonStyle(GlassButtonStyle(.secondary))
+            }
+            Button(action: signIn) {
+                HStack(spacing: GlassTokens.Space.s3) {
+                    if runner.isCommitting, !starting, runner.state.account == .nearAI { GlassSpinner() }
+                    Text(JoinScreenLayout.nearAIAction(runner.state, copy: copy))
+                }
+            }
+            .buttonStyle(GlassButtonStyle(.glass))
+            .disabled(runner.isCommitting || !JoinScreenLayout.canToggleNearAI(runner.state))
         }
     }
 
@@ -650,42 +674,6 @@ struct JoinScreen: View {
             }
         }
         .padding(.horizontal, 18)
-    }
-
-    /// An account card: its title and line on the left, the action on the
-    /// right until it is done, then its status; a held account is outlined
-    /// in the accent.
-    private func accountCard<Action: View>(
-        title: String, text: String?, done: String?, chosen: Bool, @ViewBuilder action: () -> Action
-    ) -> some View {
-        HStack(spacing: GlassTokens.Space.s8) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
-                Text(title)
-                    .glassType(GlassTokens.TypeScale.bodyStrong)
-                    .foregroundStyle(GlassColor.textPrimary)
-                if let text {
-                    Text(text)
-                        .glassType(GlassTokens.TypeScale.label.weight(.regular))
-                        .foregroundStyle(GlassColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            // The text takes the row and the action keeps its own width, so
-            // the text column can never squeeze it out of sight.
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let done {
-                GlassStatusLabel(done, status: .on)
-                    .fixedSize()
-            } else {
-                action()
-                    .fixedSize()
-            }
-        }
-        .firstRunCard(padding: EdgeInsets(top: 14, leading: 18, bottom: 14, trailing: 18))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(chosen ? GlassTokens.Color.toggleOn.color : .clear, lineWidth: 1.5))
-        .animation(GlassMotion.standard(reduceMotion), value: chosen)
     }
 
     private var currentDraft: String {

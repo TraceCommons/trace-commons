@@ -417,12 +417,10 @@ final class JoinScreenTests: XCTestCase {
     /// empty capsule and stretched the cards.
     func test_anAccountCardsActionKeepsItsWidth() throws {
         let source = try Self.source()
-        let card = try XCTUnwrap(source.range(of: "private func accountCard<Action: View>("))
+        let card = try XCTUnwrap(source.range(of: "private var nearAICard: some View {"))
         let body = String(source[card.lowerBound...].prefix(1800))
         XCTAssertFalse(body.contains(".layoutPriority("), "the text column outranks the action again")
-        XCTAssertTrue(body.contains("action()\n                    .fixedSize()"), "the action can be squeezed")
-        XCTAssertTrue(body.contains("GlassStatusLabel(done, status: .on)\n                    .fixedSize()"),
-                      "the done label can be squeezed")
+        XCTAssertTrue(body.contains("signInActions.fixedSize()"), "the action can be squeezed")
     }
 
     /// Owner, 2026-10-12: sign-in required. Join has no Skip: the footer
@@ -574,7 +572,9 @@ final class JoinScreenTests: XCTestCase {
         XCTAssertLessThan(note.lowerBound, graphic.lowerBound, "an argument of the footer, not content")
 
         let flat = source.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        let near = try XCTUnwrap(flat.range(of: "VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) { nearAICard"))
+        XCTAssertTrue(flat.contains(#"if signedIn { FirstRunTitle(light: "", bold: copy.join.signedIn) } else {"#))
+        let near = try XCTUnwrap(flat.range(of: "if !signedIn { nearAICard if let words = referralWords"))
+        XCTAssertTrue(flat.contains("nearAIReferralField(words) } } if runner.state.holdsEnrolment { PayoutLinkView()"))
         let invite = try XCTUnwrap(flat.range(of: "if JoinScreenLayout.showsInviteCard(runner.state) { inviteCard"))
         XCTAssertLessThan(near.lowerBound, invite.lowerBound)
     }
@@ -664,7 +664,7 @@ private final class NoDaemon: FirstRunDaemon {
     func lookupInvite(_ invite: String) async -> FirstRunLookup { .refused(label: "none") }
     func enrollInvite(_ invite: String) async -> Bool { false }
     func signInNearAI() async -> Bool { false }
-    func nearAILoginOutcome() async -> NearAILoginOutcome { .failed }
+    func nearAILoginOutcome(fresh: Bool) async -> NearAILoginOutcome { .failed }
     func cancelNearAILogin() async -> Bool { false }
     func enrollNearAI(referralCode: String?) async -> FirstRunNearAIEnrolment { .refused(label: "near_ai_enroll_unavailable") }
     func setAskEachTime() async -> Bool { false }

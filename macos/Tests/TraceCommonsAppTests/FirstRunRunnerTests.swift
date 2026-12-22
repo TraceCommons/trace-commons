@@ -69,7 +69,7 @@ final class RecordingFirstRunDaemon: FirstRunDaemon {
     private(set) var cancels = 0
     /// When set, the browser sign-in ends this way, overriding `failing`.
     var loginOutcome: NearAILoginOutcome?
-    func nearAILoginOutcome() async -> NearAILoginOutcome {
+    func nearAILoginOutcome(fresh: Bool) async -> NearAILoginOutcome {
         if let loginOutcome {
             log.append(.nearAILogin)
             return loginOutcome
