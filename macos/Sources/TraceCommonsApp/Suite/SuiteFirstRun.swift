@@ -230,6 +230,9 @@ struct SuiteFirstRunView: View {
     /// Gateway's Terms step keeps them (`TermsScreen`).
     @StateObject private var termsLoader = TermsLoader()
     @State private var acceptedTerms: AcceptedTerms?
+    /// `acceptedTerms` went to the core (taken or not), so it is not sent
+    /// again in this first run.
+    @State private var termsHandedOver = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(host: AppRole = AppRole.current, onFinish: @escaping () -> Void) {
@@ -460,10 +463,23 @@ struct SuiteFirstRunView: View {
         signInFailed = false
         Task {
             if await model.signInNearAI() {
+                await handOverTerms()
                 move(by: 1)
             } else {
                 signInFailed = true
             }
+        }
+    }
+
+    /// Hand the terms read and accepted on Terms to the core, as the
+    /// Gateway's first run does (`FirstRunRunner.handOverTerms`): once, and
+    /// after the sign-in, which reached the core. A refusal does not stop
+    /// the first run; the core's terms hold asks again when it matters.
+    private func handOverTerms() async {
+        guard !termsHandedOver, hasAcceptedTerms, let acceptedTerms else { return }
+        termsHandedOver = true
+        if !(await model.recordTermsAcceptance(acceptedTerms)) {
+            NSLog("trace-commons: terms-handoff-refused")
         }
     }
 
