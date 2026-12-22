@@ -1,4 +1,5 @@
 import Foundation
+import TCDesign
 import TCShellCore
 import XCTest
 @testable import TraceCommonsApp
@@ -99,6 +100,29 @@ final class SuiteFirstRunTests: XCTestCase {
                     } else if await model.signInNearAI() {
         """))
         XCTAssertTrue(source.contains("await model.signInToNearAI()"))
+    }
+
+    /// Chat's window is the Gateway first run's size while its first run is
+    /// up, then goes back to the chat's own size about the same centre, kept
+    /// on screen (Ron's run of #2423).
+    func testChatsFirstRunWindowReturnsToTheChatsSizeOnScreen() {
+        let stage = CGSize(width: 760, height: 668)
+        let chat = CGSize(width: 1200, height: 800)
+        XCTAssertEqual(SuiteFirstRunWindowSize.chatSize(from: chat, stage: stage), chat)
+        // A first run left part way saved the small size: the chat's default.
+        XCTAssertEqual(
+            SuiteFirstRunWindowSize.chatSize(from: stage, stage: stage),
+            CGSize(width: GlassTokens.Size.chatWindowWidth, height: GlassTokens.Size.chatWindowHeight))
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let centred = SuiteFirstRunWindowSize.frame(
+            from: CGRect(x: 340, y: 116, width: 760, height: 668), size: CGSize(width: 1160, height: 760),
+            visible: visible)
+        XCTAssertEqual(centred, CGRect(x: 140, y: 70, width: 1160, height: 760))
+        // Near an edge it stays on screen, and never outgrows it.
+        let kept = SuiteFirstRunWindowSize.frame(
+            from: CGRect(x: 0, y: 0, width: 760, height: 668), size: CGSize(width: 1600, height: 760),
+            visible: visible)
+        XCTAssertEqual(kept, CGRect(x: 0, y: 0, width: 1440, height: 760))
     }
 
     func testNoWordPointsAtTheRetiredAppsManager() {

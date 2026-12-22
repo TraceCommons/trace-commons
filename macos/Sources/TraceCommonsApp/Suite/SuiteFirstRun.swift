@@ -283,8 +283,8 @@ struct SuiteFirstRunView: View {
             }
         }
         .frame(
-            minWidth: GlassTokens.Size.chatWindowMinWidth,
-            minHeight: GlassTokens.Size.chatWindowMinHeight)
+            minWidth: FirstRunProgress.minimumSize.width,
+            minHeight: FirstRunProgress.minimumSize.height)
         .ignoresSafeArea(.container, edges: .top)
         // First run is dark whatever the app's appearance (Ron, 2026-11-05).
         .preferredColorScheme(.dark)

@@ -126,6 +126,20 @@ final class DaemonStartupTests: XCTestCase {
         XCTAssertEqual(model.startup, .running)
     }
 
+    /// The Chat app runs the core on a Mac where the Gateway never declared
+    /// the session roots (Ron's run of #2423: Join failed at once and the
+    /// chat said the background service wasn't running). A plain start
+    /// refuses there; Chat's chat-only start runs.
+    @MainActor
+    func testChatStartsItsCoreWithTheRootsUndeclared() throws {
+        let directory = try directory()
+        XCTAssertThrowsError(try DaemonStartup.hostHere(directory.path, nil, chatOnly: false)) { error in
+            XCTAssertEqual(error as? TCDaemon.TCError, .rootsNotDeclared)
+        }
+        let daemon = try DaemonStartup.hostHere(directory.path, nil, chatOnly: true)
+        daemon.shutdown()
+    }
+
     /// The label the ABI documents must reach the caller as its own case, so
     /// a host can route it. Flattening it into `startFailed` is what produced
     /// the wrong sentence.
