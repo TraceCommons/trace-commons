@@ -47,6 +47,11 @@ enum AppsManagerWords {
     static var gatewayInstallFailed: String { table?.gatewayInstallFailed ?? "" }
     static var gatewayInstallCancel: String { table?.gatewayInstallCancel ?? "" }
     static var gatewayDownloadInBrowser: String { table?.gatewayDownloadInBrowser ?? "" }
+    static var chatDownloading: String { table?.chatDownloading ?? "" }
+    static var chatChecking: String { table?.chatChecking ?? "" }
+    static var chatInstalling: String { table?.chatInstalling ?? "" }
+    static var chatHomebrewLine: String { table?.chatHomebrewLine ?? "" }
+    static var chatInstallFailed: String { table?.chatInstallFailed ?? "" }
 
     static func version(_ line: String) -> String { table?.version(line) ?? "" }
 }
@@ -87,8 +92,9 @@ struct AppsManagerEntry: Identifiable, Equatable {
     /// shows no button (an action that cannot be used is not drawn).
     let action: Action?
 
-    /// The Gateway's download, as its site links it.
+    /// Each app's own production download, as the site links it.
     static let gatewayDownload = URL(string: "https://gateway.near.ai/download/latest")
+    static let chatDownload = URL(string: "https://gateway.near.ai/download/chat/latest")
 
     /// Every partner app and site, in the concept's order (Ron,
     /// 2026-12-07: all of them, plus Financial Agent). Recordless, the

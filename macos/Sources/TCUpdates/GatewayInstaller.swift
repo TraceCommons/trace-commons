@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Why an in-app Gateway install stopped. The raw value is a stable label,
+/// Why an in-app companion install stopped. The raw value is a stable label,
 /// never a URL, a path or a network error string, so it is safe to log.
 public enum GatewayInstallFailure: String, Error, Sendable {
     case downloadHTTP = "download_http"
@@ -24,11 +24,31 @@ public enum GatewayInstallStage: Equatable, Sendable {
     case installing
 }
 
-/// How this Chat may get the Gateway onto the Mac.
+/// The requested app, fixed by the caller before any download. Only its
+/// production sibling may install it, and the image must contain this app.
+public enum CompanionApp: Sendable, Equatable {
+    case gateway, chat
+
+    fileprivate var bundleIdentifier: String {
+        switch self {
+        case .gateway: HomebrewDetector.productionBundleIdentifier
+        case .chat: HomebrewDetector.chatBundleIdentifier
+        }
+    }
+
+    fileprivate var host: CompanionApp {
+        switch self {
+        case .gateway: .chat
+        case .chat: .gateway
+        }
+    }
+}
+
+/// How the running app may install its companion.
 public enum GatewayInstallMode: Equatable, Sendable {
     /// Download, check and install it here.
     case inApp
-    /// Homebrew installed Chat, so Homebrew installs the Gateway: show this.
+    /// Homebrew owns the running app. Show the companion's cask command.
     case homebrew(command: String)
     /// Any other build: the browser download, as before.
     case browser
@@ -41,16 +61,6 @@ public enum GatewayInstallPolicy {
     public static let teamIdentifier = "KXSWJN7WY8"
     /// A download larger than this is refused. Today's DMG is ~140 MB.
     public static let maxBytes: Int64 = 1 << 30
-
-    /// The Gateway's bundle id for a Chat with this id: Chat's id is the
-    /// Gateway's plus ".chat" (`NearAISuite.identifier(for:)`). Nil for any
-    /// id that is not a Chat id, so no requirement can be built from it.
-    public static func gatewayIdentifier(forChat identifier: String) -> String? {
-        let suffix = ".chat"
-        guard identifier.hasSuffix(suffix) else { return nil }
-        let gateway = String(identifier.dropLast(suffix.count))
-        return gateway.isEmpty ? nil : gateway
-    }
 
     /// A Developer ID Application certificate of our team, as requirement
     /// clauses (joined with "and" below).
@@ -71,18 +81,21 @@ public enum GatewayInstallPolicy {
     /// to the DMG, so this holds offline.
     public static var imageRequirement: String { all(developerID + ["notarized"]) }
 
-    /// The app on the image and its copy: ours, with the Gateway's id. Its
-    /// notarization is the image's, checked first.
-    public static func appRequirement(identifier: String) -> String {
-        all(developerID + ["identifier \"\(identifier)\""])
+    /// Pin both the mounted app and its copy to the requested production
+    /// bundle. The disk image's notarization is checked first.
+    public static func appRequirement(target: CompanionApp) -> String {
+        all(developerID + ["identifier \"\(target.bundleIdentifier)\""])
     }
 
-    /// The download serves the production Gateway, so only the production
-    /// Chat installs it here, and only when Homebrew does not own Chat.
-    public static func mode(chatIdentifier: String?, homebrew: HomebrewInstallState) -> GatewayInstallMode {
-        guard chatIdentifier == HomebrewDetector.chatBundleIdentifier else { return .browser }
+    /// The downloads serve production releases. Only an unmanaged production
+    /// sibling installs one in-app.
+    public static func mode(
+        target: CompanionApp, hostIdentifier: String?, homebrew: HomebrewInstallState
+    ) -> GatewayInstallMode {
+        guard hostIdentifier == target.host.bundleIdentifier else { return .browser }
         if homebrew.isManaged {
-            return .homebrew(command: "brew install --cask \(HomebrewDetector.caskName)")
+            guard let cask = HomebrewDetector.caskName(for: target.bundleIdentifier) else { return .browser }
+            return .homebrew(command: "brew install --cask \(cask)")
         }
         return .inApp
     }
@@ -133,7 +146,7 @@ public struct MountedImage: Sendable {
     }
 }
 
-/// Downloads, checks and installs the Gateway. The network and `hdiutil`
+/// Downloads, checks and installs the companion. The network and `hdiutil`
 /// are seams, so the order of the checks is testable without either.
 public struct GatewayInstaller: Sendable {
     public typealias Progress = @Sendable (GatewayInstallStage) -> Void
@@ -157,13 +170,12 @@ public struct GatewayInstaller: Sendable {
         self.applicationsDirectory = applicationsDirectory
     }
 
-    /// Installs the Gateway for the Chat with `chatIdentifier` from `url`;
-    /// returns where it now is. Every path out removes the temporary
-    /// directory and detaches the image.
-    public func install(from url: URL, chatIdentifier: String, progress: @escaping Progress) async throws -> URL {
-        guard let gatewayID = GatewayInstallPolicy.gatewayIdentifier(forChat: chatIdentifier) else {
-            throw GatewayInstallFailure.signature
-        }
+    /// Installs the companion for this host and returns where it now is.
+    /// Every path out removes the temporary directory and detaches the image.
+    public func install(
+        from url: URL, target: CompanionApp, hostIdentifier: String, progress: @escaping Progress
+    ) async throws -> URL {
+        guard hostIdentifier == target.host.bundleIdentifier else { throw GatewayInstallFailure.signature }
         let work = try Self.makeWorkDirectory()
         defer { try? FileManager.default.removeItem(at: work) }
 
@@ -183,7 +195,7 @@ public struct GatewayInstaller: Sendable {
         defer { mounted.detach() }
 
         let app = try Self.onlyApp(in: mounted.mountPoint)
-        let requirement = GatewayInstallPolicy.appRequirement(identifier: gatewayID)
+        let requirement = GatewayInstallPolicy.appRequirement(target: target)
         try CodeCheck.verify(app, requirement: requirement, nested: true, failure: .signature)
         try Task.checkCancellation()
 
@@ -220,8 +232,10 @@ public struct GatewayInstaller: Sendable {
         }
         guard fm.isWritableFile(atPath: directory.path) else { throw GatewayInstallFailure.notWritable }
 
-        let partial = directory.appendingPathComponent(".\(app.lastPathComponent).installing", isDirectory: true)
-        try? fm.removeItem(at: partial)
+        // Only ever clean up this attempt's partial copy. Another process
+        // may be installing the same companion at the same time.
+        let partial = directory.appendingPathComponent(
+            ".\(app.lastPathComponent).\(UUID().uuidString).installing", isDirectory: true)
         do {
             try ditto(app, partial)
             try CodeCheck.verify(partial, requirement: requirement, nested: true, failure: .signature)
@@ -272,7 +286,7 @@ public struct GatewayInstaller: Sendable {
 public enum GatewayDownload {
     public static let fetch: GatewayInstaller.Fetch = { url, directory, maxBytes, progress in
         guard GatewayInstallPolicy.allowsRedirect(to: url) else { throw GatewayInstallFailure.downloadHTTP }
-        let file = directory.appendingPathComponent("Gateway.dmg")
+        let file = directory.appendingPathComponent("Companion.dmg")
         let watch = Watch(destination: file, maxBytes: maxBytes, progress: progress)
         // A session delegate, not a per-task one: the async download API
         // never reports bytes written to a task's delegate, and the cap

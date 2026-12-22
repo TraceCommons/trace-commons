@@ -148,6 +148,16 @@ struct EdgeRailMiniChat: View {
 
     private func send() {
         guard canSend else { return }
+        // Gateway doesn't subscribe to reply text (AppModel.chatEvents).
+        // Hand off to the installed Chat app just as its menu bar does.
+        if AppRole.current == .gateway {
+            guard ChatHandoff.send(store.draftText, directory: model.configDirectory) else { return }
+            store.draftText = ""
+            focused = false
+            pin(false)
+            close()
+            return
+        }
         Task { await store.send() }
     }
 }

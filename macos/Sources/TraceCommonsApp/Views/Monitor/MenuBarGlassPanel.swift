@@ -39,10 +39,6 @@ struct MenuBarGlassPanel: View {
     /// A quarter narrower than the handoff's 380 (owner, 2026-10-21).
     static let width: CGFloat = 285
 
-    /// Whether the Chat app is on this Mac, for the panel's Chat section.
-    /// Read once: the panel is rebuilt often, and the answer is a disk read.
-    @State private var chatInstalled = NearAISuite.isInstalled(.chat)
-
     /// The Gateway's own rows: Private AI and its tools, the terms hold,
     /// the suggestion, the estimate, the legend and graph, and today's
     /// calls.
@@ -65,7 +61,7 @@ struct MenuBarGlassPanel: View {
                 // app, and one for the Gateway, in place of the app cards.
                 // Each keeps its Open. No rule between them (Ron,
                 // 2026-12-14): the Gateway's heading starts its section.
-                if chatInstalled {
+                if CompanionInstallModel.chat.isInstalled {
                     SuiteMenuSection(AppsManagerWords.chatName, open: { NearAISuite.open(.chat) }) {
                         SuiteMenuComposer()
                     }

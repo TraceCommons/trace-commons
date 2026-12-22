@@ -1,11 +1,67 @@
 import Foundation
 import TCBridge
 import TCShellCore
+import TCUpdates
 import XCTest
 @testable import TraceCommonsApp
 
 @MainActor
 final class SuiteFeatureFlagsTests: XCTestCase {
+    func testExploreOffersOnlyTheMissingCompanionThenMovesItToOnThisMac() {
+        typealias Card = ExploreCards.Card
+        let cases: [(CompanionApp, Bool, [Card])] = [
+            (.chat, false, [.menuBar]),
+            (.chat, true, [.companion, .menuBar]),
+            (.gateway, false, []),
+            (.gateway, true, [.menuBar, .companion]),
+        ]
+        for (target, installed, expected) in cases {
+            let cards = ExploreCards(target: target, installed: installed)
+            XCTAssertEqual(cards.onThisMac, expected)
+            XCTAssertEqual(cards.offersInstall, !installed)
+        }
+    }
+
+    func testChatInstallationUsesItsOwnDownloadAndCoreWords() throws {
+        let chat = CompanionApp.chat
+        XCTAssertEqual(chat.role, .chat)
+        XCTAssertEqual(chat.download?.absoluteString, "https://gateway.near.ai/download/chat/latest")
+        XCTAssertEqual(CompanionApp.gateway.download?.absoluteString, "https://gateway.near.ai/download/latest")
+        let copy = try XCTUnwrap(AppsManagerWords.table)
+        XCTAssertEqual(chat.name, copy.chatName)
+        XCTAssertEqual(chat.line, copy.chatLine)
+        XCTAssertEqual(copy.actionInstall, "Install")
+        XCTAssertEqual(copy.openChatApp, "Open NEAR AI Chat")
+        for line in [chat.words(for: .downloading(fraction: nil)), chat.words(for: .checking),
+                     chat.words(for: .installing), chat.homebrewLine, chat.failure] {
+            XCTAssertTrue(line.contains("NEAR AI Chat"), line)
+        }
+    }
+
+    func testGatewayPicksUpHomebrewInstallAndRemovalAcrossScreens() {
+        @MainActor final class Inventory { var found = false }
+        let inventory = Inventory()
+        let install = CompanionInstallModel(target: .chat) { role in
+            XCTAssertEqual(role, .chat)
+            return inventory.found
+        }
+        let explore = ExploreList(companion: install)
+        let privateAI = OpenChatAppCard(model: install)
+        XCTAssertEqual(install.state, .idle)
+        install.start(hostIdentifier: HomebrewDetector.productionBundleIdentifier,
+                      homebrew: .init(isManaged: true, caskName: HomebrewDetector.caskName, caskroomPath: "/brew"))
+        install.refresh()
+        XCTAssertEqual(privateAI.model.state, .homebrew(command: "brew install --cask near-ai-chat"))
+        inventory.found = true
+        install.refresh()
+        XCTAssertTrue(explore.companion.isInstalled)
+        XCTAssertTrue(privateAI.model.isInstalled)
+        inventory.found = false
+        install.refresh()
+        XCTAssertEqual(explore.companion.state, .idle)
+        XCTAssertFalse(privateAI.model.isInstalled)
+    }
+
     func test_appRoleResolvesFromEnvOrInfoPlist() {
         XCTAssertEqual(AppRole.resolve(infoRole: "chat", envRole: nil), .chat)
         XCTAssertEqual(AppRole.resolve(infoRole: "apps-manager", envRole: nil), .appsManager)

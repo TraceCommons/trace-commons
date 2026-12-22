@@ -5,12 +5,30 @@ import SwiftUI
 import TCDesign
 import TCUpdates
 
-/// The Chat app's install of the Gateway (Zaki, 2026-12-16; design:
-/// docs/superpowers/specs/2026-12-16-chat-installs-gateway-design.md).
-/// One install at a time, shared by Explore's Gateway card and the
-/// one-time offer, so both show the same progress.
+extension CompanionApp {
+    var role: AppRole { self == .chat ? .chat : .gateway }
+    var download: URL? { self == .chat ? AppsManagerEntry.chatDownload : AppsManagerEntry.gatewayDownload }
+    var name: String { self == .chat ? AppsManagerWords.chatName : AppsManagerWords.gatewayName }
+    var line: String { self == .chat ? AppsManagerWords.chatLine : AppsManagerWords.gatewayLine }
+    var homebrewLine: String { self == .chat ? AppsManagerWords.chatHomebrewLine : AppsManagerWords.gatewayHomebrewLine }
+    var failure: String { self == .chat ? AppsManagerWords.chatInstallFailed : AppsManagerWords.gatewayInstallFailed }
+
+    func words(for stage: GatewayInstallStage) -> String {
+        switch (self, stage) {
+        case (.chat, .downloading): AppsManagerWords.chatDownloading
+        case (.chat, .checking): AppsManagerWords.chatChecking
+        case (.chat, .installing): AppsManagerWords.chatInstalling
+        case (.gateway, .downloading): AppsManagerWords.gatewayDownloading
+        case (.gateway, .checking): AppsManagerWords.gatewayChecking
+        case (.gateway, .installing): AppsManagerWords.gatewayInstalling
+        }
+    }
+}
+
+/// One install per companion. Explore, Private AI and the Chat app's
+/// Gateway offer keep their progress when the person changes screens.
 @MainActor @Observable
-final class GatewayInstallModel {
+final class CompanionInstallModel {
     enum State: Equatable {
         case idle
         case running(GatewayInstallStage)
@@ -19,14 +37,34 @@ final class GatewayInstallModel {
         case installed
     }
 
-    static let shared = GatewayInstallModel()
+    static let chat = CompanionInstallModel(target: .chat)
+    static let gateway = CompanionInstallModel(target: .gateway)
 
+    let target: CompanionApp
     private(set) var state: State = .idle
     private var task: Task<Void, Never>?
+    private let detect: @MainActor (AppRole) -> Bool
+
+    init(target: CompanionApp, detect: @escaping @MainActor (AppRole) -> Bool = NearAISuite.isInstalled) {
+        self.target = target
+        self.detect = detect
+        refresh()
+    }
+
+    var isInstalled: Bool { state == .installed }
+
+    /// Also pick up a manual or Homebrew install, and a later removal.
+    /// Never treat a temporarily mounted DMG as a completed install.
+    func refresh() {
+        guard !isRunning else { return }
+        let found = detect(target.role)
+        guard found != isInstalled else { return }
+        state = found ? .installed : .idle
+    }
 
     static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName,
-        category: "gateway-install")
+        category: "companion-install")
 
     var isRunning: Bool {
         if case .running = state { return true }
@@ -35,22 +73,26 @@ final class GatewayInstallModel {
 
     /// Install, the way this build may: here, through Homebrew's command,
     /// or the browser download.
-    func start() {
+    func start(
+        hostIdentifier: String? = Bundle.main.bundleIdentifier,
+        homebrew: HomebrewInstallState = HomebrewDetector.detect()
+    ) {
         guard !isRunning else { return }
-        let identifier = Bundle.main.bundleIdentifier
-        switch GatewayInstallPolicy.mode(chatIdentifier: identifier, homebrew: HomebrewDetector.detect()) {
+        refresh()
+        guard !isInstalled else { return }
+        switch GatewayInstallPolicy.mode(target: target, hostIdentifier: hostIdentifier, homebrew: homebrew) {
         case .browser:
             openDownload()
         case .homebrew(let command):
             state = .homebrew(command: command)
         case .inApp:
-            guard let url = AppsManagerEntry.gatewayDownload, let identifier else { return openDownload() }
+            guard let url = target.download, let hostIdentifier else { return openDownload() }
             state = .running(.downloading(fraction: nil))
-            Self.logger.info("gateway install: started")
-            task = Task { [weak self] in
+            Self.logger.info("companion install: started")
+            task = Task { [weak self, target] in
                 do {
                     let installed = try await GatewayInstaller().install(
-                        from: url, chatIdentifier: identifier,
+                        from: url, target: target, hostIdentifier: hostIdentifier,
                         progress: { stage in Task { @MainActor in self?.advance(stage) } })
                     self?.finish(at: installed)
                 } catch {
@@ -66,7 +108,7 @@ final class GatewayInstallModel {
 
     /// Today's download, in the browser: the fallback for any failure.
     func openDownload() {
-        if let url = AppsManagerEntry.gatewayDownload { NSWorkspace.shared.open(url) }
+        if let url = target.download { NSWorkspace.shared.open(url) }
     }
 
     private func advance(_ stage: GatewayInstallStage) {
@@ -75,7 +117,7 @@ final class GatewayInstallModel {
     }
 
     private func finish(at url: URL) {
-        Self.logger.info("gateway install: installed")
+        Self.logger.info("companion install: installed")
         state = .installed
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -84,27 +126,27 @@ final class GatewayInstallModel {
 
     private func fail(_ error: Error) {
         let failure = (error as? GatewayInstallFailure) ?? (error is CancellationError ? .cancelled : .copy)
-        Self.logger.info("gateway install: stopped, \(failure.rawValue, privacy: .public)")
+        Self.logger.info("companion install: stopped, \(failure.rawValue, privacy: .public)")
         state = failure == .cancelled ? .idle : .failed
     }
 }
 
 /// The install's control: Install, then its progress, Homebrew's command,
 /// or the failure and the browser download.
-struct GatewayInstallControl: View {
-    @State private var model = GatewayInstallModel.shared
+struct CompanionInstallControl: View {
+    let model: CompanionInstallModel
 
     var body: some View {
         switch model.state {
         case .installed:
             // Installed: the card opens it, whether or not it opened itself.
-            Button(AppsManagerWords.actionOpen) { _ = NearAISuite.open(.gateway) }
+            Button(AppsManagerWords.actionOpen) { _ = NearAISuite.open(model.target.role) }
                 .buttonStyle(GlassButtonStyle(.glass))
-                .accessibilityLabel("\(AppsManagerWords.actionOpen) \(AppsManagerWords.gatewayName)")
+                .accessibilityLabel("\(AppsManagerWords.actionOpen) \(model.target.name)")
         case .idle:
             Button(AppsManagerWords.actionInstall) { model.start() }
                 .buttonStyle(GlassButtonStyle(.glass))
-                .accessibilityLabel("\(AppsManagerWords.actionInstall) \(AppsManagerWords.gatewayName)")
+                .accessibilityLabel("\(AppsManagerWords.actionInstall) \(model.target.name)")
         case .running(let stage):
             HStack(spacing: GlassTokens.Space.s4) {
                 if case .downloading(let fraction?) = stage {
@@ -112,7 +154,7 @@ struct GatewayInstallControl: View {
                 } else {
                     ProgressView().controlSize(.small)
                 }
-                Text(Self.words(for: stage))
+                Text(model.target.words(for: stage))
                     .glassType(GlassTokens.TypeScale.body)
                     .foregroundStyle(GlassColor.textSecondary)
                 if case .downloading = stage {
@@ -121,35 +163,31 @@ struct GatewayInstallControl: View {
                 }
             }
         case .homebrew(let command):
-            HStack(spacing: GlassTokens.Space.s4) {
-                Text(AppsManagerWords.gatewayHomebrewLine)
-                    .glassType(GlassTokens.TypeScale.body)
-                    .foregroundStyle(GlassColor.textSecondary)
-                Text(command)
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
-                Button(AppsManagerWords.gatewayHomebrewCopy) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(command, forType: .string)
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
+                HStack(spacing: GlassTokens.Space.s4) {
+                    Text(model.target.homebrewLine)
+                        .glassType(GlassTokens.TypeScale.body)
+                        .foregroundStyle(GlassColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(AppsManagerWords.gatewayHomebrewCopy) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                    }
+                    .buttonStyle(GlassButtonStyle(.glass))
                 }
-                .buttonStyle(GlassButtonStyle(.glass))
+                Text(command)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         case .failed:
             HStack(spacing: GlassTokens.Space.s4) {
-                Text(AppsManagerWords.gatewayInstallFailed)
+                Text(model.target.failure)
                     .glassType(GlassTokens.TypeScale.body)
                     .foregroundStyle(GlassColor.textSecondary)
                 Button(AppsManagerWords.gatewayDownloadInBrowser) { model.openDownload() }
                     .buttonStyle(GlassButtonStyle(.glass))
             }
-        }
-    }
-
-    static func words(for stage: GatewayInstallStage) -> String {
-        switch stage {
-        case .downloading: AppsManagerWords.gatewayDownloading
-        case .checking: AppsManagerWords.gatewayChecking
-        case .installing: AppsManagerWords.gatewayInstalling
         }
     }
 }
@@ -180,7 +218,7 @@ struct GatewayOfferBody: View {
                 .glassType(GlassTokens.TypeScale.body)
                 .foregroundStyle(GlassColor.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            GatewayInstallControl()
+            CompanionInstallControl(model: .gateway)
         }
     }
 }
