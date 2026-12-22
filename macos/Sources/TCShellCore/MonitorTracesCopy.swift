@@ -816,6 +816,12 @@ public struct MonitorHomeHistoryCopy: MonitorWordTable {
     /// Under the hero while Train coding models is off (owner, 2026-11-05).
     public let noCreditBody: String
     public let noCreditOpenSettings: String
+    /// Home's summary line (owner request 2026-12-21), `{count}` the traces
+    /// shared; the pending forms while credit waits to settle. DRAFT.
+    public let summaryShared: String
+    public let summarySharedOne: String
+    public let summarySharedPending: String
+    public let summarySharedPendingOne: String
     /// Home's Credit earned tile: the account's whole total, `{amount}`
     /// (product owner, 2026-10-29).
     public let creditAccountTotal: String
@@ -885,6 +891,10 @@ public struct MonitorHomeHistoryCopy: MonitorWordTable {
         case tracesHeroStepUseDetail = "traces_hero_step_use_detail"
         case noCreditBody = "no_credit_body"
         case noCreditOpenSettings = "no_credit_open_settings"
+        case summaryShared = "summary_shared"
+        case summarySharedOne = "summary_shared_one"
+        case summarySharedPending = "summary_shared_pending"
+        case summarySharedPendingOne = "summary_shared_pending_one"
         case creditAccountTotal = "credit_account_total"
         case insightsToday = "insights_today"
         case insightsTeaser = "insights_teaser"
@@ -954,6 +964,16 @@ public struct MonitorHomeHistoryCopy: MonitorWordTable {
     /// A decided row's no-credit line, around the reason's words.
     public func noCredit(_ reason: String) -> String {
         rowNoCredit.replacingOccurrences(of: "{label}", with: reason)
+    }
+
+    /// Home's summary line: the traces shared and, while credit waits to
+    /// settle, that it is pending. Nil before the count is known; zero
+    /// shared says nothing, as there is nothing to sum up.
+    public func summary(shared: Int?, pending: Bool) -> String? {
+        guard let shared, shared > 0 else { return nil }
+        if shared == 1 { return pending ? summarySharedPendingOne : summarySharedOne }
+        let template = pending ? summarySharedPending : summaryShared
+        return template.replacingOccurrences(of: "{count}", with: shared.formatted())
     }
 
     /// The community panel's accepted cell, around the commons' window.

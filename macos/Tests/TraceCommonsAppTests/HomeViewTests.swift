@@ -101,11 +101,11 @@ final class HomeViewTests: XCTestCase {
         // 2026-10-19), else a third tile on their line (Ron, 2026-11-05); and
         // the NEAR AI balance sits beside Credit.
         XCTAssertTrue(home.contains(
-            "if uncontributed.count > 0, uncontributed.detail(words) != nil, "
+            "if showsUncontributed, uncontributed.detail(words) != nil, "
                 + "let title = HomeFormat.cardHeading(words?.uncontributed) { "
                 + "GridRow { notContributed(uncontributed, title: title) .gridCellColumns(2) } }"))
         XCTAssertTrue(home.contains(
-            "if uncontributed.count > 0, uncontributed.detail(words) == nil, "
+            "if showsUncontributed, uncontributed.detail(words) == nil, "
                 + "let title = HomeFormat.cardHeading(words?.uncontributed) { "
                 + "notContributed(uncontributed, title: title) }"))
         // Slim, on the standard card fill under a solid accent border
@@ -272,8 +272,9 @@ final class HomeViewTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(MonitorWords.table).homeHistory.accountNoData, "No data")
         let home = try Self.flat("Views/Monitor/HomeViews.swift")
         XCTAssertTrue(home.contains("HomeSection(words?.sectionAccount, accessory: accountSignIn) {"))
-        XCTAssertTrue(home.contains("guard let noData = HomeFormat.cardHeading(words?.accountNoData), "
-            + "let signIn = HomeFormat.cardHeading(model.managedText(\"sign_in_near_ai\")),"))
+        XCTAssertTrue(home.contains("guard needsYou == .accountSignIn, "
+            + "let noData = HomeFormat.cardHeading(words?.accountNoData), "
+            + "let signIn = HomeFormat.cardHeading(model.managedText(\"sign_in_near_ai\"))"))
         XCTAssertTrue(home.contains("NearAiSignIn.begin(model, openURL: openURL)"))
         XCTAssertFalse(home.contains("NearAiSignInChoice"), "no login menu on Home (#1835)")
         XCTAssertTrue(home.contains("style: GlassButtonStyle(.link), start: start)"))
@@ -282,6 +283,42 @@ final class HomeViewTests: XCTestCase {
             + ".accessibilityAddTraits(.isHeader) if let accessory { accessory } }"))
         // Only the Account section has one.
         XCTAssertEqual(home.components(separatedBy: "accessory: accountSignIn").count - 1, 1)
+    }
+
+    /// One needs-you item at a time (owner request 2026-12-21), in the order
+    /// Home asks: the account sign-in, then the no-credit line, then traces
+    /// waiting to be shared, then the Private AI sign-in. Each is drawn in
+    /// its own place only while it is the one picked; the sent-traces line
+    /// only while none is.
+    func test_homeAsksForOneThingAtATime() throws {
+        XCTAssertEqual(HomeNeedsYou.allCases, [.accountSignIn, .noCredit, .notContributed, .privateAISignIn])
+        XCTAssertNil(HomeNeedsYou.pick([]))
+        XCTAssertEqual(HomeNeedsYou.pick(Set(HomeNeedsYou.allCases)), .accountSignIn)
+        XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn, .notContributed, .noCredit]), .noCredit)
+        XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn, .notContributed]), .notContributed)
+        XCTAssertEqual(HomeNeedsYou.pick([.privateAISignIn]), .privateAISignIn)
+        let home = try Self.flat("Views/Monitor/HomeViews.swift")
+        for needle in ["guard needsYou == .accountSignIn,", "if let words, needsYou == .noCredit {",
+                       "let showsUncontributed = needsYou == .notContributed",
+                       "signedIn || needsYou == .privateAISignIn {",
+                       "history: store.history, shown: needsYou == nil)",
+                       "return HomeNeedsYou.pick(present)"] {
+            XCTAssertTrue(home.contains(needle), "HomeViews.swift lacks \(needle)")
+        }
+    }
+
+    /// Home's summary line (owner request 2026-12-21): the traces shared,
+    /// with "still being scored" while credit waits, never a bare
+    /// "pending" (D6); nothing before the count is known or with none.
+    func test_theSummaryLineSaysWhatWasShared() throws {
+        let words = try XCTUnwrap(MonitorWords.table?.homeHistory)
+        XCTAssertNil(words.summary(shared: nil, pending: true))
+        XCTAssertNil(words.summary(shared: 0, pending: false))
+        XCTAssertEqual(words.summary(shared: 1, pending: false), "1 trace shared")
+        XCTAssertEqual(words.summary(shared: 12, pending: true), "12 traces shared, credit still being scored")
+        XCTAssertEqual(words.summary(shared: 1234, pending: false), "\(1234.formatted()) traces shared")
+        let home = try Self.flat("Views/Monitor/HomeViews.swift")
+        XCTAssertTrue(home.contains("summary // Over the cards below"), "the summary line does not lead Home")
     }
 
     /// The tile reads the line from the core's payout-link export, not a

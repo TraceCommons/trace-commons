@@ -1484,6 +1484,16 @@ pub struct MonitorHomeHistoryCopy {
     /// its one click to Settings.
     pub no_credit_body: &'static str,
     pub no_credit_open_settings: &'static str,
+    /// Home's summary line, over everything else on Home (owner request
+    /// 2026-12-21: "12 traces shared, credits pending"). `{count}` is the
+    /// traces shared, all time; the pending forms while credit waits to
+    /// settle. They say "still being scored", the table's own words for it,
+    /// because a bare "pending" is ruled out here (D6). DRAFT, NEEDS
+    /// APPROVAL beyond the owner's example.
+    pub summary_shared: &'static str,
+    pub summary_shared_one: &'static str,
+    pub summary_shared_pending: &'static str,
+    pub summary_shared_pending_one: &'static str,
     /// Home's Credit earned tile: the account's whole total under this
     /// Mac's figure, `{amount}` the commons' lifetime points (product
     /// owner, 2026-10-29: show the account-wide total, and leave the change
@@ -1858,6 +1868,10 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             traces_hero_step_use_detail: "Spend your credit on Claude Code, Codex or OpenCode sessions through Private AI.",
             no_credit_body: crate::consent_copy::NO_CREDIT_REMINDER,
             no_credit_open_settings: "Open Settings",
+            summary_shared: "{count} traces shared",
+            summary_shared_one: "1 trace shared",
+            summary_shared_pending: "{count} traces shared, credit still being scored",
+            summary_shared_pending_one: "1 trace shared, credit still being scored",
             credit_account_total: "{amount} across your account",
             insights_today: "{total} tokens today",
             insights_teaser: "See where your agents spend their tokens.",

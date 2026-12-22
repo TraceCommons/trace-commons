@@ -122,7 +122,7 @@ final class SentTracesTrainingTests: XCTestCase {
         let home = try Self.source("Views/Monitor/HomeViews.swift")
         let insights = try XCTUnwrap(home.range(of: "HomeInsightsVisual(glance: freshGlance, words: words)"))
         let line = try XCTUnwrap(
-            home.range(of: "SentTracesTrainingLine(model: model.sentTracesTraining, history: store.history)"))
+            home.range(of: "SentTracesTrainingLine(\n                    model: model.sentTracesTraining, history: store.history, shown: needsYou == nil)"))
         XCTAssertTrue(insights.upperBound < line.lowerBound)
         let inspector = try Self.source("Views/Monitor/HistoryInspector.swift")
         XCTAssertTrue(inspector.contains("SentTraceTrainingSection(model: model.sentTracesTraining, row: row)"))
