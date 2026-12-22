@@ -90,12 +90,25 @@ enum NearAISuite {
         if role == .appsManager, !hasAppsManager { return nil }
         guard let identifier = identifier(for: role) else { return nil }
         let folder = Bundle.main.bundleURL.deletingLastPathComponent()
-        let siblings = (try? FileManager.default.contentsOfDirectory(
-            at: folder, includingPropertiesForKeys: nil)) ?? []
-        for url in siblings where url.pathExtension == "app" {
-            if Bundle(url: url)?.bundleIdentifier == identifier { return url }
+        // Activation rechecks the companion. Avoid opening every bundle in
+        // Applications on the main thread. A newly installed Chat may not
+        // have registered with Launch Services yet.
+        if let name = role.bundleName {
+            let sibling = folder.appendingPathComponent(name + ".app", isDirectory: true)
+            if FileManager.default.fileExists(atPath: sibling.path),
+               Bundle(url: sibling)?.bundleIdentifier == identifier { return sibling }
         }
-        return NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)
+        if folder.lastPathComponent != "Applications" {
+            let siblings = (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: nil)) ?? []
+            for url in siblings where url.pathExtension == "app" {
+                if Bundle(url: url)?.bundleIdentifier == identifier { return url }
+            }
+        }
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier),
+              FileManager.default.fileExists(atPath: url.path),
+              Bundle(url: url)?.bundleIdentifier == identifier else { return nil }
+        return url
     }
 
     static func isInstalled(_ role: AppRole) -> Bool {
@@ -145,23 +158,24 @@ enum NearAISuite {
         }
     }
 
-    /// Whether the edge rail has a Chat peek, and whether it is the mini
-    /// chat (a chat answered in the rail). The Apps Manager's rail had it,
+    /// Whether the edge rail has a Chat peek with a composer. The Apps Manager's rail had it,
     /// first (Ron, 2026-12-08); since the Apps Manager was retired the
     /// Gateway draws the rail, and its rail has it while the Chat app is on
     /// this Mac (Ron, 2026-12-14), the chat's links opening in the Chat app
-    /// (`EdgeRailChatRoute`). Read once: the rail asks often, and the answer
-    /// is a disk read.
-    static let railHasMiniChat: Bool = switch AppRole.current {
-    case .appsManager: true
-    case .gateway: !gatewayHasChat && isInstalled(.chat)
-    case .chat: false
+    /// (`EdgeRailChatRoute`). The shared install state updates the rail
+    /// without a disk read on every hover.
+    static var railHasMiniChat: Bool {
+        switch AppRole.current {
+        case .appsManager: true
+        case .gateway: !gatewayHasChat && CompanionInstallModel.chat.isInstalled
+        case .chat: false
+        }
     }
 
     /// Whether the Gateway has a chat window of its own (Gateway Chat, #2369;
     /// its main window since #2389). Never (Ron, 2026-12-09): Chat is an app
     /// of its own, and the Gateway keeps the Monitor as its main window, with
-    /// no Chat menu items, no Return to Chat and no chat on its rail. The
+    /// no Chat menu items or Return to Chat. The
     /// Gateway chat code (#2369, #2389) reads this and stays in place, off.
     nonisolated static let gatewayHasChat = false
 

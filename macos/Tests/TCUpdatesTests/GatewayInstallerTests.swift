@@ -3,11 +3,15 @@ import Security
 import XCTest
 @testable import TCUpdates
 
-/// The in-app Gateway install's rules and the order of its checks. A real
+/// The in-app companion install's rules and the order of its checks. A real
 /// Developer ID signature cannot be made here, so the fixtures are ad hoc
 /// signed: they must fail every requirement that names our team.
 final class GatewayInstallerTests: XCTestCase {
     private var scratch: URL!
+    private let directions: [(target: CompanionApp, host: String, hostCask: String, command: String)] = [
+        (.gateway, "ai.tracecommons.shell.chat", "near-ai-chat", "brew install --cask trace-commons"),
+        (.chat, "ai.tracecommons.shell", "trace-commons", "brew install --cask near-ai-chat"),
+    ]
 
     override func setUpWithError() throws {
         scratch = FileManager.default.temporaryDirectory
@@ -22,49 +26,72 @@ final class GatewayInstallerTests: XCTestCase {
         try? FileManager.default.removeItem(at: scratch)
     }
 
-    func testGatewayIdentifierDerivation() {
-        let cases: [(String, String?)] = [
-            ("ai.tracecommons.shell.chat", "ai.tracecommons.shell"),
-            ("ai.tracecommons.shell", nil),
-            ("x.chatty", nil),
-            ("", nil),
-            (".chat", nil),
-        ]
-        for (chat, gateway) in cases {
-            XCTAssertEqual(GatewayInstallPolicy.gatewayIdentifier(forChat: chat), gateway, chat)
+    func testInstallModeUsesTheCompanionsCaskWhenTheHostIsManaged() {
+        for (target, host, hostCask, command) in directions {
+            let unmanaged = HomebrewInstallState(isManaged: false, caskName: hostCask, caskroomPath: nil)
+            let managed = HomebrewInstallState(isManaged: true, caskName: hostCask, caskroomPath: "/x")
+            XCTAssertEqual(
+                GatewayInstallPolicy.mode(target: target, hostIdentifier: host, homebrew: unmanaged), .inApp)
+            XCTAssertEqual(
+                GatewayInstallPolicy.mode(target: target, hostIdentifier: host, homebrew: managed),
+                .homebrew(command: command))
         }
     }
 
-    func testInstallMode() {
-        let unmanaged = HomebrewInstallState(isManaged: false, caskName: "near-ai-chat", caskroomPath: nil)
-        let managed = HomebrewInstallState(isManaged: true, caskName: "near-ai-chat", caskroomPath: "/x")
-        let cases: [(String?, HomebrewInstallState, GatewayInstallMode)] = [
-            ("ai.tracecommons.shell.chat", unmanaged, .inApp),
-            ("ai.tracecommons.shell.chat", managed, .homebrew(command: "brew install --cask trace-commons")),
-            ("ai.tracecommons.shell.staging.chat", unmanaged, .browser),
-            ("ai.tracecommons.shell", unmanaged, .browser),
-            (nil, unmanaged, .browser),
+    func testWrongHostFallsBackToBrowserAndCannotStartADownload() async {
+        let fetched = Counter()
+        let installer = GatewayInstaller(
+            fetch: { _, _, _, _ in
+                fetched.increment()
+                throw GatewayInstallFailure.downloadHTTP
+            },
+            applicationsDirectory: scratch)
+        let identifiers: [String?] = [
+            nil, "", ".chat", "x.chatty", "other.chat", "ai.tracecommons.shell.staging",
+            "ai.tracecommons.shell.staging.chat", "ai.tracecommons.shell.chat.chat",
+            "ai.tracecommons.shell", "ai.tracecommons.shell.chat",
         ]
-        for (id, homebrew, mode) in cases {
-            XCTAssertEqual(GatewayInstallPolicy.mode(chatIdentifier: id, homebrew: homebrew), mode, id ?? "nil")
+        for (target, host, hostCask, _) in directions {
+            for identifier in identifiers where identifier != host {
+                for managed in [true, false] {
+                    let brew = HomebrewInstallState(isManaged: managed, caskName: hostCask, caskroomPath: nil)
+                    XCTAssertEqual(
+                        GatewayInstallPolicy.mode(target: target, hostIdentifier: identifier, homebrew: brew),
+                        .browser, identifier ?? "nil")
+                }
+                guard let identifier else { continue }
+                do {
+                    _ = try await installer.install(
+                        from: URL(string: "https://example.invalid/app.dmg")!, target: target,
+                        hostIdentifier: identifier, progress: { _ in })
+                    XCTFail("wrong host accepted: \(identifier)")
+                } catch {
+                    XCTAssertEqual(error as? GatewayInstallFailure, .signature, identifier)
+                }
+            }
         }
+        XCTAssertEqual(fetched.value, 0)
     }
 
-    /// The exact requirements `codesign --verify -R` accepted against the
-    /// real Gateway 1.0.40 DMG and app (2026-12-16).
+    /// The release requirement verified against Gateway 1.0.40 (2026-12-16)
+    /// with the identifier pinned to each companion.
     func testRequirementsAreTheOnesTheReleasePasses() {
         let developerID = "anchor apple generic and certificate leaf[subject.OU] = \"KXSWJN7WY8\""
             + " and certificate 1[field.1.2.840.113635.100.6.2.6]"
             + " and certificate leaf[field.1.2.840.113635.100.6.1.13]"
         XCTAssertEqual(GatewayInstallPolicy.imageRequirement, developerID + " and notarized")
         XCTAssertEqual(
-            GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell"),
+            GatewayInstallPolicy.appRequirement(target: .gateway),
             developerID + " and identifier \"ai.tracecommons.shell\"")
+        XCTAssertEqual(
+            GatewayInstallPolicy.appRequirement(target: .chat),
+            developerID + " and identifier \"ai.tracecommons.shell.chat\"")
         // They parse: a malformed requirement would make every negative
         // test above pass while refusing the real release too.
         for requirement in [
             GatewayInstallPolicy.imageRequirement,
-            GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell"),
+            GatewayInstallPolicy.appRequirement(target: .gateway),
+            GatewayInstallPolicy.appRequirement(target: .chat),
         ] {
             var parsed: SecRequirement?
             XCTAssertEqual(SecRequirementCreateWithString(requirement as CFString, [], &parsed), errSecSuccess)
@@ -80,10 +107,12 @@ final class GatewayInstallerTests: XCTestCase {
     }
 
     func testAdHocBundleFailsTheAppCheck() throws {
-        let app = try makeBundle(in: scratch)
-        let requirement = GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell")
-        XCTAssertThrowsError(try CodeCheck.verify(app, requirement: requirement, nested: true, failure: .signature)) {
-            XCTAssertEqual($0 as? GatewayInstallFailure, .signature)
+        for direction in directions {
+            let app = try makeBundle(in: scratch, target: direction.target)
+            let requirement = GatewayInstallPolicy.appRequirement(target: direction.target)
+            XCTAssertThrowsError(try CodeCheck.verify(app, requirement: requirement, nested: true, failure: .signature)) {
+                XCTAssertEqual($0 as? GatewayInstallFailure, .signature)
+            }
         }
     }
 
@@ -92,7 +121,7 @@ final class GatewayInstallerTests: XCTestCase {
         let mounted = Counter()
         let installer = GatewayInstaller(
             fetch: { _, directory, _, _ in
-                let copy = directory.appendingPathComponent("Gateway.dmg")
+                let copy = directory.appendingPathComponent("Companion.dmg")
                 try FileManager.default.copyItem(at: image, to: copy)
                 return copy
             },
@@ -101,13 +130,15 @@ final class GatewayInstallerTests: XCTestCase {
                 throw GatewayInstallFailure.mount
             },
             applicationsDirectory: scratch)
-        do {
-            _ = try await installer.install(
-                from: URL(string: "https://example.invalid/g.dmg")!,
-                chatIdentifier: "ai.tracecommons.shell.chat", progress: { _ in })
-            XCTFail("an ad hoc image must be refused")
-        } catch {
-            XCTAssertEqual(error as? GatewayInstallFailure, .imageSignature)
+        for direction in directions {
+            do {
+                _ = try await installer.install(
+                    from: URL(string: "https://example.invalid/app.dmg")!, target: direction.target,
+                    hostIdentifier: direction.host, progress: { _ in })
+                XCTFail("an ad hoc image must be refused")
+            } catch {
+                XCTAssertEqual(error as? GatewayInstallFailure, .imageSignature)
+            }
         }
         XCTAssertEqual(mounted.value, 0)
     }
@@ -144,7 +175,7 @@ final class GatewayInstallerTests: XCTestCase {
         let app = try makeBundle(in: scratch.appendingPathComponent("source"))
         let apps = scratch.appendingPathComponent("apps")
         try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
-        let strict = GatewayInstallPolicy.appRequirement(identifier: "ai.tracecommons.shell")
+        let strict = GatewayInstallPolicy.appRequirement(target: .gateway)
 
         XCTAssertThrowsError(try GatewayInstaller.place(app: app, into: apps, requirement: strict)) {
             XCTAssertEqual($0 as? GatewayInstallFailure, .signature)
@@ -161,6 +192,29 @@ final class GatewayInstallerTests: XCTestCase {
         XCTAssertEqual(placed.lastPathComponent, app.lastPathComponent)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: apps.path), [app.lastPathComponent])
         XCTAssertNoThrow(try CodeCheck.verify(placed, requirement: lax, nested: true, failure: .signature))
+    }
+
+    func testChatCopyRequiresItsOwnIdentifierAndCannotReplaceAnExistingApp() throws {
+        let app = try makeBundle(in: scratch.appendingPathComponent("source"), target: .chat)
+        let apps = scratch.appendingPathComponent("apps")
+        try FileManager.default.createDirectory(at: apps, withIntermediateDirectories: true)
+
+        // Use identifier-only requirements here to isolate the bundle check
+        // from the Developer ID check, which rejects both ad hoc fixtures.
+        let other = apps.appendingPathComponent(".NEAR AI Chat.app.installing")
+        try Data("another install".utf8).write(to: other)
+        XCTAssertThrowsError(try GatewayInstaller.place(app: app, into: apps, requirement: lax)) {
+            XCTAssertEqual($0 as? GatewayInstallFailure, .signature)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: apps.path), [other.lastPathComponent])
+        let chat = "identifier \"ai.tracecommons.shell.chat\""
+        let placed = try GatewayInstaller.place(app: app, into: apps, requirement: chat)
+        XCTAssertEqual(placed.lastPathComponent, "NEAR AI Chat.app")
+        XCTAssertThrowsError(try GatewayInstaller.place(app: app, into: apps, requirement: chat)) {
+            XCTAssertEqual($0 as? GatewayInstallFailure, .exists)
+        }
+        XCTAssertNoThrow(try CodeCheck.verify(placed, requirement: chat, nested: true, failure: .signature))
+        XCTAssertEqual(try Data(contentsOf: other), Data("another install".utf8))
     }
 
     func testOnlyAppIgnoresTheApplicationsLink() throws {
@@ -181,13 +235,14 @@ final class GatewayInstallerTests: XCTestCase {
     /// Satisfied by an ad hoc signature with the Gateway's id.
     private let lax = "identifier \"ai.tracecommons.shell\""
 
-    /// A minimal app with the Gateway's id, ad hoc signed.
-    private func makeBundle(in directory: URL) throws -> URL {
-        let app = directory.appendingPathComponent("Near.ai.app", isDirectory: true)
+    /// A minimal app with the companion's id, ad hoc signed.
+    private func makeBundle(in directory: URL, target: CompanionApp = .gateway) throws -> URL {
+        let name = target == .gateway ? "Near.ai.app" : "NEAR AI Chat.app"
+        let app = directory.appendingPathComponent(name, isDirectory: true)
         let macos = app.appendingPathComponent("Contents/MacOS", isDirectory: true)
         try FileManager.default.createDirectory(at: macos, withIntermediateDirectories: true)
         let plist: [String: Any] = [
-            "CFBundleIdentifier": "ai.tracecommons.shell",
+            "CFBundleIdentifier": target == .gateway ? "ai.tracecommons.shell" : "ai.tracecommons.shell.chat",
             "CFBundleExecutable": "Near.ai",
             "CFBundlePackageType": "APPL",
         ]

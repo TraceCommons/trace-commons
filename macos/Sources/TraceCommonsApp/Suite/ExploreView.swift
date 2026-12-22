@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import TCDesign
 import TCShellCore
+import TCUpdates
 
 /// Explore (Ron, 2026-12-14): the Apps Manager's list of NEAR AI apps
 /// and partner apps, now a section of the Chat app (the Explore row above
@@ -13,34 +14,25 @@ import TCShellCore
 /// card, the Gateway no Gateway card. The cards, words and actions are the
 /// Apps Manager's (`AppsManagerView`, which stays as it is).
 struct ExploreList: View {
-    /// The app showing the list, whose own card is left out.
-    var host: AppRole = AppRole.current
-
-    /// Which of the suite's apps are on this Mac, re-read whenever the app
-    /// comes forward: an install happens outside it.
-    @State private var installed = AppsManagerView.readInstalled()
-
-    private var onThisMac: [ExploreCards.Card] {
-        ExploreCards.onThisMac(host: host, installed: installed)
-    }
+    let companion: CompanionInstallModel
 
     var body: some View {
+        let cards = ExploreCards(target: companion.target, installed: companion.isInstalled)
         VStack(alignment: .leading, spacing: GlassTokens.Space.cardGap) {
-            if !onThisMac.isEmpty {
+            if !cards.onThisMac.isEmpty {
                 eyebrow(AppsManagerWords.onThisMac)
-                ForEach(onThisMac, id: \.self) { card in
+                ForEach(cards.onThisMac, id: \.self) { card in
                     switch card {
-                    case .chat: chatCard
+                    case .companion: CompanionCard(model: companion)
                     case .menuBar: menuBarCard
-                    case .gateway: gatewayCard(installed: true)
                     }
                 }
             }
 
             eyebrow(AppsManagerWords.moreApps)
-                .padding(.top, onThisMac.isEmpty ? 0 : GlassTokens.Space.s4)
-            if ExploreCards.offersGatewayInstall(host: host, installed: installed) {
-                gatewayCard(installed: false)
+                .padding(.top, cards.onThisMac.isEmpty ? 0 : GlassTokens.Space.s4)
+            if cards.offersInstall {
+                CompanionCard(model: companion)
             }
             ForEach(AppsManagerEntry.partners) { entry in
                 partnerCard(entry)
@@ -49,9 +41,6 @@ struct ExploreList: View {
             // Manager's line on partner apps and sites is not carried over.
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            installed = AppsManagerView.readInstalled()
-        }
     }
 
     private func eyebrow(_ title: String) -> some View {
@@ -61,43 +50,12 @@ struct ExploreList: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var chatCard: some View {
-        GlassIconCard(
-            systemImage: "bubble.left", title: AppsManagerWords.chatName,
-            subtitle: [AppsManagerWords.chatLine],
-            trailing: {
-                actionButton(AppsManagerWords.actionOpen, name: AppsManagerWords.chatName) {
-                    NearAISuite.open(.chat)
-                }
-            })
-    }
-
     private var menuBarCard: some View {
         GlassIconCard(
             systemImage: "menubar.rectangle", title: AppsManagerWords.menuBarName,
             subtitle: [AppsManagerWords.menuBarLine],
             // Nothing to switch here: it comes with the Gateway.
             trailing: { GlassTag(AppsManagerWords.included) })
-    }
-
-    private func gatewayCard(installed: Bool) -> some View {
-        GlassIconCard(
-            systemImage: "point.3.connected.trianglepath.dotted", title: AppsManagerWords.gatewayName,
-            subtitle: [AppsManagerWords.gatewayLine],
-            trailing: {
-                if installed {
-                    actionButton(AppsManagerWords.actionOpen, name: AppsManagerWords.gatewayName) {
-                        NearAISuite.open(.gateway)
-                    }
-                } else if host == .chat {
-                    // The Chat app installs it itself (Zaki, 2026-12-16).
-                    GatewayInstallControl()
-                } else if let download = AppsManagerEntry.gatewayDownload {
-                    actionButton(AppsManagerWords.actionInstall, name: AppsManagerWords.gatewayName) {
-                        NSWorkspace.shared.open(download)
-                    }
-                }
-            })
     }
 
     private func partnerCard(_ entry: AppsManagerEntry) -> some View {
@@ -127,28 +85,42 @@ struct ExploreList: View {
     }
 }
 
-/// Which cards Explore lists under "On this Mac", for the app showing it.
-enum ExploreCards {
-    enum Card: Hashable {
-        case chat, menuBar, gateway
+/// Each host lists its companion exactly once. The menu bar comes with
+/// the Gateway, including when Chat installs it.
+struct ExploreCards {
+    enum Card: Hashable { case companion, menuBar }
+
+    let target: CompanionApp
+    let installed: Bool
+
+    var onThisMac: [Card] {
+        switch target {
+        case .chat: installed ? [.companion, .menuBar] : [.menuBar]
+        case .gateway: installed ? [.menuBar, .companion] : []
+        }
     }
 
-    /// `installed` says which NEAR AI bundles are on this Mac. The host's
-    /// own card is never listed. The menu bar and edge rail come with the
-    /// Gateway again now the Apps Manager is retired, so they are listed
-    /// where the Gateway is.
-    static func onThisMac(host: AppRole, installed: [AppRole: Bool]) -> [Card] {
-        var cards: [Card] = []
-        if host != .chat, installed[.chat] == true { cards.append(.chat) }
-        if host == .gateway || installed[.gateway] == true { cards.append(.menuBar) }
-        if host != .gateway, installed[.gateway] == true { cards.append(.gateway) }
-        return cards
-    }
+    var offersInstall: Bool { !installed && target.download != nil }
+}
 
-    /// The Gateway's install card, under "More apps", in an app beside a
-    /// Mac with no Gateway.
-    static func offersGatewayInstall(host: AppRole, installed: [AppRole: Bool]) -> Bool {
-        host != .gateway && installed[.gateway] != true && AppsManagerEntry.gatewayDownload != nil
+/// Keep short actions next to the app name. The command, progress and
+/// recovery controls get the width below it, even in a narrow Monitor.
+struct CompanionCard: View {
+    let model: CompanionInstallModel
+
+    var body: some View {
+        let icon = model.target == .chat ? "bubble.left" : "point.3.connected.trianglepath.dotted"
+        let control = CompanionInstallControl(model: model)
+        switch model.state {
+        case .idle, .installed:
+            GlassIconCard(
+                systemImage: icon, title: model.target.name, subtitle: [model.target.line],
+                trailing: { control })
+        case .running, .homebrew, .failed:
+            GlassIconCard(
+                systemImage: icon, title: model.target.name, subtitle: [model.target.line],
+                accessory: { EmptyView() }, content: { control })
+        }
     }
 }
 
@@ -158,15 +130,13 @@ enum ExploreIcon {
     static let systemImage = "square.grid.2x2"
 }
 
-/// The Gateway Private AI tab's way into the Chat app (Ron,
-/// 2026-12-14): one row, "Open NEAR AI Chat", laid out as Home's cards that
-/// open a screen. Drawn only while Chat is on this Mac: an action that
-/// cannot be used is not drawn.
+/// Private AI keeps its Open shortcut once Chat is available. Until
+/// then it offers the same install and progress as Explore.
 struct OpenChatAppCard: View {
-    @State private var installed = NearAISuite.isInstalled(.chat)
+    var model: CompanionInstallModel = .chat
 
     var body: some View {
-        if installed, !AppsManagerWords.openChatApp.isEmpty {
+        if model.isInstalled {
             Button {
                 NearAISuite.open(.chat)
             } label: {
@@ -176,9 +146,8 @@ struct OpenChatAppCard: View {
                     accessory: { EmptyView() }, content: { EmptyView() })
             }
             .buttonStyle(GlassPressStyle())
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                installed = NearAISuite.isInstalled(.chat)
-            }
+        } else {
+            CompanionCard(model: model)
         }
     }
 }

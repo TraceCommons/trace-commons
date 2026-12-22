@@ -101,7 +101,7 @@ struct HomeTabView: View {
         // 2026-12-14), under the shell's breadcrumb back to Home.
         case .explore:
             ScrollView {
-                ExploreList(host: .gateway)
+                ExploreList(companion: .chat)
             }
             .scrollIndicators(.never)
         }
