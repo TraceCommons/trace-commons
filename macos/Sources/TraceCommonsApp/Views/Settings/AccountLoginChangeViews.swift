@@ -59,7 +59,7 @@ struct AccountLoginChangeSheet: View {
             busy: model.calling,
             onCancel: { model.cancel() }
         ) {
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
+            GlassModalBody(spacing: GlassTokens.Space.s3) {
                 if let heading = page.heading {
                     Text(heading)
                         .glassType(GlassTokens.TypeScale.bodyStrong)
@@ -78,10 +78,7 @@ struct AccountLoginChangeSheet: View {
                 }
                 if working { GlassSpinner(standalone: true) }
                 if let error = page.error {
-                    Text(error)
-                        .glassType(GlassTokens.TypeScale.caption)
-                        .foregroundStyle(GlassColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    GlassAlert(error)
                 }
             }
         }
@@ -123,9 +120,7 @@ struct AccountLoginMismatchBlock: View {
                         }
                     }
                     if model.startFailed {
-                        Text(copy.errorUnavailable)
-                            .glassType(GlassTokens.TypeScale.caption)
-                            .foregroundStyle(GlassColor.textSecondary)
+                        GlassAlert(copy.errorUnavailable)
                     }
                 }
             }
@@ -166,9 +161,7 @@ struct AccountLoginChangeButton: View {
                 .buttonStyle(GlassButtonStyle(.glass))
                 .disabled(model.calling)
             if model.startFailed {
-                Text(copy.errorUnavailable)
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textSecondary)
+                GlassAlert(copy.errorUnavailable)
             }
         }
     }
@@ -196,9 +189,7 @@ struct PayoutsNeedLoginLine: View {
                     // It adds a login: its own failure line, not "switch
                     // accounts" (rule 7).
                     if model.startFailed {
-                        Text(copy.payoutsNeedsLoginAddFailed)
-                            .glassType(GlassTokens.TypeScale.caption)
-                            .foregroundStyle(GlassColor.textSecondary)
+                        GlassAlert(copy.payoutsNeedsLoginAddFailed)
                     }
                 }
             }

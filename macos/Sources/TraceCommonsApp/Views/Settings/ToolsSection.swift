@@ -188,7 +188,7 @@ struct ToolsSection: View {
                 .textFieldStyle(.plain)
                 .glassType(GlassTokens.TypeScale.label.weight(.regular))
                 .foregroundStyle(GlassColor.textPrimary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, GlassTokens.Space.s5)
                 .frame(maxWidth: 120, minHeight: GlassTokens.Size.controlLarge, alignment: .leading)
                 // `GlassTextField`'s well; the field itself stays a number
                 // field, which commits a whole port rather than each digit.

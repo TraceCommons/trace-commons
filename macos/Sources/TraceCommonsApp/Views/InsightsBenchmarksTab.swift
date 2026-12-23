@@ -152,7 +152,7 @@ enum InsightsBenchmarkWords {
     static func name(_ key: String, copy: [String: String]) -> String { text("analytics_bench_cat_" + key, copy) }
 
     static func traces(_ count: Int, copy: [String: String]) -> String {
-        InsightsOverviewWords.fill(text("analytics_bench_traces", copy), ["n": String(count)])
+        InsightsOverviewWords.fill(InsightsOverviewWords.counted("analytics_bench_traces", UInt64(max(0, count)), copy: copy), ["n": String(count)])
     }
 
     /// "18 min", "1h 5m".
@@ -270,9 +270,9 @@ struct InsightsBenchmarksTab: View {
                     }
                 }
             } else if model.failed || model.answer != nil || !model.available {
-                Text(text("analytics_unavailable")).insightsNote()
+                Text(text("analytics_unavailable")).insightsError()
             }
-            if model.busy { GlassSpinner() }
+            if model.busy { GlassSpinner(standalone: true).frame(maxWidth: .infinity) }
         }
         .task(id: "\(model.weeks) \(model.population)") { await model.load() }
     }

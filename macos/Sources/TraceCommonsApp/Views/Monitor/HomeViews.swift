@@ -123,12 +123,13 @@ struct TracesHistoryPage: View {
 
 /// Home's card switches, kept in this Mac's defaults; nothing leaves the
 /// machine: the campaign card closed with its X, Settings' switch for it,
-/// and the Traces hero closed with its X.
+/// and the Insights card and the Traces hero closed with theirs.
 ///
 /// The campaign card keeps its X (product owner, 2026-11-09), and a closed
 /// campaign comes back when what the feed says for it changes; promotions
-/// off hides it altogether (owner, 2026-10-27). The Insights card has no X
-/// (Ron, 2026-11-09), and a close from an earlier build no longer hides it.
+/// off hides it altogether (owner, 2026-10-27). The Insights card has an X
+/// again (Ron, 2026-12-22; none from 2026-11-09), under a key of its own, so
+/// a close from an earlier build still does not hide it.
 enum HomeClosedCards {
     /// The fingerprint of the campaign as it was when closed.
     static let campaignKey = "home.closedCampaignFingerprint"
@@ -138,6 +139,9 @@ enum HomeClosedCards {
     /// closed on this Mac: what it explains does not change, and Traces
     /// and Private AI keep their tabs.
     static let tracesHeroKey = "home.tracesHeroClosed"
+    /// The Insights card was closed with its X. It stays closed on this Mac,
+    /// as the Traces hero does: Insights keeps its tab.
+    static let insightsCardKey = "home.insightsCardClosed"
 
     /// Everything the campaign card shows, so any change in the feed --
     /// under the same id or a new one -- is a different fingerprint. New
@@ -187,6 +191,8 @@ private struct HomeOverview: View {
     @AppStorage(HomeClosedCards.promotionsKey) private var promotionsOn = true
     /// The Traces hero, closed with its X: gone from Home on this Mac.
     @AppStorage(HomeClosedCards.tracesHeroKey) private var tracesHeroClosed = false
+    /// The Insights card, closed with its X.
+    @AppStorage(HomeClosedCards.insightsCardKey) private var insightsCardClosed = false
     /// The Private AI row's sample figures under
     /// `AppModel.reviewPrivateAISignedIn`; nil otherwise, or until read.
     @State private var reviewTotals: (calls: Int?, verified: Int?)?
@@ -315,11 +321,12 @@ private struct HomeOverview: View {
                 // Insights as a hero promotion, today's figures in its words
                 // and its graphic (owner, 2026-10-12: an upsell, not a bare
                 // way in).
-                // No X (Ron, 2026-11-09), as the campaign card has none.
-                if let insightsHeading {
+                // Its X shows on hover, as the campaign card's (Ron, 2026-12-22).
+                if let insightsHeading, !insightsCardClosed {
                     GlassHeroCard(
                         gradient: GlassTokens.Gradient.heroInsights, title: insightsHeading,
-                        subtitle: words?.insightsSubtitle, actionTitle: words?.insightsAction, action: openInsights
+                        subtitle: words?.insightsSubtitle, actionTitle: words?.insightsAction, action: openInsights,
+                        closeLabel: MonitorWords.close, onClose: { insightsCardClosed = true }
                     ) {
                         HomeInsightsGraphic(glance: freshGlance)
                     } content: {
@@ -671,7 +678,7 @@ private struct HomeNotContributedCard: View {
                 }
             }
             // The tiles' inset, so its words start where theirs do.
-            .padding(.horizontal, 12)
+            .padding(.horizontal, GlassTokens.Space.s6)
             .padding(.vertical, GlassTokens.Space.s5)
             // As tall as the tiles beside it on one line.
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -741,8 +748,8 @@ private struct HomePrivateAISignInCard: View {
                 .fixedSize()
                 .disabled(busy)
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
+        .padding(.vertical, GlassTokens.Space.s5)
+        .padding(.horizontal, GlassTokens.Space.s6)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassTier(.card)
         .accessibilityElement(children: .contain)
@@ -772,13 +779,10 @@ private struct HomePrivateAIRow: View {
                     }
                 }
                 Spacer(minLength: GlassTokens.Space.s4)
-                Image(systemName: "chevron.right")
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textTertiary)
-                    .accessibilityHidden(true)
+                GlassChevron()
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
+            .padding(.vertical, GlassTokens.Space.s5)
+            .padding(.horizontal, GlassTokens.Space.s6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glassTier(.card, hover: GlassTokens.Color.cardHover)
             .contentShape(RoundedRectangle(cornerRadius: GlassTier.card.radius, style: .continuous))
@@ -1042,12 +1046,9 @@ private struct HistoryPage: View {
     @ViewBuilder
     private var refresh: some View {
         if let words = MonitorWords.table?.historyActions {
-            Button(model.historyRefresh == .requesting ? words.requesting : words.requestRefresh) {
+            GlassRefreshButton(words.requestRefresh, small: true, isRefreshing: model.historyRefresh == .requesting) {
                 Task { if await model.requestHistoryRefresh() { await store.load() } }
             }
-            .buttonStyle(GlassButtonStyle(.link))
-            .fixedSize()
-            .disabled(model.historyRefresh == .requesting)
         }
     }
 

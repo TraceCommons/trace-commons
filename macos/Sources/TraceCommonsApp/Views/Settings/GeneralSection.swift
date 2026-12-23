@@ -88,9 +88,9 @@ struct GeneralSection: View {
     /// The edge rail and its discovery tutorial.
     @ViewBuilder
     private var edgeRailCard: some View {
-        // Only in the app that draws the rail (the Apps Manager when
-        // it is installed).
-        if NearAISuite.drawsSharedSurfaces(),
+        // Only in the app that draws the rail, while the Gateway is on
+        // this Mac.
+        if NearAISuite.drawsEdgeRail(),
            let rail = MonitorWords.table?.edgeRail
         {
             GlassEyebrowCard(SettingsLegacyWords.desktopEyebrow, title: rail.railLabel) {

@@ -112,7 +112,7 @@ final class PreviewSheetTests: XCTestCase {
         ] {
             XCTAssertTrue(modal.contains(needle), "PreviewModal lacks \(needle)")
         }
-        XCTAssertTrue(sheet.contains("if !inModal {\n                Divider().overlay(GlassColor.hairline)\n                footer"),
+        XCTAssertTrue(sheet.contains("if !inModal {\n                GlassHairline()\n                footer"),
                       "the sheet draws its own footer in a modal")
         let header = try Self.declaration("private var header: some View {", in: sheet)
         XCTAssertFalse(header.contains("Text(words.eyebrow)"))
@@ -326,6 +326,11 @@ final class PreviewSheetTests: XCTestCase {
         }
         let words = try XCTUnwrap(Self.words)
         XCTAssertEqual(LookInside.originalMatches(1, words: words), words.originalMatchOne)
+        // One match says so, in the core's words.
+        XCTAssertEqual(OriginalSearchOutcome.allRemoved(1).sentence(words: words), words.searchOneRemoved)
+        XCTAssertEqual(OriginalSearchOutcome.someRemain(remaining: 1, total: 1).sentence(words: words), words.searchOneRemains)
+        XCTAssertNotNil(words.searchOneRemoved)
+        XCTAssertNotNil(words.searchOneRemains)
         XCTAssertEqual(LookInside.originalMatches(3, words: words), FirstRunCopy.fill(words.originalMatches, ["count": "3"]))
         XCTAssertEqual(LookInside.originalMatches(0, words: words), FirstRunCopy.fill(words.originalMatches, ["count": "0"]))
     }

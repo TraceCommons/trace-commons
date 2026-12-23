@@ -189,7 +189,6 @@ struct TracesListControls: View {
 /// has nothing to say.
 struct NudgeRowTags: View {
     let tags: NudgeEntryTags
-    @State private var explaining = false
 
     var body: some View {
         if !tags.isEmpty {
@@ -202,17 +201,7 @@ struct NudgeRowTags: View {
                         .foregroundStyle(GlassColor.textTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let explainer = tags.estimateExplainer {
-                        Button { explaining.toggle() } label: {
-                            Image(systemName: "info.circle").glassGlyph(11)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(GlassColor.textTertiary)
-                        .accessibilityLabel(band)
-                        .accessibilityHint(explainer)
-                        .help(explainer)
-                        .popover(isPresented: $explaining, arrowEdge: .bottom) {
-                            Text(explainer).glassPopoverText()
-                        }
+                        GlassInfoButton(band, text: explainer)
                     }
                 }
             }

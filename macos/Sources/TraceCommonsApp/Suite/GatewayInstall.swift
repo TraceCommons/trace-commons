@@ -135,6 +135,7 @@ final class CompanionInstallModel {
 /// or the failure and the browser download.
 struct CompanionInstallControl: View {
     let model: CompanionInstallModel
+    @State private var copied = false
 
     var body: some View {
         switch model.state {
@@ -152,7 +153,7 @@ struct CompanionInstallControl: View {
                 if case .downloading(let fraction?) = stage {
                     ProgressView(value: fraction).frame(width: 80)
                 } else {
-                    ProgressView().controlSize(.small)
+                    GlassSpinner()
                 }
                 Text(model.target.words(for: stage))
                     .glassType(GlassTokens.TypeScale.body)
@@ -169,24 +170,26 @@ struct CompanionInstallControl: View {
                         .glassType(GlassTokens.TypeScale.body)
                         .foregroundStyle(GlassColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(AppsManagerWords.gatewayHomebrewCopy) {
+                    Button(copied ? ChatWords.copied : AppsManagerWords.gatewayHomebrewCopy) {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(command, forType: .string)
+                        copied = NSPasteboard.general.setString(command, forType: .string)
                     }
                     .buttonStyle(GlassButtonStyle(.glass))
                 }
-                Text(command)
-                    .font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+                GlassWell {
+                    Text(command)
+                        .glassType(GlassTokens.TypeScale.mono)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(GlassTokens.Space.s3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         case .failed:
-            HStack(spacing: GlassTokens.Space.s4) {
-                Text(model.target.failure)
-                    .glassType(GlassTokens.TypeScale.body)
-                    .foregroundStyle(GlassColor.textSecondary)
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                 Button(AppsManagerWords.gatewayDownloadInBrowser) { model.openDownload() }
                     .buttonStyle(GlassButtonStyle(.glass))
+                GlassAlert(model.target.failure)
             }
         }
     }

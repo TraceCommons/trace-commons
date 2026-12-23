@@ -464,6 +464,9 @@ public struct MonitorLookInsideCopy: MonitorWordTable {
     public let checkCount: String
     public let originalMatchOne: String
     public let originalMatches: String
+    /// The Search tab's answers for a single match; absent from an older core.
+    public let searchOneRemoved: String?
+    public let searchOneRemains: String?
     public let turnsNeedFullRead: String
     public let loadTurnIndex: String
     public let turnIndexEyebrow: String
@@ -498,6 +501,8 @@ public struct MonitorLookInsideCopy: MonitorWordTable {
         case checkCount = "check_count"
         case originalMatchOne = "original_match_one"
         case originalMatches = "original_matches"
+        case searchOneRemoved = "search_one_removed"
+        case searchOneRemains = "search_one_remains"
         case turnsNeedFullRead = "turns_need_full_read"
         case loadTurnIndex = "load_turn_index"
         case turnIndexEyebrow = "turn_index_eyebrow"

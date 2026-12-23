@@ -125,35 +125,23 @@ struct ChatComposerView: View {
     @ViewBuilder
     private var inlineRecoveryBar: some View {
         if needsNearAiSignIn {
-            HStack(spacing: GlassTokens.Space.s4) {
-                Text(ChatWords.errorMessage(for: "chat-near-ai-sign-in-required"))
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: GlassTokens.Space.s3)
+            recoveryCard(ChatWords.errorMessage(for: "chat-near-ai-sign-in-required")) {
                 NearAiSignInButton(
                     title: model.managedText("sign_in_near_ai"),
                     accessibilityName: model.managedText("sign_in_near_ai_accessibility"),
-                    style: GlassButtonStyle(.primary, small: true)
+                    style: GlassButtonStyle(.primary)
                 ) {
                     Task { await model.signInToNearAI() }
                 }
                 .disabled(model.credentialBusy || (model.nearAiSigningIn && !model.canRestartNearAiBrowserSignIn))
                 .fixedSize()
             }
-            .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
         } else if store.isBalanceTooLow {
-            HStack(spacing: GlassTokens.Space.s4) {
-                Text(ChatWords.errorMessage(for: "chat-near-ai-balance-too-low"))
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassTokens.Color.statusOutsideText.color)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: GlassTokens.Space.s3)
+            recoveryCard(ChatWords.errorMessage(for: "chat-near-ai-balance-too-low")) {
                 if let copy = model.privateInferenceCopy {
                     FundingRow(copy: copy, style: .addFunds)
                 }
             }
-            .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
         } else if let label = store.inlineErrorLabel, !label.isEmpty {
             HStack(spacing: GlassTokens.Space.s3) {
                 Text(ChatWords.errorMessage(for: label))
@@ -164,6 +152,18 @@ struct ChatComposerView: View {
             }
             .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
         }
+    }
+
+    /// What stops a message, as the app's notice card over the composer (Ron,
+    /// 2026-12-22), like the Gateway's own signed-out notice but with its button on the
+    /// line's end. It has no X: it goes when its cause does.
+    private func recoveryCard(_ line: String, @ViewBuilder action: () -> some View) -> some View {
+        GlassPopoverNotice(title: line, actionsInline: true) {
+            GlassNoticeMark(.ask)
+        } summary: { EmptyView() } details: { EmptyView() } actions: {
+            action()
+        }
+        .frame(maxWidth: GlassTokens.Size.chatColumnMaxWidth)
     }
 
     private var attachmentRow: some View {
@@ -181,6 +181,7 @@ struct ChatComposerView: View {
                         }
                         .buttonStyle(GlassPressStyle())
                         .accessibilityLabel(ChatWords.removeAttachmentLabel(fileName: item.displayName))
+                        .help(ChatWords.removeAttachmentLabel(fileName: item.displayName))
                     }
                 }
             }
@@ -267,6 +268,7 @@ struct ChatComposerView: View {
                 .buttonStyle(GlassPressStyle())
                 .disabled(!canSend)
                 .accessibilityLabel(ChatWords.sendAccessibility)
+                .help(ChatWords.sendAccessibility)
             } else {
                 Button {
                     Task { await store.send() }
@@ -321,14 +323,15 @@ struct ChatComposerView: View {
             action: { settingsOpen.toggle() })
             // Above the button: the composer is at the window's foot. The
             // system's own popover, with no glass card inside it (Ron,
-            // 2026-12-08), so the label takes the system's text colour; the
-            // popover closes itself on Escape.
+            // 2026-12-08), tinted edge to edge as every popover is (Ron,
+            // 2026-12-09); it closes itself on Escape.
             .popover(isPresented: $settingsOpen, arrowEdge: .top) {
                 composerSettings
                     .glassType(GlassTokens.TypeScale.label)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(GlassColor.textPrimary)
                     .padding(GlassTokens.Space.s5)
                     .fixedSize()
+                    .glassPopoverSurface()
             }
             // The Tools menu read the tools when it appeared; the popover's
             // rows need them before it opens.
@@ -347,7 +350,7 @@ struct ChatComposerView: View {
                 if !list.modelSupportsTools {
                     Text(ChatWords.toolsModelUnsupported)
                         .glassType(GlassTokens.TypeScale.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(GlassColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(list.groups) { group in
@@ -532,8 +535,8 @@ private struct ChatGrowingTextView: View {
                 Text(placeholder)
                     .glassType(GlassTokens.TypeScale.body)
                     .foregroundStyle(GlassTokens.Color.placeholder.color)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, GlassTokens.Space.s3)
+                    .padding(.vertical, GlassTokens.Space.s4)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

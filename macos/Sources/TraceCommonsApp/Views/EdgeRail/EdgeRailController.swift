@@ -70,7 +70,8 @@ final class EdgeRailController {
     }
 
     private func apply(_ enabled: Bool) {
-        if enabled { show() } else { remove() }
+        // No rail without the Gateway, whatever the switch says.
+        if enabled, NearAISuite.drawsEdgeRail() { show() } else { remove() }
     }
 
     private func show() {
@@ -209,6 +210,9 @@ final class EdgeRailState {
     /// Held open whatever the pointer does: the mini chat is being typed
     /// in or answered.
     var pinned = false
+    /// Counts the clicks outside the held rail: the mini chat lets go of
+    /// it at each (Ron, 2026-12-22).
+    var outsideClicks = 0
     /// A folder row's menu is open: the pointer may be on it past the
     /// peek's bounds, so anywhere in the panel counts as on the rail.
     var menuOpen = false

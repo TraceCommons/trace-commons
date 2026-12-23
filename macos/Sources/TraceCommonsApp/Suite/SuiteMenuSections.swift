@@ -67,32 +67,16 @@ struct SuiteMenuComposer: View {
     }
 
     var body: some View {
-        GlassCard(quiet: true) {
-            HStack(alignment: .bottom, spacing: GlassTokens.Space.s3) {
-                TextField(
-                    text: $text,
-                    prompt: Text(ChatAppWords.placeholder(model: ""))
-                        .foregroundStyle(GlassTokens.Color.placeholder.color),
-                    axis: .vertical
-                ) {
-                    Text(ChatWords.composerAccessibility)
-                }
-                .textFieldStyle(.plain)
-                .lineLimit(1...4)
-                .glassType(GlassTokens.TypeScale.body)
-                .foregroundStyle(GlassColor.textPrimary)
-                .focused($focused)
-                .onSubmit(send)
-                .accessibilityLabel(ChatWords.composerAccessibility)
-                // Chat's own Send (`ChatSendArrow`): the accent arrow, which
-                // reverses out under the pointer, with no container.
-                Button(action: send) {
-                    ChatSendArrow(canSend: canSend)
-                }
-                .buttonStyle(GlassPressStyle())
-                .disabled(!canSend)
-                .accessibilityLabel(ChatWords.sendAccessibility)
+        ChatMiniComposer(text: $text, focused: $focused, onSubmit: send) {
+            // Chat's own Send (`ChatSendArrow`): the accent arrow, which
+            // reverses out under the pointer, with no container.
+            Button(action: send) {
+                ChatSendArrow(canSend: canSend)
             }
+            .buttonStyle(GlassPressStyle())
+            .disabled(!canSend)
+            .accessibilityLabel(ChatWords.sendAccessibility)
+            .help(ChatWords.sendAccessibility)
         }
     }
 

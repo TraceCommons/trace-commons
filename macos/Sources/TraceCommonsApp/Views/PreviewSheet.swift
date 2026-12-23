@@ -123,7 +123,7 @@ struct PreviewSheet: View {
     @State private var searchFocusRequest = 0
 
     /// The Monitor's Traces words, decoded once.
-    private static let traces = MonitorTracesCopy.decode(fromJSON: TCCoreCopy.monitorTracesCopyJSON())
+    fileprivate static let traces = MonitorTracesCopy.decode(fromJSON: TCCoreCopy.monitorTracesCopyJSON())
 
     /// Ron's Look-inside words, or nil when the core's table did not
     /// decode -- in which case the sheet draws no words of Ron's rather
@@ -197,11 +197,11 @@ struct PreviewSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             if !inModal {
-                Divider().overlay(GlassColor.hairline)
+                GlassHairline()
             }
             content
             if !inModal {
-                Divider().overlay(GlassColor.hairline)
+                GlassHairline()
                 footer
             }
         }
@@ -352,7 +352,7 @@ struct PreviewSheet: View {
                admissionOffered: admission, offersWitness: witness, holdsCertificate: holdsCertificate)
         {
             VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
-                Divider().overlay(GlassColor.hairline)
+                GlassHairline()
                 Text(words.nativeReview)
                     .glassType(GlassTokens.TypeScale.eyebrow)
                     .foregroundStyle(GlassColor.textTertiary)
@@ -681,7 +681,7 @@ private struct OriginalSearchTab: View {
                         .glassType(GlassTokens.TypeScale.label.weight(.regular))
                         .foregroundStyle(needle.isEmpty ? GlassColor.textTertiary : GlassColor.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, GlassTokens.Space.s5)
                         .frame(minHeight: GlassTokens.Size.controlLarge)
                         .glassFieldWell(invalid: false)
                 } else {
@@ -910,7 +910,7 @@ struct SearchTab: View {
                 .glassType(GlassTokens.TypeScale.label.weight(.regular))
                 .foregroundStyle(needle.isEmpty ? GlassColor.textTertiary : GlassColor.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, GlassTokens.Space.s5)
                 .frame(minHeight: GlassTokens.Size.controlLarge)
                 .glassFieldWell(invalid: false)
         } else {
@@ -947,7 +947,7 @@ struct SearchTab: View {
             // draw in the clear tone -- the app's all-clear glyph beside the
             // sentence that says the check did not run. See
             // `OriginalSearchOutcome.Emphasis`.
-            GlassStatusLabel(outcome.sentence, status: Self.status(for: outcome.emphasis))
+            GlassStatusLabel(outcome.sentence(words: PreviewSheet.traces?.lookInside), status: Self.status(for: outcome.emphasis))
         } else if offsets!.isEmpty {
             // No outcome: the preloaded screenshot path, which sets offsets
             // without running a search.
@@ -1166,7 +1166,7 @@ struct TranscriptTab: View {
     /// hairline and the core's index row for it.
     private func separator(_ turn: PreviewTurns.Turn) -> some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
-            Divider().overlay(GlassColor.hairline)
+            GlassHairline()
             HStack(spacing: GlassTokens.Space.s3) {
                 Text(LookInside.turnTitle(turn))
                     .glassType(GlassTokens.TypeScale.label)

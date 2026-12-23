@@ -62,7 +62,7 @@ struct HomeInsightsGraphic: View {
         } else {
             let ink = GlassTokens.Color.heroInk.color
             let most = Double(bars.first?.tokens ?? 1)
-            HStack(alignment: .bottom, spacing: 14) {
+            HStack(alignment: .bottom, spacing: GlassTokens.Space.s7) {
                 ForEach(bars, id: \.tool) { bar in
                     // The tool's name over its bar: the bar's foot is
                     // past the card's edge.

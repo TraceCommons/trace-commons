@@ -340,6 +340,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // The line is the trace count alone (owner, 2026-10-29); what is known
     // of them is behind its "i", one sentence per count that is not 0.
     ("analytics_coverage_line", "{n} traces"),
+    ("analytics_coverage_line_one", "{n} trace"),
     ("analytics_coverage_info_known", "Full details for {k}."),
     ("analytics_coverage_info_partial", "Some missing for {p}."),
     (
@@ -351,8 +352,16 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
         "{d} traces have no dates and aren't in any week.",
     ),
     (
+        "analytics_coverage_undated_one",
+        "{d} trace has no date and isn't in any week.",
+    ),
+    (
         "analytics_coverage_overlap",
         "{r} traces overlap an earlier import and are counted once.",
+    ),
+    (
+        "analytics_coverage_overlap_one",
+        "{r} trace overlaps an earlier import and is counted once.",
     ),
     (
         "analytics_coverage_too_few",
@@ -856,8 +865,16 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
         "{n} traces · {p}% fewer tokens than last week",
     ),
     (
+        "analytics_recap_fewer_one",
+        "{n} trace · {p}% fewer tokens than last week",
+    ),
+    (
         "analytics_recap_more",
         "{n} traces · {p}% more tokens than last week",
+    ),
+    (
+        "analytics_recap_more_one",
+        "{n} trace · {p}% more tokens than last week",
     ),
     (
         "analytics_recap_best_cache",
@@ -870,6 +887,10 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     (
         "analytics_recap_threshold",
         "{n} traces passed your {threshold} threshold.",
+    ),
+    (
+        "analytics_recap_threshold_one",
+        "{n} trace passed your {threshold} threshold.",
     ),
     ("analytics_recap_open", "View week"),
     ("analytics_recap_turn_off", "Hide"),
@@ -937,6 +958,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ("analytics_bench_speed_detail", "Time per trace"),
     ("analytics_bench_weeks", "Last {n} weeks"),
     ("analytics_bench_traces", "{n} traces"),
+    ("analytics_bench_traces_one", "{n} trace"),
     ("analytics_bench_kept", "{p}% kept"),
     ("analytics_bench_per_trace", "{x} per trace"),
     ("analytics_bench_next", "Next: {label}, {x}"),

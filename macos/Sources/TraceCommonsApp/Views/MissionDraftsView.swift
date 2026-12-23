@@ -11,7 +11,7 @@ struct MissionDraftsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s8) {
                 Text(model.text("intro"))
                 controls
                 // The core's sentence ends in its own full stop, so the
@@ -54,7 +54,7 @@ struct MissionDraftsView: View {
                     .disabled(model.mutationBusy)
                 }
             }
-            .padding(24)
+            .padding(GlassTokens.Space.s10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .insightsSurface()
         }
@@ -109,10 +109,10 @@ struct MissionDraftsView: View {
         if model.drafts.isEmpty, !model.loading {
             Text(model.text("empty"))
         } else {
-            LazyVStack(alignment: .leading, spacing: 8) {
+            LazyVStack(alignment: .leading, spacing: GlassTokens.Space.s4) {
                 ForEach(model.drafts) { draft in
                     Button { model.show(draft.id) } label: {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                             Text(model.text(draft.status))
                                 .insightsHeading()
                             Text("\(model.text("source_count")): \(draft.source_count.formatted())")
@@ -140,7 +140,7 @@ struct MissionDraftDetailView: View {
     private func text(_ key: String) -> String { copy[key] ?? "" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s7) {
             Text(detail.proposal.title).insightsTitle()
             field("proposal_sha256", detail.id, monospaced: true)
             field("proposal_title", detail.proposal.title)
@@ -153,7 +153,7 @@ struct MissionDraftDetailView: View {
             values("required_evidence", detail.proposal.required_evidence)
             values("allowed_models", detail.proposal.allowed_models)
             values("allowed_tools", detail.proposal.allowed_tools)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                 Text(text("proposed_budget")).insightsHeading()
                 Text("\(text("duration_seconds")): \(detail.proposal.budget.max_duration_seconds.formatted())")
                 Text("\(text("input_tokens")): \(detail.proposal.budget.max_input_tokens.formatted())")
@@ -172,14 +172,14 @@ struct MissionDraftDetailView: View {
     }
 
     private func field(_ key: String, _ value: String, monospaced: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             Text(text(key)).insightsHeading()
             Text(value).glassType(monospaced ? GlassTokens.TypeScale.mono : GlassTokens.TypeScale.body)
         }
     }
 
     private func values(_ key: String, _ values: [String]) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             Text(text(key)).insightsHeading()
             ForEach(Array(values.enumerated()), id: \.offset) { _, value in
                 Text("• \(value)")

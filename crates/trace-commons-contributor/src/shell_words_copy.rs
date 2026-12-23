@@ -515,7 +515,7 @@ pub fn settings_words() -> SettingsWords {
         could_not_turn_on: "Couldn't turn this on: {message}",
         could_not_turn_off: "Couldn't turn this off: {message}",
         version: "Version",
-        check_now: "Check Now",
+        check_now: "Check now",
         copy: "Copy",
         checks_daily: "Checks daily",
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P259).

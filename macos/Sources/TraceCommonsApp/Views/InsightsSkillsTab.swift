@@ -56,9 +56,10 @@ struct InsightsSkillsTab: View {
                 if (model.busy && model.pendingFollowPublisherID == nil) || model.shown?.refreshing == true {
                     GlassSpinner().accessibilityLabel(model.text("skills_loading"))
                 }
-                Button(model.text("skills_refresh")) { Task { await model.load(refresh: true) } }
-                    .accessibilityLabel(model.text("skills_refresh_accessibility"))
-                    .disabled(model.busy)
+                GlassRefreshButton(model.text("skills_refresh_accessibility"), title: model.text("skills_refresh"), small: true) {
+                    Task { await model.load(refresh: true) }
+                }
+                .disabled(model.busy)
             }
             GlassSegmentedTabs(model.text("skills_title"), selection: $selectedSection,
                                segments: SkillsSection.allCases.map {
@@ -182,26 +183,24 @@ struct InsightsSkillsTab: View {
                                prompt: model.text("skills_search"), showsLabel: false)
                     .accessibilityLabel(model.text("skills_search"))
                 HStack {
-                    Picker(model.text("skills_filter_agent"), selection: $inventoryAgent) {
-                        Text(model.text("skills_all_agents")).tag("")
-                        ForEach(Array(Set(snapshot.inventory.skills.map(\.agent))).sorted(), id: \.self) {
-                            Text(model.agentLabel($0)).tag($0)
-                        }
-                    }
-                    Picker(model.text("skills_filter_availability"), selection: $inventoryAvailability) {
-                        Text(model.text("skills_all_availability")).tag("")
-                        ForEach(["available", "disabled", "cached", "missing", "unknown"], id: \.self) {
-                            Text(model.text("skills_availability_" + $0)).tag($0)
-                        }
-                    }
+                    GlassSelect(model.text("skills_filter_agent"), selection: $inventoryAgent, options:
+                        [GlassPickerOption(model.text("skills_all_agents"), value: "")]
+                            + Array(Set(snapshot.inventory.skills.map(\.agent))).sorted().map {
+                                GlassPickerOption(model.agentLabel($0), value: $0)
+                            })
+                    GlassSelect(model.text("skills_filter_availability"), selection: $inventoryAvailability, options:
+                        [GlassPickerOption(model.text("skills_all_availability"), value: "")]
+                            + ["available", "disabled", "cached", "missing", "unknown"].map {
+                                GlassPickerOption(model.text("skills_availability_" + $0), value: $0)
+                            })
                 }
                 HStack {
-                    Picker(model.text("skills_window"), selection: $usageDays) {
-                        ForEach([7, 30, 90], id: \.self) { Text(model.text("skills_days", values: ["count": String($0)])).tag($0) }
-                    }
-                    Picker(model.text("skills_sort"), selection: $inventorySort) {
-                        ForEach(["name", "sessions", "recent"], id: \.self) { Text(model.text("skills_sort_" + $0)).tag($0) }
-                    }
+                    GlassSelect(model.text("skills_window"), selection: $usageDays, options: [7, 30, 90].map {
+                        GlassPickerOption(model.text("skills_days", values: ["count": String($0)]), value: $0)
+                    })
+                    GlassSelect(model.text("skills_sort"), selection: $inventorySort, options: ["name", "sessions", "recent"].map {
+                        GlassPickerOption(model.text("skills_sort_" + $0), value: $0)
+                    })
                 }
                 if skills.isEmpty {
                     Text(model.text(snapshot.refreshing ? "skills_loading" : snapshot.inventory.skills.isEmpty ? "skills_inventory_empty" : "skills_search_empty")).insightsNote()
@@ -219,9 +218,9 @@ struct InsightsSkillsTab: View {
                                 Text(skill.name).insightsHeading()
                                 Spacer()
                                 indexAgentLogos(group.agents)
-                                Image(systemName: selectedSkillID == group.id ? "chevron.up" : "chevron.down")
+                                InsightsDisclosureChevron(isOpen: selectedSkillID == group.id)
                             }
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(GlassPressStyle())
                         .accessibilityLabel(model.text("skills_inspect", values: ["name": skill.name + ", " + group.agents.map(model.agentLabel).joined(separator: ", ")]))
                         if !skill.description.isEmpty { Text(skill.description) }
                         Text(Array(Set(group.installations.map {
@@ -282,7 +281,7 @@ struct InsightsSkillsTab: View {
                         }
                     }.accessibilityElement(children: .contain)
                 }
-                DisclosureGroup(model.text("skills_coverage")) {
+                InsightsDisclosure(model.text("skills_coverage")) {
                     if snapshot.inventory.partial { Text(model.text("skills_partial_inventory")).insightsNote() }
                     if snapshot.usage.partial { Text(model.text("skills_partial_usage")).insightsNote() }
                     if let date = snapshot.usage.lastAnalysisAt { Text(model.text("skills_checked_at", values: ["date": model.timestamp(date)])) }
@@ -305,11 +304,10 @@ struct InsightsSkillsTab: View {
         let picked = selectedUsageID == nil ? ranked.first : ranked.first { $0.id == selectedUsageID }
         let candidates = InsightsSkillsUsage.removalCandidates(snapshot, days: usageDays, model: model)
         return VStack(alignment: .leading, spacing: InsightsLayout.sectionGap) {
-            Picker(model.text("skills_usage_period_label"), selection: $usageDays) {
-                ForEach([7, 30, 90], id: \.self) { days in
-                    Text(model.text("skills_days", values: ["count": String(days)])).tag(days)
-                }
-            }.pickerStyle(.segmented)
+            GlassSegmentedTabs(model.text("skills_usage_period_label"), selection: $usageDays,
+                               segments: [7, 30, 90].map {
+                GlassSegment(model.text("skills_days", values: ["count": String($0)]), value: $0)
+            })
             section("skills_most_used") {
                 VStack(alignment: .leading, spacing: InsightsLayout.lineGap) {
                     if snapshot.usage.partial { Text(model.text("skills_partial_usage")).insightsNote() }
@@ -342,7 +340,7 @@ struct InsightsSkillsTab: View {
                             }.padding(GlassTokens.Space.s2)
                                 .background(picked?.id == skill.id ? GlassTokens.Color.chartGrid.color : .clear,
                                             in: RoundedRectangle(cornerRadius: 6))
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(GlassPressStyle())
                             .accessibilityLabel(model.text("skills_select_usage_accessibility", values: ["name": skill.name + ", " + model.agentLabel(skill.agent)]))
                             .accessibilityValue(model.text("skills_invocations", values: ["count": String(skill.uses)]))
                             .accessibilityAddTraits(picked?.id == skill.id ? [.isSelected] : [])
@@ -449,7 +447,7 @@ struct InsightsSkillsTab: View {
     }
 
     private func evidenceLinks(_ row: DaemonData.SkillsUsageRow) -> some View {
-        DisclosureGroup(model.text("skills_evidence_links")) {
+        InsightsDisclosure(model.text("skills_evidence_links")) {
             let links = model.evidenceLinks(for: row)
             if links.isEmpty { Text(model.text("skills_evidence_unavailable")).insightsNote() }
             ForEach(Array(links.enumerated()), id: \.element.sessionRef) { index, link in

@@ -71,7 +71,7 @@ public sealed class VerdictTests
         Assert.Equal(
             "Optional. Recorded with the trace; not shown in the preview.",
             VerdictCopy.Caption);
-        Assert.Equal("Submit as...", VerdictCopy.SubmitAllAs);
+        Assert.Equal("Submit as…", VerdictCopy.SubmitAllAs);
         Assert.Equal(
             "Record the same outcome for every trace in this group.",
             VerdictCopy.SubmitAllAsTooltip);

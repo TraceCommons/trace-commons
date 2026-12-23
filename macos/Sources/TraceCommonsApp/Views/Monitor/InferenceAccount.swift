@@ -142,11 +142,7 @@ struct PrivateAISettingsLinkCard: View {
                 systemImage: "gearshape", title: copy.panelSettingsTitle, subtitle: [],
                 interactive: true,
                 trailing: {
-                    // Home's chevron (`HomeChevron`), drawn here too.
-                    Image(systemName: "chevron.right")
-                        .glassGlyph(10, weight: .semibold)
-                        .foregroundStyle(GlassColor.textTertiary)
-                        .accessibilityHidden(true)
+                    GlassChevron()
                 })
         }
         .buttonStyle(GlassPressStyle())
@@ -203,8 +199,8 @@ struct PrivateAIStatCard: View {
                     .truncationMode(.tail)
                     .help(value)
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
+            .padding(.vertical, GlassTokens.Space.s5)
+            .padding(.horizontal, GlassTokens.Space.s6)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)

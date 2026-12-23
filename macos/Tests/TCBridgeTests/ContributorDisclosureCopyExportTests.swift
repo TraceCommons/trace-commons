@@ -11,7 +11,7 @@ final class ContributorDisclosureCopyExportTests: XCTestCase {
         XCTAssertEqual(copy.outcome.verdictQuestion, "Did this trace do what you asked?")
         XCTAssertEqual([copy.outcome.worked, copy.outcome.partly, copy.outcome.failed], ["Worked", "Partly", "Failed"])
         XCTAssertEqual(copy.outcome.verdictNone, "No answer")
-        XCTAssertEqual(copy.outcome.submitAllAs, "Submit as...")
+        XCTAssertEqual(copy.outcome.submitAllAs, "Submit as…")
         XCTAssertGreaterThan(copy.outcome.maxCorrectionChars, 0)
         // Ask / Automatic / Never, by wire mode.
         XCTAssertEqual(copy.folderModeLabels["notify_only"], "Ask")

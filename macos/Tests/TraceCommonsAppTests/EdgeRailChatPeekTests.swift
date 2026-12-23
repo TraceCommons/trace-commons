@@ -92,6 +92,33 @@ final class EdgeRailChatPeekTests: XCTestCase {
         XCTAssertEqual(rows.map(\.thread.id), ["newest", "recent"])
     }
 
+    /// The rail's search looks through every saved chat, not only the five
+    /// listed, and lists at most five (Ron, 2026-12-22). A blank search
+    /// lists the recent ones, and a temporary chat is never found.
+    func test_theSearchLooksThroughEverySavedChat() async {
+        final class Seven: DaemonTransport, @unchecked Sendable {
+            func call(_ method: String, params: String) -> String {
+                guard method == "chat_list_threads" else {
+                    return #"{"ok":false,"error":{"code":"unknown_method","message":"unknown"}}"#
+                }
+                let threads = (1...7).map { day in
+                    let title = day == 1 ? "Rust lifetimes" : "Plan \(day)"
+                    return #"{"id":"t\#(day)","title":"\#(title)","model_id":"m","tier":"near_ai","pinned":false,"collect_trace":false,"temporary":\#(day == 7),"message_count":1,"created_at":"2026-12-0\#(day)T00:00:00Z","updated_at":"2026-12-0\#(day)T00:00:00Z"}"#
+                }
+                return #"{"ok":true,"result":{"threads":[\#(threads.joined(separator: ","))],"next_cursor":null}}"#
+            }
+        }
+        let list = EdgeRailChatList()
+        XCTAssertTrue(list.rows(matching: "rust").isEmpty, "nothing read yet")
+        list.attach(LiveDaemonClient(transport: Seven()))
+        await list.load()
+        XCTAssertEqual(list.rows(matching: "  ").map(\.thread.id), ["t6", "t5", "t4", "t3", "t2"])
+        XCTAssertEqual(list.rows(matching: "rust").map(\.thread.id), ["t1"])
+        XCTAssertEqual(list.rows(matching: "plan").map(\.thread.id), ["t6", "t5", "t4", "t3", "t2"])
+        XCTAssertTrue(list.rows(matching: "Plan 7").isEmpty, "a temporary chat")
+        XCTAssertTrue(list.rows(matching: "nothing like it").isEmpty)
+    }
+
     /// A failed read, or a daemon with no Chat, is unknown: never an empty
     /// list that would say there are no chats.
     func test_aFailedReadIsUnknownNotEmpty() async {

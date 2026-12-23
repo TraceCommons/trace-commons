@@ -29,6 +29,8 @@ final class EdgeRailChatList {
     }
 
     private(set) var phase: Phase = .awaiting
+    /// Every saved chat the last read answered, for the search.
+    private var threads: [DaemonData.ChatThreadSummary] = []
     private var client: (any DaemonDataClient)?
     private var awaiting = false
     /// Whether a client was ever attached: before that, nothing to read.
@@ -65,6 +67,14 @@ final class EdgeRailChatList {
                 : .older
             return Row(thread: thread, bucket: bucket)
         }
+    }
+
+    /// The chats listed for a search, matched as the Chat app's sidebar
+    /// matches them over every saved chat; the recent ones for none.
+    func rows(matching query: String) -> [Row] {
+        guard case .loaded(let recent) = phase else { return [] }
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return recent }
+        return Self.recent(ChatThreadGrouping.group(threads, query: query).flatMap(\.threads))
     }
 
     /// Attaches a client, dropping any read from an earlier one.
@@ -124,6 +134,7 @@ final class EdgeRailChatList {
                 guard let next = page.nextCursor, !next.isEmpty, next != cursor else { break }
                 cursor = next
             }
+            threads = all
             phase = .loaded(Self.recent(all))
         } catch {
             // `notAvailableYet` included: a daemon with no Chat cannot say
@@ -158,53 +169,35 @@ enum EdgeRailChatRoute: Equatable {
     }
 }
 
-/// The Chat peek's body: New chat, the recent saved chats, and Open Chat.
-/// Every word is the core's (`ChatWords`, and the history table's "Status
-/// unavailable" for a failed read). No badge, count or dot: it is a way
-/// into Chat, not a notice (copy guide rule 9).
+/// The Chat peek's body: the Chat app's search field and round New chat
+/// button, and the recent saved chats (Ron, 2026-12-22; it was a New chat
+/// pill, and an Open Chat row under a rule). Every word is the core's
+/// (`ChatWords`, and the history table's "Status unavailable" for a failed
+/// read). No badge, count or dot: it is a way into Chat, not a notice (copy
+/// guide rule 9).
 struct EdgeRailChatPeek: View {
     let list: EdgeRailChatList
+    /// The search field's keyboard focus, for a rail that holds itself open
+    /// while it is typed in.
+    var searchFocus: FocusState<Bool>.Binding?
     let go: (EdgeRailChatRoute) -> Void
+    @State private var query = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-            Button { go(.newChat) } label: {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: "plus")
-                        .glassGlyph(11, weight: .semibold)
-                        .accessibilityHidden(true)
-                    Text(ChatWords.newChat)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .frame(maxWidth: .infinity)
+            HStack(spacing: GlassTokens.Space.s3) {
+                GlassTextField(
+                    ChatWords.searchAccessibility,
+                    text: $query,
+                    prompt: ChatWords.searchPlaceholder,
+                    showsLabel: false,
+                    focus: searchFocus)
+                GlassRoundButton(ChatWords.newChatAccessibility, icon: .newChat) { go(.newChat) }
+                    // No container, as in the Chat app.
+                    .environment(\.glassBareControls, true)
             }
-            .buttonStyle(GlassButtonStyle(.glass, size: .inline))
-            .accessibilityLabel(ChatWords.newChat)
 
             rows
-
-            GlassHairline(GlassTokens.Color.rule.color)
-
-            Button { go(.openChat) } label: {
-                HStack(spacing: GlassTokens.Space.s2) {
-                    Text(ChatWords.railOpenChat)
-                        .glassType(GlassTokens.TypeScale.label)
-                        .foregroundStyle(GlassColor.textPrimary)
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.forward.app")
-                        .glassGlyph(11, weight: .medium)
-                        .foregroundStyle(GlassColor.textTertiary)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, GlassTokens.Space.s3)
-                .padding(.vertical, GlassTokens.Space.s2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(GlassPressStyle())
-            .accessibilityLabel(ChatWords.railOpenChat)
         }
     }
 
@@ -220,11 +213,13 @@ struct EdgeRailChatPeek: View {
             .padding(.vertical, GlassTokens.Space.s4)
         case .unknown:
             note(ShellWords.unavailableTitle ?? "")
-        case .loaded(let rows) where rows.isEmpty:
+        case .loaded(let recent) where recent.isEmpty:
             note(ChatWords.noChatsYet)
-        case .loaded(let rows):
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(rows) { row in
+        case .loaded where list.rows(matching: query).isEmpty:
+            note(ChatWords.noMatchingChats)
+        case .loaded:
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
+                ForEach(list.rows(matching: query)) { row in
                     EdgeRailChatRow(row: row) { go(.thread(row.thread.id)) }
                 }
             }

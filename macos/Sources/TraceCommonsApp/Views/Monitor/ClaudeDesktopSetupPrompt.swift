@@ -85,9 +85,7 @@ struct ClaudeDesktopSetupPrompt: View {
                     .help(id)
             }
             if setup.failed {
-                Text(status.text("error"))
-                    .glassType(GlassTokens.TypeScale.caption)
-                    .foregroundStyle(GlassColor.textSecondary)
+                GlassAlert(status.text("error"))
             }
         }
         .fixedSize(horizontal: false, vertical: true)

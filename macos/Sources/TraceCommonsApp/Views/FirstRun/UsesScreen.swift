@@ -473,7 +473,7 @@ struct UsesFlow: View {
                     Capsule()
                         .fill(GlassTokens.Color.firstRunRule.color)
                         .frame(width: 44, height: 3)
-                        .padding(.bottom, 10)
+                        .padding(.bottom, GlassTokens.Space.s5)
                 }
                 .position(x: center.x, y: center.y)
             ForEach(Array(watched.enumerated()), id: \.element) { index, kind in

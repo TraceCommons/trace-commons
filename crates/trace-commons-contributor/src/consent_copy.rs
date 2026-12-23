@@ -682,7 +682,7 @@ pub const AUTO_PATH_AUTOMATIC_TITLE: &str =
 /// First sentence: approved 2026-10-08 -- written from the owner's example, to keep "after you turn this on" now that the title
 /// line drops it. Second sentence: [`AUTO_PATH_AUTOMATIC`]'s own, approved
 /// 2026-10-06.
-pub const AUTO_PATH_AUTOMATIC_DETAIL: &str = "Only projects that first appear after you turn this on. Projects that already have sessions on this computer keep asking first.";
+pub const AUTO_PATH_AUTOMATIC_DETAIL: &str = "Only projects that first appear after you turn this on. Projects that already have traces on this computer keep asking first.";
 
 /// The ask-first path, as the path question offers it.
 ///
@@ -3757,11 +3757,10 @@ mod tests {
         assert!(!AUTO_PATH_ASK_FIRST.contains("later"));
         assert!(AUTO_PATH_AUTOMATIC.starts_with(AUTO_PATH_AUTOMATIC_TITLE.trim_end_matches('.')));
         assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("after you turn this on"));
-        assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("already have sessions"));
+        assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("already have traces"));
         assert!(
-            AUTO_PATH_AUTOMATIC_DETAIL.ends_with(
-                "Projects that already have sessions on this computer keep asking first."
-            )
+            AUTO_PATH_AUTOMATIC_DETAIL
+                .ends_with("Projects that already have traces on this computer keep asking first.")
         );
         let copy = automatic_grant_copy(crate::daemon::automatic_gate::Disclosure::PatternsOnly);
         assert_eq!(copy.path_ask_first_title, AUTO_PATH_ASK_FIRST_TITLE);

@@ -68,6 +68,36 @@ extension View {
     }
 }
 
+/// The chevron of a row that opens in place, `GlassExpander`'s: right while
+/// closed, turned down while open.
+struct InsightsDisclosureChevron: View {
+    let isOpen: Bool
+
+    var body: some View {
+        GlassChevron().rotationEffect(.degrees(isOpen ? 90 : 0))
+    }
+}
+
+/// Content behind a `GlassExpander` that keeps its own open state: the
+/// replacement for a stock `DisclosureGroup`.
+struct InsightsDisclosure<Content: View>: View {
+    let title: String
+    let content: Content
+    @State private var isOpen = false
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: InsightsLayout.lineGap) {
+            GlassExpander(title, isOpen: $isOpen)
+            if isOpen { content }
+        }
+    }
+}
+
 /// The hairline between a screen's sections.
 struct InsightsRule: View {
     var body: some View {

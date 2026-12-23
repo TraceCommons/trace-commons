@@ -6,9 +6,9 @@ import XCTest
 /// Home's campaign card closes with a small X (owner, 2026-10-27; kept by
 /// the product owner, 2026-11-09). A closed campaign comes back when what
 /// the feed says changes, and Settings can turn the campaign card off
-/// altogether. The Insights card has no X (Ron, 2026-11-09), and a close
-/// saved by an earlier build no longer hides it. The Traces walkthrough
-/// keeps its own X.
+/// altogether. The Insights card has an X again (Ron, 2026-12-22), under a
+/// key of its own, so a close saved by an earlier build still does not hide
+/// it. The Traces walkthrough keeps its own X.
 @MainActor
 final class HomeClosedCardsTests: XCTestCase {
     private func campaign(id: String = "kimi-k3", title: String = "Kimi K3.1 Pro",
@@ -51,11 +51,12 @@ final class HomeClosedCardsTests: XCTestCase {
         XCTAssertFalse(HomeClosedCards.showsCampaign(print, closed: "something-else", promotionsOn: false))
     }
 
-    /// The Insights card always shows, whatever an earlier build saved
-    /// about closing it.
-    func testTheInsightsCardHasNoClose() throws {
+    /// The Insights card closes with its X and stays closed on this Mac,
+    /// whatever an earlier build saved about closing it.
+    func testTheInsightsCardStaysClosedOnceClosed() throws {
         let home = try HistoryParityTests.text("Views/Monitor/HomeViews.swift")
-        XCTAssertTrue(home.contains("if let insightsHeading {\n                    GlassHeroCard("))
+        XCTAssertTrue(home.contains("if let insightsHeading, !insightsCardClosed {\n                    GlassHeroCard("))
+        XCTAssertTrue(home.contains("closeLabel: MonitorWords.close, onClose: { insightsCardClosed = true }"))
         for gone in ["insightsClosedOn", "home.insightsCardClosedOn", "showsInsights("] {
             XCTAssertFalse(home.contains(gone), gone)
         }
@@ -67,12 +68,13 @@ final class HomeClosedCardsTests: XCTestCase {
         XCTAssertTrue(home.contains("@AppStorage(HomeClosedCards.promotionsKey) private var promotionsOn = true"))
         XCTAssertTrue(home.contains("onClose: { closedCampaign = HomeClosedCards.fingerprint(campaign) }"))
         XCTAssertTrue(home.contains("@AppStorage(HomeClosedCards.tracesHeroKey) private var tracesHeroClosed = false"))
+        XCTAssertTrue(home.contains("@AppStorage(HomeClosedCards.insightsCardKey) private var insightsCardClosed = false"))
         XCTAssertTrue(home.contains("close: GetStartedCard.Close(label: MonitorWords.close) { tracesHeroClosed = true },"))
         let general = try HistoryParityTests.text("Views/Settings/GeneralSection.swift")
         XCTAssertTrue(general.contains("@AppStorage(HomeClosedCards.promotionsKey) private var promotionsOn = true"))
         XCTAssertTrue(general.contains("Toggle(words.promotionsToggle, isOn: $promotionsOn)"))
         XCTAssertEqual(Set([HomeClosedCards.campaignKey, HomeClosedCards.promotionsKey,
-                            HomeClosedCards.tracesHeroKey]).count, 3)
+                            HomeClosedCards.tracesHeroKey, HomeClosedCards.insightsCardKey]).count, 4)
     }
 
     /// The switch's words are the core's, and say what it does.
@@ -83,18 +85,20 @@ final class HomeClosedCardsTests: XCTestCase {
         XCTAssertFalse(words.promotionsCaption.isEmpty)
     }
 
-    /// The hero card draws an X only when given one: the campaign has one
-    /// on Home (product owner, 2026-11-09); Insights (Ron, 2026-11-09) and
-    /// Missions have none. The Traces walkthrough is the getting-started
-    /// card, with its own X.
+    /// The hero card has an X only when given one: on Home, the campaign
+    /// (product owner, 2026-11-09) and Insights (Ron, 2026-12-22). It is
+    /// drawn while the pointer is over the card or the keyboard is on it,
+    /// and is always there for assistive tech. The Traces walkthrough is
+    /// the getting-started card, with its own X.
     func testOnlyCardsGivenACloseDrawAnX() throws {
         let hero = try String(contentsOf: Self.packageRoot
             .appendingPathComponent("Sources/TCDesign/Components/HeroCard.swift"), encoding: .utf8)
-        XCTAssertTrue(hero.contains("if let onClose {\n                GlassHeroClose(label: closeLabel ?? \"\", action: onClose)"))
+        XCTAssertTrue(hero.contains("if let onClose {\n                GlassHeroClose(label: closeLabel ?? \"\", shown: pointerOver, action: onClose)"))
+        XCTAssertTrue(hero.contains(".opacity(shown || focused ? 1 : 0)"))
         XCTAssertTrue(hero.contains(".foregroundStyle(GlassTokens.Color.heroInk.color"))
         let home = try HistoryParityTests.text("Views/Monitor/HomeViews.swift")
-        XCTAssertEqual(home.components(separatedBy: "onClose:").count - 1, 1)
-        XCTAssertEqual(home.components(separatedBy: "closeLabel:").count - 1, 1)
+        XCTAssertEqual(home.components(separatedBy: "onClose:").count - 1, 2)
+        XCTAssertEqual(home.components(separatedBy: "closeLabel:").count - 1, 2)
         XCTAssertEqual(home.components(separatedBy: "GetStartedCard.Close(").count - 1, 1)
     }
 

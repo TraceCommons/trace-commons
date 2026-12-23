@@ -258,9 +258,13 @@ pub struct TracesCopy {
     pub title_bold: &'static str,
     /// Under the count of the watched tools' traces.
     pub on_this_mac: &'static str,
+    /// `on_this_mac` under a count of 1. DRAFT, NEEDS APPROVAL.
+    pub on_this_mac_one: &'static str,
     /// `on_this_mac` for a shell that does not run on a Mac (owner,
     /// 2026-11-17).
     pub on_this_computer: &'static str,
+    /// `on_this_computer` under a count of 1. DRAFT, NEEDS APPROVAL.
+    pub on_this_computer_one: &'static str,
     /// The one line under the count once traces are found. No figure: the
     /// MVP names no amount, in points or dollars (owner, 2026-11-04: "we have
     /// detected some traces that can earn you credit").
@@ -686,7 +690,7 @@ pub fn first_run_copy() -> FirstRunCopy {
             // button's accessible name.
             get_tool: "Install",
             download_tool: "Install {tool}",
-            discovery_failed: "Could not look for coding tools on this Mac.",
+            discovery_failed: "Couldn't look for coding tools on this Mac.",
             retry: "Look again",
             enroll_refused: "Your invite was found, but joining with it did not go through. Press Continue to try again.",
             lookup_unavailable: "Your invite couldn't be checked just now. Press Continue to try again.",
@@ -785,7 +789,9 @@ pub fn first_run_copy() -> FirstRunCopy {
             title_light: "What your traces ",
             title_bold: "could earn",
             on_this_mac: "traces on this Mac",
+            on_this_mac_one: "trace on this Mac",
             on_this_computer: "traces on this computer",
+            on_this_computer_one: "trace on this computer",
             found_credit: "We have detected some traces that can earn you credit.",
             found_could_credit: "We have detected some traces that could earn you credit.",
             credit_depends: "Final credit depends on how many traces are accepted.",
@@ -1079,6 +1085,11 @@ mod tests {
         assert_eq!(copy.uses.this_computer, swap(copy.uses.this_mac));
         assert_eq!(copy.traces.on_this_mac, "traces on this Mac");
         assert_eq!(copy.traces.on_this_computer, swap(copy.traces.on_this_mac));
+        assert_eq!(copy.traces.on_this_mac_one, "trace on this Mac");
+        assert_eq!(
+            copy.traces.on_this_computer_one,
+            swap(copy.traces.on_this_mac_one)
+        );
         assert_eq!(
             copy.folders.loading,
             "Looking for coding tools on this Mac…"

@@ -630,7 +630,7 @@ final class HistoryParityTests: XCTestCase {
             "if let words = MonitorWords.table?.historyActions {",
             // Ron's SUBMISSIONS card: its heading beside the refresh.
             "submissionsHeader refreshOutcome list", "Spacer(minLength: 0) refresh }",
-            "Button(model.historyRefresh == .requesting ? words.requesting : words.requestRefresh) "
+            "GlassRefreshButton(words.requestRefresh, small: true, isRefreshing: model.historyRefresh == .requesting) "
                 + "{ Task { if await model.requestHistoryRefresh() { await store.load() } } }",
             "case .requested: Text(words.refreshRequested)", "case .failed: GlassAlert(words.refreshFailed)",
             ".onAppear { model.clearHistoryRefresh() model.refreshHistory() model.refreshAccountSession() }",

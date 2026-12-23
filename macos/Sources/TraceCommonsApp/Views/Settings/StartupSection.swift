@@ -158,8 +158,7 @@ struct NotificationsSection: View {
 
     private var settingsLink: some View {
         Link(Notifier.copy?.systemSettings ?? "", destination: Notifier.systemSettingsURL)
-            .glassType(GlassTokens.TypeScale.body)
-            .foregroundStyle(GlassTokens.Color.linkText.color)
+            .buttonStyle(GlassButtonStyle(.link))
     }
 
     private func requestAuthorization() {
@@ -179,6 +178,7 @@ struct NotificationsSection: View {
 /// so "Check Now" there would fight the package manager over the same file.
 struct UpdatesSection: View {
     @ObservedObject private var updates = UpdateController.shared
+    @State private var copied = false
 
     var body: some View {
         GlassEyebrowCard(SettingsWords.updates) {
@@ -212,9 +212,9 @@ struct UpdatesSection: View {
                                 .padding(GlassTokens.Space.s3)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        Button(SettingsLegacyWords.copy) {
+                        Button(copied ? ChatWords.copied : SettingsLegacyWords.copy) {
                             NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(command, forType: .string)
+                            copied = NSPasteboard.general.setString(command, forType: .string)
                         }
                         .buttonStyle(GlassButtonStyle(.glass))
                     }

@@ -376,7 +376,7 @@ public struct GlassTextArea: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, GlassTokens.Space.s4)
                 .padding(.horizontal, 5)
                 .frame(minHeight: GlassTokens.Size.textAreaMinHeight, alignment: .topLeading)
                 .glassFieldWell(invalid: invalid)

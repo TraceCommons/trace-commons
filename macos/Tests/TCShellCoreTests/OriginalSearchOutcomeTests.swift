@@ -45,14 +45,14 @@ final class OriginalSearchOutcomeTests: XCTestCase {
     }
 
     func testTheSentencesSayWhichCaseItIs() {
-        XCTAssertEqual(OriginalSearchOutcome.absent.sentence, "0 matches -- not in this trace")
+        XCTAssertEqual(OriginalSearchOutcome.absent.sentence, "0 matches \u{2014} not in this trace")
         XCTAssertEqual(
             OriginalSearchOutcome.allRemoved(3).sentence,
-            "3 matches -- all 3 were removed"
+            "3 matches \u{2014} all 3 were removed"
         )
         XCTAssertEqual(
             OriginalSearchOutcome.someRemain(remaining: 2, total: 5).sentence,
-            "5 matches -- 2 would still be sent"
+            "5 matches \u{2014} 2 would still be sent"
         )
         XCTAssertEqual(
             OriginalSearchOutcome.unknown.sentence,

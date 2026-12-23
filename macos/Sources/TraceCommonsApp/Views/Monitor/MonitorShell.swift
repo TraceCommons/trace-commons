@@ -235,7 +235,7 @@ struct TracesGraphFooter: View {
                 .transition(slide.map { .move(edge: $0).combined(with: .opacity) } ?? .opacity)
                 .frame(maxWidth: .infinity)
                 .clipped()
-            HStack(spacing: 6) {
+            HStack(spacing: GlassTokens.Space.s3) {
                 GlassPillIconButton(MonitorShellWords.previous, glyph: "\u{2039}") { step(-1, from: .trailing) }
                 GlassPillIconButton(
                     MonitorShellWords.focusTip(tool: tool?.displayName, focused: focus && tool != nil),

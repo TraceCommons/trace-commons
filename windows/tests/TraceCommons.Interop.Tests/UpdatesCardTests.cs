@@ -39,7 +39,7 @@ public class UpdatesCardTests
         Assert.Equal("Checks every 8 hours", card.Tag);
         Assert.True(card.TagOn);
         Assert.Equal("Installs updates when the app is closed or next opens.", card.Caption);
-        Assert.Equal("Check Now", card.CheckNow);
+        Assert.Equal("Check now", card.CheckNow);
         Assert.Equal(SettingsLegacyWords.Word("checks_every_eight_hours"), card.Tag);
         Assert.Equal(SettingsLegacyWords.Word("installs_when_closed"), card.Caption);
     }

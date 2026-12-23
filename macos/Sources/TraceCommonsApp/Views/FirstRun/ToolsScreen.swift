@@ -345,6 +345,9 @@ final class AddToolModel: ObservableObject {
 enum ToolsRingLayout {
     /// The graphic's height, its centre's height, and its sizes.
     static let height: CGFloat = 300
+    /// The least the graphic shrinks to, whole, to leave a long list its
+    /// room in the first-run window.
+    static let minimumHeight: CGFloat = 150
     static let centerY: CGFloat = 158
     static let looseRadius: CGFloat = 130
     static let tightRadius: CGFloat = 118
@@ -445,11 +448,15 @@ struct ToolsRing: View {
                         tile(index, row: row, center: center, elapsed: elapsed, time: time)
                     }
                 }
+                .frame(width: geometry.size.width, height: ToolsRingLayout.height)
+                .scaleEffect(min(1, geometry.size.height / ToolsRingLayout.height), anchor: .top)
             }
         }
-        .frame(height: ToolsRingLayout.height)
+        .frame(minHeight: ToolsRingLayout.minimumHeight, maxHeight: ToolsRingLayout.height)
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
+        // Its full height first, before the gaps round it grow.
+        .layoutPriority(1)
     }
 
     private func settledAngle(_ index: Int) -> Double {
@@ -1068,7 +1075,7 @@ private struct ToolRepoList: View {
                         get: { runner.state.pastSelections[id]?.contains(session.id) == true },
                         set: { RulesScreenLayout.setTicked(&runner.state, projectID: id, session: session, on: $0) })
                     ) {
-                        HStack(spacing: 10) {
+                        HStack(spacing: GlassTokens.Space.s5) {
                             Text(parts.first ?? "")
                                 .foregroundStyle(GlassColor.textPrimary)
                                 .monospacedDigit()

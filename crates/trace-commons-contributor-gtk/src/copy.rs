@@ -211,10 +211,16 @@ pub fn search_absent() -> String {
 }
 
 pub fn search_all_removed(total: u32) -> String {
+    if total == 1 {
+        return traces().look_inside.search_one_removed.to_string();
+    }
     format!("{total} matches \u{2014} all {total} were removed")
 }
 
 pub fn search_some_remain(remaining: u32, total: u32) -> String {
+    if total == 1 {
+        return traces().look_inside.search_one_remains.to_string();
+    }
     format!("{total} matches \u{2014} {remaining} would still be sent")
 }
 

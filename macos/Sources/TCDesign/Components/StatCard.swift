@@ -71,8 +71,8 @@ public struct GlassStatCard: View {
             }
             figures
         }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 12)
+        .padding(.vertical, GlassTokens.Space.s5)
+        .padding(.horizontal, GlassTokens.Space.s6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .glassTier(.card, hover: GlassCard<EmptyView>.hoverFill(interactive: interactive))
         .accessibilityElement(children: .combine)
@@ -153,7 +153,7 @@ public struct GlassCode: View {
             .foregroundStyle(GlassColor.textPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
+            .padding(GlassTokens.Space.s6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(shape.fill(GlassTokens.Color.consentFill.color))
             .glassEdge(GlassTokens.Shadow.wellEdge, in: shape)

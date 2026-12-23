@@ -495,6 +495,11 @@ pub struct MonitorLookInsideCopy {
     pub check_count: &'static str,
     pub original_match_one: &'static str,
     pub original_matches: &'static str,
+    /// The Search tab's answer for one match that scrubbing removed.
+    /// DRAFT, NEEDS APPROVAL.
+    pub search_one_removed: &'static str,
+    /// The same for one match still in what would be sent. DRAFT, NEEDS APPROVAL.
+    pub search_one_remains: &'static str,
     pub turns_need_full_read: &'static str,
     /// Approved 2026-10-08 (button rule).
     pub load_turn_index: &'static str,
@@ -661,7 +666,7 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
                 waiting for you, without sending it.",
             dismiss_session_keep: "Keep it",
             dismissing: "Dismissing\u{2026}",
-            dismiss_session_failed: "Could not dismiss trace.",
+            dismiss_session_failed: "Couldn't dismiss trace.",
             session_trimmed: "trimmed to fit",
             session_waiting: "waiting",
             folder_mark: "dir",
@@ -759,6 +764,8 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
             check_count: "Check count",
             original_match_one: "1 original match",
             original_matches: "{count} original matches",
+            search_one_removed: "1 match \u{2014} it was removed",
+            search_one_remains: "1 match \u{2014} it would still be sent",
             turns_need_full_read: "Read transcript fully before loading turn index.",
             load_turn_index: "Load turns",
             turn_index_eyebrow: "TURN INDEX",

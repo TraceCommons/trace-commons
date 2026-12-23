@@ -184,7 +184,7 @@ final class TracesResponsivenessTests: XCTestCase {
         let rows = try XCTUnwrap(source.range(
             of: "ForEach(Self.drawnRows(in: store.shownTree, expanded: expanded))", range: tree.upperBound..<source.endIndex))
         let head = source[tree.upperBound..<rows.lowerBound]
-        XCTAssertTrue(head.contains("LazyVStack(spacing: 2)"))
+        XCTAssertTrue(head.contains("LazyVStack(spacing: GlassTokens.Space.s1)"))
         let body = String(source[tree.upperBound...].prefix(4000))
         for needle in [
             ".overlayPreferenceValue(TracesMenuAnchors.self, alignment: .topLeading)",

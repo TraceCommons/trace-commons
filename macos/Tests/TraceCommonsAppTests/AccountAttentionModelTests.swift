@@ -75,14 +75,18 @@ final class AccountAttentionModelTests: XCTestCase {
         XCTAssertNotEqual(refused.body, attention.body)
     }
 
-    /// The refusal line shows only while the last attempt failed.
+    /// The refusal is under the button, and only while the last attempt
+    /// failed; never among the lines above it.
     @MainActor
     func testTheFailureLineFollowsTheLastAttempt() throws {
         let model = AppModel()
         model.setStatusForTesting(try status(unreadable))
         let attention = try XCTUnwrap(model.accountAttention)
         XCTAssertFalse(AccountAttentionBlock.lines(attention).contains(attention.failed))
-        XCTAssertEqual(AccountAttentionBlock.lines(attention, failed: true).last, attention.failed)
+        let section = try GlassSurfaceRulesTests.text("Views/Settings/AccountSection.swift")
+        let button = try XCTUnwrap(section.range(of: "confirmCancel: attention.confirmCancel, busy: busy"))
+        let refusal = try XCTUnwrap(section.range(of: "if failed { GlassAlert(attention.failed) }"))
+        XCTAssertLessThan(button.lowerBound, refusal.lowerBound)
     }
 
     /// A refused unenroll is said, the next attempt clears it, and a second

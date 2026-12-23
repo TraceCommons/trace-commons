@@ -589,10 +589,10 @@ public struct GlassToolbarGroup<Content: View>: View {
 
     public var body: some View {
         if bare {
-            HStack(spacing: 2) { content }
+            HStack(spacing: GlassTokens.Space.s1) { content }
         } else {
-            HStack(spacing: 2) { content }
-                .padding(2)
+            HStack(spacing: GlassTokens.Space.s1) { content }
+                .padding(GlassTokens.Space.s1)
                 .glassSurface(.control)
         }
     }
@@ -1107,7 +1107,7 @@ public struct GlassSplitButton<MenuContent: View>: View {
             Rectangle()
                 .fill(ground == .selection ? GlassTokens.Color.textOnAccent.color.opacity(0.3) : GlassColor.ink(0.14))
                 .frame(width: 1)
-                .padding(.vertical, 6)
+                .padding(.vertical, GlassTokens.Space.s3)
                 .accessibilityHidden(true)
             if let onMenu {
                 Button(action: onMenu) {
@@ -1182,7 +1182,7 @@ struct GlassPickerPill: View {
         }
         .glassType(GlassTokens.TypeScale.label.weight(.semibold))
         .foregroundStyle(GlassColor.textPrimary)
-        .padding(.leading, 10)
+        .padding(.leading, GlassTokens.Space.s5)
         .padding(.trailing, trailing)
         .frame(minHeight: GlassTokens.Size.controlLarge)
         .overlay {
@@ -1413,7 +1413,7 @@ public struct GlassTextField: View {
                 .textFieldStyle(.plain)
                 .glassType(GlassTokens.TypeScale.label.weight(.regular))
                 .foregroundStyle(GlassColor.textPrimary)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, GlassTokens.Space.s5)
                 .frame(minHeight: GlassTokens.Size.controlLarge)
                 .glassFieldWell(invalid: invalid)
                 .labelsHidden()

@@ -78,6 +78,16 @@ final class SuiteFeatureFlagsTests: XCTestCase {
         XCTAssertFalse(NearAISuite.drawsSharedSurfaces(role: .chat, appsManagerInstalled: true))
     }
 
+    /// The edge rail needs the Gateway on this Mac (Ron, 2026-12-22), and
+    /// Chat never draws one.
+    func testTheEdgeRailNeedsTheGateway() {
+        XCTAssertTrue(NearAISuite.drawsEdgeRail(role: .gateway, appsManagerInstalled: false, gatewayInstalled: true))
+        XCTAssertFalse(NearAISuite.drawsEdgeRail(role: .gateway, appsManagerInstalled: false, gatewayInstalled: false))
+        XCTAssertTrue(NearAISuite.drawsEdgeRail(role: .appsManager, appsManagerInstalled: true, gatewayInstalled: true))
+        XCTAssertFalse(NearAISuite.drawsEdgeRail(role: .appsManager, appsManagerInstalled: true, gatewayInstalled: false))
+        XCTAssertFalse(NearAISuite.drawsEdgeRail(role: .chat, appsManagerInstalled: false, gatewayInstalled: true))
+    }
+
     /// The launcher's host: the Apps Manager, always. The
     /// Gateway never hosts it, even with no Apps Manager installed (Ron,
     /// 2026-12-14). Chat never hosts it.

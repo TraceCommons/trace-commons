@@ -246,7 +246,7 @@ public struct GlassListRow: View {
         // fill and ink that read on it (owner, 2026-10-22).
         .transformEnvironment(\.glassGround) { if selected { $0 = .selection } }
         .padding(.leading, Self.leadingInset(depth, root: treeRoot))
-        .padding(.trailing, 6)
+        .padding(.trailing, GlassTokens.Space.s3)
         .frame(minHeight: GlassTokens.Size.listRow)
         .background(
             RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous)

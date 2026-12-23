@@ -70,7 +70,9 @@ final class InsightsSkillsModel {
         } catch { if !Task.isCancelled, selectedEvidence == reference, evidenceGeneration == generation { evidenceFailure = true } }
     }
     func text(_ key: String, values: [String: String] = [:]) -> String {
-        var result = shown?.copy[key] ?? fallbackCopy[key] ?? ""
+        // A count of 1 takes the key's own singular, where it has one.
+        let one = values["count"] == "1" ? shown?.copy[key + "_one"] ?? fallbackCopy[key + "_one"] : nil
+        var result = one ?? shown?.copy[key] ?? fallbackCopy[key] ?? ""
         for (key, value) in values { result = result.replacingOccurrences(of: "{\(key)}", with: value) }
         return result
     }

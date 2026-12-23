@@ -285,7 +285,7 @@ struct TracesTreeView: View, Equatable {
     private var tree: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: GlassTokens.Space.s1) {
                     // The search narrows what is drawn, never the read.
                     ForEach(Self.drawnRows(in: store.shownTree, expanded: expanded)) { row in
                         switch row {
@@ -1143,7 +1143,7 @@ struct TracesFolderRow: View, Equatable {
         let _ = TracesRowBodies.folders += 1
         let _ = TracesRowBodies.built.insert(TracesTreeView.rowID(.folder(projectID: folder.id)))
         #endif
-        VStack(spacing: 2) {
+        VStack(spacing: GlassTokens.Space.s1) {
             GlassListRow(
                 depth: .folder,
                 tile: .folder,
@@ -1264,7 +1264,7 @@ struct TracesSessionRow: View, Equatable {
         let _ = TracesRowBodies.sessions += 1
         let _ = TracesRowBodies.built.insert(TracesTreeView.rowID(.session(entryID: entry.entryId)))
         #endif
-        VStack(spacing: 2) {
+        VStack(spacing: GlassTokens.Space.s1) {
             GlassListRow(
                 depth: .session,
                 tile: tile,
@@ -1558,8 +1558,8 @@ struct TracesColumnTitles: View {
         .glassType(GlassTokens.TypeScale.eyebrow)
         .foregroundStyle(GlassColor.textTertiary)
         .lineLimit(1)
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
+        .padding(.leading, GlassTokens.Space.s4)
+        .padding(.trailing, GlassTokens.Space.s3)
         .padding(.bottom, GlassTokens.Space.s2)
         .accessibilityHidden(true)
     }

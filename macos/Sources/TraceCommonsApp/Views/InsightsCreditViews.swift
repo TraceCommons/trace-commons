@@ -312,7 +312,7 @@ struct InsightsDetailsTable: View {
                         Text(text("analytics_usage_near_ai")).insightsCaption().gridColumnAlignment(.trailing)
                     }
                 }
-                Divider()
+                GlassHairline()
                 ForEach(rows) { row in
                     GridRow(alignment: .firstTextBaseline) {
                         Text(row.label).lineLimit(2)
