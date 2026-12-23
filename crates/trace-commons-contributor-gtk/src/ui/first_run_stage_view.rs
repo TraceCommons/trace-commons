@@ -36,6 +36,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::glib;
 
+use super::first_run_room::Room;
 use super::first_run_stage::{self as stage, Frame};
 use super::first_run_stage_paint::{self as paint, Palette, Scene};
 use super::lift::Lift;
@@ -67,7 +68,7 @@ struct Inner {
     step: Step,
     agent: bool,
     open: bool,
-    slots: Vec<(Step, gtk::Widget)>,
+    slots: Vec<(Step, Room)>,
     segments: Vec<gtk::Widget>,
     /// Each stretch's grown share when the step last changed.
     segments_from: Vec<f64>,
@@ -318,22 +319,34 @@ impl Stage {
 
     /// An empty slot where `step` draws its graphic, to put at the top of
     /// its page.
-    pub(super) fn slot(&self, step: Step) -> gtk::Box {
-        let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        slot.set_can_target(false);
-        slot.set_height_request(stage::graphic_height(step) as i32);
-        self.inner
-            .borrow_mut()
-            .slots
-            .push((step, slot.clone().upcast()));
+    pub(super) fn slot(&self, step: Step) -> Room {
+        let slot = Room::new(
+            stage::graphic_least_height(step) as i32,
+            stage::graphic_height(step) as i32,
+        );
+        self.inner.borrow_mut().slots.push((step, slot.clone()));
         slot
+    }
+
+    /// Room above and below Traces' ring for the tiles that reach past it.
+    fn size_overhang(&self, scale: f64) {
+        let rows = self.tools_seen().0.watched.len();
+        let room = (stage::traces::overhang(rows) * scale).ceil() as i32;
+        for (_, slot) in (self.inner.borrow().slots.iter()).filter(|(s, _)| *s == Step::Traces) {
+            slot.set_margin_top(room);
+            slot.set_margin_bottom(room);
+        }
     }
 
     fn size_places(&self, w: f64, h: f64) {
         let scale = stage::fit_scale(w, h);
+        self.size_overhang(scale);
         let inner = self.inner.borrow();
         for (step, slot) in &inner.slots {
-            slot.set_height_request((stage::graphic_height(*step) * scale).round() as i32);
+            slot.set_heights(
+                (stage::graphic_least_height(*step) * scale).round() as i32,
+                (stage::graphic_height(*step) * scale).round() as i32,
+            );
         }
         for segment in &inner.segments {
             segment.set_width_request((stage::SEGMENT_WIDTH * scale).round() as i32);
@@ -622,6 +635,7 @@ impl Stage {
             }
         }
         self.rebuild_thread(step, was, enabled, on_pick);
+        self.size_overhang(self.scale());
         if step == Step::Welcome {
             self.raise_lines();
         }
@@ -1025,6 +1039,8 @@ impl Stage {
         if alpha < 1.0 {
             cr.push_group();
         }
+        // The Tools ring shrinks, whole, with the height its page gave it.
+        let scale = stage::graphic_scale(step, f64::from(bounds.height()), scale);
         let origin = (
             f64::from(bounds.x()) + f64::from(bounds.width()) / 2.0 - stage::CANVAS.0 / 2.0 * scale,
             f64::from(bounds.y()),

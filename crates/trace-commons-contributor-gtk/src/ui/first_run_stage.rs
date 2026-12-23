@@ -19,13 +19,22 @@ use crate::first_run::{Sharing, Step};
 /// A point in the canvas, in points.
 pub type Point = (f64, f64);
 
-/// The design's own canvas, the Mac's first-run window's default size. The
-/// stage lays out in it and scales down to fit a smaller host.
+/// The design's own canvas, which the graphics are placed in. A host
+/// smaller than the first-run window gets it scaled down ([`fit_scale`]).
 pub const CANVAS: (f64, f64) = (860.0, 760.0);
 
-/// The scale the canvas is drawn at in a host `width` by `height`: never
-/// larger than the design (`FirstRunStageFit`).
+/// The first-run window's content, the size it opens at and the least it can
+/// be made: the Mac's `FirstRunProgress.minimumSize`.
+pub const WINDOW: (f64, f64) = (760.0, 640.0);
+
+/// The scale the canvas is drawn at in a host `width` by `height`: full
+/// size from the first-run window's own size up (Ron, 2026-12-22), scaled
+/// down to fit a smaller host (`FirstRunStageLayout.scale(in:)`). The half
+/// point is for a host a rounding short of it.
 pub fn fit_scale(width: f64, height: f64) -> f64 {
+    if width >= WINDOW.0 - 0.5 && height >= WINDOW.1 - 0.5 {
+        return 1.0;
+    }
     1f64.min(width / CANVAS.0).min(height / CANVAS.1)
 }
 
@@ -182,6 +191,10 @@ pub fn motion_curve(t: f64) -> f64 {
 pub fn spring(t: f64, duration: f64, bounce: f64) -> f64 {
     if t <= 0.0 {
         return 0.0;
+    }
+    // Long settled, as with animations off: the sine of infinity is no number.
+    if t.is_infinite() {
+        return 1.0;
     }
     let omega = std::f64::consts::TAU / duration;
     let zeta = 1.0 - bounce;
@@ -722,6 +735,9 @@ pub fn ring_rows<'a>(sources: &[(&'a str, bool)]) -> Vec<(&'a str, bool)> {
 pub mod ring {
     /// The graphic's height, its centre's height, and its sizes.
     pub const HEIGHT: f64 = 300.0;
+    /// The least the graphic shrinks to, whole, to leave a long list its
+    /// room in the first-run window (`ToolsRingLayout.minimumHeight`).
+    pub const LEAST_HEIGHT: f64 = 150.0;
     pub const CENTER_Y: f64 = 158.0;
     pub const LOOSE_RADIUS: f64 = 130.0;
     pub const TIGHT_RADIUS: f64 = 118.0;
@@ -859,6 +875,12 @@ pub mod traces {
             return 1.0;
         }
         super::count_ease((elapsed - COUNT_DELAY) / COUNT_DURATION)
+    }
+
+    /// How far `rows` tiles reach past the graphic above it and below: the
+    /// ring's height holds four rows, not five.
+    pub fn overhang(rows: usize) -> f64 {
+        ((rows as f64 - 1.0) * ROW_PITCH + TILE - HEIGHT).max(0.0) / 2.0
     }
 
     pub fn row_y(index: usize, count: usize, center: f64) -> f64 {
@@ -1165,6 +1187,24 @@ pub fn graphic_height(step: Step) -> f64 {
         Step::Uses => uses::HEIGHT,
         Step::Terms => TERMS_HUB,
         Step::Join => join::BOX,
+    }
+}
+
+/// The least `step`'s graphic shrinks to in a page short of its height:
+/// only the Tools ring gives way.
+pub fn graphic_least_height(step: Step) -> f64 {
+    match step {
+        Step::Tools => ring::LEAST_HEIGHT,
+        _ => graphic_height(step),
+    }
+}
+
+/// The scale `step`'s graphic is drawn at in the `height` its page gave it,
+/// on a stage at `stage_scale`: the Tools ring fills the height it has.
+pub fn graphic_scale(step: Step, height: f64, stage_scale: f64) -> f64 {
+    match step {
+        Step::Tools => stage_scale.min(height / ring::HEIGHT),
+        _ => stage_scale,
     }
 }
 
@@ -2097,11 +2137,40 @@ mod tests {
     }
 
     #[test]
-    fn the_canvas_scales_down_to_fit_and_never_up() {
+    fn the_stage_scales_only_below_the_first_run_window() {
+        let swift = std::fs::read_to_string(format!(
+            "{}/../../macos/Sources/TraceCommonsApp/Views/FirstRun/FirstRunStage.swift",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(swift.contains("let full = FirstRunProgress.minimumSize"));
+        assert_eq!(fit_scale(WINDOW.0, WINDOW.1), 1.0);
+        assert_eq!(fit_scale(759.6, 639.6), 1.0);
+        near!(fit_scale(430.0, 760.0), 0.5);
         assert_eq!(fit_scale(860.0, 760.0), 1.0);
         assert_eq!(fit_scale(1200.0, 900.0), 1.0);
         near!(fit_scale(680.0, 720.0), 680.0 / 860.0);
         near!(fit_scale(900.0, 380.0), 0.5);
+    }
+
+    /// Animations off drives every spring at infinity: it is at rest, and a
+    /// row it raises is there to be seen.
+    #[test]
+    fn a_spring_long_settled_is_at_rest() {
+        assert_eq!(spring(f64::INFINITY, 0.6, SPATIAL_BOUNCE), 1.0);
+        assert_eq!(motion::row_rise(4, f64::INFINITY, false), (0.0, 1.0));
+        assert_eq!(motion::card_fade(f64::INFINITY, false), 1.0);
+    }
+
+    #[test]
+    fn five_tools_reach_past_traces_ring() {
+        assert_eq!(traces::overhang(0), 0.0);
+        assert_eq!(traces::overhang(4), 0.0);
+        assert_eq!(traces::overhang(5), 28.0);
+        near!(
+            traces::row_y(0, 5, traces::CENTER.1) - traces::TILE / 2.0,
+            -28.0
+        );
     }
 
     #[test]
@@ -2364,6 +2433,25 @@ mod tests {
             near!(ring::bob(kind, 12.3), want);
         }
         assert_eq!(ring::HEIGHT, 300.0);
+        let tools = std::fs::read_to_string(format!(
+            "{}/../../macos/Sources/TraceCommonsApp/Views/FirstRun/ToolsScreen.swift",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        assert!(tools.contains(&format!(
+            "static let minimumHeight: CGFloat = {}",
+            ring::LEAST_HEIGHT
+        )));
+        // The ring shrinks whole, to half; no other graphic does.
+        assert_eq!(graphic_scale(Step::Tools, 300.0, 1.0), 1.0);
+        assert_eq!(graphic_scale(Step::Tools, 150.0, 1.0), 0.5);
+        assert_eq!(graphic_scale(Step::Tools, 400.0, 1.0), 1.0);
+        for step in Step::ALL {
+            if step != Step::Tools {
+                assert_eq!(graphic_least_height(step), graphic_height(step));
+                assert_eq!(graphic_scale(step, 1.0, 0.8), 0.8);
+            }
+        }
         assert_eq!(ring::CENTER_Y, 158.0);
         assert_eq!((ring::TILE, ring::HUB), (52.0, 64.0));
     }

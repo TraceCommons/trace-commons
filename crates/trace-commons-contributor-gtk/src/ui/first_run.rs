@@ -97,6 +97,8 @@ pub(super) struct Coordinator {
     payout_shown: Cell<bool>,
     /// Whether Join's account card was last drawn chosen.
     join_chosen: Cell<bool>,
+    /// Each step's own way on, at the bottom bar's right, by [`name`].
+    actions: gtk::Stack,
     /// The animated stage under every step (`FirstRunStage.swift`).
     stage: Rc<super::first_run_stage_view::Stage>,
 }
@@ -152,12 +154,19 @@ fn info(title: &str, text: &str) -> gtk::MenuButton {
     button
 }
 
-/// The first-run window's size: the stage's canvas, every step at full size.
-/// The Mac's opens at its least size since 2026-12-22, with its steps laid
-/// out at full size there; this shell's steps are not laid out for that yet.
-pub(super) const WINDOW: (i32, i32) = (860, 760);
-/// The least it can be made, the Mac's `FirstRunProgress.minimumSize`.
-pub(super) const WINDOW_LEAST: (i32, i32) = (760, 640);
+/// Opens a first-run `window` at the Mac's size and lets it be made no
+/// smaller (Ron, 2026-12-22): [`super::first_run_stage::WINDOW`], under its
+/// title bar `header`. Call it once the window holds `header`.
+pub(super) fn open_at_size(
+    window: &(impl IsA<gtk::Window> + IsA<gtk::Widget>),
+    header: &adw::HeaderBar,
+) {
+    let (width, height) = super::first_run_stage::WINDOW;
+    let bar = header.measure(gtk::Orientation::Vertical, -1).1;
+    let (width, height) = (width as i32, height as i32 + bar);
+    window.set_default_size(width, height);
+    window.set_size_request(width, height);
+}
 
 pub(super) fn present(app: &Rc<App>) -> adw::Window {
     present_with(app).0
@@ -168,18 +177,12 @@ fn present_with(app: &Rc<App>) -> (adw::Window, Rc<Coordinator>) {
     super::style::install();
     super::community_brand::install();
     let copy = first_run_copy();
-    // The Mac's first-run window (`defaultSize(width: 860, height: 760)`,
-    // `FirstRunProgress.minimumSize` 760 by 640): one size for every step.
     let window = adw::Window::builder()
         // The name window lists and overviews give it; the header draws
         // its own title widget.
         .title(crate::copy::APP_NAME)
         .transient_for(&app.window)
         .modal(true)
-        .default_width(WINDOW.0)
-        .default_height(WINDOW.1)
-        .width_request(WINDOW_LEAST.0)
-        .height_request(WINDOW_LEAST.1)
         .build();
     StageScheme::hold(&window);
     // The roots window's handoff ends once this window holds the stage.
@@ -254,6 +257,10 @@ fn present_with(app: &Rc<App>) -> (adw::Window, Rc<Coordinator>) {
         payout: RefCell::new(None),
         payout_shown: Cell::new(false),
         join_chosen: Cell::new(false),
+        actions: gtk::Stack::builder()
+            .hhomogeneous(false)
+            .halign(gtk::Align::End)
+            .build(),
         stage: stage.clone(),
     });
     if let Some(handed) = super::roots::take_first_run_handoff() {
@@ -284,7 +291,8 @@ fn present_with(app: &Rc<App>) -> (adw::Window, Rc<Coordinator>) {
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("tc-root");
     content.add_css_class("tc-first-run-stage");
-    content.append(&adw::HeaderBar::builder().title_widget(&heading).build());
+    let header = adw::HeaderBar::builder().title_widget(&heading).build();
+    content.append(&header);
     content.append(stage.thread());
     // Every step the same width, as the Mac's frame holds its content to
     // one column (`FirstRunFrame`).
@@ -298,18 +306,26 @@ fn present_with(app: &Rc<App>) -> (adw::Window, Rc<Coordinator>) {
         .build();
     stage.follow(&scroll);
     content.append(&scroll);
-    // Back at the bar's left, as on the Mac (`FirstRunFrame.actionBar`).
+    // Back at the bar's left and the step's way on at its right, as on the
+    // Mac (`FirstRunFrame.actionBar`): a long page scrolls above them.
     let footer = gtk::Box::new(gtk::Orientation::Horizontal, 16);
     footer.set_margin_start(24);
     footer.set_margin_end(24);
     footer.set_margin_top(12);
     footer.set_margin_bottom(16);
-    error.set_hexpand(true);
     back.set_halign(gtk::Align::Start);
     footer.append(&back);
-    footer.append(&error);
+    // Between the two whether or not a failure is shown.
+    let said = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    said.set_hexpand(true);
+    error.set_hexpand(true);
+    said.append(&error);
+    footer.append(&said);
+    footer.append(&c.actions);
     content.append(&footer);
     window.set_content(Some(&stage.wrap(&content)));
+    // One size for every step.
+    open_at_size(&window, &header);
     window.connect_close_request({
         let c = c.clone();
         move |_| {
@@ -368,6 +384,7 @@ impl Coordinator {
             }
         });
         tools.root.prepend(&self.stage.slot(Step::Tools));
+        self.add_action(Step::Tools, &tools.continue_button);
         self.stage.set_tools_rows({
             let tools = Rc::downgrade(&tools);
             Rc::new(move |since| {
@@ -401,7 +418,7 @@ impl Coordinator {
             let next = next.clone();
             move |_| next()
         });
-        private_ai.append(&button);
+        self.add_action(Step::PrivateAi, &button);
         self.stack.add_named(&private_ai, Some("private-ai"));
 
         let traces = page(&title(copy.traces.title_light, copy.traces.title_bold));
@@ -412,7 +429,7 @@ impl Coordinator {
             let next = next.clone();
             move |_| next()
         });
-        traces.append(&button);
+        self.add_action(Step::Traces, &button);
         self.stack.add_named(&traces, Some("traces"));
 
         let uses_page = page(&title(copy.uses.title_light, copy.uses.title_bold));
@@ -435,19 +452,19 @@ impl Coordinator {
                 }
             }
         });
-        self.uses_action.set_hexpand(true);
         self.uses_action.connect_clicked({
             let next = next.clone();
             move |_| next()
         });
         actions.append(&self.customize);
         actions.append(&self.uses_action);
-        uses_page.append(&actions);
+        self.add_action(Step::Uses, &actions);
         self.stack.add_named(&uses_page, Some("uses"));
 
         let terms = TermsPage::new(next.clone());
         *self.accepted.borrow_mut() = Some(terms.accepted);
         terms.root.prepend(&self.stage.slot(Step::Terms));
+        self.add_action(Step::Terms, &terms.next);
         self.stack.add_named(&terms.root, Some("terms"));
 
         let join_page = page(&title(copy.join.title_light, copy.join.title_bold));
@@ -457,7 +474,7 @@ impl Coordinator {
         let note = body_label(copy.join.no_sharing);
         note.add_css_class("tc-meta");
         join_page.append(&note);
-        join_page.append(&self.start);
+        self.add_action(Step::Join, &self.start);
         self.start.connect_clicked({
             let weak = weak.clone();
             move |_| {
@@ -467,6 +484,11 @@ impl Coordinator {
             }
         });
         self.stack.add_named(&join_page, Some("join"));
+    }
+
+    /// `action` is `step`'s way on, in the bottom bar while the step shows.
+    fn add_action(&self, step: Step, action: &impl IsA<gtk::Widget>) {
+        self.actions.add_named(action, Some(name(step)));
     }
 
     fn show(self: &Rc<Self>) {
@@ -500,6 +522,11 @@ impl Coordinator {
             })
         });
         self.back.set_visible(step != Step::Welcome);
+        // Welcome's own buttons are on its page.
+        self.actions.set_visible(step != Step::Welcome);
+        if step != Step::Welcome {
+            self.actions.set_visible_child_name(name(step));
+        }
         self.error.set_visible(false);
         match step {
             Step::PrivateAi => self.render_private_ai(),
@@ -546,6 +573,8 @@ impl Coordinator {
         self.busy.set(busy);
         self.stage.set_enabled(!busy);
         self.stack.set_sensitive(!busy || self.login_waiting.get());
+        self.actions
+            .set_sensitive(!busy || self.login_waiting.get());
         self.back.set_sensitive(!busy || self.login_waiting.get());
     }
     fn receipt(&self) -> Option<Accepted> {
@@ -670,7 +699,13 @@ impl Coordinator {
         {
             // The estimate rises into place once the count is done.
             let estimate = gtk::Box::new(gtk::Orientation::Vertical, 12);
-            estimate.append(&body_label(&headline));
+            let headline = gtk::Label::builder()
+                .label(&headline)
+                .xalign(0.0)
+                .wrap(true)
+                .build();
+            headline.add_css_class("tc-flow-headline");
+            estimate.append(&headline);
             if let Some(note) = note {
                 let note = body_label(&note);
                 note.add_css_class("tc-meta");
@@ -2492,10 +2527,10 @@ mod window_tests {
     const FIRST_RUN_VIEWS: &str =
         include_str!("../../../../macos/Sources/TraceCommonsApp/Views/Monitor/FirstRunViews.swift");
 
-    /// The first-run window's least size is the Mac's, read from its Swift.
-    /// The Mac's opens at that size; this one still opens at the canvas's.
+    /// The first-run window opens at the Mac's size, its least size, read
+    /// from its Swift.
     #[test]
-    fn the_windows_least_size_is_the_macs() {
+    fn the_window_opens_at_the_macs_size() {
         let size = ".defaultSize(width: FirstRunProgress.minimumSize.width, height: FirstRunProgress.minimumSize.height)";
         let first_run = APP_MAIN
             .split("Window(\"First run\"")
@@ -2503,14 +2538,8 @@ mod window_tests {
             .expect("the Mac's first-run window");
         let scene = first_run.split("Window(").next().unwrap();
         assert!(scene.contains(size), "the Mac's first run is not {size}");
-        assert_eq!(
-            (f64::from(WINDOW.0), f64::from(WINDOW.1)),
-            crate::ui::first_run_stage::CANVAS
-        );
-        let least = format!(
-            "minimumSize = CGSize(width: {}, height: {})",
-            WINDOW_LEAST.0, WINDOW_LEAST.1
-        );
+        let (width, height) = crate::ui::first_run_stage::WINDOW;
+        let least = format!("minimumSize = CGSize(width: {width}, height: {height})");
         assert!(FIRST_RUN_VIEWS.contains(&least), "not {least}");
     }
 
@@ -2535,8 +2564,8 @@ mod window_tests {
         }
     }
 
-    /// The window as drawn: 860 wide on every step, at most 760 needed by
-    /// any (so the Mac's least size holds every step too), and Welcome's
+    /// The window as drawn: the Mac's 760 wide on every step, none needing
+    /// more, and Welcome's
     /// title, body and both buttons centred in it, as the Mac draws them.
     /// Each step is driven as a person reaches it (`show`), on this
     /// computer's own discovery with real-length paths and counts added,
@@ -2601,7 +2630,8 @@ mod window_tests {
             );
         }
 
-        let middle = WINDOW.0 as f32 / 2.0;
+        let width = crate::ui::first_run_stage::WINDOW.0 as i32;
+        let middle = width as f32 / 2.0;
         for step in [
             Step::Tools,
             Step::PrivateAi,
@@ -2650,9 +2680,9 @@ mod window_tests {
                 tools.record_discovery(found);
             }
             let name = name(step);
-            assert_eq!(window.width(), WINDOW.0, "{name}: the window grew");
+            assert_eq!(window.width(), width, "{name}: the window grew");
             let (least, _, _, _) = window.measure(gtk::Orientation::Horizontal, -1);
-            assert!(least <= WINDOW_LEAST.0, "{name}: the window needs {least}");
+            assert!(least <= width, "{name}: the window needs {least}");
             let at = stack.compute_bounds(&window).expect("the column laid out");
             assert_eq!(
                 at.width(),
@@ -2667,6 +2697,152 @@ mod window_tests {
             );
         }
         window.close();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The consent options Uses lists, as the daemon serves them.
+    #[cfg(target_os = "linux")]
+    fn served_options() -> Vec<ScopeOption> {
+        parse_options(Ok(
+            trace_commons_contributor::daemon::enroll::consent_options(),
+        ))
+        .expect("the core's scopes")
+    }
+
+    #[cfg(target_os = "linux")]
+    fn save_shot(window: &adw::Window, name: &str) {
+        let Some(dir) = std::env::var_os("TC_FIRST_RUN_SHOTS") else {
+            return;
+        };
+        let (w, h) = (f64::from(window.width()), f64::from(window.height()));
+        let snapshot = gtk::Snapshot::new();
+        gtk::WidgetPaintable::new(Some(window)).snapshot(&snapshot, w, h);
+        let node = snapshot.to_node().expect("the window draws");
+        let renderer = window.renderer().expect("a renderer");
+        renderer
+            .render_texture(&node, None)
+            .save_to_png(std::path::Path::new(&dir).join(format!("{name}.png")))
+            .unwrap();
+    }
+
+    /// Every step with two tools and with five.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "requires a Linux GTK display; run alone with --ignored --test-threads=1"]
+    fn mounted_no_step_is_clipped_with_two_tools_or_five() {
+        let context = glib::MainContext::default();
+        let _owner = context.acquire().unwrap();
+        adw::init().expect("GTK display unavailable");
+        gtk::Settings::default()
+            .unwrap()
+            .set_gtk_enable_animations(false);
+        let application = adw::Application::builder()
+            .application_id("ai.tracecommons.FirstRunStepsTest")
+            .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+            .build();
+        application
+            .register(None::<&gtk::gio::Cancellable>)
+            .unwrap();
+        let dir = std::env::temp_dir().join(format!("tc-first-run-steps-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (worker, _jobs, _results) = crate::worker::Worker::fixture(dir.clone());
+        let app = App::build(&application, worker);
+        for count in [2, 5] {
+            let (window, c) = present_with(&app);
+            *c.options.borrow_mut() = served_options();
+            settle(&context);
+            save_shot(&window, &format!("{count}-welcome"));
+            let kinds = crate::ui::first_run_stage::RING_ORDER;
+            let shown = ["claude-code", "codex", "gemini-cli", "cline", "opencode"];
+            let watched = &shown[..count];
+            let found = kinds
+                .iter()
+                .map(|kind| crate::first_run::tools::Found {
+                    source: (*kind).to_owned(),
+                    path: format!("/home/x/{kind}"),
+                    exists: watched.contains(kind),
+                    session_count: 412,
+                    total_bytes: Some(9_876_543),
+                })
+                .collect();
+            let screen = c.tools_screen.borrow().clone().unwrap();
+            for _ in 0..4 {
+                settle(&context);
+            }
+            screen.show_found(found, watched);
+            for step in [
+                Step::Tools,
+                Step::PrivateAi,
+                Step::Traces,
+                Step::Uses,
+                Step::Terms,
+                Step::Join,
+            ] {
+                c.state.borrow_mut().step = step;
+                c.show();
+                settle(&context);
+                settle(&context);
+                let name = name(step);
+                let mut all = Vec::new();
+                descendants(window.upcast_ref(), &mut all);
+                let scroll = all
+                    .iter()
+                    .filter_map(|w| w.clone().downcast::<gtk::ScrolledWindow>().ok())
+                    .next()
+                    .expect("the steps' scroller");
+                let v = scroll.vadjustment();
+                eprintln!(
+                    "first-run-step: {count} {name}: window {}x{}, page {} in {}",
+                    window.width(),
+                    window.height(),
+                    v.upper(),
+                    v.page_size()
+                );
+                save_shot(&window, &format!("{count}-{name}"));
+                let (width, height) = crate::ui::first_run_stage::WINDOW;
+                let bar = all
+                    .iter()
+                    .find_map(|w| w.downcast_ref::<adw::HeaderBar>())
+                    .expect("the header bar")
+                    .height();
+                assert_eq!(
+                    (window.width(), window.height()),
+                    (width as i32, height as i32 + bar),
+                    "{count} {name}: the window's size"
+                );
+                // Uses' choices scroll, as the Mac's card does; every other
+                // step shows whole.
+                if step != Step::Uses {
+                    assert!(
+                        v.upper() <= v.page_size(),
+                        "{count} {name}: {} of {} shows",
+                        v.page_size(),
+                        v.upper()
+                    );
+                }
+                // The way on is always in view, below the page.
+                let action = c.actions.visible_child().expect("a way on");
+                assert!(action.is_mapped(), "{count} {name}: no way on");
+                let at = action.compute_bounds(&window).expect("laid out");
+                let page = scroll.compute_bounds(&window).expect("laid out");
+                assert!(
+                    at.y() >= page.y() + page.height()
+                        && at.y() + at.height() <= window.height() as f32
+                        && at.x() + at.width() <= window.width() as f32,
+                    "{count} {name}: the way on at {at:?}"
+                );
+                if step == Step::Tools {
+                    let room = all
+                        .iter()
+                        .find(|w| w.type_().name() == "TcFirstRunRoom" && w.is_mapped())
+                        .expect("the ring's room")
+                        .height();
+                    assert!((150..=300).contains(&room), "{count}: the ring in {room}");
+                }
+            }
+            window.close();
+            settle(&context);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

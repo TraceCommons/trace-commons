@@ -69,7 +69,7 @@ pub(super) fn welcome(
             .label(word.as_str())
             .accessible_role(gtk::AccessibleRole::Presentation)
             .build();
-        label.add_css_class("tc-flow-title");
+        label.add_css_class("tc-flow-hero");
         let lift = Lift::new(&label);
         title.append(&lift);
         rises.push((lift, layout::word_delay(index)));

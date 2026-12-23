@@ -172,8 +172,8 @@ public class StageBackdropBudgetTests
 
         string painter = ShellSource("TraceCommons.App/FirstRun/FirstRunStagePainter.cs");
         Assert.Contains("StageBackdrop backdrop = StageBackdrop.Full", painter, StringComparison.Ordinal);
-        // Both backdrop calls take the level (the window-sized one behind a scaled stage too).
-        Assert.Equal(2, Count(painter, "now, reduce, backdrop);"));
+        // The one backdrop, at the window's size behind the stage, takes the level.
+        Assert.Equal(1, Count(painter, "now, reduce, backdrop);"));
 
         string adapter = ShellSource("TraceCommons.App/FirstRun/RenderAdapter.cs");
         Assert.Contains("StageBackdropBudget.IsSoftwareAdapter(", adapter, StringComparison.Ordinal);

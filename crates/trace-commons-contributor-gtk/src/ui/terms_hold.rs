@@ -108,6 +108,7 @@ pub(crate) fn open_sheet(app: &Rc<App>) {
     body.set_margin_start(super::style::space::L);
     body.set_margin_end(super::style::space::L);
     body.append(&page.root);
+    page.root.append(&page.next);
     window.set_content(Some(&body));
     window.present();
 }

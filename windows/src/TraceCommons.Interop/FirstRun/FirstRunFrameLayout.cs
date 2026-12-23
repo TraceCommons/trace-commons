@@ -52,13 +52,33 @@ public static class FirstRunFrameLayout
         return new[]
         {
             gap,
-            new FirstRunFrameRow(FirstRunFrameSlot.Graphic, false, 0),
+            new FirstRunFrameRow(FirstRunFrameSlot.Graphic, false, step == FirstRunStep.Tools ? ToolsRing.MinimumHeight : 0),
             gap,
             new FirstRunFrameRow(FirstRunFrameSlot.Title, false, 0),
             new FirstRunFrameRow(FirstRunFrameSlot.Card, scrolls, 0),
             new FirstRunFrameRow(FirstRunFrameSlot.Notice, false, 0),
             gap,
         };
+    }
+
+    /// <summary>
+    /// The graphic's height and the most its card takes, in the
+    /// <paramref name="height"/> left for the two once the title, the notice
+    /// and the three gaps at their minimum are placed. Tools' ring takes its
+    /// full height before the gaps grow and gives way to a long list, to no
+    /// less than <see cref="ToolsRing.MinimumHeight"/> (ToolsScreen.swift,
+    /// <c>ToolsRing</c>); every other graphic keeps its height. A card taller
+    /// than what is left scrolls, so no step is ever cut off.
+    /// </summary>
+    public static (double Graphic, double CardMost) Fit(FirstRunStep step, double height, double card)
+    {
+        double graphic = StageActors.GraphicHeight(step);
+        if (step == FirstRunStep.Tools)
+        {
+            graphic = Math.Clamp(height - card, ToolsRing.MinimumHeight, ToolsRing.Height);
+        }
+
+        return (graphic, Math.Max(0, height - graphic));
     }
 
     /// <summary>

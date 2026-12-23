@@ -115,8 +115,6 @@ fn present_mode<F>(
 
     let window = adw::ApplicationWindow::builder()
         .application(application)
-        .default_width(680)
-        .default_height(720)
         .build();
     super::first_run::StageScheme::hold(&window);
     let words = trace_commons_contributor::first_run_copy::first_run_copy();
@@ -178,8 +176,17 @@ fn present_mode<F>(
 
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("tc-root");
+    // The first run's bottom bar: Continue at its right, and Back at its
+    // left where there is a step before (`FirstRunFrame.actionBar`).
+    let bar = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    bar.set_margin_start(24);
+    bar.set_margin_end(24);
+    bar.set_margin_top(12);
+    bar.set_margin_bottom(16);
+    built.continue_button.set_hexpand(true);
     let heading = adw::WindowTitle::new(copy::APP_NAME, "");
-    content.append(&adw::HeaderBar::builder().title_widget(&heading).build());
+    let header = adw::HeaderBar::builder().title_widget(&heading).build();
+    content.append(&header);
     let tools_page = gtk::ScrolledWindow::builder()
         .vexpand(true)
         .hscrollbar_policy(gtk::PolicyType::Never)
@@ -189,23 +196,22 @@ fn present_mode<F>(
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);
         stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
-        // Back at the bar's left, as on the Mac (`FirstRunFrame.actionBar`).
+        // Neither on Welcome, whose own buttons are on its page.
         let back = gtk::Button::with_label(words.frame.back);
         back.set_halign(gtk::Align::Start);
-        back.set_margin_start(24);
-        back.set_margin_bottom(16);
-        back.set_visible(false);
+        bar.append(&back);
+        bar.set_visible(false);
         // No stage under this window, so nothing raises Welcome's lines:
         // they stay in place, as the lifts start.
         let (intro, _rises) = super::first_run_screens::welcome(
             {
                 let stack = stack.clone();
-                let back = back.clone();
+                let bar = bar.clone();
                 let heading = heading.clone();
                 move || {
                     stack.set_visible_child_name("tools");
                     heading.set_subtitle(words.frame.step_tools);
-                    back.set_visible(true);
+                    bar.set_visible(true);
                 }
             },
             {
@@ -223,19 +229,23 @@ fn present_mode<F>(
         back.connect_clicked({
             let stack = stack.clone();
             let heading = heading.clone();
-            move |back| {
+            let bar = bar.clone();
+            move |_| {
                 stack.set_visible_child_name("welcome");
                 heading.set_subtitle("");
-                back.set_visible(false);
+                bar.set_visible(false);
             }
         });
         stack.set_visible_child_name("welcome");
         content.append(&stack);
-        content.append(&back);
     } else {
         content.append(&tools_page);
     }
+    bar.append(&built.continue_button);
+    content.append(&bar);
     window.set_content(Some(&content));
+    // The first run's own size, so the window that follows matches it.
+    super::first_run::open_at_size(&window, &header);
     window.present();
 }
 
@@ -315,6 +325,7 @@ pub(super) fn present_connected(app: &Rc<super::App>) -> adw::Window {
     });
     *screen.borrow_mut() = Some(built.clone());
     follow_held_watches(app, window.upcast_ref(), &built);
+    built.root.append(&built.continue_button);
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("tc-root");
     content.append(

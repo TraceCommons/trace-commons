@@ -25,12 +25,46 @@ public class FirstRunStageTests
         Assert.True(Math.Abs(expected - actual) < tolerance, $"expected {expected}, got {actual}");
 
     [Fact]
-    public void TheWindowOpensAtTheCanvasAndShrinksToTheMacsMinimum()
+    public void TheWindowOpensAtTheMacsSizeWithItsTextAtFullSize()
     {
-        // TraceCommonsAppMain.swift:151 defaultSize(860, 760); FirstRunViews.swift:122 minimumSize (760, 640).
+        // FirstRunProgress.minimumSize (760, 640), the first run's defaultSize
+        // too (Ron, 2026-12-22); FirstRunStageLayout.scale(in:).
         Assert.Equal((860.0, 760.0), (FirstRunStageLayout.CanvasWidth, FirstRunStageLayout.CanvasHeight));
         Assert.Equal((760.0, 640.0), (FirstRunStageLayout.MinimumWidth, FirstRunStageLayout.MinimumHeight));
-        Assert.Equal(640.0 / 760.0, FirstRunStageLayout.FitScale(FirstRunStageLayout.MinimumWidth, FirstRunStageLayout.MinimumHeight), 9);
+        Assert.Equal(1, FirstRunStageLayout.FitScale(760, 640));
+        Assert.Equal(1, FirstRunStageLayout.FitScale(759.6, 639.6));
+        Assert.Equal(1, FirstRunStageLayout.FitScale(1200, 900));
+        // Smaller than the window: the canvas, scaled down to fit.
+        Assert.Equal(600.0 / 760.0, FirstRunStageLayout.FitScale(760, 600), 9);
+        Assert.Equal(700.0 / 860.0, FirstRunStageLayout.FitScale(700, 700), 9);
+    }
+
+    /// <summary>Tools' ring shrinks whole about its top centre: the N, the tiles and their places together.</summary>
+    [Fact]
+    public void AShrunkRingKeepsItsShapeUnderTheSameTop()
+    {
+        StageSnapshot At(double scale)
+        {
+            var model = new FirstRunStageModel();
+            model.SetReduceMotion(true);
+            model.SetRows(new[] { ("claude-code", true), ("codex", true) });
+            model.SetStep(FirstRunStep.Tools, 0);
+            model.SetGraphicTop(FirstRunStep.Tools, 68, scale);
+            return model.Snapshot(100);
+        }
+
+        StageSnapshot full = At(1), half = At(0.5);
+        Assert.Equal((1.0, 0.5), (full.GraphicScale, half.GraphicScale));
+        Near(ToolsRing.Hub / 2, half.Hub.Side);
+        Near(68 + ToolsRing.CenterY / 2, half.Hub.Center.Y);
+        Near(430, half.Hub.Center.X);
+        Assert.Equal(2, half.Tiles.Count);
+        for (int i = 0; i < 2; i++)
+        {
+            Near(full.Tiles[i].Frame.Side / 2, half.Tiles[i].Frame.Side);
+            Near((full.Tiles[i].Frame.Center.X - 430) / 2, half.Tiles[i].Frame.Center.X - 430);
+            Near((full.Tiles[i].Frame.Center.Y - 68) / 2, half.Tiles[i].Frame.Center.Y - 68);
+        }
     }
 
     [Fact]
@@ -128,7 +162,6 @@ public class FirstRunStageTests
         // (WelcomeScreen.swift:16, :147); body 1.45, buttons 1.8, 0.76 s, 18 pt.
         Assert.Equal(new[] { 1.05, 1.14, 1.23, 1.23 }, Enumerable.Range(0, 4).Select(WelcomeMotion.WordDelay));
         Assert.Equal((1.45, 1.8, 0.76, 18.0), (WelcomeMotion.BodyDelay, WelcomeMotion.ButtonDelay, WelcomeMotion.RiseDuration, WelcomeMotion.RiseLift));
-        Near(44.0 / 26, WelcomeMotion.HeroScale);
         // Split as Swift's split(separator: " "): empty pieces dropped.
         Assert.Equal(new[] { "Welcome ", "to ", "Near ", "AI" }, WelcomeMotion.Words("Welcome to  Near AI"));
         // A TextBlock does not measure a trailing space: the word is shown

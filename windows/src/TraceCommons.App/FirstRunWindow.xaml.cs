@@ -190,7 +190,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         Root.SizeChanged += (_, _) => Fit();
         Root.Loaded += async (_, _) =>
         {
-            SizeToCanvas();
+            SizeToStage();
             await LoadAsync();
         };
         VisibilityChanged += (_, e) => _gate.SetHiddenToTray(!e.Visible);
@@ -221,8 +221,10 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         };
         SettingWatcher.Attach(this, ReadMotionSetting);
         HideTitleBar();
-        // The canvas is the client area, as the Mac's defaultSize is its content's.
-        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)(DesignWidth * Scale()), (int)(DesignHeight * Scale())));
+        // The stage and its title bar are the client area; SizeToStage settles it once laid out.
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(
+            (int)(FirstRunStageLayout.MinimumWidth * Scale()),
+            (int)((FirstRunStageLayout.MinimumHeight + FirstRunStageLayout.TitleBar) * Scale())));
         _reduceMotion = !_ui.AnimationsEnabled;
         _model.SetReduceMotion(_reduceMotion);
         Render();
@@ -289,11 +291,11 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
 
     /// <summary>
     /// Once the content is laid out, the window is sized so the content, not
-    /// the client area below a title bar, is the canvas: with the content in
-    /// the title bar, a ResizeClient of 860 by 760 still left the content 792
-    /// tall (box tc-win-az3, 2026-11-19).
+    /// the client area below a title bar, is the stage and its title bar: with
+    /// the content in the title bar, a ResizeClient of 860 by 760 still left
+    /// the content 792 tall (box tc-win-az3, 2026-11-19).
     /// </summary>
-    private void SizeToCanvas()
+    private void SizeToStage()
     {
         if (_closed)
         {
@@ -579,7 +581,8 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
             tracesCountText: TracesCount(now), tracesCaption: _model.TracesTotal == 1 ? _copy?.Traces.OnThisComputerOne : _copy?.Traces.OnThisComputer,
             privateAIPill: _privateCopy?.StatInferenceAccess is { Length: > 0 } pill ? pill : null,
             usesCaptions: _copy is null ? null : new[] { Copy.Uses.ThisComputer, UsesGateLabel(), Copy.Uses.TheCommons },
-            backdrop: _budget.Level);
+            backdrop: _budget.Level,
+            topInset: FirstRunStageLayout.TitleBar);
         LookFrames.End("stage", begun);
     }
 
@@ -620,7 +623,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
 
     private void Fit()
     {
-        double w = Root.ActualWidth, h = Root.ActualHeight;
+        double w = Root.ActualWidth, h = Math.Max(0, Root.ActualHeight - FirstRunStageLayout.TitleBar);
         double k = FirstRunStageLayout.FitScale(w, h);
         Design.Width = k < 1 ? DesignWidth : w;
         Design.Height = k < 1 ? DesignHeight : h;
@@ -633,12 +636,44 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
 
     private Border? _graphic;
 
+    /// <summary>The framed step's column, whose graphic and card share the height left; null on Welcome.</summary>
+    private (FirstRunStep Step, FrameworkElement Title, FrameworkElement Content, ScrollViewer Card, FrameworkElement? Notice)? _column;
+
+    /// <summary>
+    /// Shares the height the title, the notice and the gaps leave between the
+    /// graphic and the card (<see cref="FirstRunFrameLayout.Fit"/>). Neither
+    /// size changes what it is computed from, so a second pass sets nothing.
+    /// </summary>
+    private void FitColumn()
+    {
+        if (_column is not { } column || _graphic is not { } graphic || column.Title.DesiredSize.Height <= 0 || !(Design.Height > 0))
+        {
+            return;
+        }
+
+        double height = Design.Height - Footer.DesiredSize.Height - FirstRunFrameLayout.ThreadBottom - 3 * FirstRunFrameLayout.MinimumGap
+            - column.Title.DesiredSize.Height - (column.Notice?.DesiredSize.Height ?? 0);
+        var (drawn, most) = FirstRunFrameLayout.Fit(column.Step, height, column.Content.DesiredSize.Height);
+        if (Math.Abs(graphic.Height - drawn) > 0.5)
+        {
+            graphic.Height = drawn;
+        }
+
+        if (!FirstRunFrameLayout.CardScrolls(column.Step) && !(Math.Abs(column.Card.MaxHeight - most) <= 0.5))
+        {
+            column.Card.MaxHeight = most;
+        }
+    }
+
     private void MeasureGraphic()
     {
         if (_graphic is { } g && g.XamlRoot is not null)
         {
+            FitColumn();
             var at = g.TransformToVisual(Design).TransformPoint(new Windows.Foundation.Point(0, 0));
-            _model.SetGraphicTop(_runner.State.Step, at.Y);
+            // Only Tools' ring is ever given less than its height.
+            FirstRunStep step = _runner.State.Step;
+            _model.SetGraphicTop(step, at.Y, step == FirstRunStep.Tools ? Math.Min(1, g.Height / ToolsRing.Height) : 1);
         }
     }
 
@@ -1045,11 +1080,11 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         AutomationProperties.SetName(heading, light + bold);
         // UsesScreen.swift:647, JoinScreen.swift:494: the card scrolls in the
-        // height it takes, its top under the title.
-        UIElement card = FirstRunFrameLayout.CardScrolls(step)
-            ? new ScrollViewer { Content = content, VerticalAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
-            : content;
-        UIElement? notice = Notice(_runner.State) is { } line ? Alert(line, 560) : null;
+        // height it takes, its top under the title. The other cards scroll
+        // only past the height the window leaves them (FitColumn).
+        var card = new ScrollViewer { Content = content, VerticalAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        TextBlock? notice = Notice(_runner.State) is { } line ? Alert(line, 560) : null;
+        _column = (step, heading, (FrameworkElement)content, card, notice);
         IReadOnlyList<FirstRunFrameRow> rows = FirstRunFrameLayout.Rows(step);
         for (int i = 0; i < rows.Count; i++)
         {
@@ -1097,16 +1132,18 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
     private UIElement Welcome()
     {
         var panel = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(40, 0, 40, 0) };
+        _column = null;
         _graphic = new Border { Height = WelcomeMotion.Hub, Margin = new Thickness(0, 0, 0, WelcomeMotion.HubGap), IsHitTestVisible = false };
         panel.Children.Add(_graphic);
-        var title = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 28) };
+        var title = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, GlassTokens.Space.S7) };
         AutomationProperties.SetName(title, Copy.Welcome.Title);
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         IReadOnlyList<string> words = WelcomeMotion.Words(Copy.Welcome.Title);
-        title.Spacing = SpaceWidth(26 * WelcomeMotion.HeroScale, FontWeights.SemiBold);
+        // The type scale's largest step, as drawn (Ron, 2026-12-22).
+        title.Spacing = SpaceWidth(GlassTokens.Type.Number.Size, FontWeights.Bold);
         for (int i = 0; i < words.Count; i++)
         {
-            TextBlock word = Text(WelcomeMotion.Shown(words[i]), 26 * WelcomeMotion.HeroScale, FirstRunTokens.TextPrimary, FontWeights.SemiBold);
+            TextBlock word = Text(WelcomeMotion.Shown(words[i]), GlassTokens.Type.Number.Size, FirstRunTokens.TextPrimary, FontWeights.Bold);
             word.TextWrapping = TextWrapping.NoWrap;
             AutomationProperties.SetAccessibilityView(word, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
             Rise(word, WelcomeMotion.WordDelay(i), focusable: false);
@@ -1114,7 +1151,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         }
 
         panel.Children.Add(title);
-        TextBlock body = Text(Copy.Welcome.Body, 20, FirstRunTokens.TextSecondary);
+        TextBlock body = Text(Copy.Welcome.Body, GlassTokens.Type.Title.Size, FirstRunTokens.TextSecondary);
         body.Margin = new Thickness(0, 0, 0, 38);
         Rise(body, WelcomeMotion.BodyDelay, focusable: false);
         panel.Children.Add(body);
@@ -1126,7 +1163,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         AgentConfigurationCopy agent = Copy.AgentConfiguration;
         if (agent.Action.Length > 0)
         {
-            var guide = new Button { Content = agent.Action, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
+            var guide = new Button { Content = agent.Action, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, GlassTokens.Space.S7, 0, 0) };
             AutomationProperties.SetName(guide, agent.Action);
             guide.Click += async (_, _) => await ShowAgentPromptAsync(agent);
             Rise(guide, WelcomeMotion.ButtonDelay, focusable: true);
@@ -1512,7 +1549,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         }
 
         var panel = new StackPanel { Spacing = 2 };
-        panel.Children.Add(Text(line, 17, FirstRunTokens.TextPrimary, FontWeights.SemiBold));
+        panel.Children.Add(Text(line, GlassTokens.Type.Title.Size, FirstRunTokens.TextPrimary, FontWeights.SemiBold));
         panel.Children.Add(Text(Copy.Traces.CreditDepends, 12, FirstRunTokens.TextSecondary));
         Border card = Card(panel, 24, 12);
         var lift = new TranslateTransform();

@@ -27,6 +27,7 @@ pub(super) struct ToolsScreen {
     pub root: gtk::Box,
     rows: gtk::Box,
     pending: RefCell<Option<(String, Vec<FolderKind>)>>,
+    /// Not in `root`: the window puts it in its bottom bar.
     pub continue_button: gtk::Button,
     pub failure: gtk::Label,
     tools: Rc<RefCell<Tools>>,
@@ -191,7 +192,6 @@ pub(super) fn build(
     screen.root.append(&screen.refused);
     screen.root.append(&screen.failure);
     screen.root.append(&screen.host_hint);
-    screen.root.append(&screen.continue_button);
     let on_continue = Rc::new(on_continue);
     screen.continue_button.connect_clicked({
         let weak = Rc::downgrade(&screen);
@@ -302,6 +302,20 @@ impl ToolsScreen {
                 screen.render();
             }
         });
+    }
+
+    /// Tools with `found` as what discovery read, each tool in `watched`
+    /// ticked: what a mounted test shows instead of this computer's own.
+    #[cfg(test)]
+    pub fn show_found(self: &Rc<Self>, found: Vec<Found>, watched: &[&str]) {
+        {
+            let mut tools = self.tools.borrow_mut();
+            tools.record_discovery(found.clone());
+            for tool in found.iter().filter(|f| f.exists) {
+                tools.set_watched(tool, watched.contains(&tool.source.as_str()));
+            }
+        }
+        self.render();
     }
 
     /// Show the tools the attached daemon already watches
