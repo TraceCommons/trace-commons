@@ -71,9 +71,9 @@ pub mod size {
     pub const SUBMIT_PILL: i32 = 24;
     /// The Submit column title's least width (`.frame(minWidth: 128)`).
     pub const SUBMIT_TITLE: i32 = 128;
-    /// The gap between rows (`LazyVStack(spacing: 2)`).
+    /// The gap between rows (`LazyVStack(spacing:)`, `GlassTokens.Space.s1`).
     pub const ROW_GAP: i32 = 2;
-    /// The row's trailing inset (`.padding(.trailing, 6)`).
+    /// The row's trailing inset (`GlassTokens.Space.s3`).
     pub const TRAILING: i32 = 6;
     /// `GlassTokens.Space.s4`: the gap between a row's columns.
     pub const COLUMN_GAP: i32 = 8;
@@ -1045,6 +1045,21 @@ mod tests {
             .unwrap()
     }
 
+    /// The spacing token the Swift names after `needle`, as its number.
+    fn mac_space(source: &str, needle: &str) -> i32 {
+        let at = source
+            .find(needle)
+            .unwrap_or_else(|| panic!("the Swift no longer says {needle}"));
+        let step: String = source[at + needle.len()..]
+            .trim_start()
+            .strip_prefix("GlassTokens.Space.")
+            .unwrap_or_else(|| panic!("no spacing token after {needle}"))
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect();
+        mac_number(TOKENS, &format!("static let {step}: CGFloat ="))
+    }
+
     const TOKENS: &str =
         include_str!("../../../../../macos/Sources/TCDesign/Generated/GlassTokens.swift");
     const LIST_ROW: &str =
@@ -1100,7 +1115,7 @@ mod tests {
         assert_eq!(size::CHEVRON, mac_number(column, ".frame(width:"));
         let kebab = &LIST_ROW[LIST_ROW.find("GlassKebab(menuLabel").unwrap()..];
         assert_eq!(size::KEBAB, mac_number(kebab, ".frame(width:"));
-        assert_eq!(size::TRAILING, mac_number(LIST_ROW, ".padding(.trailing,"));
+        assert_eq!(size::TRAILING, mac_space(LIST_ROW, ".padding(.trailing,"));
         assert_eq!(
             leading_inset(Depth::Folder),
             mac_number(
@@ -1119,7 +1134,7 @@ mod tests {
         );
         assert_eq!(
             size::ROW_GAP,
-            mac_number(TRACES_VIEWS, "LazyVStack(spacing:")
+            mac_space(TRACES_VIEWS, "LazyVStack(spacing:")
         );
         assert_eq!(
             size::NOTE_INSET,

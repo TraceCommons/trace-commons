@@ -27,6 +27,7 @@ public sealed class FirstRunCopyTests
         Assert.Equal((string)table["frame"]!["continue_button"]!, copy.Frame.ContinueButton);
         Assert.Equal((string)table["uses"]!["this_computer"]!, copy.Uses.ThisComputer);
         Assert.Equal((string)table["traces"]!["on_this_computer"]!, copy.Traces.OnThisComputer);
+        Assert.Equal((string)table["traces"]!["on_this_computer_one"]!, copy.Traces.OnThisComputerOne);
         Assert.Equal((string)table["folders"]!["loading_this_computer"]!, copy.Folders.LoadingThisComputer);
         Assert.Equal(7, copy.Rules.Weekdays.Count);
         Assert.Equal(12, copy.Rules.Months.Count);
@@ -34,6 +35,7 @@ public sealed class FirstRunCopyTests
         // W7-D2 (a): the "this computer" words never say Mac.
         Assert.DoesNotContain("Mac", copy.Uses.ThisComputer);
         Assert.DoesNotContain("Mac", copy.Traces.OnThisComputer);
+        Assert.DoesNotContain("Mac", copy.Traces.OnThisComputerOne);
         Assert.DoesNotContain("Mac", copy.Folders.LoadingThisComputer);
         // The thread names the six steps after Welcome, in the Mac's order.
         Assert.Equal(new[] { copy.Frame.StepTools, copy.Frame.StepPrivateAi, copy.Frame.StepTraces, copy.Frame.StepUses, copy.Frame.StepTerms, copy.Frame.StepJoin }, copy.ThreadLabels);

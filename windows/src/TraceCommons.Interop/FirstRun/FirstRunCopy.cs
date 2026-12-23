@@ -234,7 +234,10 @@ public sealed record TracesWords
     public string TitleLight { get; init; } = "";
     public string TitleBold { get; init; } = "";
     public string OnThisMac { get; init; } = "";
+    public string OnThisMacOne { get; init; } = "";
     public string OnThisComputer { get; init; } = "";
+    /// <summary><see cref="OnThisComputer"/> under a count of 1.</summary>
+    public string OnThisComputerOne { get; init; } = "";
     public string FoundCredit { get; init; } = "";
     public string FoundCouldCredit { get; init; } = "";
     public string CreditDepends { get; init; } = "";

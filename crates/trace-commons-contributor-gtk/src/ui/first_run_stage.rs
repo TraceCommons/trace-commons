@@ -1699,9 +1699,10 @@ mod tests {
         ))
         .unwrap();
         assert!(swift.contains("withAnimation(GlassMotion.timed(reduceMotion, duration: 0.2)) { configuration.isOn.toggle() }"));
-        assert!(
-            swift.contains(".frame(width: 14, height: 14)\n                        .padding(2)")
-        );
+        // `GlassTokens.Space.s1` is 2.
+        assert!(swift.contains(
+            ".frame(width: 14, height: 14)\n                        .padding(GlassTokens.Space.s1)"
+        ));
         assert!(swift.contains(".frame(width: 30, height: 18)"));
         assert_eq!(motion::SWITCH_SIZE, (30.0, 18.0));
         assert_eq!(motion::SWITCH_KNOB, 14.0);
