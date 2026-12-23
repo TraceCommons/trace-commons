@@ -78,8 +78,8 @@ node_modules/
 # here because the pipeline's code revision (`pipeline.py revision`) reads the
 # repository's own ignore rules only: an untracked file that only a local
 # exclude hides enters the revision on that host when it lies under a path
-# the revision covers. No tracked file lives
-# under `.claude/`.
+# the revision covers. The one tracked directory under `.claude/` is the
+# shared design skill; the rest stays local.
 #
 # `.cargo/` is not listed. An ignore rule does not apply to a tracked file,
 # so a line here would not hide a `.cargo/config.toml` that is checked in. It
@@ -91,4 +91,7 @@ node_modules/
 # one. A host with a local `.cargo/config.toml` in its checkout hides it with
 # a `.cargo/` line in its own `.git/info/exclude`.
 .DS_Store
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/design-continuity-protocol/

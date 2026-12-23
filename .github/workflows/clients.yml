@@ -118,6 +118,13 @@ jobs:
       # generated file's layout and a generator change nobody re-ran.
       - name: Glass tokens are generated from their source
         run: python3 scripts/design-tokens/generate.py --check
+      # Raw fonts, colours, radii, spacing and durations in the macOS, Windows
+      # and Linux views: none beyond what each file already had
+      # (design/FOUNDATIONS.md).
+      - name: Views take their design values from the tokens
+        run: |
+          python3 scripts/design-tokens/audit.py
+          python3 -m unittest discover -s scripts/design-tokens -p test_audit.py
       - name: swift test
         # Debug builds read no published terms: no network in tests (terms.rs).
         env:
