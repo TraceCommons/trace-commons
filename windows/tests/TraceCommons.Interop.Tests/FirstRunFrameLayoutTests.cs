@@ -76,6 +76,21 @@ public class FirstRunFrameLayoutTests
         Assert.Equal((graphic, 409 - graphic), FirstRunFrameLayout.Fit(step, 409, 1000));
     }
 
+    [Theory]
+    [InlineData(400, 100, 1)] // Room for all of it.
+    [InlineData(0, 0, 0.5)] // Never under half.
+    public void TheTermsDocumentKeepsItsHeightWhereItFits(double most, double rest, double of)
+    {
+        Assert.Equal(TermsReaderLayout.Viewport * of, FirstRunFrameLayout.TermsViewport(most, rest));
+    }
+
+    [Fact]
+    public void TheTermsDocumentGivesWayToTheLinesUnderIt()
+    {
+        double rest = 100, most = TermsReaderLayout.Viewport + rest - 20;
+        Assert.Equal(most, FirstRunFrameLayout.TermsViewport(most, rest) + rest);
+    }
+
     [Fact]
     public void TheRowsAreTheMacsOrder()
     {

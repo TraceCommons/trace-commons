@@ -82,6 +82,14 @@ public static class FirstRunFrameLayout
     }
 
     /// <summary>
+    /// The terms document's height in a card given <paramref name="most"/>,
+    /// where the lines under it take <paramref name="rest"/>: it gives way, to
+    /// no less than half, so the check and the links stay in view.
+    /// </summary>
+    public static double TermsViewport(double most, double rest) =>
+        Math.Clamp(most - rest, TermsReaderLayout.Viewport / 2, TermsReaderLayout.Viewport);
+
+    /// <summary>
     /// The gaps <paramref name="free"/> becomes: the height left once the
     /// thread, graphic, title and card at their own heights are placed.
     /// </summary>

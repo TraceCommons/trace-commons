@@ -639,6 +639,9 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
     /// <summary>The framed step's column, whose graphic and card share the height left; null on Welcome.</summary>
     private (FirstRunStep Step, FrameworkElement Title, FrameworkElement Content, ScrollViewer Card, FrameworkElement? Notice)? _column;
 
+    /// <summary>The terms document's box, which gives way to the lines under it (<see cref="FirstRunFrameLayout.TermsViewport"/>).</summary>
+    private Border? _termsBox;
+
     /// <summary>
     /// Shares the height the title, the notice and the gaps leave between the
     /// graphic and the card (<see cref="FirstRunFrameLayout.Fit"/>). Neither
@@ -657,6 +660,15 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
         if (Math.Abs(graphic.Height - drawn) > 0.5)
         {
             graphic.Height = drawn;
+        }
+
+        if (column.Step == FirstRunStep.Terms && _termsBox is { } box && box.DesiredSize.Height > 0)
+        {
+            double viewport = FirstRunFrameLayout.TermsViewport(most, column.Content.DesiredSize.Height - box.DesiredSize.Height);
+            if (Math.Abs(box.Height - viewport) > 0.5)
+            {
+                box.Height = viewport;
+            }
         }
 
         if (!FirstRunFrameLayout.CardScrolls(column.Step) && !(Math.Abs(column.Card.MaxHeight - most) <= 0.5))
@@ -1729,6 +1741,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
             BorderBrush = Brush(FirstRunTokens.FirstRunRule),
             BorderThickness = new Thickness(1),
         };
+        _termsBox = box;
         CheckBox? accept = null;
         TextBlock? hint = null;
         ScrollViewer? scroll = null;
