@@ -130,10 +130,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.240923002" />
+    <!-- 1.7 or later. The resource loader in every 1.6 release tells Windows
+         its path buffer is twice its size, which corrupts the heap in
+         Application.Start when the exe's path is long, and about half of
+         launches die with 0xc0000374. WindowsAppSDK #4873 is in the 1.6.3
+         source, but not in the MRM.dll of any 1.6 package.
+         AppSdkVersionTests holds the floor. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.7.260224002" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.22621.3233" />
     <!-- The first-run stage (W8) and the map pane (W3). Approved 2026-11-18; the only stable version
-         whose floor equals the Windows App SDK pin (spike S1). Microsoft's
+         whose floor was the Windows App SDK pin then, 1.6.1 (spike S1). Microsoft's
          signed package, under its binary licence (owner, 2026-11-18). -->
     <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.3.0" />
   </ItemGroup>
