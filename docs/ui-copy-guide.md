@@ -129,6 +129,19 @@ information needed to decide: scope, consent, consequences, and recovery from
 a failure. Show each disclosure once at the decision it applies to; do not
 repeat it in the page and modal chrome.
 
+## 11. Use one word for one thing
+
+- The app is **NEAR AI Gateway** ("NEAR AI Gateway Staging" on staging). The
+  name comes from `brand.rs`; do not write it out in a shell.
+- **Folder**, never "directory".
+- **This Mac** on a Mac and **this computer** everywhere else, never "this
+  machine" or "this device". Shared Rust copy writes
+  `crate::this_computer!()` or, starting a sentence,
+  `crate::this_computer_start!()`. "Device" names only an entry in the
+  account's list of linked devices.
+- The folder modes are **Ask**, **Auto** and **Never**; say "Auto", never
+  "Automatic". The adverb "automatically" is fine.
+
 ## Review checklist
 
 - Does each action label describe the immediate action, usually in 1–2 words?

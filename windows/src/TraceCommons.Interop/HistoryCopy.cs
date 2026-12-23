@@ -140,7 +140,7 @@ public static class HistoryCopy
     /// <summary>Said when the daemon could not serve the cache at all.</summary>
     public const string HistoryUnavailable =
         "History could not be read just now. Nothing has been lost -- this is what is on this "
-        + "machine, not what is on the server.";
+        + "computer, not what is on the server.";
 
     /// <summary>The empty state. Not a failure, and it does not read as one.</summary>
     public const string NothingYet = "Nothing has been sent yet";

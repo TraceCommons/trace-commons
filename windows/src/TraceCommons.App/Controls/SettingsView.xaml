@@ -984,7 +984,7 @@
                             only reading on this screen painted coral.
 
                             The neutral branch is where "no witness" lands, and
-                            that is not a warning. Redaction happens on this machine,
+                            that is not a warning. Redaction happens on this computer,
                             which is the ordinary arrangement.
                         -->
                         <TextBlock Text="{x:Bind Settings.WitnessStateText, Mode=OneWay}"
@@ -1107,7 +1107,7 @@
                         <!--
                             Stopping, with the sentence that says what stopping
                             actually does beside it. Not "off": the redaction
-                            still happens, on this machine.
+                            still happens, on this computer.
                         -->
                         <Button Content="{x:Bind Settings.WitnessClearText, Mode=OneWay}"
                                 Visibility="{x:Bind Settings.OffersWitnessClear, Mode=OneWay}"

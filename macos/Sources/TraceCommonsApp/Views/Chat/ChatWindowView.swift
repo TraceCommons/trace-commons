@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// Primary Near AI Gateway Chat window (Phase 1 of chat-main-experience).
+/// Primary NEAR AI Gateway Chat window (Phase 1 of chat-main-experience).
 ///
 /// One window frame (`GlassFramedWindow`): the bar across the top, the
 /// collapsible sidebar on the backing, and the chat pane set into it, with

@@ -30,7 +30,7 @@ final class MonitorScreensCopyExportTests: XCTestCase {
         let link = rail.open(section: copy.settingsNav.tools)
         XCTAssertEqual(link.text, "Open " + copy.settingsNav.tools)
         XCTAssertTrue(link.label.hasPrefix(link.text))
-        XCTAssertTrue(link.label.hasSuffix("Near AI Gateway"))
+        XCTAssertTrue(link.label.hasSuffix("NEAR AI Gateway"))
     }
 
     /// The command-line tool's words: each status line names the link path,
@@ -56,7 +56,7 @@ final class MonitorScreensCopyExportTests: XCTestCase {
         let copy = try XCTUnwrap(MonitorScreensCopy.decode(fromJSON: TCCoreCopy.monitorScreensCopyJSON()))
         XCTAssertEqual(copy.settingsTitle, "Settings")
         XCTAssertNotEqual(copy.settingsTitle, copy.settings)
-        XCTAssertTrue(copy.settingsSubtitle.hasPrefix("What this machine watches"))
+        XCTAssertTrue(copy.settingsSubtitle.hasPrefix("What this Mac watches"))
         XCTAssertFalse(copy.settingsSections.isEmpty)
         XCTAssertFalse(copy.close.isEmpty)
     }
@@ -90,7 +90,7 @@ final class MonitorScreensCopyExportTests: XCTestCase {
     func testTheHomeAndHistoryWordsDecode() throws {
         let words = try XCTUnwrap(MonitorScreensCopy.decode(fromJSON: TCCoreCopy.monitorScreensCopyJSON())).homeHistory
         XCTAssertEqual(words.draftsTag, "Drafts")
-        XCTAssertEqual(words.noMissionDrafts, "No mission drafts on this machine.")
+        XCTAssertEqual(words.noMissionDrafts, "No mission drafts on this Mac.")
         XCTAssertEqual(words.sources(1), "1 source")
         XCTAssertEqual(words.sources(3), "3 sources")
         XCTAssertEqual(words.contributionHistory, "Contribution history")

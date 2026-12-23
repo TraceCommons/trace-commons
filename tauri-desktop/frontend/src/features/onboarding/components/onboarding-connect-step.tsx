@@ -26,7 +26,7 @@ export function OnboardingConnectStep({
       {alreadyEnrolled ? (
         <div className="grid gap-3">
           <p className="m-0 text-[12px] text-muted-foreground">
-            This device is already connected.
+            This computer is already connected.
           </p>
           <Button type="button" onClick={() => void onboarding.markEnrolled()}>
             Continue

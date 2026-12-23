@@ -42,7 +42,7 @@ export function InsightsPage() {
         <StatCard
           label="Storage"
           value="Local"
-          detail="Saved snapshots stay on this device"
+          detail="Saved snapshots stay on this computer"
           tone="blue"
         />
         <StatCard

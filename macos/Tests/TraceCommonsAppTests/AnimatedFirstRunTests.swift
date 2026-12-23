@@ -46,7 +46,7 @@ final class AnimatedFirstRunTests: XCTestCase {
     /// Ron's words on Welcome, and Get started into Tools.
     func test_welcomeReadsRonsWords() throws {
         let welcome = try words().welcome
-        XCTAssertEqual(welcome.title, "Welcome to Near AI Gateway")
+        XCTAssertEqual(welcome.title, "Welcome to NEAR AI Gateway")
         XCTAssertEqual(welcome.body, "Private AI solutions that put you in control of your data.")
         XCTAssertEqual(FirstRunNavigation.next(FirstRunState()).step, .tools)
     }
@@ -196,7 +196,7 @@ final class AnimatedFirstRunTests: XCTestCase {
         XCTAssertEqual(UsesFlowLayout.gate(.askMe, loop: 0.1), .init(fill: 0, scale: 0.86, turn: 0, white: 0))
         XCTAssertGreaterThan(UsesFlowLayout.gate(.askMe, loop: 0.36).scale, 1.2, "it pops in")
         let passing = UsesFlowLayout.orb(.automatic, loop: 0.5)
-        XCTAssertGreaterThan(passing.along, 0.5, "Automatic does not wait")
+        XCTAssertGreaterThan(passing.along, 0.5, "Auto does not wait")
         XCTAssertEqual(UsesFlowLayout.period(.automatic), 2.6)
         XCTAssertEqual(UsesFlowLayout.period(.askMe), 4.4)
 

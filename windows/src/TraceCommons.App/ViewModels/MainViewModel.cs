@@ -1496,7 +1496,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         Notice = allCancelled
-            ? "Undone. It stays on this machine."
+            ? "Undone. It stays on this computer."
             : "Too late to undo: it has already gone out.";
 
         await RefreshAsync().ConfigureAwait(true);

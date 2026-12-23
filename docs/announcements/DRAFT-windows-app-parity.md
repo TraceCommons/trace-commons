@@ -10,9 +10,9 @@
   are not core copy at all.
 -->
 
-# Near AI Gateway for Windows
+# NEAR AI Gateway for Windows
 
-Near AI Gateway on Windows now looks and works like the Mac app. The same
+NEAR AI Gateway on Windows now looks and works like the Mac app. The same
 window, the same first run, the same Settings, and the same words.
 
 For Windows 10 22H2 or later and Windows 11, 64-bit.
@@ -60,7 +60,7 @@ Nothing leaves your machine until you approve an upload.
   administrator rights", "installs for your user account only" and "Every
   download is signed by Iqlusion Inc and timestamped".
   [DRAFT WORD] list for the owner:
-  - "Near AI Gateway for Windows" (title)
+  - "NEAR AI Gateway for Windows" (title)
   - "Portable zip"
   - "Command line"
   - "Windows 10 versions before 22H2 are no longer supported."

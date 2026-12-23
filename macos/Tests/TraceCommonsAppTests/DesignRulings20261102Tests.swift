@@ -39,9 +39,9 @@ final class DesignRulings20261102Tests: XCTestCase {
     /// until the grant and its words are known.
     func test_theEyeTogglesAutomaticThroughTheSameSteps() throws {
         XCTAssertEqual(SharingChoice.toolbarIcon, "eye")
-        XCTAssertEqual(SharingChoice.toolbarHelp(name: "Automatic for every folder", line: "0 of 3 folders automatic."),
-                       "Automatic for every folder\n0 of 3 folders automatic.")
-        XCTAssertEqual(SharingChoice.toolbarHelp(name: "Automatic", line: ""), "Automatic")
+        XCTAssertEqual(SharingChoice.toolbarHelp(name: "Auto for every folder", line: "0 of 3 folders on Auto."),
+                       "Auto for every folder\n0 of 3 folders on Auto.")
+        XCTAssertEqual(SharingChoice.toolbarHelp(name: "Auto", line: ""), "Auto")
         XCTAssertTrue(SharingChoice.drawsToolbarButton(grantKnown: true, wordsKnown: true))
         XCTAssertFalse(SharingChoice.drawsToolbarButton(grantKnown: false, wordsKnown: true))
         XCTAssertFalse(SharingChoice.drawsToolbarButton(grantKnown: true, wordsKnown: false))

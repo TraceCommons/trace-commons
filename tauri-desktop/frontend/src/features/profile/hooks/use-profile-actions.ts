@@ -65,7 +65,7 @@ export function useProfileActions() {
       setState("idle");
       if (!result.handlePersisted) {
         setNotice(
-          "Profile is public, but this device could not save its local copy. It may disappear here after refresh or restart.",
+          "Profile is public, but this computer could not save its local copy. It may disappear here after refresh or restart.",
         );
       }
       return result;

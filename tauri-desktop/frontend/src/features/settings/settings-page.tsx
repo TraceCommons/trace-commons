@@ -62,7 +62,7 @@ export function SettingsPage({
       <PageHeader
         eyebrow="ACCOUNT / CONTROL"
         title="Settings"
-        description="What this machine watches, and what your traces are allowed to do."
+        description="What this computer watches, and what your traces are allowed to do."
         phase="PHASE 4"
       />
       <ConnectionPanel status={core.data} settings={settings.data} />

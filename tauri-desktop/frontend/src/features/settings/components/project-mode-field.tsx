@@ -136,7 +136,7 @@ export function ProjectModeField({
             ? "Pending traces"
             : `${project.pending_count} pending trace${project.pending_count === 1 ? "" : "s"}`}{" "}
           will leave the review queue. Future traces from this project will
-          not be offered. Trace files stay on this device. You can switch this
+          not be offered. Trace files stay on this computer. You can switch this
           project back to {label("notify_only")} in Project settings.
         </p>
       </ResponsiveOverlay>

@@ -7,7 +7,7 @@ const absolutePath = z
   .refine(
     (value) =>
       value === "" || value.startsWith("/") || /^[A-Za-z]:[\\/]/.test(value),
-    "Use an absolute directory path.",
+    "Use an absolute folder path.",
   );
 
 export function behaviorFormSchema(min: number, max: number) {
@@ -59,7 +59,7 @@ export const sourceRootFormSchema = z
       context.addIssue({
         code: "custom",
         path: ["path"],
-        message: "Choose an absolute directory path.",
+        message: "Choose an absolute folder path.",
       });
     }
   });

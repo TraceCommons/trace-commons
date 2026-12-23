@@ -31,14 +31,14 @@ final class GrantVoidNoticeTests: XCTestCase {
     }
 
     private let notice = """
-    {"title":"Automatic contributing stopped for api","body":"b",
+    {"title":"Auto contributing stopped for api","body":"b",
      "reasons_heading":"What changed","reasons":["r1","r2"],
      "rearm":"re","acknowledge":"Got it",
      "rearm_action":"Turn on","rearm_failed":"f"}
     """
 
     private let noButton = """
-    {"title":"Automatic contributing stopped for new projects","body":"b",
+    {"title":"Auto contributing stopped for new projects","body":"b",
      "reasons_heading":"What changed","reasons":["r1"],
      "rearm":"re","acknowledge":"Got it",
      "rearm_action":null,"rearm_failed":null}
@@ -75,7 +75,7 @@ final class GrantVoidNoticeTests: XCTestCase {
 
     func testTheNoticeDecodesWhole() throws {
         let decoded = try XCTUnwrap(GrantVoidNotice.decode(fromJSON: notice))
-        XCTAssertEqual(decoded.title, "Automatic contributing stopped for api")
+        XCTAssertEqual(decoded.title, "Auto contributing stopped for api")
         XCTAssertEqual(decoded.reasons, ["r1", "r2"])
         XCTAssertEqual(decoded.acknowledge, "Got it")
     }

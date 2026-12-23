@@ -11,6 +11,8 @@ pub mod appearance_copy;
 pub mod apps_manager_copy;
 pub mod attach_copy;
 pub mod brand;
+#[doc(hidden)]
+pub use trace_commons_contributor_platform::{this_computer, this_computer_start};
 pub mod channel;
 pub mod chat_copy;
 pub mod cli;

@@ -191,7 +191,7 @@ export function OnboardingInferenceStep({
             onClick={() => inference.install(view.target)}
             disabled={working}
           >
-            Use this witness on this device
+            Use this witness on this computer
           </Button>
         )}
         {copy && view.kind === "installed" && (

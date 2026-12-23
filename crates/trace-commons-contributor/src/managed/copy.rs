@@ -231,7 +231,9 @@
 //! - `model_favorite_unavailable` "{model} is no longer available."
 //!   Approved by the owner 2026-11-04 (Settings copy pass 2, P217).
 pub fn copy() -> serde_json::Value {
-    serde_json::from_str(r#"{
+    serde_json::from_str(
+        // Raw JSON takes no macro, so the platform's word goes in here.
+        &r#"{
             "title": "My Private AI sessions",
             "collection_account_busy": "Finish the existing session for this account before starting one with trace collection.",
             "collect_managed_trace": "Collect trace for review",
@@ -435,7 +437,10 @@ pub fn copy() -> serde_json::Value {
             "resumed": "Resumed",
             "resumed_from": "Continues {time}",
             "copied": "Copied"
-    }"#).expect("static managed copy is valid JSON")
+    }"#
+        .replace("this computer", crate::this_computer!()),
+    )
+    .expect("static managed copy is valid JSON")
 }
 
 /// What a shell says when something outside the daemon fails, needed exactly
@@ -493,7 +498,11 @@ pub mod background_service {
     pub const NOT_INSTALLED_BODY: &str = concat!(
         "To open Private AI sessions and keep watching for traces when this window is closed, ",
         app_name!(),
-        " needs its background service on this computer. Run this in a terminal to install it:"
+        concat!(
+            " needs its background service on ",
+            crate::this_computer!(),
+            ". Run this in a terminal to install it:"
+        )
     );
     /// Copies the install command to the clipboard. Never runs it.
     pub const COPY_COMMAND: &str = "Copy command";
@@ -575,11 +584,13 @@ mod tests {
         assert_eq!(words::NOT_INSTALLED_TITLE, named("Finish setting up {app}"));
         assert_eq!(
             words::NOT_INSTALLED_BODY,
-            named(
+            named(concat!(
                 "To open Private AI sessions and keep watching for traces when this window is \
-                 closed, {app} needs its background service on this computer. Run this in a \
+                 closed, {app} needs its background service on ",
+                crate::this_computer!(),
+                ". Run this in a \
                  terminal to install it:"
-            )
+            ))
         );
         assert_eq!(words::COPY_COMMAND, "Copy command");
         assert_eq!(words::OPEN_INSTALL_GUIDE, "Open install guide");
@@ -748,7 +759,11 @@ mod tests {
         assert_eq!(copy["herdr_grouping"], "Group sessions in herdr");
         assert_eq!(
             copy["terminal_not_found"],
-            "{terminal} wasn't found on this computer. Choose another in Settings."
+            concat!(
+                "{terminal} wasn't found on ",
+                crate::this_computer!(),
+                ". Choose another in Settings."
+            )
         );
     }
 
@@ -809,7 +824,7 @@ mod tests {
         assert_eq!(copy["tools_empty"], "Install a coding tool to get started.");
         assert_eq!(
             copy["tool_unavailable"],
-            "{tool} wasn't found on this computer."
+            concat!("{tool} wasn't found on ", crate::this_computer!(), ".")
         );
         assert_eq!(copy["install"], "Install");
         assert_eq!(copy["refresh"], "Refresh");
@@ -864,7 +879,7 @@ mod shell_failure_copy_tests {
         );
         assert_eq!(
             shell_failures::DAEMON_START_FAILED,
-            "Near AI Gateway couldn't start its background service. Restart the app; if it keeps happening, reinstall it."
+            "NEAR AI Gateway couldn't start its background service. Restart the app; if it keeps happening, reinstall it."
         );
     }
 

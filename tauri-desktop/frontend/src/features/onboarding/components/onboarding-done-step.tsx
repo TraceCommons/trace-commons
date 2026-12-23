@@ -85,8 +85,8 @@ export function OnboardingDoneStep({
       )}
       {onboarding.withdrawn && (
         <p className="m-0 mb-3 text-sm" role="status">
-          Automatic contributing is off. No automatic grant is in force. Settings
-          shows this under Automatic contributing.
+          Auto contributing is off. No automatic grant is in force. Settings
+          shows this under Auto contributing.
         </p>
       )}
       {onboarding.granted && !onboarding.withdrawn && (
@@ -97,7 +97,7 @@ export function OnboardingDoneStep({
           onClick={() => void onboarding.withdrawGrant()}
           disabled={onboarding.state === "busy"}
         >
-          Turn off automatic contributing
+          Turn off Auto contributing
         </Button>
       )}
       <Button

@@ -17,7 +17,7 @@ final class ProjectModeWordsTests: XCTestCase {
         }
         XCTAssertEqual(
             [ProjectCopy.modeChoiceLabel(.ask), ProjectCopy.modeChoiceLabel(.autoUpload), ProjectCopy.modeChoiceLabel(.ignore)],
-            ["Ask", "Automatic", "Never"]
+            ["Ask", "Auto", "Never"]
         )
     }
 }

@@ -52,8 +52,11 @@ pub const ACCOUNT_SIGN_OUT: &str = "Sign out";
 /// Owner-approved 2026-11-04 (Settings IA D3; `account.disconnect.body`),
 /// the spec's text as written. Drawn above the button, as Forget's
 /// explanation was.
-pub const ACCOUNT_SIGN_OUT_BODY: &str =
-    "Signs out of NEAR AI on this Mac. Private AI and uploads stop until you sign in again.";
+pub const ACCOUNT_SIGN_OUT_BODY: &str = concat!(
+    "Signs out of NEAR AI on ",
+    crate::this_computer!(),
+    ". Private AI and uploads stop until you sign in again."
+);
 
 // ---- Payouts, for a wallet-origin account (spec 2.1) ----
 
@@ -464,7 +467,11 @@ mod tests {
         assert_eq!(ACCOUNT_SIGN_OUT, "Sign out");
         assert_eq!(
             ACCOUNT_SIGN_OUT_BODY,
-            "Signs out of NEAR AI on this Mac. Private AI and uploads stop until you sign in again."
+            concat!(
+                "Signs out of NEAR AI on ",
+                crate::this_computer!(),
+                ". Private AI and uploads stop until you sign in again."
+            )
         );
         assert_eq!(
             render(ACCOUNT_LOGIN_CONNECTED, Some("github"), None, None).as_deref(),

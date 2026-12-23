@@ -35,7 +35,7 @@ export function AutomaticGrantPanel({
           <span className="mb-3 block font-mono text-[10px] font-extrabold leading-none tracking-[.16em] text-primary">
             AUTOMATIC CONTRIBUTING
           </span>
-          <h2 id="automatic-grant-heading">Automatic contributing</h2>
+          <h2 id="automatic-grant-heading">Auto contributing</h2>
         </div>
         <Button
           className="border-0 bg-transparent p-0 text-[11px] font-bold text-primary"
@@ -56,7 +56,7 @@ export function AutomaticGrantPanel({
       )}
       {state === "loading" && (
         <p className="m-0 text-[13px] text-muted-foreground" role="status">
-          Reading automatic contributing…
+          Reading Auto contributing…
         </p>
       )}
       {grant && (
@@ -94,7 +94,7 @@ export function AutomaticGrantPanel({
             onClick={onTurnOn}
             disabled={busy}
           >
-            Turn on automatic contributing
+            Turn on Auto contributing
           </Button>
         </div>
       )}
@@ -108,7 +108,7 @@ export function AutomaticGrantPanel({
           >
             {state === "busy"
               ? "Turning off…"
-              : "Turn off automatic contributing"}
+              : "Turn off Auto contributing"}
           </Button>
         </div>
       )}

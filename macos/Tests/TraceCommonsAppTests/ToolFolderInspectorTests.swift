@@ -139,7 +139,7 @@ final class ToolFolderInspectorTests: XCTestCase {
             id: "p1", label: "api", mode: .ask, offerableModes: [.ask, .autoUpload, .ignore],
             sessions: [try recordedEntry()])
         guard case .apply = TracesTreeView.modeChange(folder, .autoUpload) else {
-            return XCTFail("Automatic is set without a confirmation")
+            return XCTFail("Auto is set without a confirmation")
         }
 
         guard case .confirm(let ignoring) = TracesTreeView.modeChange(folder, .ignore), case .ignore = ignoring.words else {

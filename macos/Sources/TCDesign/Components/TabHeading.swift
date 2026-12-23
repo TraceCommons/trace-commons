@@ -5,7 +5,7 @@ import SwiftUI
 /// on one line at the content's leading edge, then whatever the tab puts
 /// beside it. Its height is the round glass controls', so a row with
 /// buttons and a row with a status line sit the same distance under the
-/// tab bar. The Traces list's "Watched Directories" and the Private AI
+/// tab bar. The Traces list's "Watched folders" and the Private AI
 /// status use it.
 public struct GlassTabHeading<Accessory: View>: View {
     private let title: String

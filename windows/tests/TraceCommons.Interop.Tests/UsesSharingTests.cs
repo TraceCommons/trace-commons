@@ -22,9 +22,9 @@ public sealed class UsesSharingTests
     [Fact]
     public void AskThenAutomaticNamedByTheModeTableWithTheScopeAndSignInLines()
     {
-        var options = UsesSharing.Options(new FirstRunState(), Uses, "Automatic");
+        var options = UsesSharing.Options(new FirstRunState(), Uses, "Auto");
         Assert.Equal(new[] { SharingPath.AskMe, SharingPath.Automatic }, options.Select(o => o.Path));
-        Assert.Equal(new[] { "Ask each time", "Automatic" }, options.Select(o => o.Title));
+        Assert.Equal(new[] { "Ask each time", "Auto" }, options.Select(o => o.Title));
         Assert.Empty(options[0].Lines);
         Assert.Equal(new[] { Uses.AutomaticScope, Uses.AutomaticAfterSignIn }, options[1].Lines);
     }
@@ -33,7 +33,7 @@ public sealed class UsesSharingTests
     public void TheSignInLineGoesOnceAnEnrollmentIsHeld()
     {
         var state = new FirstRunState { Account = AccountAnswer.Enrolled };
-        var options = UsesSharing.Options(state, Uses, "Automatic");
+        var options = UsesSharing.Options(state, Uses, "Auto");
         Assert.Equal(new[] { Uses.AutomaticScope }, options[1].Lines);
     }
 

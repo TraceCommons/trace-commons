@@ -68,15 +68,23 @@ pub const NUDGE_BACKLOG_TITLE_ONE: &str = "1 trace to review";
 pub const NUDGE_BACKLOG_BODY: &str = concat!(
     "They are in folders set to ",
     folder_mode_ask_label!(),
-    " and have been through the preview. Nothing is sent until you decide on each one, \
-     and keeping one on this computer is just as good an answer."
+    concat!(
+        " and have been through the preview. Nothing is sent until you decide on each one, \
+     and keeping one on ",
+        crate::this_computer!(),
+        " is just as good an answer."
+    )
 );
 /// [`NUDGE_BACKLOG_BODY`] for one. DRAFT, NEEDS APPROVAL.
 pub const NUDGE_BACKLOG_BODY_ONE: &str = concat!(
     "It is in a folder set to ",
     folder_mode_ask_label!(),
-    " and has been through the preview. Nothing is sent until you decide, \
-     and keeping it on this computer is just as good an answer."
+    concat!(
+        " and has been through the preview. Nothing is sent until you decide, \
+     and keeping it on ",
+        crate::this_computer!(),
+        " is just as good an answer."
+    )
 );
 /// DRAFT, NEEDS APPROVAL.
 pub const NUDGE_BACKLOG_REVIEW: &str = "Review";
@@ -106,11 +114,19 @@ pub const NUDGE_IDLE_TITLE_NO_TOOL: &str = "{n} traces have been idle for {days}
 /// [`NUDGE_IDLE_TITLE_NO_TOOL`] for one. DRAFT, NEEDS APPROVAL.
 pub const NUDGE_IDLE_TITLE_NO_TOOL_ONE: &str = "1 trace has been idle for {days} or more";
 /// DRAFT, NEEDS APPROVAL.
-pub const NUDGE_IDLE_BODY: &str = "They look finished. Nothing is sent until you decide on each one, \
-     and keeping one on this computer is just as good an answer.";
+pub const NUDGE_IDLE_BODY: &str = concat!(
+    "They look finished. Nothing is sent until you decide on each one, \
+     and keeping one on ",
+    crate::this_computer!(),
+    " is just as good an answer."
+);
 /// [`NUDGE_IDLE_BODY`] for one. DRAFT, NEEDS APPROVAL.
-pub const NUDGE_IDLE_BODY_ONE: &str = "It looks finished. Nothing is sent until you decide, \
-     and keeping it on this computer is just as good an answer.";
+pub const NUDGE_IDLE_BODY_ONE: &str = concat!(
+    "It looks finished. Nothing is sent until you decide, \
+     and keeping it on ",
+    crate::this_computer!(),
+    " is just as good an answer."
+);
 /// DRAFT, NEEDS APPROVAL.
 pub const NUDGE_IDLE_REVIEW: &str = "Review";
 /// The owner's draft of the N1 notification body, ruled by decision 28.
@@ -345,8 +361,11 @@ pub const SETTING_NOTIFY_RECAP: &str = "A summary of last week";
 pub const SETTING_NOTIFY_BUDGET_HELP: &str =
     "Other notifications: at most one a day and three a week, none from 9 pm to 9 am.";
 /// DRAFT, NEEDS APPROVAL.
-pub const ABOUT_SUGGESTIONS: &str =
-    "These counts are kept on this computer only, and are removed when you sign out.";
+pub const ABOUT_SUGGESTIONS: &str = concat!(
+    "These counts are kept on ",
+    crate::this_computer!(),
+    " only, and are removed when you sign out."
+);
 
 // ---------------------------------------------------------------------
 // Mission fit and the suggested order (nudge value addendum, revision 1).
@@ -406,9 +425,13 @@ pub const ENTRY_ESTIMATE_TIER_MIDDLE: &str = "Typical estimate";
 /// A row tag, multi-tier tables only. DRAFT, NEEDS APPROVAL.
 pub const ENTRY_ESTIMATE_TIER_LOWER: &str = "Lower estimate";
 /// The estimate's info popover. DRAFT, NEEDS APPROVAL.
-pub const ESTIMATE_EXPLAINER: &str = "Made on this device from the trace's size and makeup. \
+pub const ESTIMATE_EXPLAINER: &str = concat!(
+    "Made on ",
+    crate::this_computer!(),
+    " from the trace's size and makeup. \
      Nothing about the trace is sent to make it. The credit a trace gets is set when \
-     the commons scores it, and can differ, including 0 when the server reads it as a repeat.";
+     the commons scores it, and can differ, including 0 when the server reads it as a repeat."
+);
 
 // ---------------------------------------------------------------------
 // The settlement estimate (machine-wide, in dollars of inference). In
@@ -417,10 +440,16 @@ pub const ESTIMATE_EXPLAINER: &str = "Made on this device from the trace's size 
 // ---------------------------------------------------------------------
 
 /// The menu-bar line over every trace on this Mac.
-pub const ESTIMATE_TOTAL_LINE: &str = "About {low} to {high} of inference in traces on this Mac";
+pub const ESTIMATE_TOTAL_LINE: &str = concat!(
+    "About {low} to {high} of inference in traces on ",
+    crate::this_computer!()
+);
 /// [`ESTIMATE_TOTAL_LINE`] when the rounded low end is $0.
-pub const ESTIMATE_TOTAL_LINE_UP_TO: &str =
-    "Up to {high} of inference in traces on this Mac, as an estimate";
+pub const ESTIMATE_TOTAL_LINE_UP_TO: &str = concat!(
+    "Up to {high} of inference in traces on ",
+    crate::this_computer!(),
+    ", as an estimate"
+);
 /// Home's Not contributed card: the same estimate as a call to share
 /// (owner, 2026-10-20: "You could make $x.xx amount if shared..."). Still a
 /// band, never one figure. DRAFT, NEEDS APPROVAL.
@@ -435,29 +464,51 @@ pub const ESTIMATE_TOTAL_LABEL: &str = "Estimate";
 /// The line's action.
 pub const ESTIMATE_TOTAL_ACTION: &str = "Review traces";
 /// The settlement notification's title.
-pub const NOTIFY_SETTLEMENT_TITLE: &str = "Estimate for traces on this Mac";
+pub const NOTIFY_SETTLEMENT_TITLE: &str =
+    concat!("Estimate for traces on ", crate::this_computer!());
 /// The settlement notification's body.
-pub const NOTIFY_SETTLEMENT_BODY: &str =
-    "About {low} to {high} of inference, estimated on this Mac.";
+pub const NOTIFY_SETTLEMENT_BODY: &str = concat!(
+    "About {low} to {high} of inference, estimated on ",
+    crate::this_computer!(),
+    "."
+);
 /// [`NOTIFY_SETTLEMENT_BODY`] when the rounded low end is $0.
-pub const NOTIFY_SETTLEMENT_BODY_UP_TO: &str = "Up to {high} of inference, estimated on this Mac.";
+pub const NOTIFY_SETTLEMENT_BODY_UP_TO: &str = concat!(
+    "Up to {high} of inference, estimated on ",
+    crate::this_computer!(),
+    "."
+);
 /// The body when the published pricing changed.
-pub const NOTIFY_SETTLEMENT_BODY_PRICING: &str =
-    "Pricing changed. Traces on this Mac are now estimated at about {low} to {high} of inference.";
+pub const NOTIFY_SETTLEMENT_BODY_PRICING: &str = concat!(
+    "Pricing changed. Traces on ",
+    crate::this_computer!(),
+    " are now estimated at about {low} to {high} of inference."
+);
 /// [`NOTIFY_SETTLEMENT_BODY_PRICING`] when the rounded low end is $0.
-pub const NOTIFY_SETTLEMENT_BODY_PRICING_UP_TO: &str =
-    "Pricing changed. Traces on this Mac are now estimated at up to {high} of inference.";
+pub const NOTIFY_SETTLEMENT_BODY_PRICING_UP_TO: &str = concat!(
+    "Pricing changed. Traces on ",
+    crate::this_computer!(),
+    " are now estimated at up to {high} of inference."
+);
 /// The settlement notification's primary action.
 pub const NOTIFY_SETTLEMENT_ACTION_REVIEW: &str = "Review traces";
 /// The settlement notification's dismissal; it sends nothing.
 pub const NOTIFY_SETTLEMENT_ACTION_NOT_NOW: &str = "Not now";
 /// The mark's accessibility sentence while an estimate is news.
-pub const MARK_A11Y_SETTLEMENT: &str = "An estimate for traces on this Mac is ready.";
+pub const MARK_A11Y_SETTLEMENT: &str = concat!(
+    "An estimate for traces on ",
+    crate::this_computer!(),
+    " is ready."
+);
 /// The Windows tooltip clause for the same.
 pub const MARK_TOOLTIP_SETTLEMENT: &str = "Estimate ready";
 /// The estimate's info popover, in plain words (owner, 2026-10-19: the
 /// first wording read as too technical). DRAFT, NEEDS APPROVAL.
-pub const SETTLEMENT_ESTIMATE_EXPLAINER: &str = "This is a guess worked out on your Mac from how big your traces are and what's in them. Nothing was sent to make it, and the price comes from the published rates. The real amount is set once a trace is scored, and a guess for one trace is rougher than the total.";
+pub const SETTLEMENT_ESTIMATE_EXPLAINER: &str = concat!(
+    "This is a guess worked out on ",
+    crate::this_computer!(),
+    " from how big your traces are and what's in them. Nothing was sent to make it, and the price comes from the published rates. The real amount is set once a trace is scored, and a guess for one trace is rougher than the total."
+);
 // ---------------------------------------------------------------------
 // NEAR AI credit received. `{amount}` is a dollar figure from
 // `private_inference_copy::format_amount`. DRAFT, awaiting owner review

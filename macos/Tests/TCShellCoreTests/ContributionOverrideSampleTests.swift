@@ -9,7 +9,7 @@ final class ContributionOverrideSampleTests: XCTestCase {
         let before = try await client.status()
         do {
             _ = try await client.setContributionOverride(mode: .autoUpload, confirm: false)
-            XCTFail("an unconfirmed Automatic answered")
+            XCTFail("an unconfirmed Auto answered")
         } catch {
             XCTAssertEqual(error as? DaemonDataError, .daemon(code: "bad_params", message: "confirm-required"))
         }
@@ -26,7 +26,7 @@ final class ContributionOverrideSampleTests: XCTestCase {
         XCTAssertEqual(enrolled.loggedIn, false, "the empty set is the unenrolled one")
         do {
             _ = try await client.setContributionOverride(mode: .autoUpload, confirm: true)
-            XCTFail("Automatic without terms answered")
+            XCTFail("Auto without terms answered")
         } catch {
             XCTAssertEqual(error as? DaemonDataError, .daemon(code: "unavailable", message: "arming-terms-unavailable"))
         }

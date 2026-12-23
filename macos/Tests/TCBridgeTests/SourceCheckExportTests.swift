@@ -114,7 +114,7 @@ extension SourceCheckExportTests {
     func testEvidenceWordsAndRowButtonNamesComeFromTheCore() throws {
         let copy = try XCTUnwrap(TCSourceChecks.settingsCopy())
         let evidence = try XCTUnwrap(copy.evidence)
-        XCTAssertEqual(evidence.missing, "Not found on this machine")
+        XCTAssertEqual(evidence.missing, "Not found on this Mac")
         XCTAssertEqual(evidence.empty, "Found, no traces yet")
         XCTAssertEqual(evidence.countOne, "1 trace")
         XCTAssertEqual(evidence.count, "{count} traces")

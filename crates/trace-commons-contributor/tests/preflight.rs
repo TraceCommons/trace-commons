@@ -665,8 +665,9 @@ fn unenrolled_real_submit_still_requires_login() {
     assert!(!output.status.success());
     assert!(
         stderr.contains(
-            "This device isn't enrolled. Run `trace-commons-contributor login` to sign in \
-             with NEAR AI, or pass an invite with `--invite <link>`."
+            &(trace_commons_contributor::this_computer_start!().to_owned()
+                + " isn't enrolled. Run `trace-commons-contributor login` to sign in \
+             with NEAR AI, or pass an invite with `--invite <link>`.")
         ),
         "stderr={stderr}"
     );

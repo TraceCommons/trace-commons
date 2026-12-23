@@ -49,9 +49,9 @@ export function useAutomaticGrant() {
     error: query.isError
       ? lines.readUnavailable
       : mutation.isError
-        ? "Automatic contributing was not turned off. Nothing changed."
+        ? "Auto contributing was not turned off. Nothing changed."
         : mutation.data === "still_granted"
-          ? "Automatic contributing is still on. Try again."
+          ? "Auto contributing is still on. Try again."
           : null,
     withdrawn: mutation.data === "withdrawn",
     refresh: async () => {

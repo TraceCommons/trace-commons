@@ -152,7 +152,7 @@ public static class PublicProfileCopy
     /// save, and nothing public changes either way.
     /// </remarks>
     public const string PublishedNotCached =
-        "You're on the roster -- your handle and aggregate counts are public now. This device "
+        "You're on the roster -- your handle and aggregate counts are public now. This computer "
         + "couldn't keep its own copy of the profile, so this window will show you as unlisted "
         + "again until you save it once more. That doesn't change anything about what is public.";
 
@@ -169,7 +169,7 @@ public static class PublicProfileCopy
     /// </summary>
     public const string LeftRosterNotCached =
         "You've left the roster -- your handle isn't published any more, and future snapshots "
-        + "won't include you. This device couldn't clear its own copy of the profile, so this "
+        + "won't include you. This computer couldn't clear its own copy of the profile, so this "
         + "window may show the old handle again until it can.";
 
     /// <summary>
@@ -229,7 +229,7 @@ public static class PublicProfileCopy
             // surfaces as a sentence rather than as the fallback below.
             "bio-required-or-null" or "bio-invalid" =>
                 "The bio wasn't sent in a form the roster takes.",
-            "not-logged-in" => "This device isn't connected.",
+            "not-logged-in" => "This computer isn't connected.",
 
             // The underlying failure is never forwarded by the daemon -- it
             // can carry a server response body or a URL -- so there is nothing
@@ -249,7 +249,7 @@ public static class PublicProfileCopy
     public static string LeaveFailureSentence(string? label)
     {
         string reason = label == "not-logged-in"
-            ? "This device isn't connected."
+            ? "This computer isn't connected."
             : "The request didn't go through.";
 
         return $"{reason} You're still on the roster and your handle is still published. You can "

@@ -1,4 +1,4 @@
-//! Centralized UI wording for Near AI Gateway Chat, shared across all desktop
+//! Centralized UI wording for NEAR AI Gateway Chat, shared across all desktop
 //! shells (macOS SwiftUI, Linux GTK, Windows WinUI) over the C ABI.
 //!
 //! Every new user-facing string here is marked `DRAFT, NEEDS APPROVAL` pending
@@ -32,23 +32,32 @@ pub const CHAT_PLACEHOLDERS: &[&str] = &[
 
 /// Composer 1-line disclosure for [`ModelTier::NearAi`].
 /// DRAFT, NEEDS APPROVAL.
-pub const TIER_DISCLOSURE_NEAR_AI: &str =
-    "NEAR AI Confidential TEE \u{00b7} Chats stay on this computer";
+pub const TIER_DISCLOSURE_NEAR_AI: &str = concat!(
+    "NEAR AI Confidential TEE \u{00b7} Chats stay on ",
+    crate::this_computer!()
+);
 
 /// Composer 1-line disclosure for [`ModelTier::External`].
 /// DRAFT, NEEDS APPROVAL.
-pub const TIER_DISCLOSURE_EXTERNAL: &str =
-    "3P Confidential TEE \u{00b7} Chats stay on this computer";
+pub const TIER_DISCLOSURE_EXTERNAL: &str = concat!(
+    "3P Confidential TEE \u{00b7} Chats stay on ",
+    crate::this_computer!()
+);
 
 /// Composer 1-line disclosure for [`ModelTier::Incognito`] and fail-closed
 /// fallback for [`ModelTier::Unknown`].
 /// DRAFT, NEEDS APPROVAL.
-pub const TIER_DISCLOSURE_INCOGNITO: &str =
-    "Routed via NEAR AI gateway \u{00b7} No provider TEE \u{00b7} Chats stay on this computer";
+pub const TIER_DISCLOSURE_INCOGNITO: &str = concat!(
+    "Routed via NEAR AI gateway \u{00b7} No provider TEE \u{00b7} Chats stay on ",
+    crate::this_computer!()
+);
 
 /// Composer 1-line disclosure when temporary chat is active.
 /// DRAFT, NEEDS APPROVAL.
-pub const TIER_DISCLOSURE_TEMPORARY: &str = "Temporary chat \u{00b7} Not saved on this computer";
+pub const TIER_DISCLOSURE_TEMPORARY: &str = concat!(
+    "Temporary chat \u{00b7} Not saved on ",
+    crate::this_computer!()
+);
 
 /// One-line composer disclosure for `tier`.
 ///
@@ -439,7 +448,11 @@ const CHAT_ERROR_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "chat-storage-unavailable",
-        "Local chat storage isn't available on this computer.",
+        concat!(
+            "Local chat storage isn't available on ",
+            crate::this_computer!(),
+            "."
+        ),
     ),
     (
         "chat-upstream-failed",
@@ -463,7 +476,11 @@ const CHAT_ERROR_ENTRIES: &[(&str, &str)] = &[
     ),
     (
         "chat-tool-credential-unavailable",
-        "Couldn't reach the credential store on this computer.",
+        concat!(
+            "Couldn't reach the credential store on ",
+            crate::this_computer!(),
+            "."
+        ),
     ),
 ];
 
@@ -644,7 +661,7 @@ pub fn chat_copy() -> ChatCopy {
         // DRAFT, NEEDS APPROVAL
         receipt_no_provider_tee: "No provider TEE".to_owned(),
         // DRAFT, NEEDS APPROVAL
-        receipt_verified_summary: "Intel TDX quote verified locally on this computer.".to_owned(),
+        receipt_verified_summary: concat!("Intel TDX quote verified locally on ", crate::this_computer!(), ".").to_owned(),
         // DRAFT, NEEDS APPROVAL
         receipt_gateway_only_summary:
             "Signed by NEAR AI gateway. Vendor servers do not publish a provider TEE quote."
@@ -737,7 +754,7 @@ pub fn chat_copy() -> ChatCopy {
         delete_confirm_title: "Delete this chat?".to_owned(),
         // DRAFT, NEEDS APPROVAL
         delete_confirm_body:
-            "Removes this chat and its local receipts from this computer.".to_owned(),
+            concat!("Removes this chat and its local receipts from ", crate::this_computer!(), ".").to_owned(),
         // DRAFT, NEEDS APPROVAL
         delete_confirm_temporary_body: "Clears this temporary chat from memory.".to_owned(),
         // DRAFT, NEEDS APPROVAL
@@ -766,7 +783,7 @@ pub fn chat_copy() -> ChatCopy {
         tools_privacy_note:
             "Tool results go to NEAR AI with this chat, and into collected traces when Collect trace is on."
                 .to_owned(),
-        settings_brave_key_help: "Web search uses your own Brave Search API key. Your search queries go from this computer straight to Brave, not through NEAR AI.".to_owned(),
+        settings_brave_key_help: concat!("Web search uses your own Brave Search API key. Your search queries go from ", crate::this_computer!(), " straight to Brave, not through NEAR AI.").to_owned(),
         settings_github_token_help: "Use a fine-grained GitHub token limited to the repositories Chat may use, with read access to Contents, Issues and Pull requests. Add write access only if Chat should make changes; it asks you first.".to_owned(),
         settings_credential_placeholder: "Paste here".to_owned(),
         settings_save: "Save".to_owned(),
@@ -821,11 +838,7 @@ mod tests {
             ModelTier::Unknown,
         ] {
             let line = tier_disclosure(tier);
-            assert!(line.contains("this computer"), "{tier:?}: {line}");
-            assert!(
-                !line.to_ascii_lowercase().contains("this mac"),
-                "{tier:?}: {line}"
-            );
+            assert!(line.contains(crate::this_computer!()), "{tier:?}: {line}");
         }
     }
 
@@ -879,8 +892,8 @@ mod tests {
                 "chat copy must not say internal setting name: {text}"
             );
             assert!(
-                !lower.contains("this mac"),
-                "chat copy must be platform-neutral ('this computer'): {text}"
+                cfg!(target_os = "macos") || !lower.contains("this mac"),
+                "chat copy names the Mac only on a Mac: {text}"
             );
             assert!(
                 !lower.contains(commons_name),

@@ -15,7 +15,7 @@ final class ContributorDisclosureCopyExportTests: XCTestCase {
         XCTAssertGreaterThan(copy.outcome.maxCorrectionChars, 0)
         // Ask / Automatic / Never, by wire mode.
         XCTAssertEqual(copy.folderModeLabels["notify_only"], "Ask")
-        XCTAssertEqual(copy.folderModeLabels["auto_upload"], "Automatic")
+        XCTAssertEqual(copy.folderModeLabels["auto_upload"], "Auto")
         XCTAssertEqual(copy.folderModeLabels["ignore"], "Never")
         XCTAssertEqual(copy.historyUi.statusUnavailable, "Status unavailable")
         XCTAssertFalse(copy.historyUi.statusLabels.isEmpty)

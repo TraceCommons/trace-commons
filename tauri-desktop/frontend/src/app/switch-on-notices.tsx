@@ -58,7 +58,7 @@ export function ArmingRewordingNotices({
         className="mx-6 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         role="alert"
       >
-        What automatic contributing means for some of your projects may have
+        What Auto contributing means for some of your projects may have
         changed, but the notice that says which could not be read. Check your
         projects' settings.
       </p>
@@ -135,7 +135,7 @@ function ArmingRewordingCard({ rewording }: { rewording: ArmingRewording }) {
       ) : (
         <AlertDescription>
           {copy.isError
-            ? "What automatic contributing means for one of your projects has changed, but this build could not read the notice that says how. Check your projects' settings."
+            ? "What Auto contributing means for one of your projects has changed, but this build could not read the notice that says how. Check your projects' settings."
             : "Loading…"}
         </AlertDescription>
       )}

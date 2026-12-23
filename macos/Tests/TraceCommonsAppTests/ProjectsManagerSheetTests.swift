@@ -202,12 +202,12 @@ final class ProjectsManagerSheetTests: XCTestCase {
         XCTAssertEqual(neverAction.role, .destructive)
         XCTAssertFalse(neverAction.isDefault)
         let ask = ProjectsBulkPlan.Confirmation(
-            title: "t", body: "This turns off Automatic for 1 project.", button: "Ask", keep: "Keep",
+            title: "t", body: "This turns off Auto for 1 project.", button: "Ask", keep: "Keep",
             help: nil, destructive: false)
         let action = ProjectsManagerSheet.confirmAction(ask) {}
         XCTAssertEqual(action.role, .standard)
         XCTAssertEqual(action.title, "Ask")
-        XCTAssertFalse(action.isDefault, "Return must not turn off Automatic")
+        XCTAssertFalse(action.isDefault, "Return must not turn off Auto")
         XCTAssertTrue(action.isProminent)
         XCTAssertFalse(Self.source.contains("GlassModalAction(copy.button, isDefault: true"))
     }

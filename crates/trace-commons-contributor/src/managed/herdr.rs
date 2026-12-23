@@ -489,7 +489,7 @@ pub fn launch(
             ticket,
         )?;
         // One launch at a time finds or creates the group, so two at once
-        // cannot each create a "Near AI Gateway" workspace, or each start a herdr.
+        // cannot each create a "NEAR AI Gateway" workspace, or each start a herdr.
         let _group = GROUP_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -578,9 +578,11 @@ mod tests {
     fn a_former_name_workspace_is_reused_but_the_current_one_wins() {
         let former = json!({"workspaces":[{"workspace_id":"w1","label":"Near.ai"}]});
         assert_eq!(group_workspace(&former).as_deref(), Some("w1"));
+        let capitals = json!({"workspaces":[{"workspace_id":"w1","label":"Near AI Gateway"}]});
+        assert_eq!(group_workspace(&capitals).as_deref(), Some("w1"));
         let both = json!({"workspaces":[
             {"workspace_id":"w1","label":"Near.ai"},
-            {"workspace_id":"w2","label":"Near AI Gateway"}]});
+            {"workspace_id":"w2","label":"NEAR AI Gateway"}]});
         assert_eq!(group_workspace(&both).as_deref(), Some("w2"));
         let neither = json!({"workspaces":[{"workspace_id":"w3","label":"Near AI"}]});
         assert_eq!(group_workspace(&neither), None);
@@ -617,7 +619,7 @@ mod tests {
     /// D3: the ticket reaches herdr only as the pane's environment, never in
     /// its argv, which herdr saves to disk and replays after a restart. The
     /// pane runs the helper's argv in the folder, as a focused tab of the
-    /// existing "Near AI Gateway" workspace, and the handle is the pane's terminal.
+    /// existing "NEAR AI Gateway" workspace, and the handle is the pane's terminal.
     #[test]
     fn a_launch_adds_a_tab_to_the_group_with_the_ticket_only_in_env() {
         let seen = std::rc::Rc::default();
@@ -626,7 +628,7 @@ mod tests {
                 pong(),
                 snap(
                     json!([{"workspace_id":"w1","label":"other"},
-                           {"workspace_id":"w2","label":"Near AI Gateway"}]),
+                           {"workspace_id":"w2","label":"NEAR AI Gateway"}]),
                     json!([]),
                 ),
                 applied(),
@@ -692,7 +694,7 @@ mod tests {
         }
     }
 
-    /// D5: with no "Near AI Gateway" workspace (never made, or closed), one is
+    /// D5: with no "NEAR AI Gateway" workspace (never made, or closed), one is
     /// created, and the session's tab replaces the shell tab it starts with,
     /// so the group holds no stray shell.
     #[test]
@@ -702,11 +704,11 @@ mod tests {
             replies: VecDeque::from([
                 pong(),
                 snap(
-                    json!([{"workspace_id":"w1","label":"Near AI Gateway2"}]),
+                    json!([{"workspace_id":"w1","label":"NEAR AI Gateway2"}]),
                     json!([]),
                 ),
                 Ok(json!({"type":"workspace_created",
-                    "workspace":{"workspace_id":"w4","label":"Near AI Gateway"},
+                    "workspace":{"workspace_id":"w4","label":"NEAR AI Gateway"},
                     "tab":{"tab_id":"w4:t1"},"root_pane":{"pane_id":"w4:t1:p1"}})),
                 applied(),
                 snap(json!([]), json!([])),
@@ -725,7 +727,7 @@ mod tests {
         assert_eq!(seen[2].0, "workspace.create");
         assert_eq!(
             seen[2].1,
-            json!({"label":"Near AI Gateway","cwd":"/Users/a/my project","focus":true})
+            json!({"label":"NEAR AI Gateway","cwd":"/Users/a/my project","focus":true})
         );
         assert_eq!(seen[3].0, "layout.apply");
         assert_eq!(seen[3].1["tab_id"], "w4:t1");
@@ -749,7 +751,7 @@ mod tests {
                     replies: VecDeque::from([
                         pong(),
                         snap(
-                            json!([{"workspace_id":"w1","label":"Near AI Gateway"}]),
+                            json!([{"workspace_id":"w1","label":"NEAR AI Gateway"}]),
                             json!([]),
                         ),
                         applied(),
@@ -834,7 +836,7 @@ mod tests {
                         replies: VecDeque::from([
                             pong(),
                             snap(
-                                json!([{"workspace_id":"w1","label":"Near AI Gateway"}]),
+                                json!([{"workspace_id":"w1","label":"NEAR AI Gateway"}]),
                                 json!([]),
                             ),
                             applied(),
@@ -994,7 +996,7 @@ mod tests {
         };
         let group = || {
             snap(
-                json!([{"workspace_id":"w1","label":"Near AI Gateway"}]),
+                json!([{"workspace_id":"w1","label":"NEAR AI Gateway"}]),
                 json!([]),
             )
         };

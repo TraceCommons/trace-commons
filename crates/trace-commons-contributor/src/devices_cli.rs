@@ -27,12 +27,19 @@ const ADD_WAIT: Duration =
 pub(crate) const CODE_ENV: &str = "TRACE_COMMONS_DEVICE_CODE";
 
 /// Printed once `login --code` has enrolled this machine.
-pub(crate) const CODE_DONE: &str =
-    "Linked. This machine is enrolled in the same account and renews its own sign-in.";
+pub(crate) const CODE_DONE: &str = concat!(
+    "Linked. ",
+    crate::this_computer_start!(),
+    " is enrolled in the same account and renews its own sign-in."
+);
 
 /// The error `login --code` ends with when this machine enrolled but could
 /// not record that it renews its own sign-in.
-pub(crate) const CODE_NO_RENEWAL: &str = "Linked, but this machine couldn't record that it renews its own sign-in, so it will be signed out in about 12 hours. Check that the state directory is writable, then run `trace-commons-contributor logout` and link it again with a new code.";
+pub(crate) const CODE_NO_RENEWAL: &str = concat!(
+    "Linked, but ",
+    crate::this_computer!(),
+    " couldn't record that it renews its own sign-in, so it will be signed out in about 12 hours. Check that the state directory is writable, then run `trace-commons-contributor logout` and link it again with a new code."
+);
 
 /// A daemon answer's result, or its refusal label as the error.
 fn result(response: Response) -> Result<Value> {
@@ -55,30 +62,30 @@ fn refusal_line(label: &str) -> String {
             "Sign in first: run `trace-commons-contributor account login`.".into()
         }
         "not-logged-in" => {
-            "This device isn't enrolled. Run `trace-commons-contributor login` first.".into()
+            concat!(crate::this_computer_start!(), " isn't enrolled. Run `trace-commons-contributor login` first.").into()
         }
         "device_code_already_enrolled" => {
-            "This machine is already enrolled. Run `trace-commons-contributor logout` first to link it to another account.".into()
+            concat!(crate::this_computer_start!(), " is already enrolled. Run `trace-commons-contributor logout` first to link it to another account.").into()
         }
         "device_code_invalid" => "That doesn't look like a device code. Codes start with `tcd1_`.".into(),
         "device_code_refused" => {
             "That code was refused. It may have expired or been used; make a new one with `trace-commons-contributor devices add`.".into()
         }
         "device_key_registered_elsewhere" => {
-            "This machine's device key is already linked to another account.".into()
+            concat!(crate::this_computer_start!(), "'s device key is already linked to another account.").into()
         }
         "device_code_too_many" | "device_code_rate_limited" | "account_devices_rate_limited" => {
             "Too many codes at once. Wait a few minutes and try again.".into()
         }
         "device_code_joined_by_code" => {
-            "This machine joined by code, so it can't make codes. Make one on a computer signed in with NEAR AI.".into()
+            concat!(crate::this_computer_start!(), " joined by code, so it can't make codes. Make one on a computer signed in with NEAR AI.").into()
         }
         "device_code_minter_not_a_device" => {
-            "This device can't make codes for the account. Make one on a computer that joined with a NEAR AI login, not with a code.".into()
+            concat!(crate::this_computer_start!(), " can't make codes for the account. Make one on a computer that joined with a NEAR AI login, not with a code.").into()
         }
         "account_device_not_found" => "No device with that id is linked to this account.".into(),
         "account_device_revoke_this_device" => {
-            "That's this device. Use `trace-commons-contributor logout` to sign it out instead.".into()
+            concat!("That's ", crate::this_computer!(), ". Use `trace-commons-contributor logout` to sign it out instead.").into()
         }
         other => other.to_string(),
     }
@@ -103,7 +110,7 @@ pub(crate) fn list_with(call: DaemonCaller<'_>, json: bool, out: &mut dyn Write)
         let id = device["device_key_id"].as_str().unwrap_or("");
         let label = device["label"].as_str().unwrap_or("(no name)");
         let this = if device["this_device"] == true {
-            "  (this device)"
+            concat!("  (", crate::this_computer!(), ")")
         } else {
             ""
         };
@@ -154,7 +161,11 @@ pub(crate) fn revoke_with(
             out,
             "About to unlink {device_key_id}. It is signed out and can't upload or renew its sign-in."
         )?;
-        if !crate::commands::read_yes_no("Unlink this device? [y/N] ", reader, out)? {
+        if !crate::commands::read_yes_no(
+            concat!("Unlink ", crate::this_computer!(), "? [y/N] "),
+            reader,
+            out,
+        )? {
             bail!("Cancelled; nothing changed.");
         }
     }
@@ -586,7 +597,10 @@ mod tests {
         let mut out = Vec::new();
         list_with(&mut |m, p| script.answer(m, p), false, &mut out).unwrap();
         let out = String::from_utf8(out).unwrap();
-        assert!(out.contains("laptop  (this device)"), "{out}");
+        assert!(
+            out.contains(concat!("laptop  (", crate::this_computer!(), ")")),
+            "{out}"
+        );
         assert!(out.contains("(no name)"), "{out}");
         assert!(
             out.contains("sha256:bb  last seen 2026-10-27T00:00:00Z"),

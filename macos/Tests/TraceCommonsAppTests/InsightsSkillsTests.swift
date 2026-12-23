@@ -187,7 +187,7 @@ final class InsightsSkillsTests: XCTestCase {
         await observation.value
         let automatic = await reads.refreshes
         XCTAssertGreaterThanOrEqual(automatic.count, 2, "Opening and a periodic read must both be exercised")
-        XCTAssertTrue(automatic.allSatisfy { !$0 }, "Automatic reads must retain the backend six-hour throttle")
+        XCTAssertTrue(automatic.allSatisfy { !$0 }, "Auto reads must retain the backend six-hour throttle")
         await model.load(refresh: true)
         let manual = await reads.refreshes
         XCTAssertEqual(manual.last, true, "The explicit Refresh action can still force a refresh")

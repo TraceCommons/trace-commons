@@ -10,7 +10,7 @@ final class InsightsServiceRouterTests: XCTestCase {
         XCTAssertEqual(copy["insights_store_title"], "Insights store")
         XCTAssertEqual(copy["insights_store_unavailable"], "Insights store unavailable")
         XCTAssertEqual(copy["insights_store_not_directory"],
-                       "The selected Insights store path is not a directory.")
+                       "The selected Insights store path is not a folder.")
     }
 
     func testCustomStoreRoutesEveryInsightsOperationAndBalancesSourceScope() async throws {

@@ -29,7 +29,7 @@ export function OnboardingGrantStep({
       <span className="mb-3 block font-mono text-[10px] font-extrabold leading-none tracking-[.16em] text-primary">
         AUTOMATIC CONTRIBUTING
       </span>
-      <h2>Turn on automatic contributing?</h2>
+      <h2>Turn on Auto contributing?</h2>
       {copy ? (
         <div className="grid gap-3">
           <p className="m-0">{copy.path_automatic}</p>

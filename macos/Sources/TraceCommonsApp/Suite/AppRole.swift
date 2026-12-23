@@ -9,7 +9,7 @@ import Foundation
 /// point reads it and starts that app's scenes. A bundle with no key is the
 /// Gateway.
 enum AppRole: String, CaseIterable, Sendable {
-    /// Near AI Gateway: the Monitor, its menu-bar item and edge rail.
+    /// NEAR AI Gateway: the Monitor, its menu-bar item and edge rail.
     case gateway
     /// NEAR AI Chat: the chat window alone, and the only app with one.
     case chat

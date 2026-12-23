@@ -165,7 +165,10 @@ fn settings_words_formerly_spelled_in_the_shell_are_in_the_core() {
     let screens = preview_copy::monitor_screens_copy();
     assert_eq!(screens.shell.updates_eyebrow, "Updates");
     let evidence = source_copy::source_settings_copy().evidence;
-    assert_eq!(evidence.missing, "Not found on this machine");
+    assert_eq!(
+        evidence.missing,
+        concat!("Not found on ", trace_commons_contributor::this_computer!())
+    );
     assert_eq!(evidence.count, "{count} traces");
     assert_eq!(evidence.most_recent, "{traces}, most recent {age}");
 }

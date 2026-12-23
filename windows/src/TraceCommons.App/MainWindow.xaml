@@ -707,7 +707,7 @@
                             The offer to move a legacy invite identity to the
                             contributor's NEAR AI account, among the notices for the same
                             reason the notice after the move sits here. It can be put away
-                            for good on this device; Settings keeps the move. Every string
+                            for good on this computer; Settings keeps the move. Every string
                             is bound, from the Rust.
                         -->
                         <controls:LegacyMigrationOfferView x:Name="LegacyOfferCard"
@@ -731,7 +731,7 @@
 
                             Neither button is TcPrimaryButtonStyle, for the reason the
                             arming card gives and more so: this question opens a listener
-                            anything on this machine can use. Decline comes first.
+                            anything on this computer can use. Decline comes first.
                         -->
                         <Border x:Name="PrivateAIOfferCard"
                                 Visibility="Collapsed"

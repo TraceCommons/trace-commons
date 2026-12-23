@@ -45,7 +45,7 @@ audit settings settings 120
 scroll settings settings
 key settings 1B
 state settings settings-after-esc
-invoke settings About Near AI Gateway
+invoke settings About NEAR AI Gateway
 newwin about
 audit about about 30
 key about 1B

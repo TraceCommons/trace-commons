@@ -5278,7 +5278,7 @@ mod tests {
                 child = next.next_sibling();
             }
         }
-        assert_eq!(items.len(), 4, "Automatic, Ask, Never and Not watched");
+        assert_eq!(items.len(), 4, "Auto, Ask, Never and Not watched");
         let first = items[0].clone();
         settle_until(move || first.height() > 0);
         let tops: Vec<f32> = items

@@ -66,7 +66,7 @@ testing, do not run libsql-specific verification.
 
 ## Where to look
 
-- `README.md` — what Trace Commons and Near AI Gateway are, install paths,
+- `README.md` — what Trace Commons and NEAR AI Gateway are, install paths,
   repository layout, build commands and the required checks. Lead with this
   when orienting on the repo.
 - `docs/status.md` — pilot deployment status and public reference notes.

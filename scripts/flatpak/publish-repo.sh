@@ -100,7 +100,7 @@ BASE="https://storage.googleapis.com/$BUCKET"
 
 cat > ai.tracecommons.Contributor.flatpakref <<REF
 [Flatpak Ref]
-Title=Near AI Gateway
+Title=NEAR AI Gateway
 Name=ai.tracecommons.Contributor
 Branch=master
 Url=$BASE/repo

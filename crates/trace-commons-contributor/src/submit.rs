@@ -206,8 +206,12 @@ pub const RATE_LIMIT_MAX_RETRY_SECS: u32 = 15 * 60;
 /// does not wait and retry inside the run: it says plainly that nothing was
 /// sent or lost and that running it again sends it. No receipt is written
 /// for a refused upload, so a re-run picks the session up as new.
-pub const RATE_LIMITED_CLI_LINE: &str = "rate-limited (the commons asked this device to slow \
-     down; this session was not sent and nothing is lost. Run submit again in a minute to send it)";
+pub const RATE_LIMITED_CLI_LINE: &str = concat!(
+    "rate-limited (the commons asked ",
+    crate::this_computer!(),
+    " to slow \
+     down; this session was not sent and nothing is lost. Run submit again in a minute to send it)"
+);
 
 impl std::fmt::Display for SubmitPreconditionFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

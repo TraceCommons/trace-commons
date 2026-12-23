@@ -82,7 +82,7 @@ else
 </dict>
 </plist>
 EOF
-  echo '"CFBundleDisplayName" = "Near AI Gateway";' >"$gateway/Contents/Resources/en.lproj/InfoPlist.strings"
+  echo '"CFBundleDisplayName" = "NEAR AI Gateway";' >"$gateway/Contents/Resources/en.lproj/InfoPlist.strings"
   read_key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
 
   chat="$scratch/release/NEAR AI Chat.app"

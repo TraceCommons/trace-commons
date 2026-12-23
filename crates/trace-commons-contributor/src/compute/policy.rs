@@ -95,7 +95,9 @@ impl PolicyReason {
     pub fn detail(self) -> &'static str {
         match self {
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P344).
-            Self::MissingObservation => "Checking this computer's resources.",
+            Self::MissingObservation => {
+                concat!("Checking ", crate::this_computer!(), "'s resources.")
+            }
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P326).
             Self::StaleObservation => "Resource readings expired.",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P347).
