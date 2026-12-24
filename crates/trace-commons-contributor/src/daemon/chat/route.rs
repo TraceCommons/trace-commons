@@ -1,5 +1,5 @@
 //! Dedicated embedded IronWire proxy (`ChatRoute`) and unified ledger reader
-//! (`ChatLedger`) for Near AI Gateway Chat.
+//! (`ChatLedger`) for NEAR AI Gateway Chat.
 //!
 //! Architecture invariants (§2.1):
 //! - Decoupled from the coding-tool `private_inference` switch so Chat works
@@ -123,7 +123,7 @@ impl RunningProxy {
     }
 }
 
-/// Lazy embedded IronWire proxy dedicated to Near AI Gateway Chat.
+/// Lazy embedded IronWire proxy dedicated to NEAR AI Gateway Chat.
 pub struct ChatRoute {
     home: PathBuf,
     ledger: Arc<ChatLedger>,

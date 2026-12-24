@@ -1,4 +1,4 @@
-# Trace Commons and Near AI Gateway
+# Trace Commons and NEAR AI Gateway
 
 This repository holds two things that work together.
 
@@ -10,13 +10,13 @@ their consent. A server accepts records that are new and substantive, and
 contributors earn Trace Credit for what is accepted. The server, the protocol
 and the register's storage live here.
 
-**Near AI Gateway** is the Mac app people use to take part. It watches the
+**NEAR AI Gateway** is the Mac app people use to take part. It watches the
 coding agents you choose, scrubs and shares traces with Trace Commons on your
 terms, and can route your tools' AI requests through NEAR AI's private
 inference. The app, the contributor CLI and the background service they share
 live here too.
 
-## Near AI Gateway
+## NEAR AI Gateway
 
 **A Mac app for people who work with AI coding agents.** It keeps the record
 of that work under your control, lets you earn credit for sharing it, and can
@@ -54,7 +54,7 @@ brew install --cask TraceCommons/tap/trace-commons
 ```
 
 The DMG is universal (Apple silicon and Intel) and notarized. It installs
-`Near.ai.app`, shown as Near AI Gateway.
+`Near.ai.app`, shown as NEAR AI Gateway.
 
 This repository publishes two release streams: app releases are tagged
 `app-v*` and CLI releases `contributor-v*`. GitHub's "latest release" is
@@ -492,7 +492,7 @@ behind:
   instead, which deleting the folder does not touch:
   `Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Trace Commons'`.
 
-The macOS app itself is `Near.ai.app`, shown as Near AI Gateway (`TraceCommons.app` if it was installed
+The macOS app itself is `Near.ai.app`, shown as NEAR AI Gateway (`TraceCommons.app` if it was installed
 before the rename; bundle id `ai.tracecommons.shell`) in `/Applications` when installed from the DMG rather than the cask; quit it,
 then move it to the Trash. The Windows portable build is just the unzipped
 folder — delete it.

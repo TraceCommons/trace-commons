@@ -118,6 +118,13 @@ jobs:
       # generated file's layout and a generator change nobody re-ran.
       - name: Glass tokens are generated from their source
         run: python3 scripts/design-tokens/generate.py --check
+      # Raw fonts, colours, radii, spacing and durations in the macOS, Windows
+      # and Linux views: none beyond what each file already had
+      # (design/FOUNDATIONS.md).
+      - name: Views take their design values from the tokens
+        run: |
+          python3 scripts/design-tokens/audit.py
+          python3 -m unittest discover -s scripts/design-tokens -p test_audit.py
       - name: swift test
         # Debug builds read no published terms: no network in tests (terms.rs).
         env:
@@ -829,6 +836,25 @@ jobs:
           path: windows/src/TraceCommons.App/bin/x64/Debug
           if-no-files-found: warn
           retention-days: 7
+
+      # The app starts, under full page heap, where memory corruption faults at
+      # once instead of in some launches. The Windows App SDK's 1.6 releases
+      # failed this on every launch, but only from a long path (the build's own
+      # is too short), so the step copies the app to one of 160 characters.
+      - name: Launch the Debug app under page heap from a long path
+        working-directory: windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $found = @(Get-ChildItem -Path src/TraceCommons.App/bin/x64/Debug -Recurse -Filter TraceCommons.exe)
+          if ($found.Count -ne 1) { throw "expected exactly 1 Debug TraceCommons.exe, found $($found.Count)" }
+          $long = "$env:RUNNER_TEMP\"
+          $long += "p" * (160 - $long.Length - "\TraceCommons.exe".Length)
+          Copy-Item -Recurse $found[0].DirectoryName $long
+          $exe = "$long\TraceCommons.exe"
+          if ($exe.Length -ne 160) { throw "the exe's path is $($exe.Length) characters, not 160" }
+          ./scripts/win-launch-soak.ps1 -Exe $exe -Sample normalDay -Step Tools -PageHeap -Count 3 -Seconds 20
+          exit $LASTEXITCODE
 
       # W25-D2 (a), the Windows counterpart of the Mac's signed-app launch
       # check: the unpackaged app built above answers

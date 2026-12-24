@@ -81,9 +81,9 @@ pub fn ui_copy() -> std::collections::BTreeMap<String, String> {
         ("store_evidence_link_not_found", "That evidence link is not on this saved result. It may already have been removed."),
         ("store_busy", "Another window or client is writing to this store. Try again in a moment."),
         ("store_invalid", "That saved entry could not be read and is not shown. Repair the store to remove it; your original files are not touched."),
-        ("store_symlink_refused", "The Insights location is a link rather than a directory, so it was refused. Choose a real directory."),
-        ("store_requires_private_directory", "The Insights directory is reachable by other accounts on this machine, so it was refused. Restrict it to you, or choose another directory."),
-        ("store_unavailable", "The Insights directory could not be opened. Check that it exists and that you can write to it."),
+        ("store_symlink_refused", "The Insights location is a link rather than a folder, so it was refused. Choose a real folder."),
+        ("store_requires_private_directory", concat!("The Insights folder is reachable by other accounts on ", trace_commons_contributor_platform::this_computer!(), ", so it was refused. Restrict it to you, or choose another folder.")),
+        ("store_unavailable", "The Insights folder could not be opened. Check that it exists and that you can write to it."),
         ("episode_selection_empty", "Select at least one saved snapshot to create an episode."),
         ("episode_create_success", "Episode created from the selected saved snapshots."),
         ("episode_open", "Inspect episode"),
@@ -161,11 +161,11 @@ pub fn ui_copy() -> std::collections::BTreeMap<String, String> {
         ("comparison_specification_error", "The comparison specification could not be loaded or evaluated. Review the selected evidence and try again."),
         ("insights_store_title", "Insights store"),
         ("insights_store_unavailable", "Insights store unavailable"),
-        ("insights_store_duplicate", "Choose one --insights-store directory and relaunch."),
-        ("insights_store_missing_path", "--insights-store requires an absolute directory path."),
+        ("insights_store_duplicate", "Choose one --insights-store folder and relaunch."),
+        ("insights_store_missing_path", "--insights-store requires an absolute folder path."),
         ("insights_store_relative_path", "The Insights store path must be absolute."),
-        ("insights_store_path_missing", "The selected Insights store directory does not exist."),
-        ("insights_store_not_directory", "The selected Insights store path is not a directory."),
+        ("insights_store_path_missing", "The selected Insights store folder does not exist."),
+        ("insights_store_not_directory", "The selected Insights store path is not a folder."),
         ("comparison_specification_committed_reload_failed", "The specification was saved, but refreshed details could not be loaded. Refresh before continuing."),
         ("comparison_preview_notice", "Preview only. This specification has not been saved."),
         ("comparison_retrospective_notice", "Retrospective user specification based on existing evidence."),
@@ -284,7 +284,7 @@ pub fn ui_copy() -> std::collections::BTreeMap<String, String> {
         ("comparison_task_overlap", "Overlapping comparison tasks"),
         ("episode_list_unavailable", "Saved episodes could not be refreshed. Try again."),
         ("episode_detail_unavailable", "This episode could not be refreshed. Return to saved episodes and try again."),
-        ("intro", "Analyze a file on this device without an account or upload."),
+        ("intro", concat!("Analyze a file on ", trace_commons_contributor_platform::this_computer!(), " without an account or upload.")),
         ("snapshot_notice", "This is a dated snapshot. Reimport the file to refresh it."),
         ("unknown_notice", "Cost, independently verified outcomes, and model comparisons need more evidence."),
         ("coverage_notice", "Coverage describes recognized evidence. Missing values are unknown, not zero."),
@@ -293,7 +293,7 @@ pub fn ui_copy() -> std::collections::BTreeMap<String, String> {
         ("evidence_notice", "Evidence identifies the source snapshot by digest. Event-level explanations are not available yet."),
         ("empty", "No saved insights. Choose a file to analyze; saving is optional."),
         ("error", "The local operation could not be completed. Check the selected file or saved snapshot and try again."),
-        ("save_notice", "Saving reads the selected file again and stores derived observations. The original transcript stays on this device."),
+        ("save_notice", concat!("Saving reads the selected file again and stores derived observations. The original transcript stays on ", trace_commons_contributor_platform::this_computer!(), ".")),
         ("delete_notice", "Delete the saved insight and its references? The original file will remain intact."),
         ("boundary_notice", "One selected file. It may be a trace fragment or a cumulative transcript; human authorship, complete conversation membership, and task boundaries have not been verified."),
         ("unsaved", "This analysis has not been saved."),
@@ -2885,7 +2885,7 @@ mod tests {
         assert_eq!(value["copy"]["insights_store_title"], "Insights store");
         assert_eq!(
             value["copy"]["insights_store_not_directory"],
-            "The selected Insights store path is not a directory."
+            "The selected Insights store path is not a folder."
         );
         assert!(
             value["copy"]["assessment_notice"]

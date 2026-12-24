@@ -1,14 +1,14 @@
-# Sample prompt: configure Near AI Gateway
+# Sample prompt: configure NEAR AI Gateway
 
 Copy the prompt below into an AI agent that can use your terminal. Every choice in it starts with a safe default, so it works as it is; change any line first if you want something else. In the app, press Get started and sign in before you run it: the agent can only reach the app once setup in the app has begun.
 
 ---
 
-Configure my Near AI Gateway app through its CLI.
+Configure my NEAR AI Gateway app through its CLI.
 
 My choices are below. Each one starts as a safe default; I may have changed some of them.
 
-App: the production Near AI Gateway app on this computer.
+App: the production NEAR AI Gateway app on this computer.
 Settings: keep my current settings.
 Folders: keep each folder's current rule. Do not turn on automatic contributing.
 Trace value: tell me the estimated value of my traces that are waiting, where the app has an estimate.

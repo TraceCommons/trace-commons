@@ -28,7 +28,7 @@ public class WindowTitleTests
     [Fact]
     public void TheAppsOwnWindowsAreTitledWithTheName()
     {
-        Assert.Equal("Near AI Gateway", WindowTitles.Main);
+        Assert.Equal("NEAR AI Gateway", WindowTitles.Main);
         Assert.Equal(MonitorWords.AppName, WindowTitles.Main);
         Assert.Equal(MonitorWords.AppName, WindowTitles.FirstRun);
         Assert.Equal(MonitorWords.AppName, WindowTitles.SessionRoots);
@@ -44,8 +44,8 @@ public class WindowTitleTests
     [Fact]
     public void ChatIsTitledWithTheCoresChatWindowTitle()
     {
-        Assert.Equal("Chat \u2014 Near AI Gateway", ChatCopy.Word("window_title"));
-        Assert.Equal("Chat \u2014 Near AI Gateway", WindowTitles.Chat);
+        Assert.Equal("Chat \u2014 NEAR AI Gateway", ChatCopy.Word("window_title"));
+        Assert.Equal("Chat \u2014 NEAR AI Gateway", WindowTitles.Chat);
     }
 
     /// <summary>
@@ -55,9 +55,9 @@ public class WindowTitleTests
     [Fact]
     public void SecondaryWindowsCarryTheirWordAndTheName()
     {
-        Assert.Equal("Settings - Near AI Gateway", WindowTitles.Settings);
-        Assert.Equal("Look inside - Near AI Gateway", WindowTitles.Preview);
-        Assert.Equal("About Near AI Gateway", WindowTitles.About);
+        Assert.Equal("Settings - NEAR AI Gateway", WindowTitles.Settings);
+        Assert.Equal("Look inside - NEAR AI Gateway", WindowTitles.Preview);
+        Assert.Equal("About NEAR AI Gateway", WindowTitles.About);
         Assert.Equal(MonitorWords.SettingsTitle + " - " + MonitorWords.AppName, WindowTitles.Settings);
         // The window's own title key, not the Look inside button's
         // (docs/ui-copy-guide.md rule 4: titles and buttons get separate keys).

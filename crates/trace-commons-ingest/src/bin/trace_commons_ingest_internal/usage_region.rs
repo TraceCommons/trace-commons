@@ -259,6 +259,90 @@ mod tests {
         assert!(open_countries(&junk).is_none());
     }
 
+    /// A minimal IPv6 country database, laid out like GeoLite2: IPv4 lives
+    /// under `::/96`. 0.0.0.0/2 is the US, 128.0.0.0/1 is DE, and everything
+    /// else is unplaced.
+    fn country_database() -> Vec<u8> {
+        const NODES: u32 = 98;
+        const NOT_FOUND: u32 = NODES;
+
+        fn string(value: &str) -> Vec<u8> {
+            let mut out = vec![0x40 | value.len() as u8];
+            out.extend(value.as_bytes());
+            out
+        }
+        fn country(code: &str) -> Vec<u8> {
+            // {"country": {"iso_code": code}}
+            [
+                vec![0xe1],
+                string("country"),
+                vec![0xe1],
+                string("iso_code"),
+                string(code),
+            ]
+            .concat()
+        }
+
+        let us = country("US");
+        let us_record = NODES + 16;
+        let de_record = us_record + us.len() as u32;
+        let mut nodes: Vec<[u32; 2]> = (1..=96).map(|next| [next, NOT_FOUND]).collect();
+        nodes.push([97, de_record]);
+        nodes.push([us_record, NOT_FOUND]);
+
+        let mut database = Vec::new();
+        for record in nodes.into_iter().flatten() {
+            database.extend(&record.to_be_bytes()[1..]);
+        }
+        database.extend([0; 16]);
+        database.extend(us);
+        database.extend(country("DE"));
+
+        database.extend(b"\xab\xcd\xefMaxMind.com");
+        database.push(0xe9);
+        for (key, value) in [
+            ("binary_format_major_version", vec![0xa1, 2]),
+            ("binary_format_minor_version", vec![0xa0]),
+            ("build_epoch", vec![0x01, 0x02, 1]),
+            ("database_type", string("Test")),
+            ("description", vec![0xe0]),
+            ("ip_version", vec![0xa1, 6]),
+            ("languages", vec![0x00, 0x04]),
+            ("node_count", vec![0xc1, NODES as u8]),
+            ("record_size", vec![0xa1, 24]),
+        ] {
+            database.extend(string(key));
+            database.extend(value);
+        }
+        database
+    }
+
+    #[test]
+    fn a_real_database_places_addresses() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("country.mmdb");
+        std::fs::write(&path, country_database()).unwrap();
+        let countries = open_countries(&path).expect("the database opens");
+        for (address, country, allowed) in [
+            ("8.8.8.8", Some("US"), true),
+            ("203.0.113.7", Some("DE"), false),
+            ("100.64.0.1", None, false),
+            ("2001:db8::1", None, false),
+        ] {
+            let address: IpAddr = address.parse().unwrap();
+            assert_eq!(
+                countries.country(address),
+                Ok(country.map(str::to_owned)),
+                "{address}"
+            );
+            assert_eq!(
+                analytics_allowed(Some(countries.as_ref()), Some(address)),
+                allowed,
+                "{address}"
+            );
+        }
+    }
+
     #[test]
     fn a_batch_is_taken_whole_or_refused_with_a_label() {
         let id = uuid::Uuid::new_v4();

@@ -13449,10 +13449,7 @@ mod tests {
         assert!(!wire.contains("/tmp"), "a path crossed the socket: {wire}");
         // The shells' copy reads exactly this shape.
         let notice = crate::consent_copy::void_notice_for_wire(void).expect("the copy reads it");
-        assert_eq!(
-            notice.title,
-            "Automatic contributing stopped for voidedproj"
-        );
+        assert_eq!(notice.title, "Auto contributing stopped for voidedproj");
 
         let projects = handle_request(&s, &req("list_projects", serde_json::json!({})))
             .result

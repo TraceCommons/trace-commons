@@ -3487,7 +3487,7 @@ mod tests {
         assert_eq!(
             p.resolve("/w/auto"),
             ProjectMode::AutoUpload,
-            "Automatic now sends"
+            "Auto now sends"
         );
 
         p.set_contribution_override(ProjectMode::NotifyOnly, t("2026-10-30T02:00:00Z"), None)
@@ -3768,7 +3768,7 @@ mod tests {
         assert_eq!(p.shown_folder_mode("/w/pre"), ProjectMode::AutoUpload);
         assert!(
             p.arming_suggestion(t("2026-10-29T13:00:00Z")).is_none(),
-            "offered to arm a folder already shown as Automatic"
+            "offered to arm a folder already shown as Auto"
         );
     }
 

@@ -61,9 +61,9 @@ export function useArmingOffer() {
           ? "error"
           : "ready",
     error: query.isError
-      ? "Automatic-contribution suggestion unavailable."
+      ? "Auto-contribution suggestion unavailable."
       : mutation.isError
-        ? "Automatic-contribution choice was not changed."
+        ? "Auto-contribution choice was not changed."
         : null,
     refresh: async () => {
       await query.refetch();

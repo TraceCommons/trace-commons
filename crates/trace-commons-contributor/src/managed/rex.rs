@@ -231,7 +231,7 @@ fn app_connected(clients: &[u8]) -> bool {
 }
 
 /// Held while a launch finds or makes the group session and opens its tab
-/// in it, so two launches at once cannot each make a "Near AI Gateway" session.
+/// in it, so two launches at once cannot each make a "NEAR AI Gateway" session.
 #[cfg(target_os = "macos")]
 static GROUP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -375,7 +375,7 @@ fn open_tab_with(
     Ok(printed(&session, &window, &block))
 }
 
-/// Open `tab` in Rex: start or raise the app, find the "Near AI Gateway" session or
+/// Open `tab` in Rex: start or raise the app, find the "NEAR AI Gateway" session or
 /// make it, open the tab there and select it. Prints the ids for [`tab`].
 #[cfg(target_os = "macos")]
 pub fn open_tab(tab: &RexTab) -> Result<Vec<u8>, ManagedError> {
@@ -480,13 +480,13 @@ mod tests {
     fn the_group_is_found_by_its_label_whatever_the_listing_calls_its_fields() {
         let listing = format!(
             r#"[{{"id":"session:01a1a1cb-0d4e-7c1a-9f00-000000000009","label":"work"}},
-               {{"session_id":"{SESSION}","name":"Near AI Gateway","windows":3}}]"#
+               {{"session_id":"{SESSION}","name":"NEAR AI Gateway","windows":3}}]"#
         );
         assert_eq!(group_session(listing.as_bytes()), Some(SESSION.into()));
-        let nested = format!(r#"{{"sessions":[{{"id":"{SESSION}","label":"Near AI Gateway"}}]}}"#);
+        let nested = format!(r#"{{"sessions":[{{"id":"{SESSION}","label":"NEAR AI Gateway"}}]}}"#);
         assert_eq!(group_session(nested.as_bytes()), Some(SESSION.into()));
         assert_eq!(
-            group_session(br#"[{"id":"session:x","label":"Near AI Gateway"}]"#),
+            group_session(br#"[{"id":"session:x","label":"NEAR AI Gateway"}]"#),
             None
         );
         assert_eq!(group_session(b"[]"), None);
@@ -501,7 +501,7 @@ mod tests {
         let former = format!(r#"[{{"id":"{SESSION}","label":"Near.ai"}}]"#);
         assert_eq!(group_session(former.as_bytes()), Some(SESSION.into()));
         let both = format!(
-            r#"[{{"id":"{other}","label":"Near.ai"}},{{"id":"{SESSION}","label":"Near AI Gateway"}}]"#
+            r#"[{{"id":"{other}","label":"Near.ai"}},{{"id":"{SESSION}","label":"NEAR AI Gateway"}}]"#
         );
         assert_eq!(group_session(both.as_bytes()), Some(SESSION.into()));
     }
@@ -642,7 +642,7 @@ mod tests {
 
     fn group() -> Option<String> {
         Some(format!(
-            r#"[{{"id":"{SESSION}","label":"Near AI Gateway"}}]"#
+            r#"[{{"id":"{SESSION}","label":"NEAR AI Gateway"}}]"#
         ))
     }
 
@@ -686,7 +686,7 @@ mod tests {
         assert_eq!(input.as_deref(), Some(rex_tab().request.as_slice()));
     }
 
-    /// With no "Near AI Gateway" session, one is made in the folder.
+    /// With no "NEAR AI Gateway" session, one is made in the folder.
     #[test]
     fn a_missing_group_session_is_made_in_the_folder() {
         let mut fake = FakeRex::ready(Some("[]".into()));
@@ -696,7 +696,7 @@ mod tests {
         );
         assert_eq!(run(&mut fake), Ok(printed(SESSION, WINDOW, BLOCK)));
         assert!(fake.commands().contains(&format!(
-            "new Near AI Gateway --json -c {}",
+            "new NEAR AI Gateway --json -c {}",
             folder().display()
         )));
     }

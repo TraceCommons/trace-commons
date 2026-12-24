@@ -35,7 +35,7 @@ export function useSourceRoots() {
   return {
     busy: mutation.isPending,
     error: mutation.isError
-      ? "Source declaration was not saved. Use an absolute directory path."
+      ? "Source declaration was not saved. Use an absolute folder path."
       : null,
     save: (source: SourceName, mode: SourceMode, path: string) =>
       mutation.mutateAsync({ source, mode, path }),

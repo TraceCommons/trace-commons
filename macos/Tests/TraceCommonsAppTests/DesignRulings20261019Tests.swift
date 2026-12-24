@@ -137,7 +137,7 @@ final class DesignRulings20261019Tests: XCTestCase {
     func test_theEstimateExplainerIsPlain() throws {
         let copy = try XCTUnwrap(NudgeCopy.decode(fromJSON: TCCoreCopy.nudgeCopyJSON()))
         let explainer = try XCTUnwrap(copy[.settlementEstimateExplainer])
-        XCTAssertTrue(explainer.hasPrefix("This is a guess worked out on your Mac"))
+        XCTAssertTrue(explainer.hasPrefix("This is a guess worked out on this Mac"))
         XCTAssertFalse(explainer.contains("makeup"))
     }
 }

@@ -38,7 +38,7 @@ final class SharingChoiceTests: XCTestCase {
             SharingChoice.current(try grant(#"{"granted":true,"include_existing":true}"#)), .automatic)
         XCTAssertEqual(
             SharingChoice.current(try grant(#"{"granted":true,"include_existing":false}"#)), .askMe,
-            "a from-now grant leaves folders asking; choosing Automatic widens it")
+            "a from-now grant leaves folders asking; choosing Auto widens it")
     }
 
     func testAutomaticAsksAboutTheFoldersSetToAskFirst() throws {

@@ -345,7 +345,7 @@ impl Sheet {
 
         // 1. Search, first and focused.
         let search_entry = gtk::SearchEntry::new();
-        search_entry.set_placeholder_text(Some("Anything that must not leave this machine"));
+        search_entry.set_placeholder_text(Some("Anything that must not leave this computer"));
         search_entry.set_hexpand(true);
         let search_button = gtk::Button::with_label(copy::SEARCH_SUBMIT);
         search_button.add_css_class("tc-quiet");

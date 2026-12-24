@@ -81,6 +81,26 @@ fails, remove the dependency rather than editing the test's expected sets.
 
 See `LICENSE` for the full statement and `AGENTS.md` for the working rules.
 
+## Changing how an app looks
+
+Fonts, the type ramp, color, themes, styling, spacing and layout are governed.
+You do not need any particular editor or AI tool to follow the rules:
+
+1. Read `design/FOUNDATIONS.md` (which value to use for what) and
+   `design/CONVENTIONS.md` (taste rules), and search `design/DECISIONS.md` for
+   the screen you are changing: what you have in mind may already have been
+   tried.
+2. Build it from the components in `macos/Sources/TCDesign`.
+   `swift run TCDesignGallery` in `macos/` shows them all.
+3. Run `python3 scripts/design-tokens/audit.py`. It needs only Python 3.
+4. Log your decisions, and put before and after screenshots in the pull
+   request.
+
+Ron (`rdisandro`) owns the design. Ask in the pull request before adding a
+font, a size, a color or a new kind of control; "When nothing fits" in
+`design/FOUNDATIONS.md` says what to include. Wording has its own guide,
+`docs/ui-copy-guide.md`.
+
 ## Process
 
 Branch protection on `main` requires:

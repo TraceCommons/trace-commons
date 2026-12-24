@@ -5245,7 +5245,7 @@ fn an_arming_rewording_notice_crosses_the_abi_as_the_rust_builds_it() {
                 .unwrap();
         assert_eq!(parsed, expected, "the ABI hands over the notice unchanged");
         if upgrade {
-            assert_eq!(parsed["title"], "The Scrub check is now Automatic for api");
+            assert_eq!(parsed["title"], "The Scrub check is now Auto for api");
         }
     }
     for text in ["not json", "[]", "\"x\""] {
@@ -5671,7 +5671,13 @@ fn the_monitor_traces_copy_crosses_the_abi() {
         ("/tree/dismiss_session_title", "Dismiss this trace?"),
         ("/inspector/contribution_rule", "Contribution rule"),
         ("/summary_panel/statistics", "Statistics"),
-        ("/session_review/heading", "What would leave this computer"),
+        (
+            "/session_review/heading",
+            concat!(
+                "What would leave ",
+                trace_commons_contributor::this_computer!()
+            ),
+        ),
         ("/look_inside/turn_index", "Turn index"),
         ("/undo/approval_saved", "APPROVAL SAVED"),
         ("/optional_automation", "OPTIONAL AUTOMATION"),

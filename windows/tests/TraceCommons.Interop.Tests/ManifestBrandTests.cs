@@ -11,7 +11,7 @@ namespace TraceCommons.Interop.Tests;
 /// <summary>
 /// The MSIX manifest names the app with the core's name (W10, checklist J1):
 /// <c>brand::APP_NAME</c>, read through <c>tc_app_name</c>, which is
-/// "Near AI Gateway" (crates/trace-commons-contributor/src/brand.rs:28-35).
+/// "NEAR AI Gateway" (crates/trace-commons-contributor/src/brand.rs:28-35).
 /// The manifest cannot read the core at install time, so this test is what
 /// keeps the two together.
 /// </summary>
@@ -24,7 +24,7 @@ public class ManifestBrandTests
     public void TheCoresAppNameIsNearAIGateway()
     {
         // brand.rs:30, the macro's one literal.
-        Assert.Equal("Near AI Gateway", MonitorWords.AppName);
+        Assert.Equal("NEAR AI Gateway", MonitorWords.AppName);
     }
 
     /// <summary>
@@ -88,7 +88,7 @@ public class ManifestBrandTests
     /// <summary>
     /// The exe's <c>CompanyName</c>, which Settings &gt; Apps &gt; Startup
     /// shows as the publisher beside the name. Unset, the SDK writes the
-    /// assembly name, and it showed "TraceCommons" under "Near AI Gateway"
+    /// assembly name, and it showed "TraceCommons" under "NEAR AI Gateway"
     /// (tc-win-az11, 2026-11-21). It is the publisher the packaged build
     /// shows, the manifest's <c>PublisherDisplayName</c>.
     /// </summary>

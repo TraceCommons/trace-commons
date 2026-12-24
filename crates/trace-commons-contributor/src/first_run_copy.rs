@@ -550,7 +550,7 @@ fn agent_configuration_prompt() -> &'static str {
 }
 
 /// The doc's line naming the app the agent configures, for production.
-const PRODUCTION_APP_LINE: &str = "App: the production Near AI Gateway app on this computer.";
+const PRODUCTION_APP_LINE: &str = "App: the production NEAR AI Gateway app on this computer.";
 
 /// `prompt` with its app line naming `channel` rather than production.
 fn for_channel(prompt: &str, channel: &str) -> String {
@@ -672,7 +672,11 @@ pub fn first_run_copy() -> FirstRunCopy {
         folders: FoldersCopy {
             title_light: "Which folders may this ",
             title_bold: "app watch?",
-            body: "We've found the following tools on your device. Traces work by reading coding-agent transcripts from locations you specify. Select an option from each of the tools below to continue.",
+            body: concat!(
+                "We've found the following tools on ",
+                crate::this_computer!(),
+                ". Traces work by reading coding-agent transcripts from locations you specify. Select an option from each of the tools below to continue."
+            ),
             loading: "Looking for coding tools on this Mac…",
             loading_this_computer: "Looking for coding tools on this computer…",
             // Approved 2026-10-08 (button rule): the picker's answers.
@@ -690,7 +694,11 @@ pub fn first_run_copy() -> FirstRunCopy {
             // button's accessible name.
             get_tool: "Install",
             download_tool: "Install {tool}",
-            discovery_failed: "Couldn't look for coding tools on this Mac.",
+            discovery_failed: concat!(
+                "Couldn't look for coding tools on ",
+                crate::this_computer!(),
+                "."
+            ),
             retry: "Look again",
             enroll_refused: "Your invite was found, but joining with it did not go through. Press Continue to try again.",
             lookup_unavailable: "Your invite couldn't be checked just now. Press Continue to try again.",
@@ -728,7 +736,11 @@ pub fn first_run_copy() -> FirstRunCopy {
             unavailable: "Couldn't read repos from your traces.",
             retry: "Try again",
             sessions_unavailable: "Past traces unavailable",
-            past_sessions_watch_only: "You're watching only, so the traces you pick wait on this Mac, unsent, until you join.",
+            past_sessions_watch_only: concat!(
+                "You're watching only, so the traces you pick wait on ",
+                crate::this_computer!(),
+                ", unsent, until you join."
+            ),
             not_listed: "Older traces not listed here: {count}",
             weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
             months: [
@@ -757,7 +769,7 @@ pub fn first_run_copy() -> FirstRunCopy {
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P130).
             keep_asks_keep: "Keep Ask",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P132).
-            keep_asks_all: "All Automatic",
+            keep_asks_all: "All Auto",
             optional_all_on: "{count} optional uses, all on",
             optional_all_off: "{count} optional uses, all off",
             optional_some_on: "{count} optional uses · {selected} on",
@@ -766,10 +778,10 @@ pub fn first_run_copy() -> FirstRunCopy {
             sharing_unavailable: "Sharing copy unavailable. Starting is disabled.",
             more_about: "More about {title}",
             start: "Start sharing",
-            sharing_refused: "Setup finished, but Automatic wasn't turned on. Sharing is on Ask.",
+            sharing_refused: "Setup finished, but Auto wasn't turned on. Sharing is on Ask.",
             sharing_save_failed: "Sharing couldn't be saved. Setup hasn't finished; try Start sharing again.",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P126).
-            settings_sharing_refused: "Automatic wasn't turned on.",
+            settings_sharing_refused: "Auto wasn't turned on.",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P131).
             settings_sharing_save_failed: "Sharing couldn't be saved.",
             scopes_failed: "How your traces may be used couldn't be saved. Setup hasn't finished; try Start sharing again.",
@@ -802,7 +814,7 @@ pub fn first_run_copy() -> FirstRunCopy {
             loading: "Loading disclosure…",
             unavailable: "Disclosure unavailable.",
             offer_lead: "Lets your tools send AI requests through this app, answered by NEAR AI once you sign in. No tool switches over until you connect it.",
-            offer_more: "Requests are logged on this computer.",
+            offer_more: concat!("Requests are logged on ", crate::this_computer!(), "."),
             learn_more: "Learn more",
             title_light: "Connect to ",
             title_bold: "Private AI",
@@ -1113,7 +1125,11 @@ mod tests {
     #[test]
     fn watching_only_says_past_sessions_wait_on_this_mac() {
         let rules = first_run_copy().rules;
-        assert!(rules.past_sessions_watch_only.contains("this Mac"));
+        assert!(
+            rules
+                .past_sessions_watch_only
+                .contains(crate::this_computer!())
+        );
         assert!(rules.past_sessions_watch_only.contains("join"));
         assert_ne!(rules.past_sessions_watch_only, rules.past_sessions);
     }
@@ -1251,7 +1267,7 @@ mod tests {
     fn start_failures_say_what_happened() {
         let uses = first_run_copy().uses;
         assert!(uses.sharing_refused.contains("on Ask."));
-        assert!(uses.sharing_refused.contains("Automatic"));
+        assert!(uses.sharing_refused.contains("Auto"));
         for line in [
             uses.sharing_refused,
             uses.scopes_failed,
@@ -1324,7 +1340,7 @@ mod tests {
     #[test]
     fn the_animated_first_run_has_its_words() {
         let copy = first_run_copy();
-        assert_eq!(copy.welcome.title, "Welcome to Near AI Gateway");
+        assert_eq!(copy.welcome.title, "Welcome to NEAR AI Gateway");
         assert_eq!(
             copy.welcome.body,
             "Private AI solutions that put you in control of your data."
@@ -1446,11 +1462,11 @@ mod tests {
             usize::from(crate::channel::CHANNEL == "production")
         );
         assert!(prompt.contains(&format!(
-            "App: the {} Near AI Gateway app on this computer.",
+            "App: the {} NEAR AI Gateway app on this computer.",
             crate::channel::CHANNEL
         )));
         let staging = super::for_channel(prompt, "staging");
-        assert!(staging.contains("App: the staging Near AI Gateway app on this computer."));
+        assert!(staging.contains("App: the staging NEAR AI Gateway app on this computer."));
         assert!(!staging.contains("production"), "{staging}");
     }
 

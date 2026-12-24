@@ -1,5 +1,5 @@
 //! OpenAI Chat Completions SSE streaming, delta coalescing, cancellation, and
-//! post-turn attestation receipt binding for Near AI Gateway Chat.
+//! post-turn attestation receipt binding for NEAR AI Gateway Chat.
 //!
 //! Privacy invariants (§4.1, §4.2):
 //! - Never logs prompt/response text, attachment content, or raw `reqwest` /

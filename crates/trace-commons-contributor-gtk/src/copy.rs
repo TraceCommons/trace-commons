@@ -439,15 +439,14 @@ pub const BODY_NOT_AVAILABLE_HERE: &str = concat!(
     "The full text can only be shown by the copy of ",
     app_name!(),
     " that is doing the watching. \
-     A background watcher is running separately on this machine, so this window can show what \
+     A background watcher is running separately on this computer, so this window can show what \
      would be sent and what was scrubbed, but not the text itself."
 );
 
 pub const PERMISSIONS_INTRO: &str =
     "If you contribute this trace, it will carry these permissions:";
-pub const PERMISSIONS_REQUESTED_NOTE: &str =
-    "These are the permissions this device requests. The server can narrow them, never widen them.";
-pub const UNENROLLED_PREVIEW: &str = "This is an illustration. This device isn't connected yet, so this was built without your \
+pub const PERMISSIONS_REQUESTED_NOTE: &str = "These are the permissions this computer requests. The server can narrow them, never widen them.";
+pub const UNENROLLED_PREVIEW: &str = "This is an illustration. This computer isn't connected yet, so this was built without your \
      identity and nothing here can be contributed.";
 
 /// The sheet's title, before the project label the call site appends.
@@ -1014,7 +1013,7 @@ pub const PROFILE_PUBLISHED: &str =
 /// unlisted. So the sentence leads with the publication, and describes the
 /// local loss for exactly what it is: this window will misreport the state
 /// until the next successful save, and nothing public changes either way.
-pub const PROFILE_PUBLISHED_NOT_CACHED: &str = "You're on the roster -- your handle and aggregate counts are public now. This device \
+pub const PROFILE_PUBLISHED_NOT_CACHED: &str = "You're on the roster -- your handle and aggregate counts are public now. This computer \
      couldn't keep its own copy of the profile, so this window will show you as unlisted again \
      until you save it once more. That doesn't change anything about what is public.";
 
@@ -1027,7 +1026,7 @@ pub const PROFILE_LEFT_ROSTER: &str = "You've left the roster. Your handle isn't
 /// same reason: the row is gone from the server regardless, so the
 /// withdrawal is not in doubt -- only what this window will show next.
 pub const PROFILE_LEFT_ROSTER_NOT_CACHED: &str = "You've left the roster -- your handle isn't published any more, and future snapshots won't \
-     include you. This device couldn't clear its own copy of the profile, so this window may show \
+     include you. This computer couldn't clear its own copy of the profile, so this window may show \
      the old handle again until it can.";
 
 /// A claim the server or the daemon refused, from the daemon's fixed
@@ -1058,7 +1057,7 @@ pub fn profile_failure_sentence(label: &str) -> String {
         // or a string -- and handled anyway, so a contract change surfaces
         // as a sentence rather than as the fallback below.
         "bio-required-or-null" | "bio-invalid" => "The bio wasn't sent in a form the roster takes.",
-        "not-logged-in" => "This device isn't connected.",
+        "not-logged-in" => "This computer isn't connected.",
         // The underlying failure is never forwarded by the daemon -- it can
         // carry a server response body or a URL -- so there is nothing more
         // specific to say than that it did not go through.
@@ -1076,7 +1075,7 @@ pub fn profile_failure_sentence(label: &str) -> String {
 /// roster when they are still on it.
 pub fn roster_leave_failure_sentence(label: &str) -> String {
     let reason = match label {
-        "not-logged-in" => "This device isn't connected.",
+        "not-logged-in" => "This computer isn't connected.",
         _ => "The request didn't go through.",
     };
     format!(

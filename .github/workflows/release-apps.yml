@@ -1793,7 +1793,7 @@ jobs:
           LINUX_RESULT: ${{ needs.linux-flatpak.result }}
         run: |
           set -euo pipefail
-          NOTES="Near AI Gateway."
+          NOTES="NEAR AI Gateway."
           if [ "$MACOS_RESULT" = success ]; then
             NOTES="$NOTES
 

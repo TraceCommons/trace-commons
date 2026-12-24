@@ -83,8 +83,11 @@ pub const WITNESS_CLEAR: &str = "Return";
 /// What clearing actually does. Not "off": the redaction still happens, on
 /// this machine, and saying "off" would read as no redaction at all.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P273).
-pub const WITNESS_CLEAR_NOTE: &str =
-    "Traces are redacted on this computer and sent without a certificate.";
+pub const WITNESS_CLEAR_NOTE: &str = concat!(
+    "Traces are redacted on ",
+    crate::this_computer!(),
+    " and sent without a certificate."
+);
 
 /// Changes take effect on the next upload, with no restart.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P297).
@@ -272,7 +275,11 @@ impl WitnessTone {
 pub fn witness_state_line(state: WitnessTrustState) -> &'static str {
     match state {
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P280).
-        WitnessTrustState::Absent => "Not in use. Traces are redacted on this computer.",
+        WitnessTrustState::Absent => concat!(
+            "Not in use. Traces are redacted on ",
+            crate::this_computer!(),
+            "."
+        ),
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P274).
         WitnessTrustState::Pinned => {
             "In use. The pinned witness redacts each trace and signs a certificate."
@@ -358,9 +365,12 @@ pub fn witness_last_result_line(result: &WitnessLastResult) -> String {
             "Nothing has been sent since this app started.".to_string()
         }
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P300).
-        WitnessLastResult::LocalRedaction => {
-            "Last sent: redacted on this computer, no certificate.".to_string()
-        }
+        WitnessLastResult::LocalRedaction => concat!(
+            "Last sent: redacted on ",
+            crate::this_computer!(),
+            ", no certificate."
+        )
+        .to_string(),
         WitnessLastResult::Certified { n_of_m } => {
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P275).
             let mut line = "Last sent: redacted and certified by the witness.".to_string();
@@ -838,15 +848,39 @@ pub fn witness_copy() -> WitnessCopy {
             action: "Prepare witness review",
             confirm: "Send",
             cancel: "Not now",
-            working: "Preparing your witness review. The trace may already have left this device.",
+            working: concat!(
+                "Preparing your witness review. The trace may already have left ",
+                crate::this_computer!(),
+                "."
+            ),
             failed: "The witness review could not be confirmed. The trace may already have reached the witness. No contribution has been approved here. Try again only if you want to send another review request.",
-            failed_host_not_allowed: "The review could not go ahead, because the reviewer's address is not on the allowed list for this computer. Nothing left the machine. Whoever set this computer up needs to allow it.",
-            failed_measurement_unpinned: "The review could not go ahead, because this computer has nothing recorded to check the reviewer against, or what it reported did not match. Nothing was sent. Record the value your commons publishes for its reviewer, then try again.",
+            failed_host_not_allowed: concat!(
+                "The review could not go ahead, because the reviewer's address is not on the allowed list for ",
+                crate::this_computer!(),
+                ". Nothing left ",
+                crate::this_computer!(),
+                ". Whoever set ",
+                crate::this_computer!(),
+                " up needs to allow it."
+            ),
+            failed_measurement_unpinned: concat!(
+                "The review could not go ahead, because ",
+                crate::this_computer!(),
+                " has nothing recorded to check the reviewer against, or what it reported did not match. Nothing was sent. Record the value your commons publishes for its reviewer, then try again."
+            ),
             failed_unreachable: "The privacy scan didn't answer. Try again later.",
             failed_unproven: "The review was refused, because the reviewer could not show it is the one you recorded. Nothing was sent onward and nothing has been approved. This is deliberate -- a reviewer that cannot prove itself does not get used. Ask whoever runs your commons before trying again.",
             failed_bodies_returned: "The review was refused, because what came back still held the model text it was given, which a finished review never does. That trace has not been approved and will not be sent. Ask whoever runs your commons about it before reviewing anything else.",
-            failed_too_large: "This trace is larger than the review will carry, so nothing was offered and nothing left the machine. It cannot be contributed this way.",
-            failed_not_connected: "The review could not go ahead, because this computer is not connected to a commons yet. Finish joining, then come back to this trace.",
+            failed_too_large: concat!(
+                "This trace is larger than the review will carry, so nothing was offered and nothing left ",
+                crate::this_computer!(),
+                ". It cannot be contributed this way."
+            ),
+            failed_not_connected: concat!(
+                "The review could not go ahead, because ",
+                crate::this_computer!(),
+                " is not connected to a commons yet. Finish joining, then come back to this trace."
+            ),
             too_long_to_scan: "Too long to scan (needs {needed}, limit {allowed}).",
             failed_too_long: "Too long to scan.",
             failed_unclassifiable: "Privacy scan failed on this trace.",
@@ -863,7 +897,11 @@ pub fn witness_copy() -> WitnessCopy {
             // this device; it does not fund inference or enable capture."
             // Shown by GTK, Windows and Tauri; macOS builds this step's view
             // only in tests.
-            disclosure: "Check whether your commons accepts new accounts. Connecting proves control of your account and this device; it does not fund inference or enable capture. Payouts need a NEAR AI login, which joining with a NEAR account doesn't set up.",
+            disclosure: concat!(
+                "Check whether your commons accepts new accounts. Connecting proves control of your account and ",
+                crate::this_computer!(),
+                "; it does not fund inference or enable capture. Payouts need a NEAR AI login, which joining with a NEAR account doesn't set up."
+            ),
             commons: "Commons HTTPS address",
             account: "Your NEAR account",
             check: "Check availability",
@@ -893,14 +931,30 @@ pub fn witness_copy() -> WitnessCopy {
             ready: "Ready. Continue this trace in your agent, then review the updated trace.",
             failed: "This trace could not be prepared. Check your supported agent, backend, and capture settings, then try again.",
             failed_receipt_endpoint: "This trace could not be prepared, and nothing in your settings will fix it. Your commons has not published a receipt service, so there is nowhere to collect the provider's signature for this inference. Ask the operator of your commons to publish one. You can still contribute existing history without it.",
-            failed_receipt_endpoint_invalid: "This trace could not be prepared. The receipt service configured for this computer is not an address this app will call, so the provider's signature cannot be collected. Whoever set it up needs to correct it. You can still contribute existing history without it.",
+            failed_receipt_endpoint_invalid: concat!(
+                "This trace could not be prepared. The receipt service configured for ",
+                crate::this_computer!(),
+                " is not an address this app will call, so the provider's signature cannot be collected. Whoever set it up needs to correct it. You can still contribute existing history without it."
+            ),
             failed_permission: "This trace could not be prepared, because sending captured inference bodies has not been permitted. Open Settings and give that permission, then confirm this trace again. Nothing is sent until you do.",
-            failed_not_enrolled: "This trace could not be prepared, because this computer is not connected to a commons yet. Finish joining, then come back to this trace.",
+            failed_not_enrolled: concat!(
+                "This trace could not be prepared, because ",
+                crate::this_computer!(),
+                " is not connected to a commons yet. Finish joining, then come back to this trace."
+            ),
             failed_session_unreadable: "This trace could not be prepared, because its file could not be read back. It may have been moved, deleted, or still be in use by the agent. Pick another trace, or close the agent and try again.",
             failed_source_unsupported: "This trace could not be prepared, because it was produced by an agent this app cannot read yet. Use a supported agent for the task you want to contribute. Traces from other agents are left alone.",
             failed_proxy_missing: "This trace could not be prepared, because the local proxy that records model calls is not running or is not capturing them. Start it and turn on body capture, then confirm this trace again.",
             failed_proxy_untrusted: "This trace could not be prepared, because the local proxy's control file did not pass its safety check. Nothing was sent. Restart the proxy so it writes a fresh one, and if it keeps happening, ask for help before retrying.",
-            failed_hosts_untrusted: "This trace could not be prepared, because one of the addresses it must call is not on the allowed-hosts list for this computer. Whoever set this computer up needs to allow it. Nothing left the machine.",
+            failed_hosts_untrusted: concat!(
+                "This trace could not be prepared, because one of the addresses it must call is not on the allowed-hosts list for ",
+                crate::this_computer!(),
+                ". Whoever set ",
+                crate::this_computer!(),
+                " up needs to allow it. Nothing left ",
+                crate::this_computer!(),
+                "."
+            ),
             failed_backend: "This trace could not be prepared, because the backend name given for it cannot be used. Choose a backend from the list and confirm again.",
             failed_try_again: "This trace could not be prepared this time. Your commons or the local proxy declined the attempt, which is usually temporary. Confirm the trace again in a moment.",
             refused_glyph: "⊘",

@@ -1,6 +1,10 @@
 //! Shared onboarding and digest-permission words for every native shell.
 
-pub const WELCOME_BODY: &str = "This app finds finished coding-agent traces on this machine according to your source settings. Review those settings to see which folders are read.";
+pub const WELCOME_BODY: &str = concat!(
+    "This app finds finished coding-agent traces on ",
+    crate::this_computer!(),
+    " according to your source settings. Review those settings to see which folders are read."
+);
 pub const DONE_BODY: &str = "Review waiting traces in the queue. Notifications summarize traces to review and recent contributions.";
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P249).
 pub const NOTIFICATION_PURPOSE: &str =

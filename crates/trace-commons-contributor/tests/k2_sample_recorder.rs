@@ -695,6 +695,12 @@ fn normalize(value: &mut Value, key: Option<&str>) {
             if s.contains(fake.as_ref()) {
                 *s = s.replace(fake.as_ref(), RECORDED_HOME);
             }
+            // Copy says "this Mac" in a Mac build and "this computer" in any
+            // other. Windows reads these samples too and CI checks them on
+            // Linux, so record and compare the words every platform shares.
+            *s = s
+                .replace("this Mac", "this computer")
+                .replace("This Mac", "This computer");
         }
         _ => {}
     }

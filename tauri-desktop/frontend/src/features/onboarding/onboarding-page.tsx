@@ -47,9 +47,9 @@ export function OnboardingPage({
     path: "Choose how to contribute",
     privacy: "Connect inference",
     inference: "Connect inference",
-    disclosure_scrub: "What automatic contributing removes",
+    disclosure_scrub: "What Auto contributing removes",
     disclosure_witness: "Where traces go",
-    grant: "Turn on automatic contributing",
+    grant: "Turn on Auto contributing",
     projects: "What to watch",
     done: "You're set up",
   } as const;
@@ -64,7 +64,7 @@ export function OnboardingPage({
     privacy: "Optional. Skipping changes nothing.",
     inference: "Optional. Skipping changes nothing.",
     disclosure_scrub: "Read this before turning anything on.",
-    disclosure_witness: "Read from this device's current settings.",
+    disclosure_witness: "Read from this computer's current settings.",
     grant: "Nothing is turned on until you press the button.",
     projects:
       "Every project starts at ask-first. Ignore a project to leave it out entirely.",

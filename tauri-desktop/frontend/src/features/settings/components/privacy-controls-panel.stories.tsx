@@ -13,7 +13,7 @@ const storage = {
   capture_enabled: false,
   capture_label: "Enable local token capture",
   capture_confirmation:
-    "Token capture stores raw request and response data on this device.",
+    "Token capture stores raw request and response data on this computer.",
   capture_notice: "Local capture disabled.",
   state_line: "0 bytes of local review data.",
   scope_note:

@@ -35,7 +35,7 @@ export const LocalOnly: Story = {
       state: "absent",
       state_code: 0,
       state_line:
-        "Not in use. Traces are redacted on this machine before they are sent, which is the normal arrangement.",
+        "Not in use. Traces are redacted on this computer before they are sent, which is the normal arrangement.",
       refusal: null,
       url: null,
       signing_address: null,

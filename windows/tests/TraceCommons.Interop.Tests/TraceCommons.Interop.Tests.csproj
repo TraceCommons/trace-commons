@@ -289,6 +289,10 @@
     <None Include="$(MSBuildThisFileDirectory)../../src/TraceCommons.App/TraceCommons.App.csproj"
           Link="manifest-source/TraceCommons.App.csproj.txt"
           CopyToOutputDirectory="PreserveNewest" />
+    <!-- The render tests' project file, for its Windows App SDK pin (AppSdkVersionTests). -->
+    <None Include="$(MSBuildThisFileDirectory)../TraceCommons.RenderTests/TraceCommons.RenderTests.csproj"
+          Link="manifest-source/TraceCommons.RenderTests.csproj.txt"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!--

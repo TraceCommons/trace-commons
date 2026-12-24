@@ -33,7 +33,7 @@ export function GrantVoidNotices({ grantVoids }: { grantVoids: unknown }) {
         className="mx-6 mt-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         role="alert"
       >
-        Automatic contributing may have stopped, but the notice that says
+        Auto contributing may have stopped, but the notice that says
         where and why could not be read. Check your projects' settings.
       </p>
     );
@@ -144,7 +144,7 @@ function GrantVoidNoticeCard({ grantVoid }: { grantVoid: GrantVoid }) {
       ) : (
         <AlertDescription>
           {copy.isError
-            ? "Automatic contributing stopped, but this build could not read the notice that says where and why. Check your projects' settings."
+            ? "Auto contributing stopped, but this build could not read the notice that says where and why. Check your projects' settings."
             : "Loading…"}
         </AlertDescription>
       )}

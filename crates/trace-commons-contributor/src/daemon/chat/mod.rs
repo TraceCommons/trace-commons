@@ -1,4 +1,4 @@
-//! Near AI Gateway Chat daemon subsystem.
+//! NEAR AI Gateway Chat daemon subsystem.
 //!
 //! Coordinates persistent (`ChatStore`) and temporary (`EphemeralStore`) chat
 //! threads, lazy embedded IronWire routing (`ChatRoute` + `ChatLedger`),

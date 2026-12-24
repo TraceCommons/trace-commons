@@ -66,7 +66,7 @@ testing, do not run libsql-specific verification.
 
 ## Where to look
 
-- `README.md` — what Trace Commons and Near AI Gateway are, install paths,
+- `README.md` — what Trace Commons and NEAR AI Gateway are, install paths,
   repository layout, build commands and the required checks. Lead with this
   when orienting on the repo.
 - `docs/status.md` — pilot deployment status and public reference notes.
@@ -75,6 +75,8 @@ testing, do not run libsql-specific verification.
 - `docs/trace-commons-roadmap.md` — the production-gap queue and phase plan.
   When in doubt about what to build next, read its **"Production Gap Queue"**
   section.
+- `design/` — design guidelines, token index, decision log and references for
+  the client apps. Start with `design/FOUNDATIONS.md`.
 - `docs/superpowers/specs/` and `docs/superpowers/plans/` — per-slice design
   specs and implementation plans.
 - `docs/operator/README.md` — operator runbook index; every runbook under
@@ -510,6 +512,15 @@ trace-commons-server --test it -- 'unsafe_boundary::'`):
   `-contributor-insights`, `-contributor-platform`, `-tauri-desktop`) set
   `unsafe_code = "deny"` and `unsafe_op_in_unsafe_fn = "forbid"` with narrow
   `allow(unsafe_code)` scopes and `// SAFETY:` comments.
+
+## Design work
+
+`AGENTS.md` ("Design work") has the rules. Before proposing or changing UI,
+and again after a compaction, read `design/FOUNDATIONS.md`,
+`design/CONVENTIONS.md`, `design/tokens.md`, `design/DECISIONS.md` and
+`design/refs/`; the `design-continuity-protocol` skill in `.claude/skills/` is
+the method. Log each decision in the change that makes it, and run
+`python3 scripts/design-tokens/audit.py`, which `clients.yml` runs too.
 
 ## Product text
 

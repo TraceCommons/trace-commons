@@ -448,10 +448,10 @@ mod tests {
         )));
         // The current name, and its staging build.
         assert!(is_ours(&p(
-            "/Applications/Near AI Gateway.app/Contents/MacOS/near-ai"
+            "/Applications/NEAR AI Gateway.app/Contents/MacOS/near-ai"
         )));
         assert!(is_ours(&p(
-            "/Applications/Near AI Gateway Staging.app/Contents/MacOS/near-ai"
+            "/Applications/NEAR AI Gateway Staging.app/Contents/MacOS/near-ai"
         )));
         for target in [
             "/Applications/Near AI.app/Contents/MacOS/near-ai",

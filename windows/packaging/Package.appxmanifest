@@ -31,7 +31,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Near AI Gateway</DisplayName>
+    <DisplayName>NEAR AI Gateway</DisplayName>
     <PublisherDisplayName>Iqlusion Inc</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
 
@@ -75,7 +75,7 @@
   <Applications>
     <Application Id="App" Executable="TraceCommons.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="Near AI Gateway"
+        DisplayName="NEAR AI Gateway"
         Description="Review and contribute agent traces from this machine."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -92,7 +92,7 @@
         -->
         <uap:Extension Category="windows.protocol">
           <uap:Protocol Name="tracecommons">
-            <uap:DisplayName>Near AI Gateway</uap:DisplayName>
+            <uap:DisplayName>NEAR AI Gateway</uap:DisplayName>
           </uap:Protocol>
         </uap:Extension>
 
@@ -109,7 +109,7 @@
           <desktop:StartupTask
             TaskId="TraceCommonsStartup"
             Enabled="false"
-            DisplayName="Near AI Gateway" />
+            DisplayName="NEAR AI Gateway" />
         </desktop:Extension>
       </Extensions>
     </Application>
@@ -120,8 +120,8 @@
                  EntryPoint="Windows.FullTrustApplication"
                  desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
-        DisplayName="Near AI Gateway"
-        Description="Near AI Gateway"
+        DisplayName="NEAR AI Gateway"
+        Description="NEAR AI Gateway"
         AppListEntry="none"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

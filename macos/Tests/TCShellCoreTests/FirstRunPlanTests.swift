@@ -294,7 +294,7 @@ final class FirstRunPlanTests: XCTestCase {
         var state = signedIn()
         state.scopes = ["research"]
         XCTAssertEqual(FirstRunPlan.calls(for: state, at: .start).count, 3,
-                       "Ask must explicitly stop an earlier Automatic choice before saving scopes")
+                       "Ask must explicitly stop an earlier Auto choice before saving scopes")
         XCTAssertEqual(FirstRunPlan.calls(for: state, at: .start),
             [.setAskEachTime, .setConsentScopes(["research"]), .markComplete])
     }

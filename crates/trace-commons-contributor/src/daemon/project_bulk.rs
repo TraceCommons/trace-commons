@@ -211,7 +211,7 @@ mod tests {
         assert_eq!(plan.project_ids.len(), 40);
         let copy = plan.confirmation.unwrap();
         assert_eq!(copy.title, "Set 40 projects to Never?");
-        assert_eq!(copy.body, "This turns off Automatic for 12 projects.");
+        assert_eq!(copy.body, "This turns off Auto for 12 projects.");
         assert_eq!(copy.button, "Never");
         assert_eq!(copy.keep, "Keep");
         assert_eq!(copy.help, None, "nothing waiting is removed");
@@ -228,7 +228,7 @@ mod tests {
         assert_eq!(plan.pending, 0);
         let copy = plan.confirmation.unwrap();
         assert_eq!(copy.title, "Set 2 projects to Ask?");
-        assert_eq!(copy.body, "This turns off Automatic for 1 project.");
+        assert_eq!(copy.body, "This turns off Auto for 1 project.");
         assert_eq!(copy.button, "Ask");
         assert!(!copy.destructive);
     }
@@ -258,7 +258,7 @@ mod tests {
         let copy = plan.confirmation.unwrap();
         assert_eq!(
             copy.body,
-            "This turns off Automatic for 1 project. \
+            "This turns off Auto for 1 project. \
              This removes 5 waiting traces. Traces already sent aren't affected."
         );
         assert!(copy.help.is_some());

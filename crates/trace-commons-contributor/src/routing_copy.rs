@@ -401,7 +401,7 @@ pub fn ironwire_unreachable_line(port: Option<u16>) -> String {
     match port {
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P96).
         Some(port) => format!("Nothing answered on port {port}."),
-        None => "Nothing answered on this machine.".to_string(),
+        None => concat!("Nothing answered on ", crate::this_computer!(), ".").to_string(),
     }
 }
 

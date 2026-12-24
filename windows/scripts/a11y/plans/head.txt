@@ -56,6 +56,6 @@ key flyout 1B
 expect flyout hidden
 key main BC ctrl
 newwin settings
-invoke settings About Near AI Gateway
+invoke settings About NEAR AI Gateway
 newwin about
 audit about about 20
