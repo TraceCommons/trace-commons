@@ -198,7 +198,8 @@ pub fn build_report(
         scaffolding_fraction_p10: nearest_rank(&fractions, 10.0),
         scaffolding_fraction_p50: nearest_rank(&fractions, 50.0),
         scaffolding_fraction_p90: nearest_rank(&fractions, 90.0),
-        corpus_scaffolding_fraction: (canonical > 0).then(|| scaffolding as f64 / canonical as f64),
+        corpus_scaffolding_fraction: (canonical > 0)
+            .then_some(scaffolding as f64 / canonical as f64),
         distinct_rendered_events: renders.len(),
         collapsed_rendered_events: collapsed.iter().map(|(_, count)| *count).sum(),
         top_collapsed_digests: collapsed.into_iter().take(20).collect(),

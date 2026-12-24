@@ -1141,6 +1141,60 @@ public sealed class ChatStoreTests
         Assert.True(store.CanSelectVersion);
     }
 
+    /// <summary>The core changed the version but it could not be read: no follow-up goes to messages that are not shown.</summary>
+    [Fact]
+    public async Task AVersionNotYetReadTakesNoFollowUp()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "New"));
+        await store.WhenIdleAsync();
+        int sent = rig.Daemon.CallsTo(ChatMethods.SendMessage);
+
+        rig.Daemon.Refusals[ChatMethods.GetThread] = ("unavailable", "chat-storage-unavailable");
+        await store.SelectVersionAsync(ack.MessageId, 1);
+        Assert.Equal(ack.MessageId, store.LatestAssistantMessage!.Id);
+        Assert.NotNull(store.ErrorLabel);
+        Assert.True(store.WaitingForVersion);
+        store.Draft = "About the new reply";
+        Assert.False(store.CanSend);
+        await store.SendAsync();
+        await store.SendStarterAsync("Starter");
+        await store.RegenerateAsync(ack.MessageId);
+        Assert.Equal(sent, rig.Daemon.CallsTo(ChatMethods.SendMessage));
+        Assert.Equal("About the new reply", store.Draft);
+
+        // Trying again reads; it does not change the version a second time.
+        rig.Daemon.Refusals.Remove(ChatMethods.GetThread);
+        await store.SelectVersionAsync(ack.MessageId, 1);
+        Assert.Equal(1, rig.Daemon.CallsTo(ChatMethods.SelectVersion));
+        Assert.Equal(first, store.LatestAssistantMessage!.Id);
+        Assert.Null(store.ErrorLabel);
+        Assert.False(store.WaitingForVersion);
+        Assert.True(store.CanSend);
+    }
+
+    /// <summary>Leaving a chat whose chosen version was not read does not stop sends elsewhere.</summary>
+    [Fact]
+    public async Task AVersionNotYetReadHoldsOnlyItsOwnChat()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "New"));
+        await store.WhenIdleAsync();
+        rig.Daemon.Refusals[ChatMethods.GetThread] = ("unavailable", "chat-storage-unavailable");
+        await store.SelectVersionAsync(ack.MessageId, 1);
+        Assert.True(store.WaitingForVersion);
+        await store.StartNewChatAsync();
+        Assert.False(store.WaitingForVersion);
+        store.Draft = "Elsewhere";
+        Assert.True(store.CanSend);
+    }
+
     [Fact]
     public async Task ACompletedTurnWithoutDeltasReadsTheReplyBeforeShowingItAsComplete()
     {

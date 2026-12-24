@@ -124,6 +124,13 @@ public sealed class ChatStore : INotifyPropertyChanged
     /// <summary>The thread whose version is being changed.</summary>
     private string? _selectingVersionIn;
 
+    /// <summary>
+    /// The re-read that shows the version last chosen. Until it is answered
+    /// the messages shown are the earlier branch, while the core would add a
+    /// follow-up to the chosen one.
+    /// </summary>
+    private int _versionReread;
+
     private string? _inlineErrorLabel;
     private string? _inspectedReceiptMessageId;
     private ChatReceipt? _inspectedReceipt;
@@ -246,6 +253,11 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private bool SelectingVersion => _selectingVersionIn is not null && _selectingVersionIn == _activeThread?.Id;
 
+    private bool VersionUnread => _rereadsDone < _versionReread;
+
+    /// <summary>A version is being changed, or was and its messages are not shown yet: nothing may be sent.</summary>
+    public bool WaitingForVersion => SelectingVersion || VersionUnread;
+
     public string Draft
     {
         get => _draft;
@@ -294,7 +306,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     /// <summary>Text or an attachment, nothing streaming, no sign-in owed (the host's half is <see cref="ChatPresentation.CanSend"/>).</summary>
     public bool CanSend =>
-        !IsStreaming && !SelectingVersion && !IsSignInRequiredError && (_draft.Trim().Length > 0 || _pending.Count > 0);
+        !IsStreaming && !WaitingForVersion && !IsSignInRequiredError && (_draft.Trim().Length > 0 || _pending.Count > 0);
 
     public bool CanToggleTemporary => _activeThread is null && !IsStreaming;
 
@@ -855,7 +867,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private async Task Send(string? promptOverride)
     {
         string trimmed = (promptOverride ?? _draft).Trim();
-        if ((trimmed.Length == 0 && _pending.Count == 0) || SelectingVersion)
+        if ((trimmed.Length == 0 && _pending.Count == 0) || WaitingForVersion)
         {
             return;
         }
@@ -960,7 +972,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     /// </summary>
     public async Task RegenerateAsync(string messageId)
     {
-        if (_activeThread is not { } thread || IsStreaming || SelectingVersion || !_hasClient)
+        if (_activeThread is not { } thread || IsStreaming || WaitingForVersion || !_hasClient)
         {
             return;
         }
@@ -1027,7 +1039,8 @@ public sealed class ChatStore : INotifyPropertyChanged
     /// <summary>
     /// Shows version <paramref name="index"/> (1-based) of the regenerated
     /// part that starts at <paramref name="messageId"/>, then reads the
-    /// thread again. The core refuses while the thread streams.
+    /// thread again. The core refuses while the thread streams. After a
+    /// choice whose messages could not be read, only the read is tried again.
     /// </summary>
     public async Task SelectVersionAsync(string messageId, int index)
     {
@@ -1044,10 +1057,20 @@ public sealed class ChatStore : INotifyPropertyChanged
         Publish();
         try
         {
-            await _client.SelectVersionAsync(thread.Id, messageId, index).ConfigureAwait(true);
+            bool chosen = VersionUnread;
+            if (!chosen)
+            {
+                await _client.SelectVersionAsync(thread.Id, messageId, index).ConfigureAwait(true);
+            }
+
             if (mine == _generation && _activeThread?.Id == thread.Id)
             {
                 int wanted = ++_rereadsWanted;
+                if (!chosen)
+                {
+                    _versionReread = wanted;
+                }
+
                 await RefetchActiveThread().ConfigureAwait(true);
                 if (mine == _generation && _activeThread?.Id == thread.Id && _rereadsDone < wanted)
                 {
@@ -2333,7 +2356,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     {
         nameof(Phase), nameof(IsCoreDown), nameof(Awaiting), nameof(ModelsPhase), nameof(ThreadsPhase), nameof(Catalog),
         nameof(SelectedModelId), nameof(DefaultModelId), nameof(Threads), nameof(SearchQuery), nameof(VisibleSections),
-        nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Versions), nameof(CanSelectVersion), nameof(Draft), nameof(PendingAttachments),
+        nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Versions), nameof(CanSelectVersion), nameof(WaitingForVersion), nameof(Draft), nameof(PendingAttachments),
         nameof(ComposerId), nameof(Temporary), nameof(CollectTrace), nameof(IsStreaming), nameof(IsStopping),
         nameof(SendPending), nameof(ErrorLabel), nameof(IsSignInRequiredError), nameof(IsBalanceTooLow),
         nameof(ReceiptMessageId), nameof(Receipt), nameof(EarlierRounds), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
@@ -2361,6 +2384,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(Messages)] = Messages;
         values[nameof(Versions)] = Versions;
         values[nameof(CanSelectVersion)] = CanSelectVersion;
+        values[nameof(WaitingForVersion)] = WaitingForVersion;
         values[nameof(Draft)] = Draft;
         values[nameof(PendingAttachments)] = PendingAttachments;
         values[nameof(ComposerId)] = ComposerId;

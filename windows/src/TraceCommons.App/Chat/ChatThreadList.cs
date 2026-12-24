@@ -387,7 +387,7 @@ internal sealed class ChatTranscript
             string theme = $"{ThemeBrushes.Dark}|{SystemSettingWatch.HighContrast}";
             bool themeChanged = _theme != theme;
             _theme = theme;
-            string chrome = $"{message.Status}|{message.ErrorLabel}|{message.ReceiptSummary}|{message.ModelId}|{message.Tier}|{streaming}|{inspected}|{message.Content.Length == 0}|{theme}|{_context.Store.CanSelectVersion}|{string.Join(";", versions)}";
+            string chrome = $"{message.Status}|{message.ErrorLabel}|{message.ReceiptSummary}|{message.ModelId}|{message.Tier}|{streaming}|{inspected}|{message.Content.Length == 0}|{theme}|{_context.Store.CanSelectVersion}|{_context.Store.WaitingForVersion}|{string.Join(";", versions)}";
 
             if (_user)
             {
@@ -531,7 +531,7 @@ internal sealed class ChatTranscript
             regenerateLabel.Spacing = GlassTokens.Space.S1;
             string id = message.Id;
             Button regenerate = ChatLook.PlainButton(regenerateLabel, Words.Word("regenerate_accessibility"), () => _ = _context.Store.RegenerateAsync(id));
-            regenerate.IsEnabled = !streaming;
+            regenerate.IsEnabled = !streaming && !_context.Store.WaitingForVersion;
             Add(regenerate);
 
             foreach (ChatMessageVersion version in versions)

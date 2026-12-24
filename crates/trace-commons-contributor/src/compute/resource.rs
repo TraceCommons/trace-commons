@@ -31,6 +31,188 @@ pub struct ResourceReading {
     pub memory: MemoryPressure,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ResourceEvent {
+    Sample {
+        ticket: ResourceTicket,
+        reading: ResourceReading,
+    },
+    Sleep {},
+    Wake {},
+}
+
+struct State {
+    policy: ResourcePolicy,
+    sequence: u64,
+    pending: Option<(ResourceTicket, Instant)>,
+    emitted: bool,
+    // Keep the watch sender behind the same poison-aware mutex. Tokio's
+    // parking_lot feature must not change the FFI handle's unwind-safety bound.
+    urgency: watch::Sender<Option<Instant>>,
+}
+
+pub(super) struct ResourceChannel {
+    state: Mutex<State>,
+    cancel: Arc<AtomicBool>,
+    stop: Arc<AtomicU8>,
+    interrupt: Arc<Notify>,
+    wake: Arc<Notify>,
+}
+
+impl ResourceChannel {
+    pub fn new(
+        cancel: Arc<AtomicBool>,
+        stop: Arc<AtomicU8>,
+        interrupt: Arc<Notify>,
+        wake: Arc<Notify>,
+    ) -> Self {
+        Self {
+            state: Mutex::new(State {
+                policy: ResourcePolicy::default(),
+                sequence: 0,
+                pending: None,
+                emitted: false,
+                urgency: watch::channel(None).0,
+            }),
+            cancel,
+            stop,
+            interrupt,
+            wake,
+        }
+    }
+
+    fn update<T>(&self, f: impl FnOnce(&mut State, Instant) -> T) -> T {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        let result = f(&mut state, now);
+        self.publish(&mut state, now);
+        result
+    }
+
+    fn publish(&self, state: &mut State, now: Instant) {
+        let decision = state.policy.evaluate(now);
+        if let Some(request) = decision.stop {
+            if request.urgency == StopUrgency::Urgent && state.urgency.borrow().is_none() {
+                state.urgency.send_replace(Some(now));
+            }
+            if !state.emitted {
+                state.emitted = true;
+                self.stop.fetch_or(8, Ordering::AcqRel);
+                self.cancel.store(true, Ordering::Release);
+                self.interrupt.notify_waiters();
+                self.wake.notify_one();
+            }
+        }
+    }
+
+    pub fn begin(&self) -> Option<ResourceTicket> {
+        self.update(|state, now| {
+            state.sequence = state.sequence.checked_add(1)?;
+            let ticket = ResourceTicket {
+                epoch: state.policy.epoch(),
+                sequence: state.sequence,
+            };
+            state.pending = Some((ticket, now));
+            Some(ticket)
+        })
+    }
+
+    pub fn urgency(&self) -> watch::Receiver<Option<Instant>> {
+        self.update(|state, _| state.urgency.subscribe())
+    }
+
+    pub fn event(&self, event: ResourceEvent) -> bool {
+        self.update(|state, now| match event {
+            ResourceEvent::Sample { ticket, reading } => {
+                let Some((expected, observed_at)) = state.pending else {
+                    return false;
+                };
+                if ticket != expected {
+                    return false;
+                }
+                state.pending = None;
+                state.policy.observe(
+                    Observation {
+                        epoch: ticket.epoch,
+                        sequence: ticket.sequence,
+                        observed_at,
+                        power: reading.power,
+                        low_power_mode: reading.low_power_mode,
+                        thermal: reading.thermal,
+                        memory: reading.memory,
+                    },
+                    now,
+                );
+                true
+            }
+            ResourceEvent::Sleep {} => {
+                state.pending = None;
+                state.policy.sleep(now);
+                true
+            }
+            ResourceEvent::Wake {} => {
+                state.pending = None;
+                state.policy.wake(now);
+                true
+            }
+        })
+    }
+
+    pub fn decision(&self) -> Decision {
+        self.update(|state, now| state.policy.evaluate(now))
+    }
+    pub fn epoch(&self) -> u64 {
+        self.update(|state, _| state.policy.epoch())
+    }
+    pub fn ready(&self) -> bool {
+        self.update(|state, now| state.policy.ready(now))
+    }
+    pub fn request_run(&self, enable: bool) -> Decision {
+        self.update(|state, now| state.policy.request_run(enable, now))
+    }
+    pub fn pause(&self) {
+        self.update(|state, now| {
+            state.policy.pause(now);
+        });
+    }
+    pub fn disable(&self) {
+        self.update(|state, now| {
+            state.policy.disable(now);
+        });
+    }
+    pub fn shutdown(&self) {
+        self.update(|state, now| {
+            state.policy.shutdown(now);
+        });
+    }
+
+    pub fn stopped(&self) {
+        self.update(|state, now| {
+            state.policy.confirm_stopped(now);
+            state.emitted = false;
+            self.stop.fetch_and(!8, Ordering::AcqRel);
+            self.cancel
+                .store(self.stop.load(Ordering::Acquire) != 0, Ordering::Release);
+            state.urgency.send_replace(None);
+        });
+    }
+
+    /// Linearizes native updates/manual stops and the final check with spawn.
+    /// Hashing and filesystem preparation happen before entering this lock.
+    pub fn spawn(
+        &self,
+        command: &mut tokio::process::Command,
+    ) -> std::io::Result<tokio::process::Child> {
+        self.update(|state, now| {
+            if !state.policy.evaluate(now).may_run || self.stop.load(Ordering::Acquire) != 0 {
+                return Err(std::io::Error::other("resource-launch-refused"));
+            }
+            command.spawn()
+        })
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -227,187 +409,5 @@ pub(crate) mod tests {
                 .contains("Stop it from the app that started it")
         );
         assert!(controller.shutdown(Duration::from_secs(1)).worker_stopped);
-    }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ResourceEvent {
-    Sample {
-        ticket: ResourceTicket,
-        reading: ResourceReading,
-    },
-    Sleep {},
-    Wake {},
-}
-
-struct State {
-    policy: ResourcePolicy,
-    sequence: u64,
-    pending: Option<(ResourceTicket, Instant)>,
-    emitted: bool,
-    // Keep the watch sender behind the same poison-aware mutex. Tokio's
-    // parking_lot feature must not change the FFI handle's unwind-safety bound.
-    urgency: watch::Sender<Option<Instant>>,
-}
-
-pub(super) struct ResourceChannel {
-    state: Mutex<State>,
-    cancel: Arc<AtomicBool>,
-    stop: Arc<AtomicU8>,
-    interrupt: Arc<Notify>,
-    wake: Arc<Notify>,
-}
-
-impl ResourceChannel {
-    pub fn new(
-        cancel: Arc<AtomicBool>,
-        stop: Arc<AtomicU8>,
-        interrupt: Arc<Notify>,
-        wake: Arc<Notify>,
-    ) -> Self {
-        Self {
-            state: Mutex::new(State {
-                policy: ResourcePolicy::default(),
-                sequence: 0,
-                pending: None,
-                emitted: false,
-                urgency: watch::channel(None).0,
-            }),
-            cancel,
-            stop,
-            interrupt,
-            wake,
-        }
-    }
-
-    fn update<T>(&self, f: impl FnOnce(&mut State, Instant) -> T) -> T {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let now = Instant::now();
-        let result = f(&mut state, now);
-        self.publish(&mut state, now);
-        result
-    }
-
-    fn publish(&self, state: &mut State, now: Instant) {
-        let decision = state.policy.evaluate(now);
-        if let Some(request) = decision.stop {
-            if request.urgency == StopUrgency::Urgent && state.urgency.borrow().is_none() {
-                state.urgency.send_replace(Some(now));
-            }
-            if !state.emitted {
-                state.emitted = true;
-                self.stop.fetch_or(8, Ordering::AcqRel);
-                self.cancel.store(true, Ordering::Release);
-                self.interrupt.notify_waiters();
-                self.wake.notify_one();
-            }
-        }
-    }
-
-    pub fn begin(&self) -> Option<ResourceTicket> {
-        self.update(|state, now| {
-            state.sequence = state.sequence.checked_add(1)?;
-            let ticket = ResourceTicket {
-                epoch: state.policy.epoch(),
-                sequence: state.sequence,
-            };
-            state.pending = Some((ticket, now));
-            Some(ticket)
-        })
-    }
-
-    pub fn urgency(&self) -> watch::Receiver<Option<Instant>> {
-        self.update(|state, _| state.urgency.subscribe())
-    }
-
-    pub fn event(&self, event: ResourceEvent) -> bool {
-        self.update(|state, now| match event {
-            ResourceEvent::Sample { ticket, reading } => {
-                let Some((expected, observed_at)) = state.pending else {
-                    return false;
-                };
-                if ticket != expected {
-                    return false;
-                }
-                state.pending = None;
-                state.policy.observe(
-                    Observation {
-                        epoch: ticket.epoch,
-                        sequence: ticket.sequence,
-                        observed_at,
-                        power: reading.power,
-                        low_power_mode: reading.low_power_mode,
-                        thermal: reading.thermal,
-                        memory: reading.memory,
-                    },
-                    now,
-                );
-                true
-            }
-            ResourceEvent::Sleep {} => {
-                state.pending = None;
-                state.policy.sleep(now);
-                true
-            }
-            ResourceEvent::Wake {} => {
-                state.pending = None;
-                state.policy.wake(now);
-                true
-            }
-        })
-    }
-
-    pub fn decision(&self) -> Decision {
-        self.update(|state, now| state.policy.evaluate(now))
-    }
-    pub fn epoch(&self) -> u64 {
-        self.update(|state, _| state.policy.epoch())
-    }
-    pub fn ready(&self) -> bool {
-        self.update(|state, now| state.policy.ready(now))
-    }
-    pub fn request_run(&self, enable: bool) -> Decision {
-        self.update(|state, now| state.policy.request_run(enable, now))
-    }
-    pub fn pause(&self) {
-        self.update(|state, now| {
-            state.policy.pause(now);
-        });
-    }
-    pub fn disable(&self) {
-        self.update(|state, now| {
-            state.policy.disable(now);
-        });
-    }
-    pub fn shutdown(&self) {
-        self.update(|state, now| {
-            state.policy.shutdown(now);
-        });
-    }
-
-    pub fn stopped(&self) {
-        self.update(|state, now| {
-            state.policy.confirm_stopped(now);
-            state.emitted = false;
-            self.stop.fetch_and(!8, Ordering::AcqRel);
-            self.cancel
-                .store(self.stop.load(Ordering::Acquire) != 0, Ordering::Release);
-            state.urgency.send_replace(None);
-        });
-    }
-
-    /// Linearizes native updates/manual stops and the final check with spawn.
-    /// Hashing and filesystem preparation happen before entering this lock.
-    pub fn spawn(
-        &self,
-        command: &mut tokio::process::Command,
-    ) -> std::io::Result<tokio::process::Child> {
-        self.update(|state, now| {
-            if !state.policy.evaluate(now).may_run || self.stop.load(Ordering::Acquire) != 0 {
-                return Err(std::io::Error::other("resource-launch-refused"));
-            }
-            command.spawn()
-        })
     }
 }

@@ -11,6 +11,8 @@ final class QuitWaitTests: XCTestCase {
         var asked = 0
         var hidden = 0
         var finished = 0
+        /// Lets a held answer go.
+        var released = false
         init(holds: Bool) { self.holds = holds }
     }
 
@@ -73,17 +75,16 @@ final class QuitWaitTests: XCTestCase {
         for answer in [true, false] {
             let wait = QuitWait(checkEvery: .milliseconds(2))
             let log = Log(holds: answer)
-            var release = false
             wait.begin(
                 holds: {
                     log.asked += 1
-                    while !release { try? await Task.sleep(for: .milliseconds(1)); await Task.yield() }
+                    while !log.released { try? await Task.sleep(for: .milliseconds(1)); await Task.yield() }
                     return answer
                 },
                 hide: { log.hidden += 1 }, finish: { log.finished += 1 })
             try await waitUntil { log.asked == 1 }
             wait.cancel()
-            release = true
+            log.released = true
             try await Task.sleep(for: .milliseconds(20))
             XCTAssertEqual(log.hidden, 0)
             XCTAssertEqual(log.finished, 0)

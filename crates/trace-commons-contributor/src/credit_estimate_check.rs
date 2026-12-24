@@ -124,7 +124,7 @@ pub fn agreement(
         withheld,
         estimated,
         inside_band,
-        band_coverage: (estimated > 0).then(|| inside_band as f64 / estimated as f64),
+        band_coverage: (estimated > 0).then_some(inside_band as f64 / estimated as f64),
         spearman: (ranked.len() >= MIN_SPEARMAN_ROWS)
             .then(|| spearman(&ranked))
             .flatten(),
