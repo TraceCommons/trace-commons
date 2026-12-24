@@ -8,6 +8,13 @@
 //! checked against this process's own code signature, and the read is skipped
 //! unless some entry admits this process without a prompt.
 //!
+//! When it does not, and the access list instead admits `/usr/bin/security`
+//! (on its signature and the `apple-tool:` partition), that tool reads the
+//! payload. Claude Code writes its item through that tool, so the tool stays
+//! admitted; an "Always Allow" given to this app is dropped from the item's
+//! partition list at Claude Code's next token renewal, which otherwise
+//! meant a keychain password dialog every few hours.
+//!
 //! The attributes-only query, no-UI context and access-list preflight
 //! patterns are credited in ../CODEXBAR-NOTICE.
 #![allow(unsafe_code, clippy::undocumented_unsafe_blocks)]
@@ -58,6 +65,12 @@ unsafe extern "C" {
     fn CFDataGetLength(value: Ref) -> isize;
     fn CFDataGetBytePtr(value: Ref) -> *const u8;
     fn CFDataCreate(allocator: Ref, bytes: *const u8, length: isize) -> Ref;
+    fn CFURLCreateFromFileSystemRepresentation(
+        allocator: Ref,
+        path: *const u8,
+        length: isize,
+        is_directory: u8,
+    ) -> Ref;
     fn CFPropertyListCreateWithData(
         allocator: Ref,
         data: Ref,
@@ -102,6 +115,8 @@ unsafe extern "C" {
     ) -> i32;
     fn SecCodeCopySelf(flags: u32, code: *mut Ref) -> i32;
     fn SecCodeCheckValidity(code: Ref, flags: u32, requirement: Ref) -> i32;
+    fn SecStaticCodeCreateWithPath(path: Ref, flags: u32, code: *mut Ref) -> i32;
+    fn SecStaticCodeCheckValidity(code: Ref, flags: u32, requirement: Ref) -> i32;
     fn SecCodeCopySigningInformation(code: Ref, flags: u32, information: *mut Ref) -> i32;
     fn SecRequirementCopyData(requirement: Ref, flags: u32, data: *mut Ref) -> i32;
 }
@@ -739,40 +754,97 @@ fn partition_access(
     }
 }
 
-/// Whether the item admits this running process without a prompt: its
-/// decrypt access list trusts this code, and its partition list holds this
-/// build's team. Reads the item reference and its access list only, never
-/// the payload, with UI suppressed.
-fn silent_access(persistent_ref: Ref, search_list: Option<Ref>, context: &NoUiContext) -> Access {
-    let Some(copy_requirement) = copy_requirement() else {
-        return Access::Indeterminate;
-    };
+/// The one partition that admits `/usr/bin/security`: Apple's command-line
+/// tools are `apple-tool:`. Claude Code writes its item through that tool,
+/// so this stays on the item's list across every token renewal.
+fn tool_partition_access(partitions: Option<&[String]>) -> Access {
+    match partitions {
+        None => Access::Indeterminate,
+        Some(listed) if listed.iter().any(|p| p == "apple-tool:") => Access::Allowed,
+        Some(_) => Access::Rejected,
+    }
+}
+
+/// Apple's keychain tool, run by absolute path only.
+const SECURITY_TOOL: &str = "/usr/bin/security";
+
+/// Whose access a silent read is checked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Subject {
+    /// This running process, by its own code signature and partition.
+    ThisProcess,
+    /// `/usr/bin/security`, by its on-disk signature and `apple-tool:`.
+    SecurityTool,
+}
+
+/// `/usr/bin/security`'s static code, or `None` when it cannot be opened.
+fn security_tool_code() -> Option<Owned> {
+    let url = Owned::new(unsafe {
+        CFURLCreateFromFileSystemRepresentation(
+            std::ptr::null(),
+            SECURITY_TOOL.as_ptr(),
+            SECURITY_TOOL.len() as isize,
+            0,
+        )
+    })
+    .ok()?;
+    let mut code = std::ptr::null();
+    // SAFETY: a live file URL; the copy is released by Owned.
+    if unsafe { SecStaticCodeCreateWithPath(url.0, 0, &mut code) } != 0 {
+        return None;
+    }
+    Owned::new(code).ok()
+}
+/// An item's access object and its decrypt access list, read with UI
+/// suppressed. Never the payload.
+fn access_lists(
+    persistent_ref: Ref,
+    search_list: Option<Ref>,
+    context: &NoUiContext,
+) -> Option<(Owned, Owned)> {
     let Ok(query) = query(Query::ItemRef, persistent_ref, search_list, Some(context)) else {
-        return Access::Indeterminate;
+        return None;
     };
     let Ok(Some(item)) = execute(&query) else {
-        return Access::Indeterminate;
+        return None;
     };
     if !is_type(item.0, unsafe { SecKeychainItemGetTypeID() }) {
-        return Access::Indeterminate;
+        return None;
     }
     let mut access = std::ptr::null();
     // SAFETY: a validated keychain item; the copy is released by Owned.
     if unsafe { SecKeychainItemCopyAccess(item.0, &mut access) } != 0 {
-        return Access::Indeterminate;
+        return None;
     }
     let Ok(access) = Owned::new(access) else {
-        return Access::Indeterminate;
+        return None;
     };
     // SAFETY: a live SecAccess and an exported authorization constant.
-    let Ok(acls) =
+    let acls =
         Owned::new(unsafe { SecAccessCopyMatchingACLList(access.0, kSecACLAuthorizationDecrypt) })
-    else {
+            .ok()?;
+    if !is_type(acls.0, unsafe { CFArrayGetTypeID() }) {
+        return None;
+    }
+    Some((access, acls))
+}
+
+/// Whether the item admits `subject` without a prompt: its
+/// decrypt access list trusts that code, and its partition list holds that
+/// code's partition. Reads the item reference and its access list only,
+/// never the payload, with UI suppressed.
+fn silent_access(
+    persistent_ref: Ref,
+    search_list: Option<Ref>,
+    context: &NoUiContext,
+    subject: Subject,
+) -> Access {
+    let Some(copy_requirement) = copy_requirement() else {
         return Access::Indeterminate;
     };
-    if !is_type(acls.0, unsafe { CFArrayGetTypeID() }) {
+    let Some((access, acls)) = access_lists(persistent_ref, search_list, context) else {
         return Access::Indeterminate;
-    }
+    };
     // SAFETY: a live SecAccess and an exported authorization constant.
     let partition = match Owned::new(unsafe {
         SecAccessCopyMatchingACLList(access.0, kSecACLAuthorizationPartitionID)
@@ -802,12 +874,17 @@ fn silent_access(persistent_ref: Ref, search_list: Option<Ref>, context: &NoUiCo
                     .ok()
                     .and_then(|description| cf_string(description.0).ok())
                     .and_then(|description| partitions(&description));
-                let own = own_code();
-                partition_access(
-                    listed.as_deref(),
-                    own.team.as_deref(),
-                    own.cdhash.as_deref(),
-                )
+                match subject {
+                    Subject::ThisProcess => {
+                        let own = own_code();
+                        partition_access(
+                            listed.as_deref(),
+                            own.team.as_deref(),
+                            own.cdhash.as_deref(),
+                        )
+                    }
+                    Subject::SecurityTool => tool_partition_access(listed.as_deref()),
+                }
             }))
         }
         // NULL is an error, not an empty list: fail closed.
@@ -816,13 +893,27 @@ fn silent_access(persistent_ref: Ref, search_list: Option<Ref>, context: &NoUiCo
     if partition != Access::Allowed {
         return partition;
     }
-    let mut code = std::ptr::null();
-    // SAFETY: default flags; the copy is released by Owned.
-    if unsafe { SecCodeCopySelf(0, &mut code) } != 0 {
-        return Access::Indeterminate;
-    }
-    let Ok(code) = Owned::new(code) else {
-        return Access::Indeterminate;
+    decrypt_access(&acls, subject, copy_requirement)
+}
+
+/// The decrypt access list's answer for `subject`, partitions aside.
+fn decrypt_access(acls: &Owned, subject: Subject, copy_requirement: CopyRequirement) -> Access {
+    let code = match subject {
+        Subject::ThisProcess => {
+            let mut code = std::ptr::null();
+            // SAFETY: default flags; the copy is released by Owned.
+            if unsafe { SecCodeCopySelf(0, &mut code) } != 0 {
+                return Access::Indeterminate;
+            }
+            match Owned::new(code) {
+                Ok(code) => code,
+                Err(_) => return Access::Indeterminate,
+            }
+        }
+        Subject::SecurityTool => match security_tool_code() {
+            Some(code) => code,
+            None => return Access::Indeterminate,
+        },
     };
     let count = unsafe { CFArrayGetCount(acls.0) };
     list_access((0..count).map(|index| {
@@ -861,9 +952,18 @@ fn silent_access(persistent_ref: Ref, search_list: Option<Ref>, context: &NoUiCo
                 // SAFETY: this process's code and a live requirement. Basic
                 // validation matches the signing identity securityd checks,
                 // without rehashing the bundle on every call.
-                Some(remembered_check(requirement_checks(), bytes, || unsafe {
-                    SecCodeCheckValidity(code.0, BASIC_VALIDATE_ONLY, requirement.0)
-                }))
+                Some(match subject {
+                    Subject::ThisProcess => {
+                        remembered_check(requirement_checks(), bytes, || unsafe {
+                            SecCodeCheckValidity(code.0, BASIC_VALIDATE_ONLY, requirement.0)
+                        })
+                    }
+                    // The tool on disk can change under a running process
+                    // (an OS update), so its answer is not remembered.
+                    Subject::SecurityTool => unsafe {
+                        SecStaticCodeCheckValidity(code.0, BASIC_VALIDATE_ONLY, requirement.0)
+                    },
+                })
             })
             .collect();
         entry_access(selector, Some(&statuses))
@@ -889,6 +989,115 @@ pub(super) fn version(service: &str) -> Result<Option<ItemRevision>, &'static st
 pub(super) fn read(service: &str, allow_ui: bool) -> Result<Option<Vec<u8>>, &'static str> {
     read_in(service, None, allow_ui)
 }
+
+/// How long the tool may take. It runs only after the access list shows it
+/// is admitted without a prompt; a run that still hangs is killed, which
+/// also dismisses any dialog it might have raised.
+const TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The payload `security find-generic-password -w` printed: the bytes as
+/// they are when every byte is printable, otherwise lowercase hex, either
+/// way followed by exactly one newline. Lowercase hex of even length is
+/// therefore decoded; a printable payload that happens to look like that
+/// decodes to bytes its caller's parser rejects, never to a guess that
+/// parses. Anything without the one trailing newline is refused.
+fn decode_security_output(mut printed: Vec<u8>) -> Option<Vec<u8>> {
+    let decoded = (|| {
+        let body = printed.strip_suffix(b"\n")?;
+        if body.ends_with(b"\n") {
+            return None;
+        }
+        let hex = !body.is_empty()
+            && body.len().is_multiple_of(2)
+            && body
+                .iter()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b));
+        if !hex {
+            return Some(body.to_vec());
+        }
+        let nibble = |b: u8| {
+            if b.is_ascii_digit() {
+                b - b'0'
+            } else {
+                b - b'a' + 10
+            }
+        };
+        Some(
+            (0..body.len())
+                .step_by(2)
+                .map(|i| (nibble(body[i]) << 4) | nibble(body[i + 1]))
+                .collect(),
+        )
+    })();
+    super::wipe(&mut printed);
+    decoded
+}
+
+/// Read one item's payload through `/usr/bin/security`, by absolute path,
+/// with an empty environment and no stdin. The payload arrives on a pipe,
+/// never in an argument; stderr, which can name the item, is discarded.
+/// `keychain` names the one keychain to search (tests only); without it
+/// the tool searches the user's default list, as the native query does.
+/// Any failure is `INTERACTION_REQUIRED`, which leaves the item to a
+/// user-pressed Refresh.
+fn security_tool_read(
+    service: &str,
+    account: Option<&str>,
+    keychain: Option<&std::path::Path>,
+) -> Result<Vec<u8>, &'static str> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(SECURITY_TOOL);
+    command
+        .env_clear()
+        .arg("find-generic-password")
+        .args(["-s", service]);
+    if let Some(account) = account {
+        command.args(["-a", account]);
+    }
+    command.arg("-w");
+    if let Some(keychain) = keychain {
+        command.arg(keychain);
+    }
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| INTERACTION_REQUIRED)?;
+    let mut stdout = child.stdout.take().ok_or(INTERACTION_REQUIRED)?;
+    // Hex doubles the payload; one more byte for the newline, one to see
+    // an oversized answer.
+    let limit = 2 * MAX_BYTES as u64 + 2;
+    let reader = std::thread::spawn(move || {
+        let mut printed = Vec::new();
+        let read = (&mut stdout).take(limit).read_to_end(&mut printed);
+        (read, printed)
+    });
+    let deadline = std::time::Instant::now() + TOOL_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let (read, mut printed) = reader.join().map_err(|_| INTERACTION_REQUIRED)?;
+    if !status.is_some_and(|status| status.success())
+        || read.is_err()
+        || printed.len() as u64 >= limit
+    {
+        super::wipe(&mut printed);
+        return Err(INTERACTION_REQUIRED);
+    }
+    decode_security_output(printed).ok_or(INTERACTION_REQUIRED)
+}
 /// The one item of an exact service and account, with the same silent-first
 /// rules as `read`.
 #[cfg(not(test))]
@@ -897,7 +1106,9 @@ pub(super) fn read_account(
     account: &str,
     allow_ui: bool,
 ) -> Result<Option<Vec<u8>>, &'static str> {
-    with_no_ui_context(|context| read_with_account(service, Some(account), None, allow_ui, context))
+    with_no_ui_context(|context| {
+        read_with_account(service, Some(account), None, None, allow_ui, context)
+    })
 }
 fn permission_label(reason: &'static str) -> &'static str {
     if reason == INTERACTION_REQUIRED {
@@ -920,12 +1131,16 @@ fn read_with(
     allow_ui: bool,
     context: &NoUiContext,
 ) -> Result<Option<Vec<u8>>, &'static str> {
-    read_with_account(service, None, search_list, allow_ui, context)
+    read_with_account(service, None, search_list, None, allow_ui, context)
 }
+/// `tool_keychain` is the path of the one keychain in `search_list`, for the
+/// tool; a search list without it never runs the tool, which would search
+/// the user's own list instead.
 fn read_with_account(
     service: &str,
     account: Option<&str>,
     search_list: Option<Ref>,
+    tool_keychain: Option<&std::path::Path>,
     allow_ui: bool,
     context: &NoUiContext,
 ) -> Result<Option<Vec<u8>>, &'static str> {
@@ -943,9 +1158,29 @@ fn read_with_account(
     };
     let before = item.revision()?;
     // Without UI, read the payload only when the access list already admits
-    // this process; anything else is left to a user-pressed Refresh.
-    if !allow_ui && silent_access(item.persistent_ref()?, search_list, context) != Access::Allowed {
-        return Err(INTERACTION_REQUIRED);
+    // this process, or else admits `/usr/bin/security`, which then reads
+    // it. Anything else is left to a user-pressed Refresh.
+    let reference = item.persistent_ref()?;
+    if !allow_ui
+        && silent_access(reference, search_list, context, Subject::ThisProcess) != Access::Allowed
+    {
+        let tool_can_search = search_list.is_none() || tool_keychain.is_some();
+        if !tool_can_search
+            || silent_access(reference, search_list, context, Subject::SecurityTool)
+                != Access::Allowed
+        {
+            return Err(INTERACTION_REQUIRED);
+        }
+        let mut bytes = security_tool_read(service, account, tool_keychain)?;
+        let after = metadata_for(service, account, search_list, context)
+            .map_err(permission_label)?
+            .map(|m| m.revision())
+            .transpose()?;
+        if after.as_ref() != Some(&before) {
+            super::wipe(&mut bytes);
+            return Err("credential_changed");
+        }
+        return Ok(Some(bytes));
     }
     let query = query(
         if allow_ui {
@@ -1101,6 +1336,57 @@ mod tests {
             Access::Rejected
         );
         assert_eq!(partition_access(None, team, None), Access::Indeterminate);
+    }
+
+    /// Claude Code writes its item with `/usr/bin/security`, so the item's
+    /// partition list is `apple-tool:`, and an "Always Allow" given to this
+    /// app is dropped from it at Claude Code's next token renewal. The tool
+    /// itself stays admitted, so it is the one subject read through then.
+    #[test]
+    fn the_security_tool_is_admitted_by_the_apple_tool_partition_only() {
+        let listed = partitions(LIVE_PARTITIONS).unwrap();
+        assert_eq!(tool_partition_access(Some(&listed)), Access::Allowed);
+        assert_eq!(
+            tool_partition_access(Some(&["apple-tool:".to_string()])),
+            Access::Allowed
+        );
+        for other in ["apple:", "teamid:KXSWJN7WY8", "apple-tool:x", "apple-tool"] {
+            assert_eq!(
+                tool_partition_access(Some(&[other.to_string()])),
+                Access::Rejected,
+                "{other}"
+            );
+        }
+        assert_eq!(tool_partition_access(Some(&[])), Access::Rejected);
+        assert_eq!(tool_partition_access(None), Access::Indeterminate);
+    }
+
+    /// `security find-generic-password -w` prints a payload of printable
+    /// bytes as it is and any other payload as lowercase hex, either way
+    /// followed by one newline. Anything else is refused, never guessed at.
+    #[test]
+    fn security_tool_output_is_decoded_exactly() {
+        let cases: &[(&[u8], Option<&[u8]>)] = &[
+            (b"{\"a\":1}\n", Some(b"{\"a\":1}")),
+            (b"\n", Some(b"")),
+            // A tab, newline or high byte makes the tool print hex.
+            (b"610962\n", Some(b"a\tb")),
+            (b"00ff0a41\n", Some(&[0x00, 0xff, 0x0a, 0x41])),
+            // Not the tool's hex form: kept as printed.
+            (b"ABCD\n", Some(b"ABCD")),
+            (b"abc\n", Some(b"abc")),
+            (b"{\"a\":1}", None),
+            (b"{\"a\":1}\n\n", None),
+            (b"", None),
+        ];
+        for (printed, expected) in cases {
+            assert_eq!(
+                decode_security_output(printed.to_vec()).as_deref(),
+                *expected,
+                "{:?}",
+                String::from_utf8_lossy(printed)
+            );
+        }
     }
 
     #[test]
@@ -1354,7 +1640,12 @@ mod tests {
         // binary is admitted depends on the partition its creation recorded,
         // which this fixture has not been run to observe; no outcome is
         // asserted.
-        let _ = silent_access(found.persistent_ref().unwrap(), Some(list.0), &context);
+        let _ = silent_access(
+            found.persistent_ref().unwrap(),
+            Some(list.0),
+            &context,
+            Subject::ThisProcess,
+        );
         let before = found.revision().unwrap();
         assert_eq!(
             read_in(service, Some(list.0), true).unwrap().unwrap(),
@@ -1411,6 +1702,110 @@ mod tests {
         assert_ne!(
             unsafe { CFEqual(original_search_list.0, search_list().0) },
             0
+        );
+    }
+
+    /// An item written by `/usr/bin/security`, as Claude Code writes its own,
+    /// trusts the tool and not this test binary. A read without UI then goes
+    /// through the tool and returns the exact payload, hex-printed or not.
+    /// Uses only a disposable keychain named in every command and query.
+    #[test]
+    #[ignore = "native isolated Keychain fixture"]
+    fn a_tool_written_item_is_read_silently_through_the_tool() {
+        #[link(name = "Security", kind = "framework")]
+        unsafe extern "C" {
+            fn SecKeychainOpen(path: *const c_char, keychain: *mut Ref) -> i32;
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("tool.keychain-db");
+        let tool = |args: &[&str]| {
+            let status = std::process::Command::new(SECURITY_TOOL)
+                .args(args)
+                .arg(&path)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .unwrap();
+            assert!(status.success(), "{args:?}");
+        };
+        tool(&["create-keychain", "-p", "isolated-fixture-password"]);
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::process::Command::new(SECURITY_TOOL)
+                    .arg("delete-keychain")
+                    .arg(&self.0)
+                    .status();
+            }
+        }
+        let _cleanup = Cleanup(path.clone());
+        tool(&["unlock-keychain", "-p", "isolated-fixture-password"]);
+        let service = "TraceCommons-Disposable-Tool-Fixture";
+        let pretty = "{\n\t\"claudeAiOauth\": {}\n}";
+        tool(&[
+            "add-generic-password",
+            "-s",
+            service,
+            "-a",
+            "fixture-account",
+            "-w",
+            pretty,
+        ]);
+        let c_path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+        let mut keychain = std::ptr::null();
+        assert_eq!(
+            unsafe { SecKeychainOpen(c_path.as_ptr(), &mut keychain) },
+            0
+        );
+        let keychain = Owned::new(keychain).unwrap();
+        let list = array(keychain.0).unwrap();
+        let context = NoUiContext::new().unwrap();
+        let found = metadata(service, Some(list.0), &context).unwrap().unwrap();
+        let reference = found.persistent_ref().unwrap();
+        // A file keychain made by the tool keeps no partition list (setting
+        // one succeeds and stores nothing), so only the decrypt list is
+        // observable here; the partition rule is the table test above.
+        let (_access, acls) = access_lists(reference, Some(list.0), &context).unwrap();
+        let copy = copy_requirement().unwrap();
+        // Rejected for a signed binary; an unsigned test binary's check
+        // cannot finish, which is indeterminate. Neither admits it.
+        assert_ne!(
+            decrypt_access(&acls, Subject::ThisProcess, copy),
+            Access::Allowed
+        );
+        assert_eq!(
+            decrypt_access(&acls, Subject::SecurityTool, copy),
+            Access::Allowed
+        );
+        // The tool returns the exact payload, here printed as hex.
+        assert_eq!(
+            security_tool_read(service, Some("fixture-account"), Some(path.as_path())).unwrap(),
+            pretty.as_bytes()
+        );
+        assert_eq!(
+            security_tool_read(service, Some("other-account"), Some(path.as_path())),
+            Err(INTERACTION_REQUIRED)
+        );
+        // Without a readable partition list the silent read fails closed.
+        let read = read_with_account(
+            service,
+            Some("fixture-account"),
+            Some(list.0),
+            Some(path.as_path()),
+            false,
+            &context,
+        );
+        assert_eq!(read, Err(INTERACTION_REQUIRED));
+        // Another account under the same service is not this item.
+        assert_eq!(
+            read_with_account(
+                service,
+                Some("other-account"),
+                Some(list.0),
+                Some(path.as_path()),
+                false,
+                &context,
+            ),
+            Ok(None)
         );
     }
 }
