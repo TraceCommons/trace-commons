@@ -65,7 +65,7 @@ pub const CHAT_OPT_IN_EVENTS: &[&str] = &[
     EVENT_CHAT_TOOL_CALL_FINISHED,
 ];
 
-/// All 13 canonical chat IPC methods (§2.3 + Chat tools).
+/// All 14 canonical chat IPC methods (§2.3 + Chat tools).
 pub const CHAT_METHODS: &[&str] = &[
     "chat_list_models",
     "chat_list_threads",
@@ -76,13 +76,14 @@ pub const CHAT_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_select_version",
     "chat_list_tools",
     "chat_set_tool_enabled",
     "chat_resolve_tool_call",
     "chat_set_tool_credential",
 ];
 
-/// The 12 chat IPC methods safe under `TC_DEV_DRY_RUN` (`chat_send_message`
+/// The 13 chat IPC methods safe under `TC_DEV_DRY_RUN` (`chat_send_message`
 /// reaches NEAR AI over the network and is intentionally excluded).
 pub const CHAT_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_list_models",
@@ -93,6 +94,7 @@ pub const CHAT_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_select_version",
     "chat_list_tools",
     "chat_set_tool_enabled",
     "chat_resolve_tool_call",
@@ -458,6 +460,7 @@ pub async fn handle_async(
         "chat_cancel_stream" => handle_cancel_stream(shared, params),
         "chat_delete_thread" => handle_delete_thread(shared, params).await,
         "chat_get_receipt" => handle_get_receipt(shared, params),
+        "chat_select_version" => handle_select_version(shared, params).await,
         "chat_list_tools" => handle_list_tools(shared, params),
         "chat_set_tool_enabled" => handle_set_tool_enabled(shared, params),
         "chat_resolve_tool_call" => handle_resolve_tool_call(shared, params),
@@ -686,6 +689,17 @@ fn handle_get_thread(shared: &DaemonShared, params: Value) -> Result<Value, IpcE
     });
     if omitted > 0 {
         out["messages_omitted"] = json!(omitted);
+    }
+    if p.before_seq.is_none() {
+        let versions = if shared.chat.ephemeral.contains_thread(p.thread_id) {
+            shared.chat.ephemeral.versions(p.thread_id)
+        } else {
+            let store = shared.chat.persistent_store().map_err(map_store_error)?;
+            store.versions(p.thread_id).map_err(map_store_error)?
+        };
+        if !versions.is_empty() {
+            out["versions"] = json!(versions);
+        }
     }
     Ok(out)
 }
@@ -1168,7 +1182,10 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
             })
     };
 
-    let history = history_res.map_err(map_store_error)?;
+    let history = history_res.map_err(|err| {
+        stream::restore_unfinished(shared, thread_id, temporary);
+        map_store_error(err)
+    })?;
 
     if created_new {
         if let Some(groups) = p.enabled_tools.as_ref().filter(|g| !g.is_empty()) {
@@ -1216,7 +1233,8 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
         .spawn_detached(move |owned| turn::run_turn(owned, job))
         .is_none()
     {
-        drop(slot);
+        // Keep the slot until restoration finishes, just as the stream task
+        // would. A second send must never see the failed placeholder.
         if temporary {
             shared.chat.ephemeral.finalize_assistant_message(
                 thread_id,
@@ -1234,6 +1252,7 @@ async fn handle_send_message(shared: &DaemonShared, params: Value) -> Result<Val
                 Some(ERR_CHAT_UPSTREAM_FAILED),
             );
         }
+        stream::restore_unfinished(shared, thread_id, temporary);
         return Err(ipc_err(ERR_UNAVAILABLE, ERR_CHAT_UPSTREAM_FAILED));
     }
 
@@ -1335,6 +1354,47 @@ fn handle_get_receipt(shared: &DaemonShared, params: Value) -> Result<Value, Ipc
         "receipt": receipt,
         "earlier_rounds": earlier,
     }))
+}
+
+/// Show another version of a regenerated part of a chat. Refused while the
+/// chat streams: the reply being written belongs to the version shown.
+async fn handle_select_version(shared: &DaemonShared, params: Value) -> Result<Value, IpcError> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Params {
+        thread_id: Uuid,
+        message_id: Uuid,
+        index: usize,
+    }
+    let p: Params = parse_params(params)?;
+    // Holds the chat's one stream slot, so no reply starts meanwhile.
+    let stream_id = Uuid::new_v4();
+    let _registered = shared
+        .chat
+        .streams
+        .try_register(p.thread_id, stream_id)
+        .map_err(|_| ipc_err(ERR_BUSY, ERR_CHAT_STREAM_ALREADY_ACTIVE))?;
+    let _slot = StreamSlot {
+        shared,
+        stream_id,
+        armed: true,
+    };
+    if shared.chat.ephemeral.contains_thread(p.thread_id) {
+        shared
+            .chat
+            .ephemeral
+            .select_version(p.thread_id, p.message_id, p.index)
+            .map_err(map_store_error)?;
+    } else {
+        let store = shared.chat.persistent_store().map_err(map_store_error)?;
+        store
+            .select_version(p.thread_id, p.message_id, p.index)
+            .map_err(map_store_error)?;
+        // A collected chat's trace is the version shown.
+        stage_thread_if_collecting(shared, p.thread_id).await;
+    }
+    publish_threads_changed(shared, p.thread_id, "updated");
+    Ok(json!({ "selected": true }))
 }
 
 fn handle_list_tools(shared: &DaemonShared, params: Value) -> Result<Value, IpcError> {

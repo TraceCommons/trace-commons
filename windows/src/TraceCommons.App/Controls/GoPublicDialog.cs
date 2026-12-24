@@ -185,6 +185,7 @@ public static class GoPublicDialog
         }
 
         _open = true;
+        viewModel.Dropped += dialog.Hide;
         try
         {
             await DialogGuard.ShowOnceAsync(dialog);
@@ -195,6 +196,7 @@ public static class GoPublicDialog
         }
         finally
         {
+            viewModel.Dropped -= dialog.Hide;
             _open = false;
         }
 

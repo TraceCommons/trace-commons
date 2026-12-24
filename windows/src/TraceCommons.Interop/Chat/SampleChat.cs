@@ -65,6 +65,8 @@ public static class SampleChat
                 return Create(p, now);
             case ChatMethods.UpdateThread:
                 return Update(p, empty, now);
+            case ChatMethods.SelectVersion:
+                return ("{\"selected\":false}", null, string.Empty);
             case ChatMethods.ListTools:
                 return (Tools, null, string.Empty);
             case ChatMethods.SetToolEnabled:

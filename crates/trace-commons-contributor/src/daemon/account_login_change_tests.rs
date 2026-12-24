@@ -34,6 +34,8 @@ fn wallet_tenant() -> String {
 struct Commons {
     starts: Mutex<Vec<Value>>,
     finishes: Mutex<Vec<Value>>,
+    /// Pause a real finish after receipt so a concurrent client can poll it.
+    finish_gate: Mutex<Option<Arc<FinishGate>>>,
     bearers: Mutex<Vec<String>>,
     /// `(status, label)` the finish refuses with, when set.
     refuse: Mutex<Option<(u16, &'static str)>>,
@@ -42,6 +44,12 @@ struct Commons {
     /// The start answers this kind.
     kind: Mutex<Option<IdentityKind>>,
     tenant: Mutex<String>,
+}
+
+#[derive(Default)]
+struct FinishGate {
+    reached: tokio::sync::Notify,
+    resume: tokio::sync::Notify,
 }
 
 struct Fixture {
@@ -105,6 +113,11 @@ async fn spawn(commons: Arc<Commons>) -> String {
                 move |headers: HeaderMap, Json(body): Json<Value>| async move {
                     commons.bearers.lock().unwrap().push(bearer(&headers));
                     commons.finishes.lock().unwrap().push(body);
+                    let gate = commons.finish_gate.lock().unwrap().take();
+                    if let Some(gate) = gate {
+                        gate.reached.notify_one();
+                        gate.resume.notified().await;
+                    }
                     if let Some((status, label)) = *commons.refuse.lock().unwrap() {
                         return (
                             StatusCode::from_u16(status).unwrap(),
@@ -442,11 +455,23 @@ async fn a_near_ai_change_finishes_with_both_proofs_and_rebinds_this_device() {
         result(&fx.step("status", json!({ "change_id": id })).await)["step"],
         "confirm"
     );
+    // The change began at a sign-in refused as another account.
+    super::super::nearai_credential::ceremony::mark_finished_for_test(
+        fx.dir(),
+        "attempt-1",
+        super::super::nearai_credential::ceremony::STATUS_DIFFERENT_ACCOUNT,
+    );
+    assert_eq!(fx.status()["login_mismatch"], true);
 
     let view = fx.confirm(&id).await;
 
     assert_eq!(view["step"], "done", "{view}");
     assert!(view["error"].is_null());
+    assert_eq!(
+        fx.status()["login_mismatch"],
+        false,
+        "it is the account's login now"
+    );
     // The commons' start and finish ran back to back, on the account
     // session, with the device's signature over both proofs.
     let starts = fx.commons.starts.lock().unwrap().clone();
@@ -692,6 +717,101 @@ async fn cancel_drops_the_ceremony_and_the_held_login() {
     assert_eq!(fx.status()["login_change_held"], false);
 }
 
+/// The commons may already have moved the account: the switch finishes, so
+/// this device never stays on the old login with nobody told.
+#[tokio::test]
+async fn a_cancel_while_the_switch_runs_changes_nothing() {
+    let fx = Fixture::new(&near_ai_tenant(), None).await;
+    let id = started(&fx).await;
+    prove_near_ai(&fx, &id, None);
+    sign_in_new_login(&fx, &id, held("github", None));
+    claim(fx.dir(), Some(&id), Step::Confirm).unwrap();
+    let cancel = || fx.call("account_login_change_cancel", json!({ "change_id": id }));
+    assert_eq!(result(&cancel().await)["cancelled"], false);
+    assert!(in_progress(fx.dir()));
+    // The step ended: a cancel is a cancel again.
+    settle(fx.dir(), &id, |_| {});
+    assert_eq!(result(&cancel().await)["cancelled"], true);
+    assert!(!in_progress(fx.dir()));
+}
+
+/// The in-flight step must survive after the proofs have left the ceremony,
+/// including when its local deadline passes as the commons is answering.
+#[tokio::test]
+async fn a_real_finish_survives_cancel_and_a_handover_poll_at_expiry() {
+    use super::super::nearai_credential::ceremony;
+    let fx = Fixture::new(&near_ai_tenant(), None).await;
+    let id = started(&fx).await;
+    prove_near_ai(&fx, &id, None);
+    sign_in_new_login(&fx, &id, held("github", None));
+    let gate = Arc::new(FinishGate::default());
+    *fx.commons.finish_gate.lock().unwrap() = Some(Arc::clone(&gate));
+
+    let (view, ()) = tokio::join!(fx.confirm(&id), async {
+        tokio::time::timeout(Duration::from_secs(10), gate.reached.notified())
+            .await
+            .expect("the commons saw the finish");
+        let pending = fx.step("status", json!({ "change_id": id })).await;
+        assert_eq!(result(&pending)["step"], "confirm");
+        assert_eq!(result(&pending)["busy"], true);
+        let cancel = fx
+            .call("account_login_change_cancel", json!({ "change_id": id }))
+            .await;
+        assert_eq!(result(&cancel)["cancelled"], false);
+        with_slot(fx.dir(), |slot| {
+            let current = slot.ceremony.as_mut().unwrap();
+            assert!(current.current.is_none() && current.new_login.is_none());
+            current.expires = Instant::now();
+        });
+        assert!(in_progress(fx.dir()));
+        assert_eq!(result(&fx.step("start", json!({})).await)["change_id"], id);
+        ceremony::mark_waiting_for_test(fx.dir(), "another-window");
+        gate.resume.notify_one();
+    });
+
+    assert_eq!(view["step"], "done", "{view}");
+    assert!(!in_progress(fx.dir()));
+    let stored =
+        crate::daemon::settings::DaemonSettings::load_with_cloud_credentials(&fx.shared.store)
+            .unwrap();
+    assert_eq!(stored.near_ai_inference.unwrap().key_id, "key-new");
+    assert_eq!(
+        ceremony::attempt_status(fx.dir()),
+        Some("waiting_for_browser")
+    );
+    let late = fx
+        .call("account_login_change_cancel", json!({ "change_id": id }))
+        .await;
+    assert_eq!(result(&late)["cancelled"], false);
+    assert_eq!(
+        result(&fx.step("status", json!({ "change_id": id })).await)["step"],
+        "done"
+    );
+}
+
+#[tokio::test]
+async fn a_stale_cancel_does_not_drop_another_changes_login() {
+    let fx = Fixture::new(&near_ai_tenant(), None).await;
+    let id = started(&fx).await;
+    assert!(hold_aside(fx.dir(), held("github", None)).is_none());
+    let stale = fx
+        .call(
+            "account_login_change_cancel",
+            json!({ "change_id": "older" }),
+        )
+        .await;
+    assert_eq!(result(&stale)["cancelled"], false);
+    let invalid = fx
+        .call("account_login_change_cancel", json!({ "change_id": 42 }))
+        .await;
+    assert_eq!(refusal(&invalid), Some("change_id"));
+    assert_eq!(fx.status()["login_change_held"], true);
+    assert_eq!(
+        result(&fx.step("status", json!({ "change_id": id })).await)["step"],
+        "current"
+    );
+}
+
 #[tokio::test]
 async fn confirm_needs_the_persons_explicit_confirmation() {
     let fx = Fixture::new(&near_ai_tenant(), None).await;
@@ -744,11 +864,12 @@ async fn a_leg_that_ends_without_a_session_says_so_unless_cancelled() {
     claim(fx.dir(), Some(&id), Step::New).unwrap();
     record_new_login(fx.dir(), &id, Err("failed"));
     assert_eq!(error(&fx, &id), Some(STEP_ERROR_UNAVAILABLE));
-    assert!(!with_slot(fx.dir(), |slot| slot
+    assert!(with_slot(fx.dir(), |slot| slot
         .ceremony
         .as_ref()
         .unwrap()
-        .busy));
+        .active_step
+        .is_none()));
 }
 
 /// The wallet leg that times out is the wallet's refusal.

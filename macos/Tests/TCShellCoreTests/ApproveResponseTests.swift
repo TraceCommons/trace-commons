@@ -159,4 +159,15 @@ final class ApproveResponseTests: XCTestCase {
             SubmitToast.render(approved: 0, redactions: 0, flagged: 0, skipped: ["some-future-reason"])
         )
     }
+
+    /// The daemon's own list wins over what this shell works out, so an Undo
+    /// takes back exactly what the call approved.
+    func testTheDaemonsApprovedIdsAreWhatUndoTakesBack() throws {
+        let response = try decode("""
+        {"approved": 2, "hold_secs": 5, "hold_until": null, "flagged": 0,
+         "redactions": {}, "skipped": [], "approved_ids": ["entry_a", "entry_d"]}
+        """)
+        XCTAssertEqual(response.approvedIDs, ["entry_a", "entry_d"])
+        XCTAssertEqual(response.approvedEntryIDs(attempted: ["entry_a", "entry_b"]), ["entry_a", "entry_d"])
+    }
 }

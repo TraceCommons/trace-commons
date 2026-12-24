@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using TraceCommons.Interop.Chat;
@@ -698,5 +699,558 @@ public sealed class ChatStoreTests
         Assert.Null(settings.ErrorLabel);
         await settings.ReloadAsync();
         Assert.Empty(settings.Folders);
+    }
+
+    // ---- What a chat keeps, and what a late reply may change ------------------
+
+    private static async Task<(Rig Rig, string Reply)> OpenTee()
+    {
+        var rig = new Rig();
+        rig.Store.Attach();
+        await rig.Store.LoadAsync();
+        await rig.Store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        return (rig, rig.Store.LatestAssistantMessage!.Id);
+    }
+
+    /// <summary>A Collect trace reply, kept or refused, is about the chat it was pressed in, not the one open when it lands.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ALateCollectTraceReplyLeavesTheOpenChatAlone(bool refused, bool newChat)
+    {
+        (Rig rig, _) = await OpenTee();
+        ChatStore store = rig.Store;
+        rig.Daemon.HoldUpdates = new TaskCompletionSource();
+        Task set = store.SetCollectTraceAsync(true);
+        if (newChat)
+        {
+            await store.StartNewChatAsync();
+        }
+        else
+        {
+            await store.OpenThreadAsync(SampleChat.ThreadIncognitoId);
+        }
+
+        // Off by the person in the chat now open, or never on; the refused
+        // reply would put back "off", so turn the new chat's on first.
+        bool mine = refused && newChat;
+        if (mine)
+        {
+            await store.SetCollectTraceAsync(true);
+        }
+
+        if (refused)
+        {
+            rig.Daemon.RefuseHeldUpdates = ("unavailable", "chat-storage-unavailable");
+        }
+
+        rig.Daemon.HoldUpdates.SetResult();
+        await set;
+
+        Assert.Equal(mine, store.CollectTrace);
+        Assert.Null(store.ErrorLabel);
+        await store.SendStarterAsync("Next");
+        string sent = rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SendMessage).Params;
+        if (newChat)
+        {
+            Assert.Contains("\"collect_trace\":" + (mine ? "true" : "false"), sent);
+        }
+        else
+        {
+            Assert.DoesNotContain("\"collect_trace\"", sent);
+        }
+
+        if (!refused)
+        {
+            Assert.True(store.Threads.Single(t => t.Id == SampleChat.ThreadTeeId).CollectTrace);
+        }
+    }
+
+    /// <summary>Sending into a saved chat must not undo a more recent opt-out in the other app.</summary>
+    [Fact]
+    public async Task ASavedChatSendDoesNotWriteBackTheComposersCachedCollectionChoice()
+    {
+        (Rig rig, _) = await OpenTee();
+        await rig.Store.SetCollectTraceAsync(true);
+        var other = new ChatDaemonClient(rig.Daemon.Call);
+        await other.UpdateThreadAsync(SampleChat.ThreadTeeId, null, null, null, false);
+        Assert.True(rig.Store.CollectTrace); // The other window's change event has not arrived yet.
+
+        await rig.Store.SendStarterAsync("Follow up");
+        string sent = rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SendMessage).Params;
+        Assert.Contains(SampleChat.ThreadTeeId, sent);
+        Assert.DoesNotContain("\"collect_trace\"", sent);
+        await rig.Store.LoadThreadsAsync();
+        Assert.False(rig.Store.CollectTrace);
+    }
+
+    /// <summary>A tool switch's reply changes its own chat's tools and never opens that chat again.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALateToolReplyNeverChangesWhichChatIsOpen(bool newChat)
+    {
+        (Rig rig, _) = await OpenTee();
+        ChatStore store = rig.Store;
+        rig.Daemon.HoldUpdates = new TaskCompletionSource();
+        Task set = store.SetToolEnabledAsync("web", true);
+        if (newChat)
+        {
+            await store.StartNewChatAsync();
+        }
+        else
+        {
+            await store.OpenThreadAsync(SampleChat.ThreadIncognitoId);
+        }
+
+        rig.Daemon.HoldUpdates.SetResult();
+        await set;
+
+        Assert.Equal(newChat ? null : SampleChat.ThreadIncognitoId, store.ActiveThreadId);
+        Assert.Empty(store.ActiveEnabledTools);
+        Assert.Equal(new[] { "web" }, store.Threads.Single(t => t.Id == SampleChat.ThreadTeeId).ActiveEnabledTools);
+        await store.SendStarterAsync("Goes where I am");
+        string sent = rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SendMessage).Params;
+        Assert.DoesNotContain(SampleChat.ThreadTeeId, sent);
+    }
+
+    [Fact]
+    public async Task ANewChatStartsWithNoToolsFromTheOneLeft()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        await store.SetToolEnabledAsync("web", true);
+        Assert.Equal(new[] { "web" }, store.ActiveEnabledTools);
+
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        await store.StartNewChatAsync();
+        Assert.Empty(store.ActiveEnabledTools);
+        await store.SendStarterAsync("No tools");
+        Assert.DoesNotContain("enabled_tools", rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SendMessage).Params);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SwitchingTemporaryDraftsDoesNotCarryOverTools(bool temporary)
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.LoadAsync();
+        await store.SetTemporaryAsync(!temporary);
+        await store.SetToolEnabledAsync("web", true);
+        await store.SetTemporaryAsync(temporary);
+
+        Assert.Empty(store.ActiveEnabledTools);
+        await store.SendStarterAsync("No tools");
+        Assert.DoesNotContain("enabled_tools", rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SendMessage).Params);
+    }
+
+    [Fact]
+    public async Task ToolAvailabilityFollowsTheCurrentChatAndModelEvenWhenThePreviousReplyIsLate()
+    {
+        var rig = new Rig();
+        var delayed = new TaskCompletionSource();
+        DaemonCall call = async (method, json) =>
+        {
+            if (method == ChatMethods.ListTools)
+            {
+                if (json.Contains(SampleChat.ThreadTeeId, StringComparison.Ordinal))
+                {
+                    await delayed.Task;
+                }
+
+                if (json.Contains("gpt-6-sol", StringComparison.Ordinal))
+                {
+                    return DaemonResponse.Parse("""{"result":{"groups":[],"model_supports_tools":false,"folders":[]}}""");
+                }
+            }
+
+            return await rig.Daemon.Call(method, json);
+        };
+        var store = new ChatStore(call, rig.Prefs, rig.Clock, _ => null);
+        await store.LoadAsync();
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        await store.OpenThreadAsync(SampleChat.ThreadIncognitoId);
+        Assert.False(store.ToolList!.ModelSupportsTools);
+        delayed.SetResult();
+        await store.WhenIdleAsync();
+        Assert.False(store.ToolList!.ModelSupportsTools);
+
+        await store.StartNewChatAsync();
+        Assert.True(store.ToolList!.ModelSupportsTools);
+        store.SelectModel("openai/gpt-6-sol");
+        Assert.False(store.ToolList!.ModelSupportsTools);
+    }
+
+    /// <summary>A long chat comes in parts, a long message too, and shows whole; no character is split.</summary>
+    [Fact]
+    public async Task ALongChatIsLoadedWhole()
+    {
+        var rig = new Rig();
+        string[] texts = { "a", "\u00fc\u4e2d\U0001f600\u00fc\u4e2d\U0001f600", "c", "\U0001f600\U0001f600\U0001f600", "e" };
+        rig.Daemon.Seed(SampleChat.ThreadTeeId, texts);
+        rig.Daemon.MessagesPerRead = 2;
+        rig.Daemon.BytesPerContent = 7;
+        ChatStore store = rig.Store;
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+
+        Assert.Null(store.ErrorLabel);
+        Assert.Equal(new long[] { 1, 2, 3, 4, 5, 6, 7 }, store.Messages.Select(m => m.Seq));
+        Assert.Equal(texts, store.Messages.Skip(2).Select(m => m.Content));
+        Assert.StartsWith("Check webhook_handler.rs", store.Messages[0].Content);
+        Assert.EndsWith("```", store.Messages[1].Content);
+        Assert.DoesNotContain(store.Messages, m => m.ContentTruncated);
+        string[] reads = rig.Daemon.Calls.Where(c => c.Method == ChatMethods.GetThread).Select(c => c.Params).ToArray();
+        Assert.Equal("{\"thread_id\":\"" + SampleChat.ThreadTeeId + "\"}", reads[0]);
+        Assert.Contains("\"before_seq\":6", reads[1]);
+        Assert.Contains("\"before_seq\":4", reads[2]);
+        Assert.Contains("\"before_seq\":2", reads[3]);
+    }
+
+    /// <summary>A two-byte prefix, then three and four UTF-8 bytes. A bad page leaves the previous chat intact.</summary>
+    [Theory]
+    [InlineData("missingPrefixTotal", 0)]
+    [InlineData("prefixAlreadyAtEnd", 0)]
+    [InlineData("missingPageTotal", 1)]
+    [InlineData("wrongFirstTotal", 1)]
+    [InlineData("wrongOffset", 1)]
+    [InlineData("stuckOffset", 1)]
+    [InlineData("gap", 1)]
+    [InlineData("emptyChunk", 1)]
+    [InlineData("changedTotal", 2)]
+    [InlineData("shortLastChunk", 2)]
+    [InlineData("pastEnd", 2)]
+    [InlineData("nextAtEnd", 2)]
+    public async Task AMessageMustAccountForEveryByteBeforeOpeningItsChat(string how, int expectedPages)
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        await store.OpenThreadAsync(SampleChat.ThreadIncognitoId);
+        JsonObject thread = JsonNode.Parse(SampleChat.ThreadDetail(SampleChat.ThreadTeeId, false, rig.Clock.Now)!)!.AsObject();
+        JsonObject message = thread["messages"]![1]!.AsObject();
+        message["content"] = "\u00fc";
+        message["content_truncated"] = true;
+        if (how != "missingPrefixTotal")
+        {
+            message["content_total_bytes"] = how == "prefixAlreadyAtEnd" ? 2 : 9;
+        }
+
+        int pages = 0;
+        rig.Daemon.OverrideRead = request =>
+        {
+            if (request["message_id"] is null)
+            {
+                return thread.ToJsonString();
+            }
+
+            bool first = ++pages == 1;
+            var page = new JsonObject
+            {
+                ["thread_id"] = SampleChat.ThreadTeeId,
+                ["message_id"] = message["id"]!.DeepClone(),
+                ["offset"] = first ? 2 : 5,
+                ["chunk"] = first ? "\u4e2d" : "\U0001f600",
+                ["next_offset"] = first ? 5 : null,
+                ["total_bytes"] = 9,
+            };
+            switch (how, first)
+            {
+                case ("missingPageTotal", true): page.Remove("total_bytes"); break;
+                case ("wrongFirstTotal", true): page["total_bytes"] = 10; break;
+                case ("wrongOffset", true): page["offset"] = 3; break;
+                case ("stuckOffset", true): page["next_offset"] = 2; break;
+                case ("gap", true): page["next_offset"] = 6; break;
+                case ("emptyChunk", true): page["chunk"] = ""; page["next_offset"] = 2; break;
+                case ("changedTotal", false): page["chunk"] = "\u4e2d"; page["total_bytes"] = 8; break;
+                case ("shortLastChunk", false): page["chunk"] = "\u4e2d"; break;
+                case ("pastEnd", false): page["chunk"] = "\U0001f600x"; break;
+                case ("nextAtEnd", false): page["next_offset"] = 9; break;
+            }
+
+            return page.ToJsonString();
+        };
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+
+        Assert.Equal(expectedPages, pages);
+        Assert.Equal(SampleChat.ThreadIncognitoId, store.ActiveThreadId);
+        Assert.Equal(ChatStore.GenericErrorLabel, store.ErrorLabel);
+    }
+
+    /// <summary>A part that cannot be had, or that brings nothing new, fails the open: never a chat with a hole in it.</summary>
+    [Theory]
+    [InlineData("refused")]
+    [InlineData("samePage")]
+    [InlineData("emptyPage")]
+    [InlineData("emptyLastPage")]
+    [InlineData("shortLastPage")]
+    public async Task APartThatFailsFailsTheOpen(string how)
+    {
+        var rig = new Rig();
+        rig.Daemon.Seed(SampleChat.ThreadTeeId, "one", "two");
+        ChatStore store = rig.Store;
+        await store.OpenThreadAsync(SampleChat.ThreadIncognitoId);
+        string whole = SampleChat.ThreadDetail(SampleChat.ThreadTeeId, false, rig.Clock.Now)!;
+        string omitted = whole[..^1] + ",\"messages_omitted\":3}";
+        rig.Daemon.OverrideRead = p => how switch
+        {
+            "refused" when p["before_seq"] is not null => "{}",
+            "emptyLastPage" when p["before_seq"] is not null => whole[..whole.IndexOf(",\"messages\"", StringComparison.Ordinal)] + ",\"messages\":[]}",
+            "shortLastPage" when p["before_seq"] is not null => whole,
+            "shortLastPage" => omitted.Replace("\"seq\":1,", "\"seq\":4,", StringComparison.Ordinal).Replace("\"seq\":2,", "\"seq\":5,", StringComparison.Ordinal),
+            "emptyPage" when p["before_seq"] is not null => whole[..whole.IndexOf(",\"messages\"", StringComparison.Ordinal)] + ",\"messages\":[],\"messages_omitted\":3}",
+            _ => omitted,
+        };
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+
+        Assert.Equal(SampleChat.ThreadIncognitoId, store.ActiveThreadId);
+        Assert.Equal(2, store.Messages.Count);
+        Assert.Equal(ChatStore.GenericErrorLabel, store.ErrorLabel);
+        Assert.True(rig.Daemon.CallsTo(ChatMethods.GetThread) <= 4);
+    }
+
+    [Fact]
+    public async Task LeavingALongChatStopsLoadingIt()
+    {
+        var rig = new Rig();
+        rig.Daemon.Seed(SampleChat.ThreadTeeId, "one", "two", "three", "four");
+        rig.Daemon.MessagesPerRead = 1;
+        ChatStore store = rig.Store;
+        rig.Daemon.HoldReads = new TaskCompletionSource();
+        Task open = store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        await store.StartNewChatAsync();
+        rig.Daemon.HoldReads.SetResult();
+        await open;
+
+        Assert.Equal(1, rig.Daemon.CallsTo(ChatMethods.GetThread));
+        Assert.Null(store.ActiveThread);
+        Assert.Empty(store.Messages);
+        Assert.Null(store.ErrorLabel);
+    }
+
+    /// <summary>Regenerating the first reply keeps it and what followed as version 1, and the way back shows them.</summary>
+    [Fact]
+    public async Task ARegeneratedReplyKeepsTheEarlierVersion()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        rig.Daemon.Seed(SampleChat.ThreadTeeId, "second question", "second reply");
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        string[] before = store.Messages.Select(m => m.Id).ToArray();
+        Assert.Empty(store.Versions);
+
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        Assert.False(store.CanSelectVersion);
+        await store.HandleEventAsync(ChatFakeDaemon.Delta(ack, 1, "New"));
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "New"));
+        await store.WhenIdleAsync();
+        Assert.Equal(new ChatMessageVersion(ack.MessageId, 2, 2), Assert.Single(store.Versions));
+        Assert.Equal("New", store.LatestAssistantMessage!.Content);
+        Assert.True(store.CanSelectVersion);
+
+        await store.SelectVersionAsync(ack.MessageId, 1);
+        Assert.Contains("{\"index\":1,\"message_id\":\"" + ack.MessageId + "\",\"thread_id\":", rig.Daemon.Calls.Last(c => c.Method == ChatMethods.SelectVersion).Params);
+        Assert.Equal(before, store.Messages.Select(m => m.Id));
+        Assert.Equal(new ChatMessageVersion(first, 1, 2), Assert.Single(store.Versions));
+
+        await store.SelectVersionAsync(first, 0);
+        await store.SelectVersionAsync(first, 3);
+        await store.SelectVersionAsync(first, 1);
+        Assert.Equal(1, rig.Daemon.CallsTo(ChatMethods.SelectVersion));
+
+        await store.SelectVersionAsync(first, 2);
+        Assert.Equal("New", store.LatestAssistantMessage!.Content);
+        await store.StartNewChatAsync();
+        Assert.Empty(store.Versions);
+    }
+
+    /// <summary>A regenerate that fails or is stopped shows the old reply again, with the error kept.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ARegenerateThatDoesNotFinishBringsTheOldReplyBack(bool failed)
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        ChatMessage[] before = store.Messages.ToArray();
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        if (!failed)
+        {
+            await store.StopAsync();
+        }
+
+        await store.HandleEventAsync(rig.Daemon.Restore(ack.ThreadId, ack.MessageId, failed));
+        await store.WhenIdleAsync();
+
+        Assert.Equal(before.Select(m => (m.Id, m.Content, m.Status)), store.Messages.Select(m => (m.Id, m.Content, m.Status)));
+        Assert.Equal(failed ? "chat-upstream-failed" : null, store.ErrorLabel);
+        Assert.False(store.IsStreaming);
+        Assert.Empty(store.Versions);
+    }
+
+    /// <summary>The end event of a stopped regenerate never came: the timeout reads the thread instead.</summary>
+    [Fact]
+    public async Task AStoppedRegenerateWhoseEndIsLostStillBringsTheOldReplyBack()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        await store.StopAsync();
+        _ = rig.Daemon.Restore(ack.ThreadId, ack.MessageId, failed: false);
+        rig.Clock.Elapse();
+        await store.WhenIdleAsync();
+        Assert.Equal(first, store.LatestAssistantMessage!.Id);
+        Assert.False(store.IsStreaming);
+    }
+
+    /// <summary>The core went away mid-regenerate: the next one put the reply back, and the open chat shows it.</summary>
+    [Fact]
+    public async Task ANewCoreShowsTheReplyARegenerateWasReplacing()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        store.EventsEnded();
+        _ = rig.Daemon.Restore(ack.ThreadId, ack.MessageId, failed: false);
+        store.Attach();
+        await store.LoadAsync();
+        await store.WhenIdleAsync();
+        Assert.Equal(first, store.LatestAssistantMessage!.Id);
+    }
+
+    [Fact]
+    public async Task ARefusedVersionChangeKeepsWhatIsShown()
+    {
+        (Rig rig, string first) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.RegenerateAsync(first);
+        ChatSendAckIds ack = rig.Ack();
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "New"));
+        await store.WhenIdleAsync();
+        rig.Daemon.Refusals[ChatMethods.SelectVersion] = ("busy", "chat-stream-already-active");
+        await store.SelectVersionAsync(ack.MessageId, 1);
+        Assert.Equal("chat-stream-already-active", store.ErrorLabel);
+        Assert.Equal(ack.MessageId, store.LatestAssistantMessage!.Id);
+        Assert.True(store.CanSelectVersion);
+    }
+
+    [Fact]
+    public async Task ACompletedTurnWithoutDeltasReadsTheReplyBeforeShowingItAsComplete()
+    {
+        (Rig rig, _) = await OpenTee();
+        ChatStore store = rig.Store;
+        await store.SendStarterAsync("Lost events");
+        ChatSendAckIds ack = rig.Ack();
+        rig.Daemon.HoldReads = new TaskCompletionSource();
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "Full answer"));
+        Assert.NotEqual(ChatMessageStatus.Complete, store.LatestAssistantMessage!.Status);
+        rig.Daemon.HoldReads.SetResult();
+        await store.WhenIdleAsync();
+
+        Assert.Equal(ChatMessageStatus.Complete, store.LatestAssistantMessage!.Status);
+        Assert.Equal("Full answer", store.LatestAssistantMessage.Content);
+    }
+
+    [Fact]
+    public async Task ADelayedRereadCannotHideTheNextTurn()
+    {
+        (Rig rig, _) = await OpenTee();
+        ChatStore store = rig.Store;
+        string id = rig.Daemon.StartElsewhere(SampleChat.ThreadTeeId);
+        var delayed = new TaskCompletionSource();
+        rig.Daemon.HoldReads = delayed;
+        await store.HandleEventAsync(rig.Daemon.Finish(SampleChat.ThreadTeeId, id, "Earlier reply"));
+        rig.Daemon.HoldReads = null;
+
+        await store.SendStarterAsync("Next question");
+        ChatSendAckIds ack = rig.Ack();
+        await store.HandleEventAsync(ChatFakeDaemon.Delta(ack, 1, "Next answer"));
+        delayed.SetResult();
+        await store.WhenIdleAsync();
+        Assert.Contains(store.Messages, m => m.Role == "user" && m.Content == "Next question");
+        await store.HandleEventAsync(rig.Daemon.Finish(ack.ThreadId, ack.MessageId, "Next answer"));
+        await store.WhenIdleAsync();
+
+        Assert.Equal(new[] { "Earlier reply", "Next question", "Next answer" }, store.Messages.TakeLast(3).Select(m => m.Content));
+    }
+
+    /// <summary>A window opened while a reply was being written shows its text once it ends, never a blank finished reply.</summary>
+    [Fact]
+    public async Task AReplyThisWindowDidNotFollowIsReadWhenItEnds()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        string id = rig.Daemon.StartElsewhere(SampleChat.ThreadTeeId);
+        await store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        Assert.Equal(ChatMessageStatus.Streaming, store.LatestAssistantMessage!.Status);
+        Assert.False(store.CanSelectVersion);
+
+        rig.Daemon.HoldReads = new TaskCompletionSource();
+        await store.HandleEventAsync(rig.Daemon.Finish(SampleChat.ThreadTeeId, id, "The whole reply"));
+        Assert.Equal(ChatMessageStatus.Streaming, store.LatestAssistantMessage.Status);
+        rig.Daemon.HoldReads.SetResult();
+        await store.WhenIdleAsync();
+        Assert.Equal((ChatMessageStatus.Complete, "The whole reply"), (store.LatestAssistantMessage!.Status, store.LatestAssistantMessage.Content));
+
+        // One begun after the chat was read, so not even listed here.
+        string later = rig.Daemon.StartElsewhere(SampleChat.ThreadTeeId);
+        await store.HandleEventAsync(rig.Daemon.Finish(SampleChat.ThreadTeeId, later, "And another"));
+        await store.WhenIdleAsync();
+        Assert.Equal("And another", store.LatestAssistantMessage!.Content);
+    }
+
+    /// <summary>The reply ended between the read's answer and its arrival, when no chat was open to end it in.</summary>
+    [Fact]
+    public async Task AReplyThatEndsWhileTheChatOpensIsReadAgain()
+    {
+        var rig = new Rig();
+        ChatStore store = rig.Store;
+        string id = rig.Daemon.StartElsewhere(SampleChat.ThreadTeeId);
+        rig.Daemon.HoldReads = new TaskCompletionSource();
+        Task open = store.OpenThreadAsync(SampleChat.ThreadTeeId);
+        await store.HandleEventAsync(rig.Daemon.Finish(SampleChat.ThreadTeeId, id, "Done meanwhile"));
+        rig.Daemon.HoldReads.SetResult();
+        await open;
+        await store.WhenIdleAsync();
+        Assert.Equal((ChatMessageStatus.Complete, "Done meanwhile"), (store.LatestAssistantMessage!.Status, store.LatestAssistantMessage.Content));
+    }
+
+    /// <summary>An older core sends none of the new fields; a wrong type refuses the reply.</summary>
+    [Fact]
+    public void TheNewThreadFieldsAreOptional()
+    {
+        static System.Text.Json.JsonElement Json(string text) => System.Text.Json.JsonDocument.Parse(text).RootElement.Clone();
+        string whole = SampleChat.ThreadDetail(SampleChat.ThreadTeeId, false, DateTimeOffset.UnixEpoch)!;
+        ChatThread old = ChatThread.Decode(Json(whole));
+        Assert.Empty(old.Versions);
+        Assert.Equal(0, old.MessagesOmitted);
+        Assert.Throws<ChatDecodeException>(() => ChatThread.Decode(Json(whole[..^1] + ",\"versions\":[{\"message_id\":\"m\"}]}")));
+        const string error = "{\"stream_id\":\"s\",\"thread_id\":\"t\",\"message_id\":\"m\",\"error_label\":\"e\"";
+        Assert.False(ChatStreamError.Decode(Json(error + "}")).Restored);
+        Assert.True(ChatStreamError.Decode(Json(error + ",\"restored\":true}")).Restored);
+        Assert.Throws<ChatDecodeException>(() => ChatStreamError.Decode(Json(error + ",\"restored\":1}")));
+    }
+
+    /// <summary>The control is under the first reply the regenerated part draws; a tool-only reply draws none.</summary>
+    [Fact]
+    public void VersionControlsAreUnderTheFirstReplyDrawn()
+    {
+        ChatMessage Row(string id, string role, string content, bool calls = false) => new(
+            id, 1, role, content, null, null, ChatMessageStatus.Complete, null, DateTimeOffset.UnixEpoch, Array.Empty<ChatAttachment>(),
+            ToolCalls: calls ? new[] { new ChatToolCallView("c", "read_file", "{}") } : null);
+        ChatMessage[] messages = { Row("u", "user", "q"), Row("a", "assistant", "", calls: true), Row("t", "tool", "x"), Row("b", "assistant", "reply"), Row("u2", "user", "q2"), Row("c", "assistant", "reply 2") };
+        var tools = new ChatMessageVersion("a", 1, 2);
+        var last = new ChatMessageVersion("c", 2, 3);
+        var rows = ChatPresentation.VersionRows(messages, new[] { tools, last, new ChatMessageVersion("gone", 1, 2) });
+        Assert.Equal(new[] { "b", "c" }, rows.Keys.OrderBy(k => k));
+        Assert.Equal(tools, Assert.Single(rows["b"]));
+        Assert.Equal(last, Assert.Single(rows["c"]));
     }
 }

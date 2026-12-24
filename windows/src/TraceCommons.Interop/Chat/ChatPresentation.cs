@@ -90,6 +90,41 @@ public static class ChatPresentation
     public static readonly IReadOnlyList<string> DefaultTierOrder = new[] { "near_ai", "external", "incognito" };
 
     /// <summary>
+    /// A finished reply that only called tools draws no row of its own: its
+    /// tool lines follow it.
+    /// </summary>
+    public static bool DrawsNothing(ChatMessage message) =>
+        message.Role == "assistant"
+        && message.Content.Length == 0
+        && message.ToolCalls is { Count: > 0 }
+        && message.Status == ChatMessageStatus.Complete;
+
+    /// <summary>
+    /// The version controls by the reply each is drawn under: the first
+    /// message of the regenerated part, or, when that draws no reply row,
+    /// the next reply that does.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<ChatMessageVersion>> VersionRows(
+        IReadOnlyList<ChatMessage> messages, IReadOnlyList<ChatMessageVersion> versions)
+    {
+        var rows = new Dictionary<string, List<ChatMessageVersion>>(StringComparer.Ordinal);
+        foreach (ChatMessageVersion version in versions)
+        {
+            if (messages.SkipWhile(m => m.Id != version.MessageId).FirstOrDefault(m => m.Role == "assistant" && !DrawsNothing(m)) is { } row)
+            {
+                if (!rows.TryGetValue(row.Id, out List<ChatMessageVersion>? list))
+                {
+                    rows[row.Id] = list = new List<ChatMessageVersion>();
+                }
+
+                list.Add(version);
+            }
+        }
+
+        return rows.ToDictionary(r => r.Key, r => (IReadOnlyList<ChatMessageVersion>)r.Value, StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// <c>isCoreLoading</c> (ChatWindowView.swift:51-53): the app is starting,
     /// or the store awaits a core.
     /// </summary>

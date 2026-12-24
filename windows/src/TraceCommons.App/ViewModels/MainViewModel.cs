@@ -60,11 +60,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ApprovalHold? _undoHold;
 
     /// <summary>
-    /// Which entries Undo would recall. One id for a row's submit or a
-    /// preview approval; the project's approved ids -- computed by
-    /// <see cref="ApprovalHold.ApprovedEntryIds"/> -- for a project-group
-    /// submit, because <c>cancel</c> only ever takes one <c>entry_id</c> at a
-    /// time and a batch approval has no batch recall.
+    /// Which entries Undo would recall: the ones this approval covered
+    /// (<see cref="ApprovalHold.ApprovedEntryIds"/>), never another approval
+    /// of the same folder.
     /// </summary>
     private IReadOnlyList<string> _undoEntryIds = Array.Empty<string>();
 
@@ -1115,7 +1113,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                                               && hold.IsLive(DateTimeOffset.UtcNow):
                 _undoHold = hold;
                 _undoApprovedAt = DateTimeOffset.UtcNow;
-                _undoEntryIds = new[] { entry.EntryId };
+                _undoEntryIds = hold.ApprovedEntryIds(new[] { entry.EntryId });
                 _undoNoticeLine = hold.Toast.Line;
                 Notice = string.Empty;
                 RaiseUndo();
@@ -1457,47 +1455,44 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// Recalls an approval, backed by the daemon's <c>cancel</c>.
     /// </summary>
     /// <remarks>
-    /// A refusal here is reported rather than swallowed: <c>cancel</c> refuses
-    /// anything an upload pass has already claimed, and someone who pressed
-    /// Undo is owed the truth about whether it worked.
+    /// What had already gone is said in the core's own sentence. When the
+    /// core gives no answer nothing is known: that is said, and the card
+    /// comes back while the hold still runs, so Undo can be pressed again.
     /// </remarks>
     public async Task UndoAsync()
     {
-        if (_undoHold is null || _undoEntryIds.Count == 0)
+        if (_undoHold is not { } hold || _undoEntryIds.Count == 0)
         {
             return;
         }
 
         IReadOnlyList<string> entryIds = _undoEntryIds;
+        DateTimeOffset? approvedAt = _undoApprovedAt;
+        string noticeLine = _undoNoticeLine;
         ClearUndo();
 
-        // cancel takes exactly one entry_id: a project-group submit approved
-        // several entries in one approve call, but there is no batch cancel
-        // to recall them with, so each is recalled in turn.
-        //
-        // The spec's Undo copy is written for exactly one recall and gives
-        // no third sentence for "some of them" -- inventing one here would
-        // be exactly the drift the toast contract exists to prevent, so a
-        // partial recall is reported the same as a total refusal: honest
-        // about what it does NOT promise (a full undo), and silent about a
-        // number the spec never asked this button to say out loud. Only
-        // "every one of them came back" gets the success sentence.
-        bool allCancelled = true;
-        foreach (string entryId in entryIds)
+        UndoApproval.Answer answer = await UndoApproval
+            .RunAsync((method, parameters) => _host.CallAsync(method, parameters),
+                entryIds, hold.ApprovedIds is not null, hold.ApprovedAt)
+            .ConfigureAwait(true);
+
+        Notice = answer.Outcome switch
         {
-            DaemonResponse response = await _host
-                .CallAsync(DaemonProtocol.Methods.Cancel, SubmitParams.ForEntry(entryId))
-                .ConfigureAwait(true);
+            UndoOutcome.Undone => "Undone. It stays on this computer.",
+            UndoOutcome.AlreadySent => answer.Message ?? string.Empty,
+            _ => TraceCommons.Interop.Shell.MonitorWords.UndoUnconfirmed,
+        };
 
-            if (response.IsError)
-            {
-                allCancelled = false;
-            }
+        // A newer approval's card is not this undo's to replace.
+        if (answer.Outcome == UndoOutcome.Unconfirmed && _undoHold is null && hold.IsLive(DateTimeOffset.UtcNow))
+        {
+            _undoHold = hold;
+            _undoApprovedAt = approvedAt;
+            _undoEntryIds = entryIds;
+            _undoNoticeLine = noticeLine;
+            RaiseUndo();
+            if (_clocksRunning) _undoTick.Start();
         }
-
-        Notice = allCancelled
-            ? "Undone. It stays on this computer."
-            : "Too late to undo: it has already gone out.";
 
         await RefreshAsync().ConfigureAwait(true);
     }

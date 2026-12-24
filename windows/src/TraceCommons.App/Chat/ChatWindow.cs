@@ -296,6 +296,8 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Messages):
+            case nameof(ChatStore.Versions):
+            case nameof(ChatStore.CanSelectVersion):
             case nameof(ChatStore.ActiveRunningToolCalls):
             case nameof(ChatStore.ActivePendingApprovals):
             case nameof(ChatStore.ResolvingToolCallIds):
@@ -491,7 +493,8 @@ public sealed class ChatWindow : Window
             _store.IsStreaming,
             _store.ReceiptMessageId,
             _store.ActiveRunningToolCalls,
-            _store.ActivePendingApprovals);
+            _store.ActivePendingApprovals,
+            _store.Versions);
     }
 
     private void RefreshDrawer()

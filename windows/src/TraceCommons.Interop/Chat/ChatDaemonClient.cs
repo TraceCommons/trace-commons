@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -45,7 +47,7 @@ public sealed class ChatCallException : Exception
 }
 
 /// <summary>
-/// The nine Chat calls over one <see cref="DaemonCall"/>, each sending what
+/// The Chat calls over one <see cref="DaemonCall"/>, each sending what
 /// <c>LiveDaemonClient</c> sends and decoding what it decodes, throwing
 /// <see cref="ChatCallException"/> where Swift throws.
 /// </summary>
@@ -73,6 +75,103 @@ public sealed class ChatDaemonClient
 
     public Task<ChatThread> GetThreadAsync(string threadId) =>
         Call(ChatMethods.GetThread, ChatRequests.GetThread(threadId), ChatThread.Decode);
+
+    /// <summary>
+    /// The thread with every message whole. A long one comes over the shared
+    /// connection in parts: older messages left out, and a message cut
+    /// short. Null once <paramref name="stillWanted"/> is false, so a chat
+    /// left meanwhile stops loading. A part that fails, or that brings
+    /// nothing new, fails the read, never a thread with a hole in it.
+    /// </summary>
+    public async Task<ChatThread?> GetWholeThreadAsync(string threadId, Func<bool> stillWanted)
+    {
+        ArgumentNullException.ThrowIfNull(stillWanted);
+        ChatThread thread = await GetThreadAsync(threadId).ConfigureAwait(true);
+        var messages = thread.Messages.ToList();
+        var versions = thread.Versions.ToList();
+        ChatThread part = thread;
+        while (part.MessagesOmitted > 0)
+        {
+            if (!stillWanted())
+            {
+                return null;
+            }
+
+            if (part.Messages.Count == 0)
+            {
+                throw new ChatCallException(ChatFailureKind.Undecodable, ChatMethods.GetThread);
+            }
+
+            long expected = part.MessagesOmitted;
+            long oldest = part.Messages.Min(m => m.Seq);
+            part = await Call(ChatMethods.GetThread, ChatRequests.GetThreadBefore(threadId, oldest), ChatThread.Decode).ConfigureAwait(true);
+            // A changed history can end early with no omission marker.
+            // Account for every message the previous part said was older.
+            if (part.Thread.Id != threadId || part.Messages.Count == 0 || part.MessagesOmitted < 0
+                || part.MessagesOmitted != expected - part.Messages.Count || part.Messages.Any(m => m.Seq >= oldest))
+            {
+                throw new ChatCallException(ChatFailureKind.Undecodable, ChatMethods.GetThread);
+            }
+
+            messages.InsertRange(0, part.Messages);
+            versions.AddRange(part.Versions.Where(v => versions.All(known => known.MessageId != v.MessageId)).ToList());
+        }
+
+        for (int i = 0; i < messages.Count; i++)
+        {
+            if (messages[i].ContentTruncated)
+            {
+                if (await WholeContent(threadId, messages[i], stillWanted).ConfigureAwait(true) is not { } content)
+                {
+                    return null;
+                }
+
+                messages[i] = messages[i] with { Content = content, ContentTruncated = false, ContentTotalBytes = null };
+            }
+        }
+
+        return stillWanted() ? new ChatThread(thread.Thread, messages, versions) : null;
+    }
+
+    private async Task<string?> WholeContent(string threadId, ChatMessage message, Func<bool> stillWanted)
+    {
+        // The prefix and every page refer to the same UTF-8 byte range.
+        long offset = Encoding.UTF8.GetByteCount(message.Content);
+        if (message.ContentTotalBytes is not { } total || total <= offset)
+        {
+            throw new ChatCallException(ChatFailureKind.Undecodable, ChatMethods.GetThread);
+        }
+
+        var content = new StringBuilder(message.Content);
+        while (offset < total)
+        {
+            if (!stillWanted())
+            {
+                return null;
+            }
+
+            ChatMessagePage page = await Call(
+                ChatMethods.GetThread, ChatRequests.GetMessagePage(threadId, message.Id, offset), ChatMessagePage.Decode).ConfigureAwait(true);
+            long end = offset + Encoding.UTF8.GetByteCount(page.Chunk);
+            long? next = end == total ? null : end;
+            if (page.Offset != offset || page.TotalBytes != total || end <= offset || end > total || page.NextOffset != next)
+            {
+                throw new ChatCallException(ChatFailureKind.Undecodable, ChatMethods.GetThread);
+            }
+
+            content.Append(page.Chunk);
+            offset = end;
+        }
+
+        return content.ToString();
+    }
+
+    /// <summary>Shows version <paramref name="index"/> (1-based) of a regenerated part; the thread is then read again.</summary>
+    public Task<bool> SelectVersionAsync(string threadId, string messageId, int index) =>
+        Call(
+            ChatMethods.SelectVersion,
+            ChatRequests.SelectVersion(threadId, messageId, index),
+            e => ChatJson.Checked(e, "select_version", () => ChatJson.Bool(e, "selected", "select_version")));
 
     public Task<ChatThreadSummary> CreateThreadAsync(string? modelId, bool temporary, bool collectTrace, IReadOnlyList<string>? enabledTools = null) =>
         Call(ChatMethods.CreateThread, ChatRequests.CreateThread(modelId, temporary, collectTrace, enabledTools), ChatThread.DecodeEnvelope);

@@ -387,14 +387,18 @@ struct Ceremony {
     new_login: Option<HeldLogin>,
     error: Option<&'static str>,
     leg: Option<tokio::task::AbortHandle>,
-    busy: bool,
+    // A confirm owns both proofs while the network request is in flight.
+    // Remember the claimed step independently of where its proofs live.
+    active_step: Option<Step>,
     done: bool,
-    started: Instant,
+    expires: Instant,
 }
 
 impl Ceremony {
     fn step(&self) -> Step {
-        if self.done {
+        if let Some(step) = self.active_step {
+            step
+        } else if self.done {
             Step::Done
         } else if self.current.is_none() {
             Step::Current
@@ -412,7 +416,7 @@ impl Ceremony {
             "current_kind": self.kind,
             "old_provider": self.old_provider,
             "new_provider": self.new_login.as_ref().and_then(|login| login.provider),
-            "busy": self.busy,
+            "busy": self.active_step.is_some(),
             "error": self.error,
         })
     }
@@ -422,7 +426,7 @@ impl Ceremony {
         if let Some(leg) = self.leg.take() {
             leg.abort();
         }
-        self.busy = false;
+        self.active_step = None;
     }
 }
 
@@ -457,11 +461,11 @@ fn with_slot<T>(dir: &Path, f: impl FnOnce(&mut Slot) -> T) -> T {
     {
         slot.held = None;
     }
-    if slot
-        .ceremony
-        .as_ref()
-        .is_some_and(|ceremony| ceremony.started.elapsed() >= CEREMONY_TTL)
-    {
+    // Once accepted, Confirm may already have moved the account. A
+    // status or handover poll crossing the deadline must let it finish.
+    if slot.ceremony.as_ref().is_some_and(|ceremony| {
+        ceremony.active_step != Some(Step::Confirm) && Instant::now() >= ceremony.expires
+    }) {
         slot.ceremony = None;
     }
     f(slot)
@@ -549,6 +553,11 @@ pub(crate) fn hold_aside(dir: &Path, login: HeldLogin) -> Option<HeldLogin> {
     None
 }
 
+/// Whether a change is part way through, which a stop of this core would lose.
+pub(crate) fn in_progress(dir: &Path) -> bool {
+    with_slot(dir, |slot| slot.ceremony.as_ref().is_some_and(|c| !c.done))
+}
+
 /// Drop whatever this directory holds for a change: the ceremony and the
 /// login held aside, revoking keys minted for them. Sign-out and unenroll
 /// call this too, so a held login never outlives the account.
@@ -587,19 +596,31 @@ pub(super) async fn handle(shared: &DaemonShared, req: &Request) -> Response {
 }
 
 pub(super) fn handle_cancel(shared: &DaemonShared, req: &Request) -> Response {
-    let change_id = req
-        .params
-        .get("change_id")
-        .and_then(serde_json::Value::as_str);
+    let change_id = match req.params.get("change_id") {
+        Some(serde_json::Value::String(id)) => Some(id.as_str()),
+        Some(_) => return Response::err(req.id, ERR_BAD_PARAMS, "change_id"),
+        None => None,
+    };
     let dir = shared.store.dir();
     let cancelled = with_slot(dir, |slot| {
-        let named = slot
+        // A delayed button press belongs only to the ceremony it named.
+        if let Some(id) = change_id
+            && slot.ceremony.as_ref().is_none_or(|c| c.id != id)
+        {
+            return (None, None);
+        }
+        // The commons may have moved the account already. Dropping the
+        // ceremony now would leave this device on the old login with nobody
+        // told, so the switch finishes.
+        if slot
             .ceremony
             .as_ref()
-            .is_some_and(|ceremony| change_id.is_none_or(|id| id == ceremony.id));
+            .is_some_and(|c| c.active_step == Some(Step::Confirm) || c.done)
+        {
+            return (None, None);
+        }
         // The held login goes too: cancelling the change is declining it.
-        let ceremony = if named { slot.ceremony.take() } else { None };
-        (ceremony, slot.held.take())
+        (slot.ceremony.take(), slot.held.take())
     });
     let had = cancelled.0.is_some() || cancelled.1.is_some();
     drop(cancelled);
@@ -673,9 +694,9 @@ async fn start(shared: &DaemonShared, req: &Request) -> Response {
             new_login: slot.held.take().map(|held| held.login),
             error: None,
             leg: None,
-            busy: false,
+            active_step: None,
             done: false,
-            started: Instant::now(),
+            expires: Instant::now() + CEREMONY_TTL,
         };
         let view = ceremony.view();
         slot.ceremony = Some(ceremony);
@@ -738,10 +759,10 @@ fn claim(
             .as_mut()
             .filter(|ceremony| change_id.is_none_or(|id| id == ceremony.id))
             .ok_or(ERR_NO_CEREMONY)?;
-        if ceremony.busy || ceremony.step() != expected {
+        if ceremony.active_step.is_some() || ceremony.step() != expected {
             return Err(ERR_OUT_OF_ORDER);
         }
-        ceremony.busy = true;
+        ceremony.active_step = Some(expected);
         ceremony.error = None;
         Ok((ceremony.id.clone(), ceremony.kind, ceremony.old_provider))
     })
@@ -752,8 +773,12 @@ fn claim(
 /// late browser callback after a cancel and a new start) lands nowhere.
 fn settle(dir: &Path, id: &str, f: impl FnOnce(&mut Ceremony)) {
     with_slot(dir, |slot| {
-        if let Some(ceremony) = slot.ceremony.as_mut().filter(|c| c.id == id && c.busy) {
-            ceremony.busy = false;
+        if let Some(ceremony) = slot
+            .ceremony
+            .as_mut()
+            .filter(|c| c.id == id && c.active_step.is_some())
+        {
+            ceremony.active_step = None;
             ceremony.leg = None;
             f(ceremony);
         }
@@ -763,7 +788,7 @@ fn settle(dir: &Path, id: &str, f: impl FnOnce(&mut Ceremony)) {
 fn set_leg(dir: &Path, id: &str, leg: tokio::task::AbortHandle) {
     with_slot(dir, |slot| {
         match slot.ceremony.as_mut().filter(|c| c.id == id) {
-            Some(ceremony) if ceremony.busy => ceremony.leg = Some(leg),
+            Some(ceremony) if ceremony.active_step.is_some() => ceremony.leg = Some(leg),
             // The leg already settled (or the ceremony is gone): nothing to keep.
             _ => {}
         }
@@ -1432,6 +1457,9 @@ pub(super) async fn confirm(
             settle(&dir, &id, |ceremony| {
                 ceremony.done = true;
                 ceremony.error = None;
+                // Even when the old deadline passed during the call, the
+                // completed, proof-free result must be readable by the app.
+                ceremony.expires = Instant::now() + CEREMONY_TTL;
             });
             Response::ok(req.id, view_of(&dir, &id))
         }
@@ -1651,6 +1679,8 @@ async fn rebind(
     // The running daemon takes the new key now, before the old one is
     // revoked under its proxy.
     shared.absorb_near_ai_credential_change().await;
+    // The sign-in refused as another account is this account's login now.
+    super::nearai_credential::ceremony::forget_login_mismatch(shared.store.dir());
     if let Some(revocation) = revocation {
         let api = api.clone();
         let revoke = async move {

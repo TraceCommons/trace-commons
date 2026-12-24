@@ -1259,6 +1259,40 @@ extension DaemonData {
     /// `cancel` with `project_id`.
     struct CancelFolderResult: Decodable {
         let canceled: Int
+        /// As `CancelResult`'s; nil from an older core.
+        let sent: Int?
+        let message: String?
+    }
+
+    /// `cancel` with `entry_ids`: what an Undo of one approval brought back.
+    public struct CancelResult: Codable, Equatable, Sendable {
+        /// Asked entries that are waiting again.
+        public let canceled: Int
+        /// Entries whose delivery the service confirmed.
+        public let sent: Int
+        /// In flight or unknown. Older cores may omit this count.
+        public let unconfirmed: Int?
+        public let message: String?
+
+        public init(canceled: Int, sent: Int, unconfirmed: Int? = nil, message: String?) {
+            self.canceled = canceled
+            self.sent = sent
+            self.unconfirmed = unconfirmed
+            self.message = message
+        }
+
+        public func validated(for count: Int) throws -> Self {
+            // Refused or already recalled entries may be in none of the counts.
+            // Check each against the remaining batch size without adding untrusted integers.
+            let unknown = self.unconfirmed ?? 0
+            guard count >= 0, (0...count).contains(self.canceled),
+                  (0...(count - self.canceled)).contains(self.sent),
+                  (0...(count - self.canceled - self.sent)).contains(unknown),
+                  self.sent == 0 || unknown > 0
+                    || self.message?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            else { throw DaemonDataError.undecodable(method: "cancel") }
+            return self
+        }
     }
 
     /// `keep` (`kept: true`) and `undo_keep` (`kept: false`).

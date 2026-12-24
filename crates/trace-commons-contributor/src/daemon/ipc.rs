@@ -366,6 +366,7 @@ pub const METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_select_version",
     "chat_list_tools",
     "chat_set_tool_enabled",
     "chat_resolve_tool_call",
@@ -607,6 +608,7 @@ pub const DEV_DRY_RUN_LOCAL_METHODS: &[&str] = &[
     "chat_cancel_stream",
     "chat_delete_thread",
     "chat_get_receipt",
+    "chat_select_version",
     "chat_list_tools",
     "chat_set_tool_enabled",
     "chat_resolve_tool_call",
@@ -1111,6 +1113,7 @@ pub struct DaemonShared {
     /// Daemon-owned Gateway Chat coordinator (`chat.sqlite`, RAM-only
     /// `EphemeralStore`, lazy embedded IronWire `ChatRoute`, and `ChatLedger`).
     pub chat: Arc<super::chat::ChatService>,
+    pub(crate) handover: super::handover::Admission,
     /// Live socket subscribers per opt-in event they declared in
     /// `subscribe`'s `accepts`; see [`Self::has_renderer`]. In-process
     /// subscribers (the FFI's `tc_subscribe` without a socket) never count
@@ -1781,6 +1784,7 @@ impl DaemonShared {
             events,
             chat_events,
             chat,
+            handover: super::handover::Admission::default(),
             renderers,
             time_driven_status: Mutex::new(None),
             estimate_in_force: Mutex::new(EstimateInForce::of(EstimateTableSlot::built_in())),
@@ -4116,6 +4120,7 @@ const ASYNC_ONLY_METHODS: &[(&str, &str)] = &[
     ("chat_cancel_stream", "chat-requires-async"),
     ("chat_delete_thread", "chat-requires-async"),
     ("chat_get_receipt", "chat-requires-async"),
+    ("chat_select_version", "chat-requires-async"),
     ("chat_list_tools", "chat-requires-async"),
     ("chat_set_tool_enabled", "chat-requires-async"),
     ("chat_resolve_tool_call", "chat-requires-async"),
@@ -6880,6 +6885,12 @@ fn handle_pause(shared: &DaemonShared, req: &Request) -> Response {
 }
 
 fn handle_cancel(shared: &DaemonShared, req: &Request) -> Response {
+    if let Some(ids) = req.params.get("entry_ids") {
+        if req.params.get("entry_id").is_some() || req.params.get("project_id").is_some() {
+            return Response::err(req.id, ERR_BAD_PARAMS, "entry_ids");
+        }
+        return handle_cancel_entries(shared, req, ids);
+    }
     // `project_id` is the batch form of `cancel`, mirroring
     // `approve`'s selector shape so an Undo of a project-wide
     // approval is one call with the same argument -- the daemon
@@ -6969,6 +6980,96 @@ fn handle_cancel(shared: &DaemonShared, req: &Request) -> Response {
     drop(queue);
     shared.publish(EVENT_QUEUE_CHANGED, serde_json::json!({}));
     Response::ok(req.id, serde_json::json!({ "ok": true }))
+}
+
+/// Undo the entries named by one approval. A claim for upload is not a
+/// receipt: the uploader may yet release it back to Approved without sending.
+fn handle_cancel_entries(
+    shared: &DaemonShared,
+    req: &Request,
+    ids: &serde_json::Value,
+) -> Response {
+    let Ok(ids) = serde_json::from_value::<Vec<Uuid>>(ids.clone()) else {
+        return Response::err(req.id, ERR_BAD_PARAMS, "entry_ids");
+    };
+    let mut requested: std::collections::HashSet<_> = ids.iter().copied().collect();
+    if ids.is_empty() || requested.len() != ids.len() {
+        return Response::err(req.id, ERR_BAD_PARAMS, "entry_ids");
+    }
+    let Ok(approved_at) = req
+        .params
+        .get("approved_at")
+        .cloned()
+        .map(serde_json::from_value::<chrono::DateTime<Utc>>)
+        .transpose()
+    else {
+        return Response::err(req.id, ERR_BAD_PARAMS, "approved_at");
+    };
+    let mut queue = shared.queue.lock().expect("queue lock");
+    let mut approved = Vec::new();
+    let (mut sent, mut already_back, mut unconfirmed) = (0usize, 0usize, 0usize);
+    for entry in queue.all() {
+        if !requested.remove(&entry.entry_id) {
+            continue;
+        }
+        match entry.state {
+            // A lost reply can be retried after the same entry was approved
+            // again. Never withdraw or report delivery of the newer decision.
+            QueueState::Approved | QueueState::Uploaded
+                if approved_at.is_some() && entry.approved_at != approved_at =>
+            {
+                unconfirmed += 1;
+            }
+            QueueState::Approved => approved.push(entry.entry_id),
+            QueueState::Uploaded => sent += 1,
+            // A retry after a lost reply can find an entry already recalled.
+            QueueState::Pending => already_back += 1,
+            // A refused or expired entry wasn't sent or recalled.
+            QueueState::Refused | QueueState::Expired => {}
+            QueueState::Uploading | QueueState::Failed | QueueState::Superseded => unconfirmed += 1,
+        }
+    }
+    // Missing entries have no outcome this queue can vouch for.
+    unconfirmed += requested.len();
+    // As the folder form: a bulk undo is on the record before it happens.
+    if ids.len() > 1 && !approved.is_empty() {
+        let entry = AuditEntry {
+            at: Utc::now(),
+            action: "bulk-canceled".to_string(),
+            project_label: None,
+            detail: Some(approved.len().to_string()),
+        };
+        if audit::append(&shared.store, &entry).is_err() {
+            return Response::err(req.id, ERR_UNAVAILABLE, "audit-write-failed");
+        }
+    }
+    let mut canceled = 0;
+    for id in approved {
+        if queue.cancel(id).is_ok() {
+            canceled += 1;
+        } else {
+            unconfirmed += 1;
+        }
+    }
+    // Persist even on a retry: the previous write may have failed after
+    // withdrawing the approval in memory. Never restore consent on an error.
+    let saved = queue.save(&shared.store);
+    drop(queue);
+    if canceled != 0 {
+        shared.publish(EVENT_QUEUE_CHANGED, serde_json::json!({}));
+    }
+    if saved.is_err() {
+        return Response::err(req.id, ERR_UNAVAILABLE, "queue-write-failed");
+    }
+    Response::ok(
+        req.id,
+        serde_json::json!({
+            "canceled": canceled,
+            "sent": sent,
+            "unconfirmed": unconfirmed,
+            "message": crate::preview_copy::undo_outcome_line(canceled + already_back, sent, unconfirmed),
+        }),
+    )
 }
 
 fn handle_list_audit(shared: &DaemonShared, req: &Request) -> Response {
@@ -7630,6 +7731,12 @@ pub async fn handle_request_async(shared: &DaemonShared, req: &Request) -> Respo
     if let Some(refused) = dev_dry_run_refusal(shared, req) {
         return refused;
     }
+    // Cover the first await (model, balance or browser setup) through
+    // registration. Dropping a request must also release its hold.
+    let _starting = match shared.handover.begin(req) {
+        Ok(guard) => guard,
+        Err(()) => return Response::err(req.id, ERR_BUSY, "core-stopping"),
+    };
     // Managed methods answer as on the synchronous path, except that
     // redeeming a session on the NEAR AI sign-in starts its proxy and an
     // ended session's proxy is shut down.
@@ -7652,6 +7759,7 @@ pub async fn handle_request_async(shared: &DaemonShared, req: &Request) -> Respo
         "chat_cancel_stream" => handle_chat_async(shared, req).await,
         "chat_delete_thread" => handle_chat_async(shared, req).await,
         "chat_get_receipt" => handle_chat_async(shared, req).await,
+        "chat_select_version" => handle_chat_async(shared, req).await,
         "chat_list_tools" => handle_chat_async(shared, req).await,
         "chat_set_tool_enabled" => handle_chat_async(shared, req).await,
         "chat_resolve_tool_call" => handle_chat_async(shared, req).await,
@@ -8207,6 +8315,7 @@ async fn handle_approve(shared: &DaemonShared, req: &Request) -> Response {
     };
     let ApprovedBatch {
         approved_ids,
+        approved_at,
         skipped,
         redactions,
         flagged,
@@ -8222,6 +8331,9 @@ async fn handle_approve(shared: &DaemonShared, req: &Request) -> Response {
     // skip reason is a fixed label, never a path or trace content.
     let mut result = serde_json::json!({
             "approved": approved,
+            // What an Undo of this approval names back (`cancel`).
+            "approved_ids": approved_ids,
+            "approved_at": approved_at,
             "hold_secs": approval_hold_secs,
             "hold_until": hold_until,
             "flagged": flagged,
@@ -8294,6 +8406,8 @@ pub(super) struct ApprovalTerms<'a> {
 /// asked to act on is in exactly one of `approved_ids` and `skipped`.
 pub(super) struct ApprovedBatch {
     pub approved_ids: Vec<Uuid>,
+    /// Exact instant shared by the approved entries, independent of the hold setting.
+    pub approved_at: Option<chrono::DateTime<Utc>>,
     /// Fixed labels only.
     pub skipped: Vec<(Uuid, &'static str)>,
     pub redactions: std::collections::BTreeMap<String, u32>,
@@ -8640,6 +8754,7 @@ pub(super) async fn approve_as_a_person(
         shared.request_upload_at(hold_until.unwrap_or_else(Utc::now));
     }
     Ok(ApprovedBatch {
+        approved_at: (!approved_ids.is_empty()).then_some(approved_at),
         approved_ids,
         skipped,
         redactions,
@@ -10568,6 +10683,11 @@ pub fn handle_local(shared: &DaemonShared, method: &str, params: serde_json::Val
         method: method.to_string(),
         params,
     };
+    // Only an embedded host may reserve a stop. Socket callers, including
+    // attached apps, always get the read-only readiness answer.
+    if method == super::handover::METHOD {
+        return super::handover::host_request(shared, &req);
+    }
     let mut resp = block_on_ipc(shared, &req);
     if req.method == "subscribe" {
         if let Some(accepts) = resp.result.as_mut().and_then(|r| r.get_mut("accepts")) {
@@ -14252,6 +14372,9 @@ mod tests {
         .await;
         let result = r.result.expect("approve answers");
         assert_eq!(result["approved"], 3, "{result}");
+        let approved: std::collections::HashSet<Uuid> =
+            serde_json::from_value(result["approved_ids"].clone()).unwrap();
+        assert_eq!(approved, ids.into_iter().collect());
 
         // Parsed rather than string-compared: the reply and the entry
         // serialise the same instant at different precisions, and what is
@@ -14264,11 +14387,12 @@ mod tests {
         let queue = s.queue.lock().unwrap();
         let hold_secs = s.settings.lock().unwrap().approval_hold_secs;
         for id in ids {
-            let entry_hold = queue
-                .get(id)
-                .expect("the entry")
-                .hold_until(hold_secs)
-                .expect("a hold");
+            let entry = queue.get(id).expect("the entry");
+            assert_eq!(
+                result["approved_at"],
+                serde_json::json!(entry.approved_at.expect("approval instant"))
+            );
+            let entry_hold = entry.hold_until(hold_secs).expect("a hold");
             assert!(
                 entry_hold <= reported,
                 "the reported deadline must outlast every entry it covers: \
@@ -20307,6 +20431,150 @@ mod tests {
     }
 
     #[test]
+    fn undo_by_entry_says_what_came_back_and_what_had_gone() {
+        let s = shared();
+        let back = seed_approved_entry(&s);
+        let other = seed_approved_entry(&s);
+        let gone = seed_entry_in_state(&s, QueueState::Uploaded);
+        let refused = seed_entry_in_state(&s, QueueState::Refused);
+        let undo = |ids: &[Uuid]| {
+            handle_request(&s, &req("cancel", serde_json::json!({"entry_ids": ids})))
+                .result
+                .unwrap()
+        };
+        let ids = [back, gone, refused];
+        assert_eq!(
+            undo(&ids),
+            serde_json::json!({
+                "canceled": 1, "sent": 1, "unconfirmed": 0, "message": "1 of 2 undone. 1 already sent.",
+            })
+        );
+        let state = |id| s.queue.lock().unwrap().get(id).unwrap().state;
+        assert_eq!(state(back), QueueState::Pending);
+        assert_eq!(
+            state(other),
+            QueueState::Approved,
+            "another approval stands"
+        );
+        let retry = undo(&ids);
+        assert_eq!(retry["canceled"], 0);
+        assert_eq!(retry["message"], "1 of 2 undone. 1 already sent.");
+        assert_eq!(undo(&[gone])["message"], "Too late to undo. Already sent.");
+        let all = undo(&[other]);
+        assert_eq!(all["canceled"], 1);
+        assert!(all["message"].is_null(), "all of it came back");
+    }
+
+    #[test]
+    fn undo_recalls_what_it_can_without_inventing_a_delivery() {
+        let s = shared();
+        let back = seed_approved_entry(&s);
+        let going = seed_entry_in_state(&s, QueueState::Uploading);
+        let gone = seed_entry_in_state(&s, QueueState::Uploaded);
+        let failed = seed_entry_in_state(&s, QueueState::Failed);
+        let replaced = seed_entry_in_state(&s, QueueState::Superseded);
+        let missing = Uuid::new_v4();
+        let ids = [back, going, gone, failed, replaced, missing];
+        let answer = handle_request(&s, &req("cancel", serde_json::json!({"entry_ids": ids})))
+            .result
+            .unwrap();
+        assert_eq!(
+            answer,
+            serde_json::json!({
+                "canceled": 1, "sent": 1, "unconfirmed": 4, "message": "Undo could not be checked.",
+            })
+        );
+        let mut queue = s.queue.lock().unwrap();
+        assert_eq!(queue.get(back).unwrap().state, QueueState::Pending);
+        assert!(queue.release_in_flight());
+        assert_eq!(queue.get(going).unwrap().state, QueueState::Approved);
+        drop(queue);
+        let retry = handle_request(
+            &s,
+            &req("cancel", serde_json::json!({"entry_ids": [going]})),
+        )
+        .result
+        .unwrap();
+        assert_eq!(retry["canceled"], 1);
+        assert!(retry["message"].is_null());
+    }
+
+    #[test]
+    fn a_stale_undo_cannot_revoke_or_count_a_newer_approval_as_sent() {
+        let s = shared();
+        let unchanged = seed_entry_in_state(&s, QueueState::Pending);
+        let changed = seed_entry_in_state(&s, QueueState::Pending);
+        let sent = seed_entry_in_state(&s, QueueState::Pending);
+        let ids = [unchanged, changed, sent];
+        let original = "2026-12-24T00:00:00.123456781Z"
+            .parse::<chrono::DateTime<Utc>>()
+            .unwrap();
+        let newer = original + chrono::Duration::nanoseconds(1);
+        {
+            let mut queue = s.queue.lock().unwrap();
+            for id in ids {
+                assert!(queue.approve(id, &[], None, None, None, Some(original)));
+            }
+            for id in [changed, sent] {
+                queue.cancel(id).unwrap();
+                assert!(queue.approve(id, &[], None, None, None, Some(newer)));
+            }
+            queue.set_state(sent, QueueState::Uploaded, None);
+        }
+        let undo = |entry_ids: &[Uuid], approved_at: chrono::DateTime<Utc>| {
+            handle_request(
+                &s,
+                &req(
+                    "cancel",
+                    serde_json::json!({"entry_ids": entry_ids, "approved_at": approved_at}),
+                ),
+            )
+            .result
+            .unwrap()
+        };
+        let stale = undo(&ids, original);
+        assert_eq!(stale["canceled"], 1);
+        assert_eq!(stale["sent"], 0);
+        assert_eq!(stale["unconfirmed"], 2);
+        assert_eq!(stale["message"], "Undo could not be checked.");
+        assert_eq!(
+            s.queue.lock().unwrap().get(changed).unwrap().state,
+            QueueState::Approved
+        );
+        let current = undo(&[changed, sent], newer);
+        assert_eq!(current["canceled"], 1);
+        assert_eq!(current["sent"], 1);
+        assert_eq!(current["unconfirmed"], 0);
+    }
+
+    #[test]
+    fn invalid_undo_selectors_never_cancel_anything() {
+        let s = shared();
+        let id = seed_approved_entry(&s);
+        for params in [
+            serde_json::json!({"entry_ids": "x"}),
+            serde_json::json!({"entry_ids": []}),
+            serde_json::json!({"entry_ids": [id, id]}),
+            serde_json::json!({"entry_ids": [id], "entry_id": id}),
+            serde_json::json!({"entry_ids": [id], "project_id": "another"}),
+        ] {
+            let error = handle_request(&s, &req("cancel", params)).error.unwrap();
+            assert_eq!(error.code, ERR_BAD_PARAMS);
+            assert_eq!(error.message, "entry_ids");
+        }
+        for stamp in [serde_json::json!(null), serde_json::json!("bad-time")] {
+            let params = serde_json::json!({"entry_ids": [id], "approved_at": stamp});
+            let error = handle_request(&s, &req("cancel", params)).error.unwrap();
+            assert_eq!(error.code, ERR_BAD_PARAMS);
+            assert_eq!(error.message, "approved_at");
+        }
+        assert_eq!(
+            s.queue.lock().unwrap().get(id).unwrap().state,
+            QueueState::Approved
+        );
+    }
+
+    #[test]
     fn cancel_of_an_unknown_entry_is_a_param_error() {
         let s = shared();
         let r = handle_request(
@@ -20782,7 +21050,7 @@ mod tests {
     #[test]
     fn every_async_only_method_is_advertised_and_refused_synchronously() {
         let s = shared();
-        assert_eq!(ASYNC_ONLY_METHODS.len(), 96);
+        assert_eq!(ASYNC_ONLY_METHODS.len(), 97);
         let mut seen = std::collections::BTreeSet::new();
         for &(method, label) in ASYNC_ONLY_METHODS {
             assert!(
@@ -21266,7 +21534,7 @@ mod tests {
             "pub async fn handle_request_async(shared",
         ));
         assert_eq!(sync.len(), 119, "synchronous dispatcher arms: {sync:?}");
-        assert_eq!(asy.len(), 103, "asynchronous dispatcher arms: {asy:?}");
+        assert_eq!(asy.len(), 104, "asynchronous dispatcher arms: {asy:?}");
 
         let dispatched: std::collections::BTreeSet<String> = sync.union(&asy).cloned().collect();
         let advertised: std::collections::BTreeSet<String> =

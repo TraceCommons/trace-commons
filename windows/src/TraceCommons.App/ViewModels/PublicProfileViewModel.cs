@@ -32,9 +32,10 @@ namespace TraceCommons.App.ViewModels;
 /// line. Neither does a daemon error: it arrives as a fixed label and leaves
 /// as a sentence.</para>
 /// </remarks>
-public sealed class PublicProfileViewModel : INotifyPropertyChanged
+public sealed class PublicProfileViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly DaemonHost _host;
+    private readonly Func<string, string, Task<DaemonResponse>> _call;
+    private readonly AccountGeneration _account;
     private PublicProfileResult _profile = new();
     private string _handle = string.Empty;
     private string _bio = string.Empty;
@@ -43,12 +44,38 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
     private bool _profileReadAnswered;
     private bool _profileReadFailed;
 
-    public PublicProfileViewModel(DaemonHost host)
+    public PublicProfileViewModel(Func<string, string, Task<DaemonResponse>> call, AccountGeneration account)
     {
-        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _call = call ?? throw new ArgumentNullException(nameof(call));
+        _account = account ?? throw new ArgumentNullException(nameof(account));
+        _account.Changed += OnAccountChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    /// <summary>
+    /// The account changed and this panel was emptied, so a claim still
+    /// being typed belongs to the account that has gone.
+    /// </summary>
+    public event Action? Dropped;
+
+    public void Dispose() => _account.Changed -= OnAccountChanged;
+
+    /// <summary>
+    /// Another account, or none: the last one's handle, bio and anything
+    /// typed over them go at once, and the profile is read again.
+    /// </summary>
+    private async void OnAccountChanged()
+    {
+        _profileReadAnswered = false;
+        _profileReadFailed = false;
+        Notice = string.Empty;
+        Adopt(null);
+        Raise(nameof(ReadFailed));
+        Raise(nameof(ShowsReadNotice));
+        Dropped?.Invoke();
+        await LoadAsync().ConfigureAwait(true);
+    }
 
     // The section's fixed labels, surfaced rather than typed into the markup.
     //
@@ -169,9 +196,14 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
     /// </remarks>
     public async Task LoadAsync()
     {
-        DaemonResponse response = await _host
-            .CallAsync(DaemonProtocol.Methods.GetPublicProfile)
+        long readUnder = _account.Current;
+        DaemonResponse response = await _call(DaemonProtocol.Methods.GetPublicProfile, "{}")
             .ConfigureAwait(true);
+        if (!_account.IsCurrent(readUnder))
+        {
+            // The account changed meanwhile; that change reads its own.
+            return;
+        }
 
         if (response.IsError || PublicProfileResult.Parse(response.Result) is not { } result)
         {
@@ -215,12 +247,12 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
     /// </remarks>
     public async Task<string?> ClaimAsync(string? handle, string? bio)
     {
+        long pressedUnder = _account.Current;
         try
         {
             IsBusy = true;
 
-            DaemonResponse response = await _host
-                .CallAsync(
+            DaemonResponse response = await _call(
                     DaemonProtocol.Methods.SetPublicProfile,
                     PublicProfileRequest.Serialize(handle, bio))
                 .ConfigureAwait(true);
@@ -230,6 +262,12 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
                 // The label, not the message-as-prose: the caller decides
                 // where a refusal belongs on screen.
                 return response.Error!.Message;
+            }
+
+            // Published, but by the account that has gone: not this panel's.
+            if (!_account.IsCurrent(pressedUnder))
+            {
+                return null;
             }
 
             PublicProfileResult? result = PublicProfileResult.Parse(response.Result);
@@ -255,8 +293,9 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
     /// </summary>
     public async Task SaveAsync()
     {
+        long pressedUnder = _account.Current;
         string? refusal = await ClaimAsync(_handle, _bio).ConfigureAwait(true);
-        if (refusal is not null)
+        if (refusal is not null && _account.IsCurrent(pressedUnder))
         {
             Notice = PublicProfileCopy.FailureSentence(refusal);
         }
@@ -272,13 +311,17 @@ public sealed class PublicProfileViewModel : INotifyPropertyChanged
     /// </remarks>
     public async Task LeaveRosterAsync()
     {
+        long pressedUnder = _account.Current;
         try
         {
             IsBusy = true;
 
-            DaemonResponse response = await _host
-                .CallAsync(DaemonProtocol.Methods.ClearPublicProfile)
+            DaemonResponse response = await _call(DaemonProtocol.Methods.ClearPublicProfile, "{}")
                 .ConfigureAwait(true);
+            if (!_account.IsCurrent(pressedUnder))
+            {
+                return;
+            }
 
             if (response.IsError)
             {

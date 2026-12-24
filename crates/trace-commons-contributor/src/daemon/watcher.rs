@@ -2852,6 +2852,32 @@ mod tests {
             self.write_session_started(project, name, extra_events, "2026-08-08T10:00:00Z")
         }
 
+        /// A session whose file and first event both postdate the arming.
+        /// Linux may use the last coarse clock tick for a file's birth time.
+        /// Probe the fixture's filesystem instead of racing that tick or
+        /// relaxing the production check for sessions already on disk.
+        async fn write_fresh_session(&self, project: &str, name: &str) -> PathBuf {
+            use std::time::{Duration, Instant, SystemTime};
+            let after = SystemTime::now();
+            let deadline = Instant::now() + Duration::from_secs(3);
+            loop {
+                let probe = tempfile::tempfile_in(&self.claude_root).unwrap();
+                let Ok(born) = probe.metadata().unwrap().created() else {
+                    // The watcher uses the event alone on these filesystems.
+                    break;
+                };
+                if born >= after {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "filesystem birth time never advanced"
+                );
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            self.write_session_started(project, name, 0, &Utc::now().to_rfc3339())
+        }
+
         /// `write_session`, with its events stamped `timestamp`: a session
         /// that began after an arming from now has to say so, or the
         /// first-event check holds it as older content.
@@ -4754,12 +4780,8 @@ mod tests {
         // A pass records what is on disk at the override (nothing), so a
         // session that appears after it goes unattended.
         f.settle(at("2030-01-01T00:00:00Z")).await;
-        f.write_session_started(
-            "proj",
-            "11111111-1111-1111-1111-111111111111",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        f.write_fresh_session("proj", "11111111-1111-1111-1111-111111111111")
+            .await;
         let first = f.settle(at("2030-01-02T00:00:00Z")).await;
         assert!(
             f.shared
@@ -4776,12 +4798,8 @@ mod tests {
             .save_config(&grant_test_cfg(&["debugging_evaluation", "model_training"]))
             .unwrap();
         let mut rx = f.shared.events.subscribe();
-        f.write_session_started(
-            "proj",
-            "22222222-2222-2222-2222-222222222222",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        f.write_fresh_session("proj", "22222222-2222-2222-2222-222222222222")
+            .await;
         let second = f.settle(at("2030-01-03T00:00:00Z")).await;
 
         assert_eq!(second.auto_ready, 0, "{second:?}");
@@ -7034,12 +7052,9 @@ mod tests {
         assert_eq!(state_at(&f, &queued), (QueueState::Pending, false));
         assert_eq!(state_at(&f, &unseen), (QueueState::Pending, false));
 
-        let fresh = f.write_session_started(
-            "proj",
-            "33333333-3333-3333-3333-333333333333",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        let fresh = f
+            .write_fresh_session("proj", "33333333-3333-3333-3333-333333333333")
+            .await;
         let after = f.settle(at("2030-01-04T00:00:00Z")).await;
         assert_eq!(after.auto_ready, 1, "{after:?}");
         assert_eq!(state_at(&f, &fresh), (QueueState::Approved, true));
@@ -7079,12 +7094,9 @@ mod tests {
         // A pass records what was on disk at the arming (K5).
         f.settle(at("2030-01-02T00:00:00Z")).await;
         set_chosen(&f, Some(false));
-        let fresh = f.write_session_started(
-            "proj",
-            "33333333-3333-3333-3333-333333333333",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        let fresh = f
+            .write_fresh_session("proj", "33333333-3333-3333-3333-333333333333")
+            .await;
         let first = f.settle(at("2030-01-04T00:00:00Z")).await;
         let later = f.settle(at("2030-01-05T00:00:00Z")).await;
         assert_eq!((first.auto_ready, later.auto_ready), (0, 0), "{later:?}");
@@ -7107,12 +7119,9 @@ mod tests {
         // A pass records what was on disk at the arming (K5).
         f.settle(at("2030-01-02T00:00:00Z")).await;
         set_chosen(&f, None);
-        let fresh = f.write_session_started(
-            "proj",
-            "33333333-3333-3333-3333-333333333333",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        let fresh = f
+            .write_fresh_session("proj", "33333333-3333-3333-3333-333333333333")
+            .await;
         let pass = f.settle(at("2030-01-04T00:00:00Z")).await;
         assert_eq!(pass.auto_ready, 1, "{pass:?}");
         assert_eq!(state_at(&f, &fresh), (QueueState::Approved, true));
@@ -7252,12 +7261,9 @@ mod tests {
         f.settle(at("2030-01-01T00:00:00Z")).await;
         arm_via_ipc(&f, "proj", Some(false));
         f.settle(at("2030-01-02T00:00:00Z")).await;
-        let between = f.write_session_started(
-            "proj",
-            "22222222-2222-2222-2222-222222222222",
-            0,
-            &Utc::now().to_rfc3339(),
-        );
+        let between = f
+            .write_fresh_session("proj", "22222222-2222-2222-2222-222222222222")
+            .await;
         f.settle(at("2030-01-03T00:00:00Z")).await;
         assert_eq!(state_at(&f, &between), (QueueState::Approved, true));
         let key = project_key_for(Some(&abs("Users/testuser/code/proj")));

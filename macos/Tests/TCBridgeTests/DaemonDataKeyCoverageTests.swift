@@ -608,6 +608,12 @@ final class DaemonDataKeyCoverageTests: XCTestCase {
         assertDeclared(
             DaemonData.CancelFolderResult.self, try result(daemon, "cancel", ["project_id": projectId]),
             method: "cancel")
+        // By entry, as Undo asks: nothing came back and nothing was sent.
+        let undone = try await client.cancel(entryIds: [entryId])
+        XCTAssertEqual(undone, DaemonData.CancelResult(canceled: 0, sent: 0, unconfirmed: 0, message: nil))
+        assertDeclared(
+            DaemonData.CancelResult.self, try result(daemon, "cancel", ["entry_ids": [entryId]]),
+            method: "cancel")
     }
 }
 

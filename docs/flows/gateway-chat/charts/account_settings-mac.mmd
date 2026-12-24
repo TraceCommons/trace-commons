@@ -1,0 +1,332 @@
+---
+title: "Settings and History across an account change"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks OldProfileIsNeverPublished or SettingsShowsThisAccount
+    lg1: Path to the OldProfileIsNeverPublished or SettingsShowsThisAccount bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Old account#59; training granted
+  s1: Old account#59; Settings shows Old, training box on#59; training granted
+  s2: Old account#59; History shows Old#59; training granted
+  s3: Setting up again#59; Settings shows Old, training box on
+  s4: Old account#59; Settings shows Old, training box on#59; History shows Old#59; training granted
+  s5: Old account#59; Settings shows Old, training box on#59; unsaved profile edit from the Old account#59; training granted
+  s6: New account#59; Settings shows New, training box off
+  s7: New account#59; Settings shows New, training box on#59; training granted
+  s8: Setting up again#59; Settings shows Old, training box on#59; History shows Old
+  s9: Setting up again#59; Settings shows Old, training box on#59; unsaved profile edit from the Old account
+  s10: Setting up again
+  s11: Old account#59; Settings shows Old, training box on#59; unsaved profile edit from the Old account#59; History shows Old#59; training granted
+  s12: Old account#59; unsaved profile edit from the Old account#59; training granted
+  s13: New account#59; Settings shows New, training box off#59; New profile published
+  s14: New account#59; Settings shows New, training box off#59; History shows New
+  s15: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account
+  s16: New account#59; Settings shows New, training box off#59; unsaved profile edit from the Old account
+  s17: New account#59; Settings shows New, training box on#59; training granted#59; New profile published
+  s18: New account#59; Settings shows New, training box on#59; History shows New#59; training granted
+  s19: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; training granted
+  s20: New account#59; Settings shows New, training box on#59; unsaved profile edit from the Old account#59; training granted
+  s21: New account
+  s22: New account#59; training granted
+  s23: Setting up again#59; Settings shows Old, training box on#59; unsaved profile edit from the Old account#59; History shows Old
+  s24: Setting up again#59; History shows Old
+  s25: Setting up again#59; unsaved profile edit from the Old account
+  s26: Old account#59; unsaved profile edit from the Old account#59; History shows Old#59; training granted
+  s27: New account#59; Settings shows New, training box off#59; History shows New#59; New profile published
+  s28: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account#59; New profile published
+  s29: New account#59; Settings shows New, training box off#59; Old profile published
+  s30: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account#59; History shows New
+  s31: New account#59; Settings shows New, training box off#59; unsaved profile edit from the Old account#59; History shows New
+  s32: New account#59; Settings shows New, training box on#59; History shows New#59; training granted#59; New profile published
+  s33: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; training granted#59; New profile published
+  s34: New account#59; Settings shows New, training box on#59; training granted#59; Old profile published
+  s35: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; History shows New#59; training granted
+  s36: New account#59; Settings shows New, training box on#59; unsaved profile edit from the Old account#59; History shows New#59; training granted
+  s37: New account#59; New profile published
+  s38: New account#59; History shows New
+  s39: New account#59; unsaved profile edit from the New account
+  s40: New account#59; unsaved profile edit from the Old account
+  s41: New account#59; training granted#59; New profile published
+  s42: New account#59; History shows New#59; training granted
+  s43: New account#59; unsaved profile edit from the New account#59; training granted
+  s44: New account#59; unsaved profile edit from the Old account#59; training granted
+  s45: Setting up again#59; unsaved profile edit from the Old account#59; History shows Old
+  s46: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account#59; History shows New#59; New profile published
+  s47: New account#59; Settings shows New, training box off#59; History shows New#59; Old profile published
+  s48: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account#59; Old profile published
+  s49: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; History shows New#59; training granted#59; New profile published
+  s50: New account#59; Settings shows New, training box on#59; History shows New#59; training granted#59; Old profile published
+  s51: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; training granted#59; Old profile published
+  s52: New account#59; History shows New#59; New profile published
+  s53: New account#59; unsaved profile edit from the New account#59; New profile published
+  s54: New account#59; Old profile published
+  s55: New account#59; unsaved profile edit from the New account#59; History shows New
+  s56: New account#59; unsaved profile edit from the Old account#59; History shows New
+  s57: New account#59; History shows New#59; training granted#59; New profile published
+  s58: New account#59; unsaved profile edit from the New account#59; training granted#59; New profile published
+  s59: New account#59; training granted#59; Old profile published
+  s60: New account#59; unsaved profile edit from the New account#59; History shows New#59; training granted
+  s61: New account#59; unsaved profile edit from the Old account#59; History shows New#59; training granted
+  s62: New account#59; Settings shows New, training box off#59; unsaved profile edit from the New account#59; History shows New#59; Old profile published
+  s63: New account#59; Settings shows New, training box on#59; unsaved profile edit from the New account#59; History shows New#59; training granted#59; Old profile published
+  s64: New account#59; unsaved profile edit from the New account#59; History shows New#59; New profile published
+  s65: New account#59; History shows New#59; Old profile published
+  s66: New account#59; unsaved profile edit from the New account#59; Old profile published
+  s67: New account#59; unsaved profile edit from the New account#59; History shows New#59; training granted#59; New profile published
+  s68: New account#59; History shows New#59; training granted#59; Old profile published
+  s69: New account#59; unsaved profile edit from the New account#59; training granted#59; Old profile published
+  s70: New account#59; unsaved profile edit from the New account#59; History shows New#59; Old profile published
+  s71: New account#59; unsaved profile edit from the New account#59; History shows New#59; training granted#59; Old profile published
+  [*] --> s0
+  s0 --> s1: you open settings
+  s0 --> s2: you open history
+  s1 --> s3: you confirm set up again
+  s1 --> s4: you open history
+  s1 --> s5: you edit the profile without saving
+  s1 --> s0: you close settings
+  s2 --> s4: you open settings
+  s2 --> s0: you leave history
+  s3 --> s6: you finish setup without training
+  s3 --> s7: you finish setup with training
+  s3 --> s10: you close settings
+  s4 --> s8: you confirm set up again
+  s4 --> s1: you leave history
+  s4 --> s11: you edit the profile without saving
+  s4 --> s2: you close settings
+  s5 --> s9: you confirm set up again
+  s5 --> s11: you open history
+  s5 --> s12: you close settings
+  s6 --> s7: you change the training box
+  s6 --> s13: you save the public profile
+  s6 --> s14: you open history
+  s6 --> s15: you edit the profile without saving
+  s6 --> s21: you close settings
+  s7 --> s6: you change the training box
+  s7 --> s17: you save the public profile
+  s7 --> s18: you open history
+  s7 --> s19: you edit the profile without saving
+  s7 --> s22: you close settings
+  s8 --> s14: you finish setup without training
+  s8 --> s18: you finish setup with training
+  s8 --> s3: you leave history
+  s8 --> s24: you close settings
+  s9 --> s16: you finish setup without training
+  s9 --> s20: you finish setup with training
+  s9 --> s25: you close settings
+  s10 --> s21: you finish setup without training
+  s10 --> s22: you finish setup with training
+  s11 --> s23: you confirm set up again
+  s11 --> s5: you leave history
+  s11 --> s26: you close settings
+  s12 --> s5: you open settings
+  s12 --> s26: you open history
+  s13 --> s17: you change the training box
+  s13 --> s27: you open history
+  s13 --> s28: you edit the profile without saving
+  s13 --> s37: you close settings
+  s14 --> s18: you change the training box
+  s14 --> s27: you save the public profile
+  s14 --> s6: you leave history
+  s14 --> s30: you edit the profile without saving
+  s14 --> s38: you close settings
+  s15 --> s13: you save the public profile
+  s15 --> s19: you change the training box
+  s15 --> s30: you open history
+  s15 --> s39: you close settings
+  s16 --> s20: you change the training box
+  s16 --> s29: you save the public profile
+  s16 --> s31: you open history
+  s16 --> s40: you close settings
+  s17 --> s13: you change the training box
+  s17 --> s32: you open history
+  s17 --> s33: you edit the profile without saving
+  s17 --> s41: you close settings
+  s18 --> s14: you change the training box
+  s18 --> s32: you save the public profile
+  s18 --> s7: you leave history
+  s18 --> s35: you edit the profile without saving
+  s18 --> s42: you close settings
+  s19 --> s15: you change the training box
+  s19 --> s17: you save the public profile
+  s19 --> s35: you open history
+  s19 --> s43: you close settings
+  s20 --> s16: you change the training box
+  s20 --> s34: you save the public profile
+  s20 --> s36: you open history
+  s20 --> s44: you close settings
+  s21 --> s6: you open settings
+  s21 --> s38: you open history
+  s22 --> s7: you open settings
+  s22 --> s42: you open history
+  s23 --> s31: you finish setup without training
+  s23 --> s36: you finish setup with training
+  s23 --> s9: you leave history
+  s23 --> s45: you close settings
+  s24 --> s38: you finish setup without training
+  s24 --> s42: you finish setup with training
+  s24 --> s10: you leave history
+  s25 --> s40: you finish setup without training
+  s25 --> s44: you finish setup with training
+  s26 --> s11: you open settings
+  s26 --> s12: you leave history
+  s27 --> s32: you change the training box
+  s27 --> s13: you leave history
+  s27 --> s46: you edit the profile without saving
+  s27 --> s52: you close settings
+  s28 --> s13: you save the public profile
+  s28 --> s33: you change the training box
+  s28 --> s46: you open history
+  s28 --> s53: you close settings
+  s29 --> s13: you save the public profile
+  s29 --> s34: you change the training box
+  s29 --> s47: you open history
+  s29 --> s48: you edit the profile without saving
+  s29 --> s54: you close settings
+  s30 --> s27: you save the public profile
+  s30 --> s35: you change the training box
+  s30 --> s15: you leave history
+  s30 --> s55: you close settings
+  s31 --> s36: you change the training box
+  s31 --> s47: you save the public profile
+  s31 --> s16: you leave history
+  s31 --> s56: you close settings
+  s32 --> s27: you change the training box
+  s32 --> s17: you leave history
+  s32 --> s49: you edit the profile without saving
+  s32 --> s57: you close settings
+  s33 --> s17: you save the public profile
+  s33 --> s28: you change the training box
+  s33 --> s49: you open history
+  s33 --> s58: you close settings
+  s34 --> s17: you save the public profile
+  s34 --> s29: you change the training box
+  s34 --> s50: you open history
+  s34 --> s51: you edit the profile without saving
+  s34 --> s59: you close settings
+  s35 --> s30: you change the training box
+  s35 --> s32: you save the public profile
+  s35 --> s19: you leave history
+  s35 --> s60: you close settings
+  s36 --> s31: you change the training box
+  s36 --> s50: you save the public profile
+  s36 --> s20: you leave history
+  s36 --> s61: you close settings
+  s37 --> s13: you open settings
+  s37 --> s52: you open history
+  s38 --> s14: you open settings
+  s38 --> s21: you leave history
+  s39 --> s15: you open settings
+  s39 --> s55: you open history
+  s40 --> s16: you open settings
+  s40 --> s56: you open history
+  s41 --> s17: you open settings
+  s41 --> s57: you open history
+  s42 --> s18: you open settings
+  s42 --> s22: you leave history
+  s43 --> s19: you open settings
+  s43 --> s60: you open history
+  s44 --> s20: you open settings
+  s44 --> s61: you open history
+  s45 --> s56: you finish setup without training
+  s45 --> s61: you finish setup with training
+  s45 --> s25: you leave history
+  s46 --> s27: you save the public profile
+  s46 --> s49: you change the training box
+  s46 --> s28: you leave history
+  s46 --> s64: you close settings
+  s47 --> s27: you save the public profile
+  s47 --> s50: you change the training box
+  s47 --> s29: you leave history
+  s47 --> s62: you edit the profile without saving
+  s47 --> s65: you close settings
+  s48 --> s13: you save the public profile
+  s48 --> s51: you change the training box
+  s48 --> s62: you open history
+  s48 --> s66: you close settings
+  s49 --> s32: you save the public profile
+  s49 --> s46: you change the training box
+  s49 --> s33: you leave history
+  s49 --> s67: you close settings
+  s50 --> s32: you save the public profile
+  s50 --> s47: you change the training box
+  s50 --> s34: you leave history
+  s50 --> s63: you edit the profile without saving
+  s50 --> s68: you close settings
+  s51 --> s17: you save the public profile
+  s51 --> s48: you change the training box
+  s51 --> s63: you open history
+  s51 --> s69: you close settings
+  s52 --> s27: you open settings
+  s52 --> s37: you leave history
+  s53 --> s28: you open settings
+  s53 --> s64: you open history
+  s54 --> s29: you open settings
+  s54 --> s65: you open history
+  s55 --> s30: you open settings
+  s55 --> s39: you leave history
+  s56 --> s31: you open settings
+  s56 --> s40: you leave history
+  s57 --> s32: you open settings
+  s57 --> s41: you leave history
+  s58 --> s33: you open settings
+  s58 --> s67: you open history
+  s59 --> s34: you open settings
+  s59 --> s68: you open history
+  s60 --> s35: you open settings
+  s60 --> s43: you leave history
+  s61 --> s36: you open settings
+  s61 --> s44: you leave history
+  s62 --> s27: you save the public profile
+  s62 --> s63: you change the training box
+  s62 --> s48: you leave history
+  s62 --> s70: you close settings
+  s63 --> s32: you save the public profile
+  s63 --> s62: you change the training box
+  s63 --> s51: you leave history
+  s63 --> s71: you close settings
+  s64 --> s46: you open settings
+  s64 --> s53: you leave history
+  s65 --> s47: you open settings
+  s65 --> s54: you leave history
+  s66 --> s48: you open settings
+  s66 --> s70: you open history
+  s67 --> s49: you open settings
+  s67 --> s58: you leave history
+  s68 --> s50: you open settings
+  s68 --> s59: you leave history
+  s69 --> s51: you open settings
+  s69 --> s71: you open history
+  s70 --> s62: you open settings
+  s70 --> s66: you leave history
+  s71 --> s63: you open settings
+  s71 --> s69: you leave history
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s5 bugPath
+  class s9 bugPath
+  class s16 breaks
+  class s16 bugPath
+  class s20 breaks
+  class s29 breaks
+  class s29 bugPath
+  class s31 breaks
+  class s34 breaks
+  class s36 breaks
+  class s47 breaks
+  class s48 breaks
+  class s50 breaks
+  class s51 breaks
+  class s54 breaks
+  class s59 breaks
+  class s62 breaks
+  class s63 breaks
+  class s65 breaks
+  class s66 breaks
+  class s68 breaks
+  class s69 breaks
+  class s70 breaks
+  class s71 breaks

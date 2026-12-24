@@ -148,8 +148,11 @@ internal sealed class ChatTranscript
         bool streaming,
         string? inspectedId,
         IReadOnlyList<ChatToolCallStarted>? runningToolCalls = null,
-        IReadOnlyList<ChatToolApprovalRequest>? pendingApprovals = null)
+        IReadOnlyList<ChatToolApprovalRequest>? pendingApprovals = null,
+        IReadOnlyList<ChatMessageVersion>? versions = null)
     {
+        IReadOnlyDictionary<string, IReadOnlyList<ChatMessageVersion>> versionRows =
+            ChatPresentation.VersionRows(messages, versions ?? System.Array.Empty<ChatMessageVersion>());
         var keep = new HashSet<string>(messages.Select(m => m.Id));
         foreach (string gone in _rows.Keys.Where(id => !keep.Contains(id)).ToList())
         {
@@ -210,10 +213,7 @@ internal sealed class ChatTranscript
                 continue;
             }
 
-            if (message.Role == "assistant"
-                && message.Content.Length == 0
-                && message.ToolCalls is { Count: > 0 }
-                && message.Status == ChatMessageStatus.Complete)
+            if (ChatPresentation.DrawsNothing(message))
             {
                 continue;
             }
@@ -224,7 +224,9 @@ internal sealed class ChatTranscript
                 _rows[message.Id] = row;
             }
 
-            row.Update(message, streaming, inspectedId == message.Id);
+            row.Update(
+                message, streaming, inspectedId == message.Id,
+                versionRows.TryGetValue(message.Id, out IReadOnlyList<ChatMessageVersion>? kept) ? kept : System.Array.Empty<ChatMessageVersion>());
             order.Add(row.Root);
         }
 
@@ -378,14 +380,14 @@ internal sealed class ChatTranscript
         /// changed blocks; the status and footer are rebuilt only when what
         /// they draw changes, so the spinner runs on and a Copied latch holds.
         /// </summary>
-        public void Update(ChatMessage message, bool streaming, bool inspected)
+        public void Update(ChatMessage message, bool streaming, bool inspected, IReadOnlyList<ChatMessageVersion> versions)
         {
             // The theme is part of both keys: every brush is drawn from the
             // theme in force when a part is built.
             string theme = $"{ThemeBrushes.Dark}|{SystemSettingWatch.HighContrast}";
             bool themeChanged = _theme != theme;
             _theme = theme;
-            string chrome = $"{message.Status}|{message.ErrorLabel}|{message.ReceiptSummary}|{message.ModelId}|{message.Tier}|{streaming}|{inspected}|{message.Content.Length == 0}|{theme}";
+            string chrome = $"{message.Status}|{message.ErrorLabel}|{message.ReceiptSummary}|{message.ModelId}|{message.Tier}|{streaming}|{inspected}|{message.Content.Length == 0}|{theme}|{_context.Store.CanSelectVersion}|{string.Join(";", versions)}";
 
             if (_user)
             {
@@ -420,7 +422,7 @@ internal sealed class ChatTranscript
             if (chrome != _chromeKey)
             {
                 _chromeKey = chrome;
-                UpdateChrome(message, streaming, inspected);
+                UpdateChrome(message, streaming, inspected, versions);
             }
         }
 
@@ -462,7 +464,7 @@ internal sealed class ChatTranscript
         /// then the spinner and "streaming", or "cancelled", or the error in
         /// the outside ink; and once it is not streaming, the footer.
         /// </summary>
-        private void UpdateChrome(ChatMessage message, bool streaming, bool inspected)
+        private void UpdateChrome(ChatMessage message, bool streaming, bool inspected, IReadOnlyList<ChatMessageVersion> versions)
         {
             _status.Child = message.Status switch
             {
@@ -478,7 +480,7 @@ internal sealed class ChatTranscript
                 ((StackPanel)_status.Child!).Spacing = GlassTokens.Space.S3;
             }
 
-            _footer.Child = message.Status == ChatMessageStatus.Streaming ? null : Footer(message, streaming, inspected);
+            _footer.Child = message.Status == ChatMessageStatus.Streaming ? null : Footer(message, streaming, inspected, versions);
             _body.Visibility = ChatLook.Shown(message.Content.Length > 0);
             _status.Visibility = ChatLook.Shown(_status.Child is not null);
             _footer.Visibility = ChatLook.Shown(_footer.Child is not null);
@@ -486,11 +488,12 @@ internal sealed class ChatTranscript
 
         /// <summary>
         /// The footer (:211-271), spaced s3: Copy (the reply; Copied for
-        /// 1.5 s), Regenerate (disabled while a reply streams), the model id
+        /// 1.5 s), Regenerate (disabled while a reply streams), the versions
+        /// of a regenerated part (previous, "2 of 3", next), the model id
         /// in tertiary caption truncated in the middle, a spacer, and the
         /// proof pill when there is a receipt or the reply is complete.
         /// </summary>
-        private UIElement Footer(ChatMessage message, bool streaming, bool inspected)
+        private UIElement Footer(ChatMessage message, bool streaming, bool inspected, IReadOnlyList<ChatMessageVersion> versions)
         {
             var row = new Grid { ColumnSpacing = GlassTokens.Space.S3 };
             int column = 0;
@@ -531,6 +534,11 @@ internal sealed class ChatTranscript
             regenerate.IsEnabled = !streaming;
             Add(regenerate);
 
+            foreach (ChatMessageVersion version in versions)
+            {
+                Add(VersionControl(version));
+            }
+
             string modelId = ChatPresentation.TurnModelId(message);
             if (modelId.Length > 0)
             {
@@ -553,6 +561,30 @@ internal sealed class ChatTranscript
             }
 
             return row;
+        }
+
+        /// <summary>Disabled at either end, and while a reply is written: the core refuses a change then.</summary>
+        private StackPanel VersionControl(ChatMessageVersion version)
+        {
+            bool enabled = _context.Store.CanSelectVersion;
+            Button Step(string word, string symbol, int index)
+            {
+                Button step = ChatLook.PlainButton(
+                    ChatLook.Glyph(symbol, 10, "TcInkTertiaryBrush"),
+                    Words.Word(word),
+                    () => _ = _context.Store.SelectVersionAsync(version.MessageId, index));
+                step.IsEnabled = enabled && index >= 1 && index <= version.Count;
+                return step;
+            }
+
+            TextBlock position = ChatLook.Text(Words.VersionPosition(version.Index, version.Count), GlassTokens.Type.Caption, "TcInkTertiaryBrush");
+            position.VerticalAlignment = VerticalAlignment.Center;
+            StackPanel control = ChatLook.Label(
+                Step("version_previous", "chevron.left", version.Index - 1),
+                position,
+                Step("version_next", "chevron.right", version.Index + 1));
+            control.Spacing = GlassTokens.Space.S1;
+            return control;
         }
     }
 }

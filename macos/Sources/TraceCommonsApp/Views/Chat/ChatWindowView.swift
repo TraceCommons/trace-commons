@@ -242,6 +242,9 @@ struct ChatWindowView: View {
         }
         .onChange(of: store.phase, initial: true) { _, _ in takeHandedPrompt() }
         .onChange(of: isCoreUnavailable) { _, _ in takeHandedPrompt() }
+        .onChange(of: store.isStreaming) { _, streaming in
+            if !streaming, handedPrompt != nil { takeHandedPrompt() }
+        }
         .task(id: MonitorWindowView.Attachment(model)) {
             #if DEBUG
             if capture != nil { return }
@@ -407,12 +410,12 @@ struct ChatWindowView: View {
                             isTemporary: store.isTemporaryActive,
                             disabled: isCoreUnavailable,
                             onSelectPrompt: { prompt in
-                                Task { await store.send(promptOverride: prompt) }
+                                store.inCurrentComposer { await $0.send(promptOverride: prompt) }
                             })
                     } else {
                         ChatThreadView(
                             messages: store.messages,
-                            isStreaming: store.isStreaming,
+                            isStreaming: store.isStreaming || store.waitingForChatChange,
                             inspectedMessageId: store.inspectedReceiptMessageId,
                             runningToolCalls: store.activeRunningToolCalls,
                             pendingApprovals: store.activePendingApprovals,
@@ -421,6 +424,11 @@ struct ChatWindowView: View {
                             },
                             onInspectReceipt: { messageId in
                                 inspectReceipt(messageId)
+                            },
+                            versions: store.versions,
+                            canSelectVersion: store.canSelectVersion,
+                            onSelectVersion: { messageId, index in
+                                Task { await store.selectVersion(messageId: messageId, index: index) }
                             },
                             onResolveToolCall: { callId, decision in
                                 Task { await store.resolveToolCall(callId: callId, decision: decision) }
@@ -517,8 +525,7 @@ struct ChatWindowView: View {
               !store.isStreaming
         else { return }
         handedPrompt = nil
-        store.startNewChat()
-        Task { await store.send(promptOverride: prompt) }
+        Task { await store.askInNewChat(prompt) }
     }
 
     private func consumePendingChatThread() {

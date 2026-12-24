@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -22,6 +23,10 @@ internal sealed class ChatFakeDaemon
     private readonly Dictionary<string, JsonObject> _threads = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<JsonObject>> _messages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _activeStreams = new(StringComparer.Ordinal); // stream id -> assistant message id
+
+    // The one regenerated part a thread here keeps versions of: where it
+    // starts, and each version's messages, the shown one's slot null.
+    private readonly Dictionary<string, (int At, List<List<JsonObject>?> Kept)> _versions = new(StringComparer.Ordinal);
     private int _next;
 
     public ChatFakeDaemon(DateTimeOffset now)
@@ -44,6 +49,24 @@ internal sealed class ChatFakeDaemon
 
     /// <summary>While set, chat_resolve_tool_call waits on this before answering.</summary>
     public TaskCompletionSource? HoldResolves { get; set; }
+
+    /// <summary>While set, chat_get_thread takes its answer, then waits on this to give it.</summary>
+    public TaskCompletionSource? HoldReads { get; set; }
+
+    /// <summary>While set, chat_update_thread and chat_set_tool_enabled wait on this.</summary>
+    public TaskCompletionSource? HoldUpdates { get; set; }
+
+    /// <summary>How the calls <see cref="HoldUpdates"/> held are refused once let go.</summary>
+    public (string Code, string Label)? RefuseHeldUpdates { get; set; }
+
+    /// <summary>Fewer messages than a thread holds: the rest are left out, as over the shared connection.</summary>
+    public int? MessagesPerRead { get; set; }
+
+    /// <summary>A longer text is cut at this many UTF-8 bytes, floored to a character.</summary>
+    public int? BytesPerContent { get; set; }
+
+    /// <summary>Answers a chat_get_thread instead of this daemon, when it returns JSON.</summary>
+    public Func<JsonObject, string?>? OverrideRead { get; set; }
 
     /// <summary>Methods refused with the given label.</summary>
     public Dictionary<string, (string Code, string Label)> Refusals { get; } = new(StringComparer.Ordinal);
@@ -73,6 +96,26 @@ internal sealed class ChatFakeDaemon
             await holdResolve.Task.ConfigureAwait(false);
         }
 
+        if (method is ChatMethods.UpdateThread or ChatMethods.SetToolEnabled && HoldUpdates is { } holdUpdate)
+        {
+            await holdUpdate.Task.ConfigureAwait(false);
+            if (RefuseHeldUpdates is { } refused)
+            {
+                return Error(refused.Code, refused.Label);
+            }
+        }
+
+        if (method == ChatMethods.GetThread)
+        {
+            DaemonResponse read = OverrideRead?.Invoke(p) is { } json ? Result(json) : Thread(p);
+            if (HoldReads is { } holdRead)
+            {
+                await holdRead.Task.ConfigureAwait(false);
+            }
+
+            return read;
+        }
+
         return method switch
         {
             ChatMethods.ListModels => Result(SampleChat.Models),
@@ -81,7 +124,6 @@ internal sealed class ChatFakeDaemon
                 ["threads"] = new JsonArray(_threads.Values.Where(t => !(bool)t["temporary"]!).Select(t => (JsonNode)t.DeepClone()).ToArray()),
                 ["next_cursor"] = null,
             }.ToJsonString()),
-            ChatMethods.GetThread => Thread((string)p["thread_id"]!),
             ChatMethods.CreateThread => Result(new JsonObject { ["thread"] = _threads[NewThread(p)].DeepClone() }.ToJsonString()),
             ChatMethods.UpdateThread => Update(p),
             ChatMethods.SendMessage => Send(p),
@@ -89,7 +131,8 @@ internal sealed class ChatFakeDaemon
             ChatMethods.DeleteThread => Result("{\"deleted\":" + (Delete((string)p["thread_id"]!) ? "true" : "false") + "}"),
             ChatMethods.GetReceipt => Result(Receipt((string)p["message_id"]!)),
             ChatMethods.ListTools => Result("{\"groups\":[],\"model_supports_tools\":true,\"folders\":[]}"),
-            ChatMethods.SetToolEnabled => Result("{\"enabled_tools\":[]}"),
+            ChatMethods.SelectVersion => Select(p),
+            ChatMethods.SetToolEnabled => Result("{\"enabled_tools\":" + ((bool)p["enabled"]! ? "[\"" + (string)p["group"]! + "\"]" : "[]") + "}"),
             ChatMethods.ResolveToolCall => Result("{\"resolved\":true}"),
             ChatMethods.SetToolCredential => Result("{\"stored\":" + (p["value"] is null ? "false" : "true") + "}"),
             "get_settings" => Result(Settings()),
@@ -128,14 +171,118 @@ internal sealed class ChatFakeDaemon
     private static DaemonResponse Error(string code, string label) =>
         DaemonResponse.Parse(new JsonObject { ["id"] = 1, ["error"] = new JsonObject { ["code"] = code, ["message"] = label } }.ToJsonString());
 
-    private DaemonResponse Thread(string id) =>
-        _threads.TryGetValue(id, out JsonObject? thread)
-            ? Result(new JsonObject
+    /// <summary>handle_get_thread (crates/.../daemon/chat/mod.rs): whole, before_seq, or one message's text from an offset.</summary>
+    private DaemonResponse Thread(JsonObject p)
+    {
+        string id = (string)p["thread_id"]!;
+        if (!_threads.TryGetValue(id, out JsonObject? thread))
+        {
+            return Error("bad_params", "chat-thread-not-found");
+        }
+
+        if ((string?)p["message_id"] is { } messageId)
+        {
+            byte[] whole = Encoding.UTF8.GetBytes((string)_messages[id].First(m => (string)m["id"]! == messageId)["content"]!);
+            int offset = (int)p["offset"]!;
+            int end = Floor(whole, offset + (BytesPerContent ?? whole.Length));
+            return Result(new JsonObject
             {
-                ["thread"] = thread.DeepClone(),
-                ["messages"] = new JsonArray(_messages[id].Select(m => (JsonNode)m.DeepClone()).ToArray()),
-            }.ToJsonString())
-            : Error("bad_params", "chat-thread-not-found");
+                ["chunk"] = Encoding.UTF8.GetString(whole, offset, end - offset), ["offset"] = offset,
+                ["next_offset"] = end < whole.Length ? end : null, ["total_bytes"] = whole.Length,
+                ["thread_id"] = id, ["message_id"] = messageId,
+            }.ToJsonString());
+        }
+
+        long? before = (long?)p["before_seq"];
+        List<JsonObject> messages = _messages[id].Where(m => before is null || (long)m["seq"]! < before).Select(m => m.DeepClone().AsObject()).ToList();
+        int omitted = Math.Max(0, messages.Count - (MessagesPerRead ?? messages.Count));
+        messages = messages.Skip(omitted).ToList();
+        foreach (JsonObject message in messages)
+        {
+            byte[] whole = Encoding.UTF8.GetBytes((string)message["content"]!);
+            if (BytesPerContent is { } most && whole.Length > most)
+            {
+                message["content"] = Encoding.UTF8.GetString(whole, 0, Floor(whole, most));
+                message["content_truncated"] = true;
+                message["content_total_bytes"] = whole.Length;
+            }
+        }
+
+        var result = new JsonObject
+        {
+            ["thread"] = thread.DeepClone(),
+            ["messages"] = new JsonArray(messages.Select(m => (JsonNode)m).ToArray()),
+        };
+        if (omitted > 0)
+        {
+            result["messages_omitted"] = omitted;
+        }
+
+        if (before is null && _versions.TryGetValue(id, out (int At, List<List<JsonObject>?> Kept) versions) && versions.Kept.Count > 1)
+        {
+            result["versions"] = new JsonArray(new JsonObject
+            {
+                ["message_id"] = (string)_messages[id][versions.At]["id"]!,
+                ["index"] = versions.Kept.IndexOf(null) + 1,
+                ["count"] = versions.Kept.Count,
+            });
+        }
+
+        return Result(result.ToJsonString());
+    }
+
+    private static int Floor(byte[] text, int at)
+    {
+        at = Math.Min(at, text.Length);
+        while (at > 0 && at < text.Length && (text[at] & 0xC0) == 0x80)
+        {
+            at--;
+        }
+
+        return at;
+    }
+
+    private DaemonResponse Select(JsonObject p)
+    {
+        string id = (string)p["thread_id"]!;
+        if (_messages[id].Any(m => (string)m["status"]! == "streaming"))
+        {
+            return Error("busy", "chat-stream-already-active");
+        }
+
+        Show(id, (int)p["index"]! - 1);
+        return Result("{\"selected\":true}");
+    }
+
+    private void Show(string id, int index)
+    {
+        (int at, List<List<JsonObject>?> kept) = _versions[id];
+        List<JsonObject> messages = _messages[id];
+        kept[kept.IndexOf(null)] = messages.Skip(at).ToList();
+        messages.RemoveRange(at, messages.Count - at);
+        messages.AddRange(kept[index]!);
+        kept[index] = null;
+    }
+
+    /// <summary>Adds plain finished turns to a thread, for a long one.</summary>
+    public void Seed(string threadId, params string[] contents)
+    {
+        foreach (string content in contents)
+        {
+            long seq = _messages[threadId].Count + 1;
+            _messages[threadId].Add(Message(
+                "seed-" + (++_next), seq, seq % 2 == 1 ? "user" : "assistant", content, "complete", SampleChat.Iso(Now), null, null));
+        }
+    }
+
+    /// <summary>A reply another window asked for: streaming in the daemon, unknown to the store.</summary>
+    public string StartElsewhere(string threadId)
+    {
+        string id = "elsewhere-" + (++_next);
+        _messages[threadId].Add(Message(
+            id, _messages[threadId].Count + 1, "assistant", string.Empty, "streaming", SampleChat.Iso(Now), "Qwen/Qwen3.8-27B", "near_ai"));
+        return id;
+    }
 
     private DaemonResponse Update(JsonObject p)
     {
@@ -183,7 +330,20 @@ internal sealed class ChatFakeDaemon
         List<JsonObject> messages = _messages[threadId];
         long seq = messages.Count + 1;
         string userId = "u-" + (++_next);
-        if ((string?)p["regenerate_message_id"] is null)
+        if ((string?)p["regenerate_message_id"] is { } regenerated)
+        {
+            int target = messages.FindIndex(m => (string)m["id"]! == regenerated);
+            seq = (long)messages[target]["seq"]!;
+            if (!_versions.TryGetValue(threadId, out (int At, List<List<JsonObject>?> Kept) versions))
+            {
+                _versions[threadId] = versions = (target, new List<List<JsonObject>?> { null });
+            }
+
+            versions.Kept[versions.Kept.IndexOf(null)] = messages.Skip(target).ToList();
+            versions.Kept.Add(null);
+            messages.RemoveRange(target, messages.Count - target);
+        }
+        else
         {
             messages.Add(Message(userId, seq++, "user", (string)p["content"]!, "complete", at, null, null));
         }
@@ -287,6 +447,21 @@ internal sealed class ChatFakeDaemon
             stream ?? "gone", threadId, messageId,
             status switch { "complete" => ChatMessageStatus.Complete, "cancelled" => ChatMessageStatus.Cancelled, _ => ChatMessageStatus.Error },
             model, tier, proof, 412, 136, 1840));
+    }
+
+    /// <summary>
+    /// A regenerate that did not finish: the daemon drops the partial reply,
+    /// shows the version it was replacing, and says so on the end event.
+    /// </summary>
+    public ChatEvent Restore(string threadId, string messageId, bool failed)
+    {
+        ChatStreamDone done = ((ChatEvent.Done)Finish(threadId, messageId, string.Empty, failed ? "error" : "cancelled")).Value;
+        List<List<JsonObject>?> kept = _versions[threadId].Kept;
+        Show(threadId, kept.Count - 2);
+        kept.RemoveAt(kept.Count - 1);
+        return failed
+            ? new ChatEvent.Error(new ChatStreamError(done.StreamId, threadId, messageId, "chat-upstream-failed", Restored: true))
+            : new ChatEvent.Done(done with { Restored = true });
     }
 
     public static ChatEvent Delta(ChatSendAckIds ack, ulong seq, string text) =>

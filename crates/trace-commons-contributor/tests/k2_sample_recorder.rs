@@ -635,6 +635,7 @@ const VOLATILE_KEYS: &[&str] = &[
     "observed_at",
     "last_refresh_at",
     "next_retry_at",
+    "approved_at",
     "hold_until",
 ];
 

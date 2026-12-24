@@ -121,6 +121,25 @@ public sealed class FirstRunDaemonTests
     }
 
     [Fact]
+    public async Task AFolderAnswerSavedToARunningDaemonSaysSoOnlyOnceItIsSaved()
+    {
+        string reply = "{\"error\":{\"code\":\"unavailable\",\"message\":\"daemon-disconnected\"}}";
+        var daemon = new FirstRunDaemon(
+            (_, _) => Task.FromResult(DaemonResponse.Parse(reply)), _ => Task.FromResult(true), () => true,
+            () => Task.FromResult(true), () => Task.FromResult(true), _ => { }, _ => Task.FromResult(true));
+        int saved = 0;
+        daemon.SourcesSaved += () => saved++;
+
+        Assert.False(await daemon.StartDaemon("{}"));
+        Assert.Equal(0, saved);
+
+        reply = "{\"result\":{}}";
+        Assert.True(await daemon.StartDaemon("{}"));
+        Assert.True(await daemon.SetSourceSettings("{}"));
+        Assert.Equal(2, saved);
+    }
+
+    [Fact]
     public async Task StartSendsTheMacsCallsInOrder()
     {
         var (daemon, wire, local) = Make();

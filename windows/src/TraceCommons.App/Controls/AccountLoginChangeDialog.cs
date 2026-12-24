@@ -155,6 +155,13 @@ internal sealed class AccountLoginChangeDialog
         _dialog.DefaultButton = page.IsDefault ? ContentDialogButton.Primary : ContentDialogButton.None;
 
         NamePrimaryButton(page.PrimaryAccessibilityName);
+
+        // ContentDialog has no switch for its close button, so the drawn one
+        // is found by its template name; OnClosing covers Escape.
+        if (Find(_dialog, "CloseButton") is Button close)
+        {
+            close.IsEnabled = !_flow.Switching;
+        }
     }
 
     /// <summary>
@@ -207,6 +214,12 @@ internal sealed class AccountLoginChangeDialog
     {
         if (_closingByFlow)
         {
+            return;
+        }
+
+        if (_flow.Switching)
+        {
+            args.Cancel = true;
             return;
         }
 

@@ -237,6 +237,20 @@ fn waiting_sign_ins() -> &'static std::sync::Mutex<(u64, WaitingSignIns)> {
     WAITING.get_or_init(Default::default)
 }
 
+/// The service must also release its handover hold when the caller drops
+/// the sign-in future before the browser answers.
+#[derive(Debug, PartialEq, Eq)]
+struct SignInWait<'a> {
+    dir: &'a std::path::Path,
+    generation: u64,
+}
+
+impl Drop for SignInWait<'_> {
+    fn drop(&mut self) {
+        sign_in_end(self.dir, self.generation);
+    }
+}
+
 /// Register a browser sign-in for `dir`, ending the one already waiting
 /// there. Sign in, close the tab, Sign in again: nothing tells the first
 /// call the tab is gone, so it would hold its loopback listener and the
@@ -244,7 +258,7 @@ fn waiting_sign_ins() -> &'static std::sync::Mutex<(u64, WaitingSignIns)> {
 /// is the person's, so the older one ends now (`account-sign-in-replaced`)
 /// and releases its port. The receiver resolves when a later sign-in
 /// replaces this one.
-fn sign_in_begin(dir: &std::path::Path) -> (u64, tokio::sync::oneshot::Receiver<()>) {
+fn sign_in_begin(dir: &std::path::Path) -> (SignInWait<'_>, tokio::sync::oneshot::Receiver<()>) {
     let (send, receive) = tokio::sync::oneshot::channel();
     let mut waiting = waiting_sign_ins()
         .lock()
@@ -254,7 +268,16 @@ fn sign_in_begin(dir: &std::path::Path) -> (u64, tokio::sync::oneshot::Receiver<
     if let Some((_, earlier)) = waiting.1.insert(dir.to_path_buf(), (generation, send)) {
         let _ = earlier.send(());
     }
-    (generation, receive)
+    (SignInWait { dir, generation }, receive)
+}
+
+/// Whether a browser sign-in for `dir` is waiting.
+pub(super) fn sign_in_waiting(dir: &std::path::Path) -> bool {
+    waiting_sign_ins()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .1
+        .contains_key(dir)
 }
 
 /// Forget `dir`'s waiting sign-in, if it is still `generation`'s.
@@ -271,6 +294,13 @@ fn sign_in_end(dir: &std::path::Path, generation: u64) {
     }
 }
 
+/// A waiting sign-in for tests of what it holds back, and what ends it.
+#[cfg(test)]
+pub(super) fn wait_for_test(dir: &std::path::Path) -> impl FnOnce() + '_ {
+    let (wait, _receive) = sign_in_begin(dir);
+    move || drop(wait)
+}
+
 async fn handle_inner(shared: &DaemonShared, req: &Request) -> Result<Value> {
     match req.method.as_str() {
         "account_session_status" => Ok(status(shared).await),
@@ -281,13 +311,11 @@ async fn handle_inner(shared: &DaemonShared, req: &Request) -> Result<Value> {
                 .load_config()?
                 .ok_or_else(|| anyhow!("account-enrollment-required"))?;
             resolve_origin(&shared.store, &req.params)?;
-            let dir = shared.store.dir().to_path_buf();
-            let (generation, superseded) = sign_in_begin(&dir);
+            let (_wait, superseded) = sign_in_begin(shared.store.dir());
             let outcome = tokio::select! {
                 result = account_auth::sign_in(&shared.store, &cfg, true, |_| {}) => Some(result),
                 _ = superseded => None,
             };
-            sign_in_end(&dir, generation);
             let result = outcome
                 .ok_or_else(|| anyhow!("account-sign-in-replaced"))?
                 .map_err(|_| anyhow!("account-sign-in-refused"))?;

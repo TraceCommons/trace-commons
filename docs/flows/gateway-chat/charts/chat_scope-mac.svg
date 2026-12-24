@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 1254 929" width="1254" height="929" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="627" y="25.6">Which chat gets it</tspan></text><g transform="translate(0,36)"><g class="pele-clusters"><g class="pele-cluster pele-state-composite" data-id="legend"><rect x="616.69" y="8" width="628.61" height="193" rx="10" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)"/><path d="M616.69,44H1245.3" fill="none" stroke="var(--_b)"/><text class="pele-cluster-label" x="930.99" y="31.6" text-anchor="middle">Legend</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M569.69,201L569.69,238"/><path class="pele-marker" d="M569.69,245L566.33,237L573.05,237Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M543.88,289C543.88,295.56 335.34,300.94 335.34,307.5L335.34,366"/><path class="pele-marker" d="M335.34,373L331.98,365L338.7,365Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M595.5,289C595.5,295.56 804.04,300.94 804.04,307.5L804.04,385.5"/><path class="pele-marker" d="M804.04,392.5L800.68,384.5L807.4,384.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M335.34,456L335.34,518"/><path class="pele-marker" d="M335.34,525L331.98,517L338.7,517Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M804.04,436.5L804.04,518"/><path class="pele-marker" d="M804.04,525L800.68,517L807.4,517Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M440.26,548C466.26,540 466.26,572 446.95,566.06"/><path class="pele-marker" d="M440.26,564L448.9,563.14L446.92,569.56Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M804.04,587L804.04,664"/><path class="pele-marker" d="M804.04,671L800.68,663L807.4,663Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M804.04,733L804.04,795"/><path class="pele-marker" d="M804.04,802L800.68,794L807.4,794Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M335.34,587L335.34,664"/><path class="pele-marker" d="M335.34,671L331.98,663L338.7,663Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M335.34,733L335.34,795"/><path class="pele-marker" d="M335.34,802L331.98,794L338.7,794Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge1"><rect x="234.46" y="309.5" width="201.76" height="36" rx="3" fill="var(--_bg)"/><text text-anchor="middle" xml:space="preserve"><tspan x="335.34" y="323.4">you turn on collect trace in chat</tspan><tspan x="335.34" y="341.4">A</tspan></text></g><g class="pele-edge-label" data-id="edge2"><rect x="739.73" y="317" width="128.61" height="21" rx="3" fill="var(--_bg)"/><text x="804.04" y="332.4" text-anchor="middle">you press new chat</text></g><g class="pele-edge-label" data-id="edge3"><rect x="280.75" y="476.5" width="109.18" height="21" rx="3" fill="var(--_bg)"/><text x="335.34" y="491.9" text-anchor="middle">you open chat B</text></g><g class="pele-edge-label" data-id="edge4"><rect x="751.01" y="476.5" width="106.06" height="21" rx="3" fill="var(--_bg)"/><text x="804.04" y="491.9" text-anchor="middle">you attach a file</text></g><g class="pele-edge-label" data-id="edge5"><rect x="472.26" y="538" width="192.41" height="36" rx="3" fill="var(--_bg)"/><text text-anchor="middle" xml:space="preserve"><tspan x="568.47" y="551.9">the service turns collection on</tspan><tspan x="568.47" y="569.9">for chat A</tspan></text></g><g class="pele-edge-label" data-id="edge6"><rect x="749.45" y="615" width="109.18" height="21" rx="3" fill="var(--_bg)"/><text x="804.04" y="630.4" text-anchor="middle">you open chat B</text></g><g class="pele-edge-label" data-id="edge7"><rect x="716.78" y="753.5" width="174.52" height="21" rx="3" fill="var(--_bg)"/><text x="804.04" y="768.9" text-anchor="middle">you ask from the menu bar</text></g><g class="pele-edge-label" data-id="edge8"><rect x="233.29" y="607.5" width="204.08" height="36" rx="3" fill="var(--_bg)"/><text text-anchor="middle" xml:space="preserve"><tspan x="335.34" y="621.4">the collect trace reply for chat A</tspan><tspan x="335.34" y="639.4">arrives</tspan></text></g><g class="pele-edge-label" data-id="edge9"><rect x="266.75" y="753.5" width="137.18" height="21" rx="3" fill="var(--_bg)"/><text x="335.34" y="768.9" text-anchor="middle">you send a message</text></g></g><g class="pele-nodes"><g class="pele-node pele-state bugPath" data-id="s0" transform="translate(569.69,267)"><rect x="-77.81" y="-22" width="155.62" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Chat A on screen</text></g><g class="pele-node pele-state bugPath" data-id="s1" transform="translate(335.34,414.5)"><rect x="-104.93" y="-41.5" width="209.86" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Chat A on screen, collect</tspan><tspan x="0" y="5.6">request out, next send</tspan><tspan x="0" y="26.6">collects</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s2" transform="translate(804.04,414.5)"><rect x="-86.7" y="-22" width="173.39" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">New chat on screen</text></g><g class="pele-node pele-state bugPath" data-id="s3" transform="translate(335.34,556)"><rect x="-104.93" y="-31" width="209.86" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Chat B on screen, collect</tspan><tspan x="0" y="16.1">request out</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s4" transform="translate(804.04,556)"><rect x="-101.37" y="-31" width="202.74" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">New chat on screen, file</tspan><tspan x="0" y="16.1">attached</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s5" transform="translate(804.04,702)"><rect x="-100.93" y="-31" width="201.86" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Chat B on screen, file in</tspan><tspan x="0" y="16.1">unsent chat</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s6" transform="translate(335.34,702)"><rect x="-97.38" y="-31" width="194.75" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Chat B on screen, next</tspan><tspan x="0" y="16.1">send collects</tspan></text></g><g class="pele-node pele-state breaks bugPath" data-id="s7" transform="translate(804.04,843.5)"><rect x="-106.26" y="-41.5" width="212.53" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">The sent new chat on</tspan><tspan x="0" y="5.6">screen; sent to New chat,</tspan><tspan x="0" y="26.6">with file</tspan></text></g><g class="pele-node pele-state breaks bugPath" data-id="s8" transform="translate(335.34,843.5)"><rect x="-109.82" y="-41.5" width="219.65" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Chat B on screen, next</tspan><tspan x="0" y="5.6">send collects; sent to Chat</tspan><tspan x="0" y="26.6">B, collected</tspan></text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(569.69,194)"><circle r="7" fill="var(--_l)"/></g><g class="pele-node pele-state breaks" data-id="lg0" transform="translate(771.84,122.5)"><rect x="-139.15" y="-52" width="278.3" height="104" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-25.9">Breaks</tspan><tspan x="0" y="-4.9">CollectsOnlyWhereYouTurnedItOn</tspan><tspan x="0" y="16.1">or</tspan><tspan x="0" y="37.1">OnlyFilesYouSeeAreSent</tspan></text></g><g class="pele-node pele-state bugPath" data-id="lg1" transform="translate(1090.14,122.5)"><rect x="-139.15" y="-62.5" width="278.3" height="125" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-36.4">Path to the</tspan><tspan x="0" y="-15.4">CollectsOnlyWhereYouTurnedItOn</tspan><tspan x="0" y="5.6">or</tspan><tspan x="0" y="26.6">OnlyFilesYouSeeAreSent</tspan><tspan x="0" y="47.6">bug</tspan></text></g></g></g></svg>

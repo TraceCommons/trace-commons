@@ -29,7 +29,7 @@ final class SubmitToastTests: XCTestCase {
     }
 
     func testGroupOutcomeExplainsHeldTracesWithoutClaimingApproval() throws {
-        let words = try JSONDecoder().decode(MonitorUndoCopy.self, from: Data(#"{"approval_saved":"APPROVAL SAVED","approved":"{label} approved","unavailable":"Undo unavailable","within":"Undo within {seconds}s","may_have_started":"Upload may already have started.","undoing":"Undoing","redaction_begun":"Data redaction has begun.","held_for_review_one":"1 trace needs individual review.","held_for_review":"{count} traces need individual review."}"#.utf8))
+        let words = try JSONDecoder().decode(MonitorUndoCopy.self, from: Data(#"{"approval_saved":"APPROVAL SAVED","approved":"{label} approved","unavailable":"Undo unavailable","within":"Undo within {seconds}s","may_have_started":"Upload may already have started.","undoing":"Undoing","unconfirmed":"Undo could not be checked.","redaction_begun":"Data redaction has begun.","held_for_review_one":"1 trace needs individual review.","held_for_review":"{count} traces need individual review."}"#.utf8))
         for approved: UInt64 in [0, 2] {
             let response = ApproveResponse(approved: approved, flagged: 0, redactions: [:], skipped: [],
                                            holdSecs: 10, holdUntil: nil, excludedHeld: 3)
@@ -87,7 +87,7 @@ final class SubmitToastTests: XCTestCase {
         XCTAssertEqual(mixed.toast.line, "Approved 2. 1 flagged, 1 not approved: already decided.")
         XCTAssertTrue(mixed.toast.offerUndo)
 
-        let words = try JSONDecoder().decode(MonitorUndoCopy.self, from: Data(#"{"approval_saved":"APPROVAL SAVED","approved":"{label} approved","unavailable":"Undo unavailable","within":"Undo within {seconds}s","may_have_started":"Upload may already have started.","undoing":"Undoing","redaction_begun":"Data redaction has begun.","held_for_review_one":"1 trace needs individual review.","held_for_review":"{count} traces need individual review."}"#.utf8))
+        let words = try JSONDecoder().decode(MonitorUndoCopy.self, from: Data(#"{"approval_saved":"APPROVAL SAVED","approved":"{label} approved","unavailable":"Undo unavailable","within":"Undo within {seconds}s","may_have_started":"Upload may already have started.","undoing":"Undoing","unconfirmed":"Undo could not be checked.","redaction_begun":"Data redaction has begun.","held_for_review_one":"1 trace needs individual review.","held_for_review":"{count} traces need individual review."}"#.utf8))
         let group = ApproveResponse(approved: 1, flagged: 0, redactions: [:], skipped: [],
                                     holdSecs: 10, holdUntil: nil, excludedHeld: 2, witnessReview: true)
         XCTAssertEqual(group.toast(undoCopy: words),

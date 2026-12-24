@@ -1,0 +1,48 @@
+---
+title: "Undo after Submit all"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks LooksUndoneOnlyIfNothingWasSent or SaysSoWhenOnlySomeCameBack
+    lg1: Path to the LooksUndoneOnlyIfNothingWasSent or SaysSoWhenOnlySomeCameBack bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Folder
+  s1: Folder, one trace held for review
+  s2: Undo card, 2 waiting to send
+  s3: Undo card, one trace held for review, 2 waiting to send
+  s4: Undo card gone, 2 recalled, card closes, no message
+  s5: Undo card gone, one trace held for review, 2 recalled, card closes, no message
+  s6: Undo card, 1 sent, 1 waiting to send
+  s7: Undo card, one trace held for review, 1 sent, 1 waiting to send
+  s8: Undo card, 2 sent
+  s9: Undo card, one trace held for review, 2 sent
+  s10: Undo card gone, 1 sent, 1 recalled, card closes, no message
+  s11: Undo card gone, one trace held for review, 1 sent, 1 recalled, card closes, no message
+  s12: Undo card gone, 2 sent, card closes, no message
+  s13: Undo card gone, one trace held for review, 2 sent, card closes, no message
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: you press submit all
+  s1 --> s3: you press submit all
+  s2 --> s2: the hold ends
+  s2 --> s4: you press undo on the Mac
+  s3 --> s5: you press undo on the Mac
+  s2 --> s6: a trace uploads
+  s3 --> s7: a trace uploads
+  s6 --> s8: a trace uploads
+  s6 --> s10: you press undo on the Mac
+  s7 --> s9: a trace uploads
+  s7 --> s11: you press undo on the Mac
+  s8 --> s12: you press undo on the Mac
+  s9 --> s13: you press undo on the Mac
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s2 bugPath
+  class s6 bugPath
+  class s10 breaks
+  class s10 bugPath
+  class s11 breaks
+  class s12 breaks
+  class s13 breaks

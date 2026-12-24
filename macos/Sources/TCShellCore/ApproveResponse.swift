@@ -56,6 +56,12 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
     /// Whether any trace this call approved goes to the privacy witness.
     /// Absent from an older daemon, which reads as false: nothing is said.
     public let witnessReview: Bool?
+    /// The entries this call approved: what an Undo of it takes back. Nil
+    /// from an older core.
+    public let approvedIDs: [String]?
+    /// Echo this timestamp unchanged. Even a subsecond rounding change
+    /// would identify a different approval of the same queue entries.
+    public let approvedAt: String?
 
     public init(
         approved: UInt64,
@@ -66,7 +72,9 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
         holdUntil: String?,
         excludedIneligible: UInt64? = nil,
         excludedHeld: UInt64? = nil,
-        witnessReview: Bool? = nil
+        witnessReview: Bool? = nil,
+        approvedIDs: [String]? = nil,
+        approvedAt: String? = nil
     ) {
         self.approved = approved
         self.flagged = flagged
@@ -77,6 +85,8 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
         self.excludedIneligible = excludedIneligible
         self.excludedHeld = excludedHeld
         self.witnessReview = witnessReview
+        self.approvedIDs = approvedIDs
+        self.approvedAt = approvedAt
     }
 
     enum CodingKeys: String, CodingKey {
@@ -89,6 +99,8 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
         case excludedIneligible = "excluded_ineligible"
         case excludedHeld = "excluded_held"
         case witnessReview = "witness_review"
+        case approvedIDs = "approved_ids"
+        case approvedAt = "approved_at"
     }
 
     /// Whether this response is the correction-credential refusal.
@@ -140,8 +152,9 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
 
     /// Which of `attempted` this response actually approved.
     ///
-    /// `approve` reports a count, not a list -- so the entries it approved
-    /// are `attempted` minus `skipped`'s ids, computed against the ids the
+    /// The daemon's own `approved_ids` when it sends them. An older one
+    /// reports a count, not a list -- so there the entries it approved are
+    /// `attempted` minus `skipped`'s ids, computed against the ids the
     /// caller sent (or, for a project call, the ids it read off its own
     /// pending list at the moment of the click). A daemon-side race between
     /// that snapshot and the call landing can make this set slightly wrong
@@ -149,6 +162,7 @@ public struct ApproveResponse: Decodable, Equatable, Sendable {
     /// which the caller uses this list to drive -- it refuses anything not
     /// presently `Approved` rather than acting on a bad guess.
     public func approvedEntryIDs(attempted: [String]) -> [String] {
+        if let approvedIDs { return approvedIDs }
         let skippedIDs = Set(skipped.map(\.entryID))
         return attempted.filter { !skippedIDs.contains($0) }
     }

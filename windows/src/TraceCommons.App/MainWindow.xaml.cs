@@ -288,9 +288,17 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Already away and waiting for Chat, so nobody pressed this window's
+        // close: the system wants the app gone, which does not wait.
+        if (Quitting.Waiting)
+        {
+            _quitConfirmed = true;
+            return;
+        }
+
         // Nothing live to stop: let this close go through as it is, rather
         // than cancelling it and closing again from inside this handler.
-        if (outcome == CloseRequestOutcome.AskToQuit && !ViewModel.PrivateInferenceQuitStops)
+        if (outcome == CloseRequestOutcome.AskToQuit && !ViewModel.PrivateInferenceQuitStops && !ChatUsesOurCore)
         {
             _quitConfirmed = true;
             return;
@@ -329,6 +337,12 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // Asked once: a quit already waiting for Chat goes on.
+        if (Quitting.Active)
+        {
+            return;
+        }
+
         // Ask only when quitting would stop something live, in one sentence
         // from the core (quit_copy.rs, via tc_quit_reason_prompt_json).
         // Anything else quits at once (owner, 2026-11-12). A prompt that
@@ -342,8 +356,7 @@ public sealed partial class MainWindow : Window
         {
             // Reached from the tray, outside any Closing handler; the
             // window's own close never gets here with nothing live.
-            _quitConfirmed = true;
-            Close();
+            await FinishQuitAsync();
             return;
         }
 
@@ -429,8 +442,7 @@ public sealed partial class MainWindow : Window
 
         if (result == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
         {
-            _quitConfirmed = true;
-            Close();
+            await FinishQuitAsync();
         }
     }
 
@@ -624,6 +636,21 @@ public sealed partial class MainWindow : Window
             if (ReferenceEquals(_sessionRoots, roots)) _sessionRoots = null;
         };
         roots.Activate();
+    }
+
+    /// <summary>
+    /// First run saved the folder answer to a core this window was already on
+    /// (one the Chat app runs), so no start said it was declared. The core is
+    /// asked: once it has the folders, this window stops waiting for them.
+    /// </summary>
+    private async void OnFirstRunSourcesSaved()
+    {
+        if (ViewModel.NeedsSessionRoots
+            && await LaunchDaemonStart.StartQuietlyAsync(() => _host.StartAsync())
+            && !_closed && ViewModel.NeedsSessionRoots)
+        {
+            OnSessionRootsDeclared();
+        }
     }
 
     private async void OnSessionRootsDeclared()
@@ -945,7 +972,7 @@ public sealed partial class MainWindow : Window
             setupComplete = !status.IsError && OnboardingState.Default().IsSetupComplete(status.ResultAs<DaemonStatus>());
         }
 
-        if (_closed)
+        if (Leaving)
         {
             return;
         }
@@ -993,6 +1020,7 @@ public sealed partial class MainWindow : Window
     internal void ReceiveActivation(string? invite)
     {
         if (_closed) return;
+        CancelQuitWait();
         // Invites are the Gateway's (Chat drops the tracecommons protocol):
         // a second launch of Chat opens Chat.
         if (IsChatApp)
@@ -1047,6 +1075,7 @@ public sealed partial class MainWindow : Window
         }
         var onboarding = new FirstRunWindow(_host, state);
         onboarding.DaemonStarted += OnSessionRootsDeclared;
+        onboarding.SourcesSaved += OnFirstRunSourcesSaved;
         // Start turned Train coding models on: the offer waits for the
         // hand-off to this window (AppModel.swift:5049-5058).
         onboarding.ConsentScopesConfirmed += OnFirstRunConsentScopesConfirmed;
@@ -1835,7 +1864,12 @@ public sealed partial class MainWindow : Window
             sheet.QueueChanged();
 
         ViewModel.Pending.CollectionChanged += OnQueueChanged;
-        sheet.Closed += (_, _) => ViewModel.Pending.CollectionChanged -= OnQueueChanged;
+        sheet.Closed += (_, _) =>
+        {
+            ViewModel.Pending.CollectionChanged -= OnQueueChanged;
+            _previews.Remove(sheet);
+        };
+        _previews.Add(sheet);
 
         sheet.Activate();
     }
@@ -2136,6 +2170,7 @@ public sealed partial class MainWindow : Window
     {
         _closed = true;
         _rootLatch.MarkClosed();
+        Quitting.Cancel();
         StartShutdownDeadline();
         _clockGate.SetClosed();
         StopMoveTicks();
@@ -2148,6 +2183,13 @@ public sealed partial class MainWindow : Window
         // would leave them running against a daemon host that is disposed below.
         _onboarding?.Close();
         _sessionRoots?.Close();
+        // A pending quit only hides these windows. Close them before the
+        // host goes away. Each Closed handler removes its own sheet.
+        foreach (Window preview in _previews.ToArray())
+        {
+            preview.Close();
+        }
+
         (InsightsPane.Content as InsightsView)?.Dispose();
         (MissionDraftsPane.Content as MissionDraftsView)?.Dispose();
         _activationReady = false;

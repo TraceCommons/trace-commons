@@ -13,7 +13,8 @@ import TCShellCore
 /// It is the onboarding gate (R15), through
 /// `OnboardingNavigation.hostsFirstRun` with this window's own `entered`:
 /// the core's startup notice while the daemon is starting or was refused
-/// at launch, the coordinator while onboarding is required, and the window
+/// at launch, the coordinator while onboarding is required (kept, under the
+/// notice, while the core starts again), and the window
 /// closes itself as soon as it is not and opens the Monitor, so an
 /// onboarded person never lands in the flow.
 struct FirstRunWindowView: View {
@@ -40,6 +41,16 @@ struct FirstRunWindowView: View {
                 // turns false, below).
                 OnboardingCoordinatorView(onComplete: {})
                     .onAppear { entered = true }
+                    // The core restarting (`CoreHandover`) covers the step
+                    // and does not end it: the coordinator holds the step
+                    // and every answer.
+                    .opacity(coreStarting ? 0 : 1)
+                    .disabled(coreStarting)
+                    .accessibilityHidden(coreStarting)
+                if coreStarting {
+                    SettingsAwaiting()
+                        .frame(maxHeight: .infinity)
+                }
                 // A void or a gate hold can arrive while someone is still
                 // setting up, and is told here too, over the step.
                 ShellNotices()
@@ -102,6 +113,8 @@ struct FirstRunWindowView: View {
             }
         }
     }
+
+    private var coreStarting: Bool { model.startup == .starting }
 
     private func leave() {
         dismissWindow(id: WindowID.firstRun)

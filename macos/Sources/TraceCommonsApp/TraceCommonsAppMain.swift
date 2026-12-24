@@ -599,11 +599,13 @@ private struct Launcher: View {
     @MainActor
     private func launch() {
         OpenMonitor.handler = { destination, activate in
+            appDelegate.showAgain()
             if activate { NSApp.activate(ignoringOtherApps: true) }
             open(destination)
         }
         appDelegate.compute = compute
         appDelegate.model = model
+        appDelegate.restoreSharedSurfaces = { syncSuiteHandoff() }
         syncSuiteHandoff()
         navigation.registerServiceStart { startServices() }
         activateServices()

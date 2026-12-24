@@ -1,0 +1,63 @@
+---
+title: "The Gateway and Chat side by side"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks AReplyIsNotCutOff or ASignInIsNotLost or ATemporaryChatIsNotLost or SetupNeverStartsOver
+    lg1: Path to the AReplyIsNotCutOff or ASignInIsNotLost or ATemporaryChatIsNotLost or SetupNeverStartsOver bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Gateway closed, set up, Chat closed
+  s1: Gateway closed, not set up, Chat closed
+  s2: Gateway closed, set up, Chat open, Chat runs the service
+  s3: Gateway closed, not set up, Chat open, Chat runs the service
+  s4: Gateway open, set up, Chat closed, Gateway runs the service
+  s5: Gateway open, set up, Chat open, Chat runs the service
+  s6: Gateway open, setup at Welcome, Chat open, Chat runs the service
+  s7: Gateway open, set up, Chat open, Gateway runs the service
+  s8: Gateway open, set up, Chat open, Chat runs the service, signing in in the browser
+  s9: Gateway open, setup past Tools, Chat open, Chat runs the service
+  s10: Gateway open, set up, Chat open, Gateway runs the service, temporary chat open
+  s11: Gateway open, set up, Chat open, Gateway runs the service, reply streaming
+  s12: Gateway closed, set up, Chat open, Chat runs the service, reply cut
+  s13: Gateway closed, set up, Chat open, Chat runs the service, temporary chat lost
+  s14: Gateway open, set up, Chat open, Gateway runs the service, sign-in lost
+  s15: Gateway open, setup at Welcome, Chat open, Gateway runs the service, setup answers lost
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: you open Chat
+  s0 --> s4: you open the Gateway
+  s1 --> s3: you open Chat
+  s2 --> s5: you open the Gateway
+  s3 --> s6: you open the Gateway
+  s4 --> s7: you open Chat
+  s5 --> s8: you start signing in in Chat
+  s6 --> s9: you answer tools and folders
+  s7 --> s10: you open a temporary chat
+  s7 --> s11: you ask a question in Chat
+  s8 --> s14: the core moves to the Gateway
+  s9 --> s15: the core moves to the Gateway
+  s10 --> s13: you quit the Gateway
+  s11 --> s12: you quit the Gateway
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 bugPath
+  class s10 bugPath
+  class s11 bugPath
+  class s12 breaks
+  class s12 bugPath
+  class s13 breaks
+  class s13 bugPath
+  class s14 breaks
+  class s14 bugPath
+  class s15 breaks
+  class s15 bugPath

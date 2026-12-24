@@ -122,9 +122,11 @@ enum SampleDaemonData {
     /// is fixed, but its *values* (`approved`, `excludedHeld`) are exactly
     /// the caller's own count of what this folder held back, not something
     /// a single recording could stand in for.
-    static func approvedGroup(approved: Int, excludedHeld: Int) -> String {
+    static func approvedGroup(approvedIds: [String], excludedHeld: Int) -> String {
+        let approved = approvedIds.count
+        let ids = approvedIds.map { "\"\($0)\"" }.joined(separator: ",")
         let holdUntil = approved > 0 ? #""2026-09-30T09:20:10Z""# : "null"
-        return #"{"approved":\#(approved),"hold_secs":10,"hold_until":\#(holdUntil),"flagged":0,"redactions":{},"skipped":[],"excluded_held":\#(excludedHeld)}"#
+        return #"{"approved":\#(approved),"hold_secs":10,"hold_until":\#(holdUntil),"flagged":0,"redactions":{},"skipped":[],"excluded_held":\#(excludedHeld),"approved_ids":[\#(ids)]}"#
     }
 
     /// The daemon's OK-but-skipped answer for a single entry it did not act

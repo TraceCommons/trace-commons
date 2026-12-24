@@ -989,6 +989,15 @@ final class DaemonClient: Sendable {
         _ = try rawResult("cancel", params: ["entry_id": entryID])
     }
 
+    /// Undo for exactly these entries, with the core's sentence for any that
+    /// had already been sent.
+    func cancel(entryIDs: [String], approvedAt: String?) throws -> DaemonData.CancelResult {
+        var params: [String: Any] = ["entry_ids": entryIDs]
+        if let approvedAt { params["approved_at"] = approvedAt }
+        return try call("cancel", params: params, as: DaemonData.CancelResult.self)
+            .validated(for: entryIDs.count)
+    }
+
     func dismiss(entryID: String) throws {
         _ = try rawResult("dismiss", params: ["entry_id": entryID])
     }

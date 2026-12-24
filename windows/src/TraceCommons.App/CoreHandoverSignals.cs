@@ -90,14 +90,26 @@ internal sealed class CoreHandoverSignals : IDisposable
                 return true;
             }
 
-            if (EventWaitHandle.TryOpenExisting(Name(HandoverSignal.CoreReleased), out EventWaitHandle? held))
-            {
-                held.Dispose();
-                return true;
-            }
+            return HeldByOther(HandoverSignal.CoreReleased);
+        }
+    }
 
+    /// <summary>
+    /// Whether the Chat app is open on this state directory: it holds
+    /// <see cref="HandoverSignal.CoreWanted"/> as the Gateway holds
+    /// <see cref="HandoverSignal.CoreReleased"/>. Always true in Chat itself.
+    /// </summary>
+    public bool ChatRunning => _role == AppRole.Chat || HeldByOther(HandoverSignal.CoreWanted);
+
+    private bool HeldByOther(HandoverSignal signal)
+    {
+        if (!EventWaitHandle.TryOpenExisting(Name(signal), out EventWaitHandle? held))
+        {
             return false;
         }
+
+        held.Dispose();
+        return true;
     }
 
     /// <summary>Posts <paramref name="signal"/> to the app listening for it, if one is.</summary>

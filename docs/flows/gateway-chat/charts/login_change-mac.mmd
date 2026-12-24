@@ -1,0 +1,40 @@
+---
+title: "Switching the NEAR AI login"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks NoWrongAccountMessageAfterTheSwitch
+    lg1: Path to the NoWrongAccountMessageAfterTheSwitch bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Settings
+  s1: Confirm the switch
+  s2: Settings, wrong-account message shown
+  s3: Sheet closed
+  s4: Confirm the switch, wrong-account message shown
+  s5: Switching
+  s6: Sheet closed, wrong-account message shown
+  s7: Switching, wrong-account message shown
+  s8: Switched
+  s9: Switched, wrong-account message shown
+  [*] --> s0
+  s0 --> s1: you choose use a different account and prove both
+  s0 --> s2: you sign in with another login and are refused
+  s1 --> s3: you press cancel before switch
+  s1 --> s5: you press switch
+  s2 --> s4: you choose use a different account and prove both
+  s4 --> s6: you press cancel before switch
+  s4 --> s7: you press switch
+  s5 --> s1: the server refuses the move
+  s5 --> s8: this computer stores the new login
+  s7 --> s4: the server refuses the move
+  s7 --> s7: the server moves the account
+  s7 --> s9: this computer stores the new login
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s2 bugPath
+  class s4 bugPath
+  class s7 bugPath
+  class s9 breaks
+  class s9 bugPath

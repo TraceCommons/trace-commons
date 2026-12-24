@@ -75,6 +75,14 @@ public class AccountLoginChangeShellWiringTests
     }
 
     [Fact]
+    public void TheDialogStaysWhileTheSwitchRuns()
+    {
+        string dialog = ShellSource("TraceCommons.App/Controls/AccountLoginChangeDialog.cs");
+        Assert.Matches(@"Find\(_dialog, ""CloseButton""\) is Button close\)\s*\{\s*close\.IsEnabled = !_flow\.Switching;", dialog);
+        Assert.Matches(@"if \(_flow\.Switching\)\s*\{\s*args\.Cancel = true;\s*return;\s*\}", dialog);
+    }
+
+    [Fact]
     public void TheDialogDrawsThePageAndSwitchIsNeverTheDefault()
     {
         string dialog = ShellSource("TraceCommons.App/Controls/AccountLoginChangeDialog.cs");

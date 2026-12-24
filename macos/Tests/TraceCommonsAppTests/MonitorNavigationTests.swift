@@ -463,6 +463,7 @@ final class MonitorNavigationTests: XCTestCase {
         let main = try Self.text("TraceCommonsAppMain.swift")
         XCTAssertTrue(main.contains("""
                 OpenMonitor.handler = { destination, activate in
+                    appDelegate.showAgain()
                     if activate { NSApp.activate(ignoringOtherApps: true) }
                     open(destination)
                 }

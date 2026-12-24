@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading.Tasks;
 using TraceCommons.Interop;
+using TraceCommons.Interop.Shell;
 using Xunit;
 
 namespace TraceCommons.Interop.Tests;
@@ -17,6 +21,71 @@ namespace TraceCommons.Interop.Tests;
 /// </summary>
 public class UpdateProtocolTests
 {
+    [Fact]
+    public async Task AnAttachedUpdaterNeverParksTheOtherAppsUploads()
+    {
+        var outcome = await UpdateProtocol.PrepareAsync(() => false,
+            (_, _) => throw new System.InvalidOperationException(), 60);
+        Assert.False(outcome.CanUpdate);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task UpdateRequiresAnIdleCoreAndAConfirmedDrain(bool ready, bool drained)
+    {
+        var calls = new List<(string Method, string Payload)>();
+        Task<DaemonResponse> Call(string method, string payload)
+        {
+            calls.Add((method, payload));
+            string json = method == CoreHandover.ReadyMethod
+                ? JsonSerializer.Serialize(new { result = new { ready } })
+                : JsonSerializer.Serialize(new { result = new { quiesced = drained, waited_ms = 2 } });
+            return Task.FromResult(DaemonResponse.Parse(json));
+        }
+
+        var outcome = await UpdateProtocol.PrepareAsync(() => true, Call, 60);
+        Assert.Equal(ready && drained, outcome.CanUpdate);
+        Assert.Equal(CoreHandover.ReadyMethod, calls[0].Method);
+        using JsonDocument probe = JsonDocument.Parse(calls[0].Payload);
+        var id = probe.RootElement.GetProperty("reserve_quit").GetGuid();
+        if (ready)
+        {
+            Assert.Equal(DaemonProtocol.Methods.Quiesce, calls[1].Method);
+            Assert.Equal("{\"timeout_secs\":15}", calls[1].Payload);
+        }
+        else
+        {
+            Assert.DoesNotContain(calls, call => call.Method == DaemonProtocol.Methods.Quiesce);
+        }
+
+        if (!outcome.CanUpdate)
+        {
+            using JsonDocument cancel = JsonDocument.Parse(calls[^1].Payload);
+            Assert.Equal(id, cancel.RootElement.GetProperty("cancel_quit").GetGuid());
+        }
+        else
+        {
+            Assert.Equal(2, calls.Count);
+        }
+    }
+
+    [Fact]
+    public async Task AHostChangeDuringTheProbeDoesNotQuiesceTheNewConnection()
+    {
+        bool hosting = true;
+        int calls = 0;
+        var outcome = await UpdateProtocol.PrepareAsync(() => hosting, (_, _) =>
+        {
+            hosting = false;
+            calls++;
+            return Task.FromResult(DaemonResponse.Parse("{\"result\":{\"ready\":true}}"));
+        }, 60);
+        Assert.False(outcome.CanUpdate);
+        Assert.Equal(1, calls);
+    }
+
     [Fact]
     public void AConfirmedQuiesceAllowsTheUpdate()
     {

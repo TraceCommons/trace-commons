@@ -14,6 +14,9 @@ struct ChatThreadView: View {
     var pendingApprovals: [DaemonData.ChatToolApprovalRequest] = []
     let onRegenerate: (String) -> Void
     let onInspectReceipt: (String) -> Void
+    var versions: [DaemonData.ChatMessageVersion] = []
+    var canSelectVersion = false
+    var onSelectVersion: (String, Int) -> Void = { _, _ in }
     var onResolveToolCall: (String, DaemonData.ChatToolDecision) -> Void = { _, _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -37,14 +40,19 @@ struct ChatThreadView: View {
                                       !calls.isEmpty,
                                       message.status == .complete
                             {
-                                EmptyView()
+                                // A regenerated part that starts with a tool
+                                // call draws no reply here, only its versions.
+                                if let control = versionControl(message.id) {
+                                    control.id(message.id)
+                                }
                             } else {
                                 ChatAssistantTurnRow(
                                     message: message,
                                     isStreaming: isStreaming,
                                     isInspected: inspectedMessageId == message.id,
                                     onRegenerate: { onRegenerate(message.id) },
-                                    onInspectReceipt: { onInspectReceipt(message.id) })
+                                    onInspectReceipt: { onInspectReceipt(message.id) },
+                                    versionControl: versionControl(message.id))
                                     .id(message.id)
                             }
                         }
@@ -100,6 +108,14 @@ struct ChatThreadView: View {
                 if follow.isFollowing {
                     proxy.scrollTo("chat-thread-bottom", anchor: .bottom)
                 }
+            }
+        }
+    }
+
+    private func versionControl(_ messageId: String) -> ChatVersionControl? {
+        versions.first { $0.messageId == messageId }.map { version in
+            ChatVersionControl(version: version, enabled: canSelectVersion) { index in
+                onSelectVersion(messageId, index)
             }
         }
     }
@@ -175,12 +191,46 @@ private struct ChatUserTurnRow: View {
     }
 }
 
+/// "2 of 3" between a previous and a next button: which version of a
+/// regenerated reply, and of all that followed it, is showing.
+private struct ChatVersionControl: View {
+    let version: DaemonData.ChatMessageVersion
+    let enabled: Bool
+    let onSelect: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: GlassTokens.Space.s1) {
+            step("chevron.left", ChatWords.versionPrevious, to: version.index - 1)
+            Text(verbatim: ChatWords.versionPositionText(index: version.index, count: version.count))
+                .glassType(GlassTokens.TypeScale.caption)
+                .foregroundStyle(GlassColor.textTertiary)
+                .monospacedDigit()
+            step("chevron.right", ChatWords.versionNext, to: version.index + 1)
+        }
+    }
+
+    private func step(_ systemImage: String, _ label: String, to index: Int) -> some View {
+        Button { onSelect(index) } label: {
+            Image(systemName: systemImage)
+                .glassGlyph(10, weight: .medium)
+                .foregroundStyle(GlassColor.textTertiary)
+                .padding(GlassTokens.Space.s1)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(GlassPressStyle())
+        .disabled(!enabled || index < 1 || index > version.count)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}
+
 private struct ChatAssistantTurnRow: View {
     let message: DaemonData.ChatMessage
     let isStreaming: Bool
     let isInspected: Bool
     let onRegenerate: () -> Void
     let onInspectReceipt: () -> Void
+    let versionControl: ChatVersionControl?
 
     @State private var copiedResponse = false
 
@@ -278,6 +328,8 @@ private struct ChatAssistantTurnRow: View {
             .buttonStyle(GlassPressStyle())
             .disabled(isStreaming)
             .accessibilityLabel(ChatWords.regenerateAccessibility)
+
+            versionControl
 
             if !effectiveModelId.isEmpty {
                 Text(verbatim: effectiveModelId)

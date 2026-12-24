@@ -303,6 +303,12 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         return 0
     }
 
+    /// Nothing leaves a sample set, so everything asked for comes back.
+    public func cancel(entryIds: [String], approvedAt: String? = nil) async throws -> DaemonData.CancelResult {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        return DaemonData.CancelResult(canceled: entryIds.count, sent: 0, message: nil)
+    }
+
     /// Approves every pending entry of that folder in this set, except
     /// those held for a person (`heldForReview`), as the daemon's group
     /// selector does. A Manual Scrub check hold is approved with the rest.
@@ -311,8 +317,9 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         projectId: String, verdict: ContributorVerdict?, filter: DaemonData.PendingFilter?
     ) async throws -> ApproveResponse {
         let pending = try await listPending(projectId: projectId, filter: filter, order: nil)
-        let held = pending.filter(\.heldForReview).count
-        let json = SampleDaemonData.approvedGroup(approved: pending.count - held, excludedHeld: held)
+        let approved = pending.filter { !$0.heldForReview }.map(\.entryId)
+        let json = SampleDaemonData.approvedGroup(
+            approvedIds: approved, excludedHeld: pending.count - approved.count)
         return try decode(json, method: "approve", as: ApproveResponse.self)
     }
 
@@ -568,6 +575,25 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
 
     // MARK: Gateway Chat (§2.3 & §3.3)
 
+    /// The rest of a thread from a regenerated reply on, with the versions
+    /// that belong to it.
+    private struct SampleChatTail {
+        var messages: [DaemonData.ChatMessage]
+        var versions: [Int: SampleChatVersions]
+    }
+
+    /// Every version of one regenerated part. The current one's slot is stale
+    /// while it shows; its messages are the thread's own.
+    private struct SampleChatVersions {
+        var tails: [SampleChatTail]
+        var current: Int
+    }
+
+    private struct SampleRegeneration {
+        let start: Int
+        let previous: Int
+    }
+
     private struct SampleChatState {
         var seeded = false
         var threads: [String: DaemonData.ChatThreadSummary] = [:]
@@ -575,10 +601,34 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         var receipts: [String: DaemonData.ChatReceipt] = [:]
         var cancelledStreams: Set<String> = []
         var activeStreamByThread: [String: String] = [:]
+        /// By thread, then by the position the regenerated part starts at.
+        var versions: [String: [Int: SampleChatVersions]] = [:]
+        var regenerations: [String: SampleRegeneration] = [:]
         var nextLedgerRowId: Int64 = (Int64(1) << 48) + 100
     }
 
     private var chatState = SampleChatState()
+
+    /// The thread from `start` on, and drops it from the thread.
+    private func takeTailLocked(_ threadId: String, from start: Int) -> SampleChatTail {
+        var messages = chatState.messages[threadId] ?? []
+        let all = chatState.versions[threadId] ?? [:]
+        let tail = SampleChatTail(messages: Array(messages[start...]), versions: all.filter { $0.key > start })
+        messages.removeSubrange(start...)
+        chatState.messages[threadId] = messages
+        chatState.versions[threadId] = all.filter { $0.key <= start }
+        return tail
+    }
+
+    /// Puts version `index` of the part at `start` at the end of the thread.
+    private func showTailLocked(_ threadId: String, start: Int, index: Int) {
+        guard let tail = chatState.versions[threadId]?[start]?.tails[index] else { return }
+        chatState.versions[threadId]?[start]?.current = index
+        chatState.messages[threadId]?.append(contentsOf: tail.messages)
+        chatState.versions[threadId]?.merge(tail.versions) { _, new in new }
+        let count = chatState.messages[threadId]?.count ?? 0
+        chatState.threads[threadId]?.messageCount = count
+    }
 
     private func ensureChatSeededLocked() {
         guard !chatState.seeded else { return }
@@ -657,12 +707,43 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
         let found: DaemonData.ChatThread? = lock.withLock {
             ensureChatSeededLocked()
             guard let summary = chatState.threads[threadId] else { return nil }
-            return DaemonData.ChatThread(thread: summary, messages: chatState.messages[threadId] ?? [])
+            let messages = chatState.messages[threadId] ?? []
+            let versions = (chatState.versions[threadId] ?? [:]).sorted { $0.key < $1.key }
+                .compactMap { start, group -> DaemonData.ChatMessageVersion? in
+                    guard group.tails.count > 1, messages.indices.contains(start) else { return nil }
+                    return DaemonData.ChatMessageVersion(
+                        messageId: messages[start].id, index: group.current + 1, count: group.tails.count)
+                }
+            return DaemonData.ChatThread(thread: summary, messages: messages, versions: versions)
         }
         guard let found else {
             throw DaemonDataError.daemon(code: "bad_params", message: "chat-thread-not-found")
         }
         return found
+    }
+
+    public func chatSelectVersion(threadId: String, messageId: String, index: Int) async throws
+        -> DaemonData.ChatVersionSelection
+    {
+        guard set != .coreDown else { throw DaemonDataError.unreachable }
+        let refusal: DaemonDataError? = lock.withLock {
+            ensureChatSeededLocked()
+            guard chatState.activeStreamByThread[threadId] == nil else {
+                return .daemon(code: "busy", message: "chat-stream-already-active")
+            }
+            guard let start = chatState.messages[threadId]?.firstIndex(where: { $0.id == messageId }),
+                  let group = chatState.versions[threadId]?[start], group.tails.indices.contains(index - 1)
+            else { return .daemon(code: "bad_params", message: "chat-params-invalid") }
+            if group.current != index - 1 {
+                let tail = takeTailLocked(threadId, from: start)
+                chatState.versions[threadId]?[start]?.tails[group.current] = tail
+                showTailLocked(threadId, start: start, index: index - 1)
+            }
+            return nil
+        }
+        if let refusal { throw refusal }
+        emit(.chatThreadsChanged(DaemonData.ChatThreadsChanged(threadId: threadId, reason: "updated")))
+        return DaemonData.ChatVersionSelection(selected: true)
     }
 
     public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
@@ -806,6 +887,15 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
 
             var threadMessages = chatState.messages[targetThread.id] ?? []
             if let regenerateMessageId, let idx = threadMessages.firstIndex(where: { $0.id == regenerateMessageId }) {
+                // The replaced part becomes an earlier version.
+                let id = targetThread.id
+                let tail = takeTailLocked(id, from: idx)
+                var group = chatState.versions[id]?[idx] ?? SampleChatVersions(tails: [tail], current: 0)
+                group.tails[group.current] = tail
+                chatState.regenerations[streamId] = SampleRegeneration(start: idx, previous: group.current)
+                group.current = group.tails.count
+                group.tails.append(SampleChatTail(messages: [], versions: [:]))
+                chatState.versions[id, default: [:]][idx] = group
                 threadMessages.removeSubrange(idx...)
             } else {
                 let nextSeq = (threadMessages.last?.seq ?? 0) + 1
@@ -919,7 +1009,7 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
             ? "4b8e2f0a19c7d361e804f2a5b6c7d8e9f0123456789abcdef0123456789abcd1"
             : nil
 
-        let (ledgerRowId, receipt): (Int64, DaemonData.ChatReceipt?) = lock.withLock {
+        let (ledgerRowId, receipt, restored): (Int64, DaemonData.ChatReceipt?, Bool) = lock.withLock {
             if chatState.activeStreamByThread[ack.threadId] == ack.streamId {
                 chatState.activeStreamByThread.removeValue(forKey: ack.threadId)
             }
@@ -963,9 +1053,17 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
                     pricedMicros: 1200,
                     verifiedAt: isTee ? Date() : nil)
                 chatState.receipts[ack.assistantMessageId] = built
-                return (rowId, built)
+                chatState.regenerations[ack.streamId] = nil
+                return (rowId, built, false)
             }
-            return (rowId, nil)
+            // A regenerate that did not complete puts the earlier version back.
+            if let regeneration = chatState.regenerations.removeValue(forKey: ack.streamId) {
+                _ = takeTailLocked(ack.threadId, from: regeneration.start)
+                chatState.versions[ack.threadId]?[regeneration.start]?.tails.removeLast()
+                showTailLocked(ack.threadId, start: regeneration.start, index: regeneration.previous)
+                return (rowId, nil, true)
+            }
+            return (rowId, nil, false)
         }
 
         emit(.chatStreamDone(DaemonData.ChatStreamDone(
@@ -978,7 +1076,8 @@ public final class SampleDaemonClient: DaemonDataClient, @unchecked Sendable {
             proof: cancelled ? "unrecorded" : "pending",
             inputTokens: cancelled ? nil : 128,
             outputTokens: cancelled ? nil : 42,
-            pricedMicros: cancelled ? nil : 1200)))
+            pricedMicros: cancelled ? nil : 1200,
+            restored: restored ? true : nil)))
 
         if let receipt {
             emit(.chatReceiptUpdated(DaemonData.ChatReceiptUpdated(

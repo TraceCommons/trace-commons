@@ -311,6 +311,10 @@ extension DaemonData {
         public let turnId: String?
         public let toolCalls: [ChatToolCallView]?
         public let tool: ChatToolResultView?
+        /// Set when the daemon cut `content` to fit one reply. `chatGetThread`
+        /// reads the rest and clears both, so no screen sees a cut message.
+        public var contentTruncated: Bool?
+        public var contentTotalBytes: Int64?
 
         public init(
             id: String,
@@ -352,6 +356,8 @@ extension DaemonData {
             case receiptSummary = "receipt_summary"
             case turnId = "turn_id"
             case toolCalls = "tool_calls"
+            case contentTruncated = "content_truncated"
+            case contentTotalBytes = "content_total_bytes"
         }
 
         public init(from decoder: Decoder) throws {
@@ -370,6 +376,28 @@ extension DaemonData {
             turnId = try container.decodeIfPresent(String.self, forKey: .turnId)
             toolCalls = try container.decodeIfPresent([ChatToolCallView].self, forKey: .toolCalls)
             tool = try container.decodeIfPresent(ChatToolResultView.self, forKey: .tool)
+            contentTruncated = try container.decodeIfPresent(Bool.self, forKey: .contentTruncated)
+            contentTotalBytes = try container.decodeIfPresent(Int64.self, forKey: .contentTotalBytes)
+        }
+    }
+
+    /// Which version of a regenerated part of a thread is showing.
+    public struct ChatMessageVersion: Codable, Equatable, Sendable {
+        /// The first message of the regenerated part.
+        public let messageId: String
+        /// 1-based.
+        public let index: Int
+        public let count: Int
+
+        public init(messageId: String, index: Int, count: Int) {
+            self.messageId = messageId
+            self.index = index
+            self.count = count
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case index, count
+            case messageId = "message_id"
         }
     }
 
@@ -377,10 +405,57 @@ extension DaemonData {
     public struct ChatThread: Codable, Equatable, Sendable {
         public let thread: ChatThreadSummary
         public let messages: [ChatMessage]
+        /// Regenerated parts with more than one version. Empty from an older core.
+        public let versions: [ChatMessageVersion]
+        /// Older messages the daemon left out to fit one reply; nil when whole.
+        public let messagesOmitted: Int?
 
-        public init(thread: ChatThreadSummary, messages: [ChatMessage]) {
+        public init(
+            thread: ChatThreadSummary,
+            messages: [ChatMessage],
+            versions: [ChatMessageVersion] = [],
+            messagesOmitted: Int? = nil
+        ) {
             self.thread = thread
             self.messages = messages
+            self.versions = versions
+            self.messagesOmitted = messagesOmitted
+        }
+
+        public enum CodingKeys: String, CodingKey {
+            case thread, messages, versions
+            case messagesOmitted = "messages_omitted"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            thread = try container.decode(ChatThreadSummary.self, forKey: .thread)
+            messages = try container.decode([ChatMessage].self, forKey: .messages)
+            versions = try container.decodeIfPresent([ChatMessageVersion].self, forKey: .versions) ?? []
+            messagesOmitted = try container.decodeIfPresent(Int.self, forKey: .messagesOmitted)
+        }
+    }
+
+    /// One page of a long message's body (`chat_get_thread` with `message_id`).
+    struct ChatMessagePage: Codable, Equatable, Sendable {
+        let chunk: String
+        let offset: Int
+        let nextOffset: Int?
+        let totalBytes: Int
+
+        enum CodingKeys: String, CodingKey {
+            case chunk, offset
+            case nextOffset = "next_offset"
+            case totalBytes = "total_bytes"
+        }
+    }
+
+    /// `chat_select_version` response payload.
+    public struct ChatVersionSelection: Codable, Equatable, Sendable {
+        public let selected: Bool
+
+        public init(selected: Bool) {
+            self.selected = selected
         }
     }
 
@@ -594,6 +669,8 @@ extension DaemonData {
         public let inputTokens: Int64?
         public let outputTokens: Int64?
         public let pricedMicros: Int64?
+        /// True when a regenerate did not complete and the earlier version is back.
+        public let restored: Bool?
 
         public init(
             streamId: String,
@@ -605,7 +682,8 @@ extension DaemonData {
             proof: String,
             inputTokens: Int64? = nil,
             outputTokens: Int64? = nil,
-            pricedMicros: Int64? = nil
+            pricedMicros: Int64? = nil,
+            restored: Bool? = nil
         ) {
             self.streamId = streamId
             self.threadId = threadId
@@ -617,10 +695,11 @@ extension DaemonData {
             self.inputTokens = inputTokens
             self.outputTokens = outputTokens
             self.pricedMicros = pricedMicros
+            self.restored = restored
         }
 
         public enum CodingKeys: String, CodingKey {
-            case status, tier, proof
+            case status, tier, proof, restored
             case streamId = "stream_id"
             case threadId = "thread_id"
             case messageId = "message_id"
@@ -641,15 +720,21 @@ extension DaemonData {
         public let threadId: String
         public let messageId: String
         public let errorLabel: String
+        /// True when a regenerate failed and the earlier version is back.
+        public let restored: Bool?
 
-        public init(streamId: String, threadId: String, messageId: String, errorLabel: String) {
+        public init(
+            streamId: String, threadId: String, messageId: String, errorLabel: String, restored: Bool? = nil
+        ) {
             self.streamId = streamId
             self.threadId = threadId
             self.messageId = messageId
             self.errorLabel = errorLabel
+            self.restored = restored
         }
 
         public enum CodingKeys: String, CodingKey {
+            case restored
             case streamId = "stream_id"
             case threadId = "thread_id"
             case messageId = "message_id"

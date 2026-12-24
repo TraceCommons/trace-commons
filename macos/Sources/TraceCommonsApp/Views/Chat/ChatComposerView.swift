@@ -32,7 +32,7 @@ struct ChatComposerView: View {
     }
 
     private var canSend: Bool {
-        guard !isInputDisabled, !store.isStreaming else { return false }
+        guard !isInputDisabled, !store.isStreaming, !store.waitingForChatChange else { return false }
         return !store.draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !store.pendingAttachments.isEmpty
     }
@@ -71,7 +71,7 @@ struct ChatComposerView: View {
                         isEditable: !isInputDisabled,
                         onSubmit: {
                             guard canSend else { return }
-                            Task { await store.send() }
+                            store.inCurrentComposer { await $0.send() }
                         })
                         .id(store.composerID)
 
@@ -261,7 +261,7 @@ struct ChatComposerView: View {
                 // (Ron, 2026-12-09), in the accent; the words are its name.
                 // Under the pointer it reverses out (`ChatSendArrow`).
                 Button {
-                    Task { await store.send() }
+                    store.inCurrentComposer { await $0.send() }
                 } label: {
                     ChatSendArrow(canSend: canSend)
                 }
@@ -271,7 +271,7 @@ struct ChatComposerView: View {
                 .help(ChatWords.sendAccessibility)
             } else {
                 Button {
-                    Task { await store.send() }
+                    store.inCurrentComposer { await $0.send() }
                 } label: {
                     HStack(spacing: GlassTokens.Space.s2) {
                         Text(ChatWords.send)
@@ -301,7 +301,7 @@ struct ChatComposerView: View {
             ChatWords.collectTrace,
             isOn: Binding(
                 get: { store.isCollectTraceOn },
-                set: { next in Task { await store.setCollectTrace(next) } })
+                set: { next in store.inCurrentComposer { await $0.setCollectTrace(next) } })
         )
         .toggleStyle(GlassToggleStyle(kind))
         .disabled(collectTraceDisabled)
@@ -360,7 +360,7 @@ struct ChatComposerView: View {
                             title,
                             isOn: Binding(
                                 get: { store.activeEnabledTools.contains(group.group) },
-                                set: { on in Task { await store.setToolEnabled(group: group.group, enabled: on) } })
+                                set: { on in store.inCurrentComposer { await $0.setToolEnabled(group: group.group, enabled: on) } })
                         )
                         .toggleStyle(GlassToggleStyle(.settings))
                         .disabled(!list.modelSupportsTools || isInputDisabled || store.isStreaming)
@@ -406,7 +406,10 @@ struct ChatComposerView: View {
     }
 
     private func pickAttachment() {
-        for url in FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText]) {
+        let composerID = store.composerID
+        let files = FolderPanel.chooseFiles(allowedContentTypes: [.plainText, .sourceCode, .json, .utf8PlainText])
+        guard store.composerID == composerID else { return }
+        for url in files {
             store.addAttachment(from: url)
         }
     }
@@ -425,7 +428,7 @@ struct ChatComposerView: View {
                     let title = ChatWords.toolGroupLabel(for: group.group)
                     if group.ready {
                         Button {
-                            Task { await store.setToolEnabled(group: group.group, enabled: !isOn) }
+                            store.inCurrentComposer { await $0.setToolEnabled(group: group.group, enabled: !isOn) }
                         } label: {
                             if isOn {
                                 Label(title, systemImage: "checkmark")

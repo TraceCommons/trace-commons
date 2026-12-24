@@ -547,6 +547,7 @@
                                       IsEnabled="{x:Bind IsEnabled}"
                                       AutomationProperties.Name="{x:Bind Title}"
                                       AutomationProperties.HelpText="{x:Bind Description}"
+                                      Tag="{x:Bind}"
                                       Click="OnConsentChanged"
                                       Margin="0,2">
                                 <StackPanel Spacing="2">
@@ -575,6 +576,7 @@
                                       IsEnabled="{x:Bind IsEnabled}"
                                       AutomationProperties.Name="{x:Bind Title}"
                                       AutomationProperties.HelpText="{x:Bind Description}"
+                                      Tag="{x:Bind}"
                                       Click="OnConsentChanged">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{x:Bind Title}" Style="{StaticResource TcTitleCardTextStyle}" />

@@ -26,6 +26,7 @@ public static class ChatMethods
     public const string CancelStream = "chat_cancel_stream";
     public const string DeleteThread = "chat_delete_thread";
     public const string GetReceipt = "chat_get_receipt";
+    public const string SelectVersion = "chat_select_version";
     public const string ListTools = "chat_list_tools";
     public const string SetToolEnabled = "chat_set_tool_enabled";
     public const string ResolveToolCall = "chat_resolve_tool_call";
@@ -43,7 +44,7 @@ public static class ChatMethods
     public static readonly IReadOnlyList<string> All = new[]
     {
         ListModels, ListThreads, GetThread, CreateThread, UpdateThread, SendMessage, CancelStream, DeleteThread, GetReceipt,
-        ListTools, SetToolEnabled, ResolveToolCall, SetToolCredential,
+        SelectVersion, ListTools, SetToolEnabled, ResolveToolCall, SetToolCredential,
     };
 
     public static readonly IReadOnlyList<string> OptInEvents = new[]
@@ -77,6 +78,18 @@ public static class ChatRequests
     }
 
     public static string GetThread(string threadId) => Encode(new() { ["thread_id"] = threadId });
+
+    /// <summary>The messages older than <paramref name="beforeSeq"/>, for a reply that left some out.</summary>
+    public static string GetThreadBefore(string threadId, long beforeSeq) =>
+        Encode(new() { ["thread_id"] = threadId, ["before_seq"] = beforeSeq });
+
+    /// <summary>One message's text from a UTF-8 byte offset, for a message that came cut short.</summary>
+    public static string GetMessagePage(string threadId, string messageId, long offset) =>
+        Encode(new() { ["thread_id"] = threadId, ["message_id"] = messageId, ["offset"] = offset });
+
+    /// <summary><paramref name="index"/> is 1-based, as in <see cref="ChatMessageVersion"/>.</summary>
+    public static string SelectVersion(string threadId, string messageId, int index) =>
+        Encode(new() { ["thread_id"] = threadId, ["message_id"] = messageId, ["index"] = index });
 
     public static string CreateThread(string? modelId, bool temporary, bool collectTrace, IReadOnlyList<string>? enabledTools = null)
     {
@@ -227,6 +240,9 @@ public static class ChatRequests
                 break;
             case int i:
                 writer.WriteNumberValue(i);
+                break;
+            case long l:
+                writer.WriteNumberValue(l);
                 break;
             case SortedDictionary<string, object?> o:
                 writer.WriteStartObject();

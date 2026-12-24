@@ -166,6 +166,13 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
         try await call("cancel", params: ["project_id": projectId], as: DaemonData.CancelFolderResult.self).canceled
     }
 
+    public func cancel(entryIds: [String], approvedAt: String? = nil) async throws -> DaemonData.CancelResult {
+        var params: [String: Any] = ["entry_ids": entryIds]
+        if let approvedAt { params["approved_at"] = approvedAt }
+        let result = try await call("cancel", params: params, as: DaemonData.CancelResult.self)
+        return try result.validated(for: entryIds.count)
+    }
+
     public func approveFolder(
         projectId: String, verdict: ContributorVerdict?, filter: DaemonData.PendingFilter?
     ) async throws -> ApproveResponse {
@@ -458,7 +465,88 @@ public final class LiveDaemonClient: DaemonDataClient, @unchecked Sendable {
     }
 
     public func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread {
-        try await call("chat_get_thread", params: ["thread_id": threadId], as: DaemonData.ChatThread.self)
+        // Over the shared socket the daemon bounds one reply: older messages
+        // are left out and counted, and a long message is cut and marked.
+        var page = try await chatThreadPage(threadId: threadId, beforeSeq: nil)
+        let thread = page.thread
+        var versions = page.versions
+        var messages = page.messages
+        while let omitted = page.messagesOmitted, omitted > 0 {
+            try Task.checkCancellation()
+            guard let oldest = page.messages.first?.seq else {
+                throw DaemonDataError.undecodable(method: "chat_get_thread")
+            }
+            page = try await chatThreadPage(threadId: threadId, beforeSeq: oldest)
+            // A missing final page or a changed history can silently leave a gap.
+            guard !page.messages.isEmpty,
+                  (page.messagesOmitted ?? 0) == omitted - page.messages.count,
+                  page.messages.allSatisfy({ $0.seq < oldest })
+            else {
+                throw DaemonDataError.undecodable(method: "chat_get_thread")
+            }
+            messages.insert(contentsOf: page.messages, at: 0)
+            for version in page.versions where !versions.contains(where: { $0.messageId == version.messageId }) {
+                versions.append(version)
+            }
+        }
+        return DaemonData.ChatThread(thread: thread, messages: messages, versions: versions)
+    }
+
+    /// One reply of `chat_get_thread`, with its cut messages completed.
+    private func chatThreadPage(threadId: String, beforeSeq: Int64?) async throws -> DaemonData.ChatThread {
+        var params: [String: Any] = ["thread_id": threadId]
+        if let beforeSeq { params["before_seq"] = beforeSeq }
+        let page = try await call("chat_get_thread", params: params, as: DaemonData.ChatThread.self)
+        guard page.thread.id == threadId, (page.messagesOmitted ?? 0) >= 0 else {
+            throw DaemonDataError.undecodable(method: "chat_get_thread")
+        }
+        guard page.messages.contains(where: { $0.contentTruncated == true }) else { return page }
+        var messages = page.messages
+        for index in messages.indices where messages[index].contentTruncated == true {
+            messages[index].content = try await chatWholeContent(
+                threadId: threadId, messageId: messages[index].id, held: messages[index].content,
+                totalBytes: messages[index].contentTotalBytes)
+            messages[index].contentTruncated = nil
+            messages[index].contentTotalBytes = nil
+        }
+        return DaemonData.ChatThread(
+            thread: page.thread, messages: messages, versions: page.versions, messagesOmitted: page.messagesOmitted)
+    }
+
+    /// Reads the rest of a cut message, from the UTF-8 length already held.
+    private func chatWholeContent(
+        threadId: String, messageId: String, held: String, totalBytes: Int64?
+    ) async throws -> String {
+        guard let totalBytes, totalBytes > held.utf8.count else {
+            throw DaemonDataError.undecodable(method: "chat_get_thread")
+        }
+        var content = held
+        var next: Int? = held.utf8.count
+        while let offset = next {
+            try Task.checkCancellation()
+            let page = try await call(
+                "chat_get_thread",
+                params: ["thread_id": threadId, "message_id": messageId, "offset": offset],
+                as: DaemonData.ChatMessagePage.self)
+            let end = offset + page.chunk.utf8.count
+            guard page.offset == offset, page.totalBytes == totalBytes, end > offset, end <= totalBytes,
+                  page.nextOffset == (end < totalBytes ? end : nil)
+            else {
+                throw DaemonDataError.undecodable(method: "chat_get_thread")
+            }
+            content += page.chunk
+            next = page.nextOffset
+        }
+        return content
+    }
+
+    public func chatSelectVersion(threadId: String, messageId: String, index: Int) async throws
+        -> DaemonData.ChatVersionSelection
+    {
+        try await call(
+            "chat_select_version",
+            params: ["thread_id": threadId, "message_id": messageId, "index": index],
+            as: DaemonData.ChatVersionSelection.self)
     }
 
     public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws

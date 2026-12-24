@@ -1,0 +1,41 @@
+---
+title: "Which chat gets it"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks CollectsOnlyWhereYouTurnedItOn or OnlyFilesYouSeeAreSent
+    lg1: Path to the CollectsOnlyWhereYouTurnedItOn or OnlyFilesYouSeeAreSent bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Chat A on screen
+  s1: Chat A on screen, collect request out, next send collects
+  s2: New chat on screen
+  s3: Chat B on screen, collect request out
+  s4: New chat on screen, file attached
+  s5: Chat B on screen, file in unsent chat
+  s6: Chat B on screen, next send collects
+  s7: The sent new chat on screen#59; sent to New chat, with file
+  s8: Chat B on screen, next send collects#59; sent to Chat B, collected
+  [*] --> s0
+  s0 --> s1: you turn on collect trace in chat A
+  s0 --> s2: you press new chat
+  s1 --> s3: you open chat B
+  s2 --> s4: you attach a file
+  s3 --> s3: the service turns collection on for chat A
+  s4 --> s5: you open chat B
+  s5 --> s7: you ask from the menu bar
+  s3 --> s6: the collect trace reply for chat A arrives
+  s6 --> s8: you send a message
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s7 breaks
+  class s7 bugPath
+  class s8 breaks
+  class s8 bugPath

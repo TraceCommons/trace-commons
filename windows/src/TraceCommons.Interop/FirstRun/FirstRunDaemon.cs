@@ -192,12 +192,24 @@ public sealed class FirstRunDaemon : IFirstRunDaemon
     public async Task<bool> StartDaemon(string settingsJson) =>
         _running() ? await SetSourceSettings(settingsJson).ConfigureAwait(true) : await _start(settingsJson).ConfigureAwait(true);
 
+    /// <summary>
+    /// The folder answer was saved to a daemon that already runs, so no start
+    /// follows to say so: a shell that was waiting for the folders reads again.
+    /// </summary>
+    public event Action? SourcesSaved;
+
     public async Task<bool> SetSourceSettings(string settingsJson)
     {
         try
         {
             DaemonResponse r = await _call(DaemonProtocol.Methods.SetSettings, settingsJson).ConfigureAwait(true);
-            return !r.IsError;
+            if (r.IsError)
+            {
+                return false;
+            }
+
+            SourcesSaved?.Invoke();
+            return true;
         }
         catch (Exception e) when (e is TcException or InvalidOperationException)
         {

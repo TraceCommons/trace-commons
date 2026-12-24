@@ -35,6 +35,20 @@ public sealed class ApprovalHold
     [JsonPropertyName("approved")]
     public ulong Approved { get; set; }
 
+    /// <summary>
+    /// The entries this call approved, which is what an Undo of it takes
+    /// back. Null from a core older than the field.
+    /// </summary>
+    [JsonPropertyName("approved_ids")]
+    public List<string>? ApprovedIds { get; set; }
+
+    /// <summary>
+    /// Identifies this approval on Undo and its retries. Keep the core's exact
+    /// precision, which may exceed that of a DateTimeOffset.
+    /// </summary>
+    [JsonPropertyName("approved_at")]
+    public string? ApprovedAt { get; set; }
+
     /// <summary>How many approved sessions carried a flagged (PII) label.</summary>
     [JsonPropertyName("flagged")]
     public ulong Flagged { get; set; }
@@ -114,6 +128,7 @@ public sealed class ApprovalHold
         ArgumentNullException.ThrowIfNull(response);
         ApprovalHold? hold = response.ResultAs<ApprovalHold>();
         return hold is not null && hold.Redactions is not null && hold.Skipped is not null
+            && (hold.ApprovedAt is null || !string.IsNullOrWhiteSpace(hold.ApprovedAt))
             && hold.Skipped.All(skip => skip is not null)
             ? hold
             : null;
@@ -179,18 +194,18 @@ public sealed class ApprovalHold
 
     /// <summary>
     /// Which of <paramref name="candidateEntryIds"/> this call actually
-    /// approved -- the ones not named in <see cref="Skipped"/>.
-    ///
-    /// The response never lists approved ids directly (only a count), because
-    /// a batch approval does not otherwise need them. A project-group submit
-    /// does: recalling it through the per-entry <c>cancel</c> method needs to
-    /// know exactly which entries went out, and the only way to learn that is
-    /// to start from the ids offered and subtract the ones this response says
-    /// were skipped.
+    /// approved: the core's own <see cref="ApprovedIds"/>. An older core sends
+    /// only a count, so there it is the ids offered less the ones named in
+    /// <see cref="Skipped"/>.
     /// </summary>
     public IReadOnlyList<string> ApprovedEntryIds(IEnumerable<string> candidateEntryIds)
     {
         ArgumentNullException.ThrowIfNull(candidateEntryIds);
+        if (ApprovedIds is not null)
+        {
+            return ApprovedIds;
+        }
+
         var skippedIds = new HashSet<string>(
             Skipped.Select(skip => skip.EntryId),
             StringComparer.Ordinal);

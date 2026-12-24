@@ -94,24 +94,18 @@ public sealed class AppUpdater
     /// Asks the in-process daemon to drain in-flight uploads and park the
     /// queue, bounded by <paramref name="timeoutSeconds"/>.
     ///
-    /// The daemon is hosted IN THIS PROCESS, so this is not the CLI's
-    /// separate-process problem: the update terminates this process and takes
-    /// the daemon with it. That makes the drain the whole safety property.
+    /// Only park an embedded core. Quiescing a core hosted by another app
+    /// would leave its uploads paused after this process was replaced.
     /// A refusal is honoured -- the app does not hand off, and the scheduled
     /// OnLaunch check installs the update at a calmer moment instead.
     /// </summary>
     public async Task<QuiesceOutcome> QuiesceAsync(int timeoutSeconds = 60)
     {
-        string paramsJson = string.Format(
-            CultureInfo.InvariantCulture,
-            "{{\"timeout_secs\":{0}}}",
-            timeoutSeconds);
-
-        DaemonResponse response = await _host
-            .CallAsync(DaemonProtocol.Methods.Quiesce, paramsJson)
-            .ConfigureAwait(true);
-
-        return UpdateProtocol.ReadQuiesce(response);
+        long generation = _host.ConnectionGeneration;
+        return await UpdateProtocol.PrepareAsync(
+            () => _host.HostsCore && _host.ConnectionGeneration == generation,
+            (method, payload) => _host.CallAsync(method, payload),
+            timeoutSeconds).ConfigureAwait(true);
     }
 
     /// <summary>

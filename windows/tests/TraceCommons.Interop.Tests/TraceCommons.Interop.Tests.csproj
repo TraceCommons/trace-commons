@@ -26,6 +26,10 @@
     <Compile Include="../../src/TraceCommons.App/ViewModels/CredentialBrowser.cs" Link="CredentialBrowser.cs" />
     <Compile Include="../../src/TraceCommons.App/ViewModels/PrivateInferenceViewModel.cs" Link="PrivateInferenceViewModel.cs" />
     <Compile Include="../../src/TraceCommons.App/ViewModels/HarnessRowViewModel.cs" Link="HarnessRowViewModel.cs" />
+    <Compile Include="../../src/TraceCommons.App/ViewModels/PublicProfileViewModel.cs" Link="PublicProfileViewModel.cs" />
+    <Compile Include="../../src/TraceCommons.App/ViewModels/HistoryViewModel.cs" Link="HistoryViewModel.cs" />
+    <Compile Include="../../src/TraceCommons.App/ViewModels/HistoryRecordViewModel.cs" Link="HistoryRecordViewModel.cs" />
+    <Compile Include="../../src/TraceCommons.App/ViewModels/HistoryFolderViewModel.cs" Link="HistoryFolderViewModel.cs" />
   </ItemGroup>
 
   <!--

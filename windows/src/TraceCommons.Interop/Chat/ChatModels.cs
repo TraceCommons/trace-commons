@@ -182,7 +182,9 @@ public sealed record ChatMessage(
     ChatReceiptSummary? ReceiptSummary = null,
     string? TurnId = null,
     IReadOnlyList<ChatToolCallView>? ToolCalls = null,
-    ChatToolResultView? Tool = null)
+    ChatToolResultView? Tool = null,
+    bool ContentTruncated = false,
+    long? ContentTotalBytes = null)
 {
     internal static ChatMessage Decode(JsonElement e, string path)
     {
@@ -201,12 +203,51 @@ public sealed record ChatMessage(
             ChatJson.OptObject(e, "receipt_summary", path, ChatReceiptSummary.Decode),
             ChatJson.OptStr(e, "turn_id", path),
             ChatJson.OptArray(e, "tool_calls", path, ChatToolCallView.Decode),
-            ChatJson.OptObject(e, "tool", path, ChatToolResultView.Decode));
+            ChatJson.OptObject(e, "tool", path, ChatToolResultView.Decode),
+            ChatJson.OptBool(e, "content_truncated", path) ?? false,
+            ChatJson.OptI64(e, "content_total_bytes", path));
     }
 }
 
-/// <summary><c>chat_get_thread</c> (ChatModels.swift:343-351).</summary>
-public sealed record ChatThread(ChatThreadSummary Thread, IReadOnlyList<ChatMessage> Messages)
+/// <summary>
+/// The versions a regenerated part of the thread keeps:
+/// <paramref name="MessageId"/> is the part's first message as shown, and
+/// <paramref name="Index"/> is 1-based.
+/// </summary>
+public sealed record ChatMessageVersion(string MessageId, int Index, int Count)
+{
+    internal static ChatMessageVersion Decode(JsonElement e, string path)
+    {
+        ChatJson.Object(e, path);
+        return new ChatMessageVersion(
+            ChatJson.Str(e, "message_id", path),
+            ChatJson.I32(e, "index", path),
+            ChatJson.I32(e, "count", path));
+    }
+}
+
+/// <summary>A piece of one message's text; <paramref name="NextOffset"/> is null on the last.</summary>
+public sealed record ChatMessagePage(string Chunk, long Offset, long? NextOffset, long TotalBytes)
+{
+    public static ChatMessagePage Decode(JsonElement e)
+    {
+        const string path = "message_page";
+        ChatJson.Object(e, path);
+        return new ChatMessagePage(
+            ChatJson.Str(e, "chunk", path),
+            ChatJson.I64(e, "offset", path),
+            ChatJson.OptI64(e, "next_offset", path),
+            ChatJson.I64(e, "total_bytes", path));
+    }
+}
+
+/// <summary>
+/// <c>chat_get_thread</c> (ChatModels.swift:343-351).
+/// <paramref name="MessagesOmitted"/> counts the older messages this reply
+/// left out; <see cref="ChatDaemonClient.GetWholeThreadAsync"/> fetches them.
+/// </summary>
+public sealed record ChatThread(
+    ChatThreadSummary Thread, IReadOnlyList<ChatMessage> Messages, IReadOnlyList<ChatMessageVersion> Versions, long MessagesOmitted = 0)
 {
     public static ChatThread Decode(JsonElement e)
     {
@@ -214,7 +255,9 @@ public sealed record ChatThread(ChatThreadSummary Thread, IReadOnlyList<ChatMess
         ChatJson.Object(e, path);
         return new ChatThread(
             ChatJson.Required(e, "thread", path, ChatThreadSummary.Decode),
-            ChatJson.Array(e, "messages", path, ChatMessage.Decode));
+            ChatJson.Array(e, "messages", path, ChatMessage.Decode),
+            ChatJson.OptArray(e, "versions", path, ChatMessageVersion.Decode) ?? Array.Empty<ChatMessageVersion>(),
+            ChatJson.OptI64(e, "messages_omitted", path) ?? 0);
     }
 
     /// <summary>The <c>{thread}</c> envelope of <c>chat_create_thread</c> and <c>chat_update_thread</c> (:354-356).</summary>
@@ -329,10 +372,14 @@ public sealed record ChatStreamDelta(string StreamId, string ThreadId, string Me
     }
 }
 
-/// <summary><c>chat_stream_done</c> (ChatModels.swift:545-595).</summary>
+/// <summary>
+/// <c>chat_stream_done</c> (ChatModels.swift:545-595).
+/// <paramref name="Restored"/>: a regenerated reply did not complete and the
+/// service put the earlier version back.
+/// </summary>
 public sealed record ChatStreamDone(
     string StreamId, string ThreadId, string MessageId, ChatMessageStatus Status, string ModelId, string Tier, string Proof,
-    long? InputTokens = null, long? OutputTokens = null, long? PricedMicros = null)
+    long? InputTokens = null, long? OutputTokens = null, long? PricedMicros = null, bool Restored = false)
 {
     public ProofLabel ProofLabel => InferenceLedger.ParseProof(Proof) ?? ProofLabel.Unrecorded;
 
@@ -350,12 +397,13 @@ public sealed record ChatStreamDone(
             ChatJson.Str(e, "proof", path),
             ChatJson.OptI64(e, "input_tokens", path),
             ChatJson.OptI64(e, "output_tokens", path),
-            ChatJson.OptI64(e, "priced_micros", path));
+            ChatJson.OptI64(e, "priced_micros", path),
+            ChatJson.OptBool(e, "restored", path) ?? false);
     }
 }
 
-/// <summary><c>chat_stream_error</c> (ChatModels.swift:598-617).</summary>
-public sealed record ChatStreamError(string StreamId, string ThreadId, string MessageId, string ErrorLabel)
+/// <summary><c>chat_stream_error</c> (ChatModels.swift:598-617). <paramref name="Restored"/> as in <see cref="ChatStreamDone"/>.</summary>
+public sealed record ChatStreamError(string StreamId, string ThreadId, string MessageId, string ErrorLabel, bool Restored = false)
 {
     public static ChatStreamError Decode(JsonElement e)
     {
@@ -365,7 +413,8 @@ public sealed record ChatStreamError(string StreamId, string ThreadId, string Me
             ChatJson.Str(e, "stream_id", path),
             ChatJson.Str(e, "thread_id", path),
             ChatJson.Str(e, "message_id", path),
-            ChatJson.Str(e, "error_label", path));
+            ChatJson.Str(e, "error_label", path),
+            ChatJson.OptBool(e, "restored", path) ?? false);
     }
 }
 
@@ -736,6 +785,11 @@ internal static class ChatJson
         JsonValueKind.False => false,
         _ => throw new ChatDecodeException(path + "." + key),
     };
+
+    public static bool? OptBool(JsonElement e, string key, string path) =>
+        !Present(e, key, out JsonElement v) ? null
+        : v.ValueKind is JsonValueKind.True or JsonValueKind.False ? v.ValueKind == JsonValueKind.True
+        : throw new ChatDecodeException(path + "." + key);
 
     public static long I64(JsonElement e, string key, string path) =>
         Req(e, key, path) is { ValueKind: JsonValueKind.Number } v && v.TryGetInt64(out long n)

@@ -123,6 +123,10 @@ public protocol DaemonDataClient: Sendable {
     /// many approved entries went back to waiting; `0` is a real answer
     /// (nothing in that folder was still cancelable), not an error.
     func cancelFolder(projectId: String) async throws -> Int
+    /// `cancel` with `entry_ids`: Undo for exactly the entries one approve
+    /// took (`ApproveResponse.approvedIDs`), with what came back and what
+    /// had already been sent.
+    func cancel(entryIds: [String], approvedAt: String?) async throws -> DaemonData.CancelResult
     /// `keep`: Keep on this Mac.
     func keep(entryId: String) async throws -> DaemonData.KeepResult
     /// `undo_keep`.
@@ -325,8 +329,13 @@ public protocol DaemonDataClient: Sendable {
     func chatListModels(cacheOnly: Bool) async throws -> DaemonData.ChatModelCatalog
     /// `chat_list_threads`: local persisted threads, filtered and paginated.
     func chatListThreads(query: String?, limit: Int?, cursor: String?) async throws -> DaemonData.ChatThreadList
-    /// `chat_get_thread`: full thread metadata and ordered messages.
+    /// `chat_get_thread`: full thread metadata and ordered messages. A long
+    /// thread the daemon sends in parts is returned whole, or not at all.
     func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread
+    /// `chat_select_version`: shows another version (1-based) of a regenerated
+    /// part of the thread. Read the thread again afterwards.
+    func chatSelectVersion(threadId: String, messageId: String, index: Int) async throws
+        -> DaemonData.ChatVersionSelection
     /// `chat_create_thread`: creates a persistent or RAM-only temporary thread.
     func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws
         -> DaemonData.ChatThreadSummary
@@ -509,6 +518,12 @@ extension DaemonDataClient {
 
     public func chatGetThread(threadId: String) async throws -> DaemonData.ChatThread {
         throw DaemonDataError.notAvailableYet(method: "chat_get_thread")
+    }
+
+    public func chatSelectVersion(threadId: String, messageId: String, index: Int) async throws
+        -> DaemonData.ChatVersionSelection
+    {
+        throw DaemonDataError.notAvailableYet(method: "chat_select_version")
     }
 
     public func chatCreateThread(modelId: String?, temporary: Bool, collectTrace: Bool) async throws

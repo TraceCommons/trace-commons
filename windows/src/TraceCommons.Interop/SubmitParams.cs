@@ -100,6 +100,23 @@ public static class SubmitParams
     }
 
     /// <summary>
+    /// The entries of one approval for <c>cancel</c> to take back together.
+    /// Echo <c>approved_at</c> only when the core provided it.
+    /// </summary>
+    public static string ForEntries(IReadOnlyList<string> entryIds, string? approvedAt = null)
+    {
+        ArgumentNullException.ThrowIfNull(entryIds);
+        if (entryIds.Count == 0)
+        {
+            throw new ArgumentException("entryIds must not be empty.", nameof(entryIds));
+        }
+
+        return approvedAt is null
+            ? JsonSerializer.Serialize(new { entry_ids = entryIds })
+            : JsonSerializer.Serialize(new { entry_ids = entryIds, approved_at = approvedAt });
+    }
+
+    /// <summary>
     /// Builds the request, adding <c>outcome</c> only when there is one to
     /// add. An unrecognised value throws rather than reaching the socket --
     /// see <see cref="Verdict.Require"/>.

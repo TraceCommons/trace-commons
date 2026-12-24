@@ -112,6 +112,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
     public let copyCodePlainAccessibility: String
     public let regenerate: String
     public let regenerateAccessibility: String
+    public let versionPrevious: String
+    public let versionNext: String
+    public let versionPosition: String
     public let pin: String
     public let unpin: String
     public let pinChatAccessibility: String
@@ -278,6 +281,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         case copyCodePlainAccessibility = "copy_code_plain_accessibility"
         case regenerate
         case regenerateAccessibility = "regenerate_accessibility"
+        case versionPrevious = "version_previous"
+        case versionNext = "version_next"
+        case versionPosition = "version_position"
         case pin
         case unpin
         case pinChatAccessibility = "pin_chat_accessibility"
@@ -445,6 +451,9 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         "copy_code_plain_accessibility",
         "regenerate",
         "regenerate_accessibility",
+        "version_previous",
+        "version_next",
+        "version_position",
         "pin",
         "unpin",
         "pin_chat_accessibility",
@@ -572,6 +581,7 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
             copy.emptyHeading, copy.emptySubtitle, copy.emptySubtitleTemporary,
             copy.copy, copy.copied, copy.copyResponseAccessibility, copy.copyCodeAccessibility,
             copy.copyCodePlainAccessibility, copy.regenerate, copy.regenerateAccessibility,
+            copy.versionPrevious, copy.versionNext, copy.versionPosition,
             copy.pin, copy.unpin, copy.pinChatAccessibility, copy.unpinChatAccessibility,
             copy.rename, copy.renameChatAccessibility, copy.delete, copy.deleteChatAccessibility,
             copy.removeAttachmentAccessibility, copy.inspectReceiptAccessibility,
@@ -681,6 +691,10 @@ public struct ChatCopy: Decodable, Equatable, Sendable {
         format(
             temporary ? emptySubtitleTemporary : emptySubtitle,
             values: ["model": model, "tier": tier])
+    }
+
+    public func versionPositionText(index: Int, count: Int) -> String {
+        format(versionPosition, values: ["index": String(index), "count": String(count)])
     }
 
     public func copyCodeLabel(language: String?) -> String {

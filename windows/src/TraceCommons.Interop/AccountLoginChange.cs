@@ -633,6 +633,12 @@ public sealed class AccountLoginChangeFlow
     /// <summary>A browser leg or a daemon call is running.</summary>
     public bool Working => Calling || Page?.Busy == true;
 
+    /// <summary>
+    /// The person's Switch is running. The commons may have moved the
+    /// account already, so the dialog cannot be closed until it ends.
+    /// </summary>
+    public bool Switching { get; private set; }
+
     /// <summary>Whether the page's primary button may be pressed.</summary>
     public bool CanPressPrimary =>
         Page is { } page && !Working && (!page.AsksWalletAccount || WalletAccount.Trim().Length > 0);
@@ -698,20 +704,36 @@ public sealed class AccountLoginChangeFlow
             case AccountLoginChangeAction.Confirm:
             {
                 ulong current = _generation;
-                AccountLoginChangeState? next = await CallAsync(() => _client.ConfirmAsync(id)).ConfigureAwait(true);
-                if (current != _generation)
+                Switching = true;
+                try
                 {
-                    return;
-                }
+                    AccountLoginChangeState? next = await CallAsync(() => _client.ConfirmAsync(id)).ConfigureAwait(true);
+                    if (current != _generation)
+                    {
+                        return;
+                    }
 
-                if (next is not null)
-                {
-                    State = next;
-                    Raise();
+                    if (next is not null)
+                    {
+                        State = next;
+                        Raise();
+                    }
+                    else
+                    {
+                        await RereadAsync().ConfigureAwait(true);
+                    }
+
+                    // An answer lost on the way leaves the switch running.
+                    await FollowAsync(id, current).ConfigureAwait(true);
+                    if (current != _generation)
+                    {
+                        return;
+                    }
                 }
-                else
+                finally
                 {
-                    await RereadAsync().ConfigureAwait(true);
+                    Switching = false;
+                    Raise();
                 }
 
                 if (State?.Step == AccountLoginChangeStep.Done)
@@ -725,9 +747,17 @@ public sealed class AccountLoginChangeFlow
         }
     }
 
-    /// <summary>Cancel: the daemon drops the ceremony and any login held for it.</summary>
+    /// <summary>
+    /// Cancel: the daemon drops the ceremony and any login held for it. Not
+    /// while <see cref="Switching"/>: the daemon finishes a switch it began.
+    /// </summary>
     public async Task CancelAsync()
     {
+        if (Switching)
+        {
+            return;
+        }
+
         string? id = State?.ChangeId;
         Close();
         try
