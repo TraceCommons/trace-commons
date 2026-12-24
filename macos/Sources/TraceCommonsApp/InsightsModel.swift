@@ -284,10 +284,16 @@ enum InsightsOverviewWords {
         return text(source, copy)
     }
 
+    /// A counted line's words: the key's `_one` form for a count of 1, where
+    /// this core has one.
+    static func counted(_ key: String, _ count: UInt64, copy: [String: String]) -> String {
+        (count == 1 ? copy[key + "_one"] : nil) ?? copy[key] ?? ""
+    }
+
     /// The trace count alone (owner, 2026-10-29); what is known of them is
     /// `coverageInfo`, behind the line's "i".
     static func coverageLine(_ coverage: InsightsWeekCoverage, copy: [String: String]) -> String {
-        fill(text("analytics_coverage_line", copy), ["n": String(coverage.sessions)])
+        fill(InsightsOverviewWords.counted("analytics_coverage_line", UInt64(coverage.sessions), copy: copy), ["n": String(coverage.sessions)])
     }
 
     /// One sentence per count that is not 0: full details, some missing,
@@ -875,7 +881,7 @@ enum InsightsComparisonsWords {
     static func recapChange(_ source: InsightsRecapSource, sessions: UInt32, copy: [String: String]) -> String? {
         guard let permille = source.change_permille else { return nil }
         let key = permille < 0 ? "analytics_recap_fewer" : "analytics_recap_more"
-        return fill(text(key, copy), ["n": String(sessions), "p": InsightsOverviewWords.percent(permille.magnitude)])
+        return fill(InsightsOverviewWords.counted(key, UInt64(sessions), copy: copy), ["n": String(sessions), "p": InsightsOverviewWords.percent(permille.magnitude)])
     }
 
     /// One item's line, by its rule; `nil` for a kind this build does not know.
@@ -897,7 +903,7 @@ enum InsightsComparisonsWords {
     /// has set a threshold.
     static func recapThreshold(_ recap: InsightsRecap, copy: [String: String]) -> String? {
         guard let past = recap.past_threshold else { return nil }
-        return fill(text("analytics_recap_threshold", copy), [
+        return fill(InsightsOverviewWords.counted("analytics_recap_threshold", UInt64(past.sessions), copy: copy), [
             "n": String(past.sessions), "threshold": InsightsOverviewWords.figure(past.threshold, copy: copy),
         ])
     }

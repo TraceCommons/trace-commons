@@ -35,14 +35,28 @@ public enum OriginalSearchOutcome: Equatable {
         return original > 0 ? .allRemoved(original) : .absent
     }
 
-    public var sentence: String {
+    /// The answer in words. `words` holds the core's lines for one match.
+    public func sentence(words: MonitorLookInsideCopy?) -> String {
+        switch self {
+        case .allRemoved(1):
+            if let one = words?.searchOneRemoved { return one }
+        case .someRemain(_, 1):
+            if let one = words?.searchOneRemains { return one }
+        default:
+            break
+        }
+        return sentence
+    }
+
+    /// The answer for any count.
+    var sentence: String {
         switch self {
         case .absent:
-            return "0 matches -- not in this trace"
+            return "0 matches \u{2014} not in this trace"
         case .allRemoved(let count):
-            return "\(count) matches -- all \(count) were removed"
+            return "\(count) matches \u{2014} all \(count) were removed"
         case .someRemain(let remaining, let total):
-            return "\(total) matches -- \(remaining) would still be sent"
+            return "\(total) matches \u{2014} \(remaining) would still be sent"
         case .unknown:
             return "0 matches in what would be sent. Couldn't check the original."
         }

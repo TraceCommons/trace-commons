@@ -321,9 +321,11 @@ fn native_exit_receipt_reconciles_after_daemon_downtime() {
 
 #[test]
 fn native_shell_fixture_uses_the_shared_rust_copy() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../tests/fixtures/managed/snapshot.json"
-    ))
+    // Recorded with every platform's word; this build may say "this Mac".
+    let fixture: Value = serde_json::from_str(
+        &include_str!("../../../tests/fixtures/managed/snapshot.json")
+            .replace("this computer", trace_commons_contributor::this_computer!()),
+    )
     .unwrap();
     assert_eq!(
         fixture["copy"],

@@ -111,7 +111,7 @@ export function HistoryPage() {
         )}
         {history.state === "ready" && records.length === 0 && (
           <p className="mt-[30px] mb-1 text-[13px] text-muted-foreground">
-            No submissions recorded on this device yet.
+            No submissions recorded on this computer yet.
           </p>
         )}
         {history.state === "ready" && records.length > 0 && (

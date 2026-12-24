@@ -197,11 +197,10 @@ struct InsightsSkillsHomeView: View {
                         if isOpen { expanded.remove(id) } else { expanded.insert(id) }
                     }
                 } label: {
-                    Image(systemName: isOpen ? "chevron.up" : "chevron.down").glassGlyph(11, weight: .semibold)
-                        .foregroundStyle(GlassColor.textSecondary)
+                    InsightsDisclosureChevron(isOpen: isOpen)
                         .frame(width: 24, height: 20).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(model.text("skills_inspect", values: ["name": name]))
             }
             .padding(.top, GlassTokens.Space.s3)
@@ -254,7 +253,7 @@ struct InsightsSkillsHomeView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(model.text("skills_home_open_creator", values: ["name": skill.name + ", " + skill.path, "publisher": publisher]))
                 .help(skill.name)
             }
@@ -376,7 +375,7 @@ struct InsightsSkillsHomeView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GlassPressStyle())
                 .accessibilityLabel(model.text("skills_home_open_usage", values: ["name": skill.name + ", " + model.agentLabel(skill.agent)]))
                 .accessibilityValue(model.text("skills_invocations", values: ["count": String(skill.uses)]))
             }

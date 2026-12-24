@@ -12,7 +12,9 @@ import SwiftUI
 /// second control), so VoiceOver reads it once: the title, the line and
 /// the action. The graphic is decoration and hidden from assistive tech.
 /// Given `onClose`, a small X in the top trailing corner closes the card
-/// (owner, 2026-10-27): a control of its own, over the card's button.
+/// (owner, 2026-10-27): a control of its own, over the card's button. It
+/// is drawn only while the pointer is over the card or the keyboard is on it
+/// (Ron, 2026-12-22); assistive tech always has it.
 public struct GlassHeroCard<Graphic: View, Content: View>: View {
     private let gradient: GlassGradient
     private let title: String
@@ -42,6 +44,9 @@ public struct GlassHeroCard<Graphic: View, Content: View>: View {
     private let graphic: Graphic
     private let content: Content
     @State private var hovering = false
+    /// The pointer is anywhere over the card, its X included, which covers
+    /// the card's button and so ends `hovering`.
+    @State private var pointerOver = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(
@@ -122,8 +127,11 @@ public struct GlassHeroCard<Graphic: View, Content: View>: View {
         }
         .overlay(alignment: .topTrailing) {
             if let onClose {
-                GlassHeroClose(label: closeLabel ?? "", action: onClose)
+                GlassHeroClose(label: closeLabel ?? "", shown: pointerOver, action: onClose)
             }
+        }
+        .onHover { inside in
+            withAnimation(GlassMotion.fast(reduceMotion)) { pointerOver = inside }
         }
     }
 
@@ -186,7 +194,7 @@ public struct GlassHeroCard<Graphic: View, Content: View>: View {
         Text(actionTitle)
             .glassType(GlassTokens.TypeScale.label.weight(.semibold))
             .foregroundStyle(GlassTokens.Color.heroButtonInk.color)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, GlassTokens.Space.s7)
             .padding(.vertical, 7)
             .background(Capsule().fill(GlassTokens.Color.heroButtonFill.color))
             .padding(.top, GlassTokens.Space.s1)
@@ -198,8 +206,12 @@ public struct GlassHeroCard<Graphic: View, Content: View>: View {
 /// target (the Traces cards' X, on a hero's ground).
 struct GlassHeroClose: View {
     let label: String
+    /// Whether the X is drawn. Not drawn, it is still a control: the
+    /// keyboard can reach it, which draws it, and VoiceOver reads it.
+    let shown: Bool
     let action: () -> Void
     @State private var hovering = false
+    @FocusState private var focused: Bool
 
     /// The glyph's side, and its inset from the card's top and trailing edges.
     static var glyph: CGFloat { 12 }
@@ -210,10 +222,12 @@ struct GlassHeroClose: View {
             Image(systemName: "xmark")
                 .glassGlyph(Self.glyph, weight: .semibold)
                 .foregroundStyle(GlassTokens.Color.heroInk.color.opacity(hovering ? 1 : 0.75))
+                .opacity(shown || focused ? 1 : 0)
                 .padding(Self.inset)
                 .contentShape(Rectangle())
         }
         .buttonStyle(GlassPressStyle())
+        .focused($focused)
         .onHover { hovering = $0 }
         .accessibilityLabel(label)
         .help(label)

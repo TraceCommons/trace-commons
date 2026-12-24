@@ -6,7 +6,7 @@ namespace TraceCommons.Interop.Shell;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Owner rule, 2026-11-20: the app refers to itself as "Near AI Gateway" in
+/// Owner rule, 2026-11-20: the app refers to itself as "NEAR AI Gateway" in
 /// Windows' navigation and switchers. A window's title is what Alt+Tab, Task
 /// View, the taskbar thumbnail and a screen reader's window announcement
 /// read, so a window titled only "Settings" is an entry in the switcher
@@ -16,7 +16,7 @@ namespace TraceCommons.Interop.Shell;
 /// <para>
 /// The windows that stand for the whole app take the name alone; a
 /// secondary window takes its own word and then the name, as Windows' own
-/// apps do ("Settings - Near AI Gateway"), so two entries in the switcher
+/// apps do ("Settings - NEAR AI Gateway"), so two entries in the switcher
 /// are never identical. About already names the app in its own word.
 /// </para>
 /// <para>

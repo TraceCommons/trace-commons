@@ -6569,7 +6569,7 @@ pub extern "C" fn tc_shell_words_copy_json() -> *mut c_char {
     })
 }
 
-/// Near AI Gateway Chat words (`chat_copy::chat_copy`): a JSON object of
+/// NEAR AI Gateway Chat words (`chat_copy::chat_copy`): a JSON object of
 /// `ChatCopy`'s fields, shared across desktop shells.
 ///
 /// Returns an owned JSON string; free it with [`tc_string_free`]. NULL only

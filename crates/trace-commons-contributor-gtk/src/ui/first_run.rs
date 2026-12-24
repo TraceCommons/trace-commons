@@ -152,7 +152,9 @@ fn info(title: &str, text: &str) -> gtk::MenuButton {
     button
 }
 
-/// The first-run window's size, the Mac's: every step at this size.
+/// The first-run window's size: the stage's canvas, every step at full size.
+/// The Mac's opens at its least size since 2026-12-22, with its steps laid
+/// out at full size there; this shell's steps are not laid out for that yet.
 pub(super) const WINDOW: (i32, i32) = (860, 760);
 /// The least it can be made, the Mac's `FirstRunProgress.minimumSize`.
 pub(super) const WINDOW_LEAST: (i32, i32) = (760, 640);
@@ -642,14 +644,18 @@ impl Coordinator {
                 .xalign(0.0)
                 .build();
             figure.add_css_class("tc-flow-title");
-            let caption = body_label(copy.traces.on_this_computer);
+            let words = if count == 1 {
+                copy.traces.on_this_computer_one
+            } else {
+                copy.traces.on_this_computer
+            };
+            let caption = body_label(words);
             caption.add_css_class("tc-meta");
             let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
             column.append(&figure);
             column.append(&caption);
             column.update_property(&[gtk::accessible::Property::Label(&format!(
-                "{count} {}",
-                copy.traces.on_this_computer
+                "{count} {words}"
             ))]);
             self.traces_body.append(&column);
         }
@@ -2486,17 +2492,21 @@ mod window_tests {
     const FIRST_RUN_VIEWS: &str =
         include_str!("../../../../macos/Sources/TraceCommonsApp/Views/Monitor/FirstRunViews.swift");
 
-    /// The first-run window's size and least size are the Mac's, read from
-    /// its Swift.
+    /// The first-run window's least size is the Mac's, read from its Swift.
+    /// The Mac's opens at that size; this one still opens at the canvas's.
     #[test]
-    fn the_window_is_the_macs_size() {
-        let size = format!(".defaultSize(width: {}, height: {})", WINDOW.0, WINDOW.1);
+    fn the_windows_least_size_is_the_macs() {
+        let size = ".defaultSize(width: FirstRunProgress.minimumSize.width, height: FirstRunProgress.minimumSize.height)";
         let first_run = APP_MAIN
             .split("Window(\"First run\"")
             .nth(1)
             .expect("the Mac's first-run window");
         let scene = first_run.split("Window(").next().unwrap();
-        assert!(scene.contains(&size), "the Mac's first run is not {size}");
+        assert!(scene.contains(size), "the Mac's first run is not {size}");
+        assert_eq!(
+            (f64::from(WINDOW.0), f64::from(WINDOW.1)),
+            crate::ui::first_run_stage::CANVAS
+        );
         let least = format!(
             "minimumSize = CGSize(width: {}, height: {})",
             WINDOW_LEAST.0, WINDOW_LEAST.1

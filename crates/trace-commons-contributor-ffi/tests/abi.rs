@@ -5245,7 +5245,7 @@ fn an_arming_rewording_notice_crosses_the_abi_as_the_rust_builds_it() {
                 .unwrap();
         assert_eq!(parsed, expected, "the ABI hands over the notice unchanged");
         if upgrade {
-            assert_eq!(parsed["title"], "The Scrub check is now Automatic for api");
+            assert_eq!(parsed["title"], "The Scrub check is now Auto for api");
         }
     }
     for text in ["not json", "[]", "\"x\""] {
@@ -5671,7 +5671,13 @@ fn the_monitor_traces_copy_crosses_the_abi() {
         ("/tree/dismiss_session_title", "Dismiss this trace?"),
         ("/inspector/contribution_rule", "Contribution rule"),
         ("/summary_panel/statistics", "Statistics"),
-        ("/session_review/heading", "What would leave this computer"),
+        (
+            "/session_review/heading",
+            concat!(
+                "What would leave ",
+                trace_commons_contributor::this_computer!()
+            ),
+        ),
         ("/look_inside/turn_index", "Turn index"),
         ("/undo/approval_saved", "APPROVAL SAVED"),
         ("/optional_automation", "OPTIONAL AUTOMATION"),
@@ -6198,7 +6204,7 @@ fn the_disclosure_bundle_crosses_the_abi_with_the_state_map() {
     let value = json_owned(tc_contributor_disclosure_copy_json());
     assert_eq!(value, contributor_disclosure_copy());
     // The three tables the macOS bridge decodes (`ContributorDisclosureCopy`).
-    assert_eq!(value["outcome"]["submit_all_as"], "Submit as...");
+    assert_eq!(value["outcome"]["submit_all_as"], "Submit as…");
     assert!(value["outcome"]["max_correction_chars"].is_u64());
     assert!(value["history_ui"]["status_labels"].is_object());
     assert!(value["folder_mode_labels"].is_object());

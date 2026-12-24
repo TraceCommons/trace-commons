@@ -141,7 +141,7 @@ pub fn apps_manager_copy() -> AppsManagerCopy {
         gateway_downloading: "Downloading the Gateway",
         gateway_checking: "Checking the Gateway",
         gateway_installing: "Installing the Gateway",
-        gateway_homebrew_line: "Install the Gateway with Homebrew:",
+        gateway_homebrew_line: "Install the Gateway with Homebrew",
         gateway_homebrew_copy: "Copy",
         gateway_install_failed: "Couldn't install the Gateway.",
         gateway_install_cancel: "Cancel",

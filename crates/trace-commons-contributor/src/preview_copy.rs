@@ -1,7 +1,8 @@
 //! Copy for decisions made from the scrubbed contribution preview.
 
 pub const NOTHING_MATCHED: &str = "nothing matched";
-pub const REDACTION_CATEGORY_LOCAL_PATH: &str = "File paths from this machine.";
+pub const REDACTION_CATEGORY_LOCAL_PATH: &str =
+    concat!("File paths from ", crate::this_computer!(), ".");
 pub const REDACTION_CATEGORY_SECRET: &str =
     "API keys, tokens, private keys, and high-entropy strings found next to credential words.";
 pub const REDACTION_CATEGORY_PRIVACY_FILTER: &str =
@@ -495,6 +496,11 @@ pub struct MonitorLookInsideCopy {
     pub check_count: &'static str,
     pub original_match_one: &'static str,
     pub original_matches: &'static str,
+    /// The Search tab's answer for one match that scrubbing removed.
+    /// DRAFT, NEEDS APPROVAL.
+    pub search_one_removed: &'static str,
+    /// The same for one match still in what would be sent. DRAFT, NEEDS APPROVAL.
+    pub search_one_remains: &'static str,
     pub turns_need_full_read: &'static str,
     /// Approved 2026-10-08 (button rule).
     pub load_turn_index: &'static str,
@@ -625,7 +631,7 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
         optional_automation: "OPTIONAL AUTOMATION",
         tree: MonitorTreeCopy {
             tree_label: "Tools, folders and traces",
-            tree_title: "Watched Directories",
+            tree_title: "Watched folders",
             reading_queue: "Reading local queue\u{2026}",
             search: "Search",
             search_prompt: "Search traces",
@@ -641,15 +647,15 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
             reviewing: "Reviewing",
             review_tip: "Opens what would be sent. Nothing leaves until you contribute.",
             ignored_folder: "ignored \u{00b7} never queued",
-            ignore_folder: "Ignore Directory",
-            folder_menu: "Directory options",
+            ignore_folder: "Ignore folder",
+            folder_menu: "Folder options",
             watch_folder: "Watch this folder",
             watch_tool: "Watch {tool}",
             // DRAFT, NEEDS APPROVAL (2026-10-30).
-            automatic_folder: "Automatic for {label}",
-            automatic_all: "Automatic for every folder",
+            automatic_folder: "Auto for {label}",
+            automatic_all: "Auto for every folder",
             automatic_count: "Every folder sends on its own, except folders set to Ask or Never. \
-                {count} of {total} folders automatic.",
+                {count} of {total} folders on Auto.",
             column_folders: "Folders on this Mac",
             // Approved by the owner 2026-11-18.
             column_folders_computer: "Folders on this computer",
@@ -661,7 +667,7 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
                 waiting for you, without sending it.",
             dismiss_session_keep: "Keep it",
             dismissing: "Dismissing\u{2026}",
-            dismiss_session_failed: "Could not dismiss trace.",
+            dismiss_session_failed: "Couldn't dismiss trace.",
             session_trimmed: "trimmed to fit",
             session_waiting: "waiting",
             folder_mark: "dir",
@@ -707,7 +713,7 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
         },
         session_review: MonitorSessionReviewCopy {
             eyebrow: "LOCAL PREVIEW",
-            heading: "What would leave this computer",
+            heading: concat!("What would leave ", crate::this_computer!()),
             enrolled: "Enrolled",
             not_enrolled: "Not enrolled",
             no_opening_prompt: "No opening prompt",
@@ -759,6 +765,8 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
             check_count: "Check count",
             original_match_one: "1 original match",
             original_matches: "{count} original matches",
+            search_one_removed: "1 match \u{2014} it was removed",
+            search_one_remains: "1 match \u{2014} it would still be sent",
             turns_need_full_read: "Read transcript fully before loading turn index.",
             load_turn_index: "Load turns",
             turn_index_eyebrow: "TURN INDEX",
@@ -1578,7 +1586,7 @@ pub struct MonitorHomeHistoryCopy {
 #[must_use]
 pub fn monitor_screens_copy() -> MonitorScreensCopy {
     MonitorScreensCopy {
-        computer: "This computer",
+        computer: crate::this_computer_start!(),
         commons: "Library \u{00b7} commons",
         waiting: "Waiting",
         folders: "Folders",
@@ -1633,7 +1641,11 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
         // opens a window; the modal it opens is titled bare "Settings".
         settings: "Settings\u{2026}",
         settings_title: "Settings",
-        settings_subtitle: "What this machine watches, and what your traces are allowed to do.",
+        settings_subtitle: concat!(
+            "What ",
+            crate::this_computer!(),
+            " watches, and what your traces are allowed to do."
+        ),
         settings_sections: "Settings sections",
         close: "Close",
         view: "View options",
@@ -1714,14 +1726,22 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             waiting_for_you: "{count} traces waiting for you",
             worth_a_second_look: "{count} worth a second look",
             nothing_waiting: "Nothing waiting for you",
-            nothing_contributed: "Nothing contributed from this machine yet.",
+            nothing_contributed: concat!(
+                "Nothing contributed from ",
+                crate::this_computer!(),
+                " yet."
+            ),
             credit_pending_amount: "{amount} credit pending",
             filter_all: "All",
             filter_accepted: "In commons",
             filter_submitted: crate::history_copy::WAITING_TO_BE_SCORED,
             filter_quarantined: "Privacy review",
             filter_withdrawn: "Withdrawn",
-            history_empty: "No submissions recorded on this device yet.",
+            history_empty: concat!(
+                "No submissions recorded on ",
+                crate::this_computer!(),
+                " yet."
+            ),
             history_filter_empty: "No submissions match this filter.",
             open: "Open",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P82).
@@ -1788,10 +1808,18 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             tools_one: "1 tool",
             tools: "{count} tools",
             hub: "Traces are collected here. {label} waiting for you; {count} contributed.",
-            library: "{label} contributed from this machine. Folders set to contribute \
-                automatically send scrubbed traces here; folders set to Ask wait for you.",
+            library: concat!(
+                "{label} contributed from ",
+                crate::this_computer!(),
+                ". Folders set to contribute \
+                automatically send scrubbed traces here; folders set to Ask wait for you."
+            ),
             tool_title: "{tool} \u{00b7} {label}",
-            tool_watched: "Watched: new traces are collected on this computer.",
+            tool_watched: concat!(
+                "Watched: new traces are collected on ",
+                crate::this_computer!(),
+                "."
+            ),
             tool_waiting: "{count} waiting for you.",
             tool_nothing_waiting: "Nothing waiting.",
             tool_off: "Not watched: nothing new is read from this tool.",
@@ -1842,13 +1870,17 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
         },
         home_history: MonitorHomeHistoryCopy {
             drafts_tag: "Drafts",
-            no_mission_drafts: "No mission drafts on this machine.",
+            no_mission_drafts: concat!("No mission drafts on ", crate::this_computer!(), "."),
             sources_one: "1 source",
             sources: "{count} sources",
             mission_catalogue: "Mission catalogue",
             history_description: "What you have contributed, and what is still being reviewed.",
             missions_subtitle: "Proposed runs waiting for your review.",
-            insights_subtitle: "Patterns in how you use your agents, read on this Mac.",
+            insights_subtitle: concat!(
+                "Patterns in how you use your agents, read on ",
+                crate::this_computer!(),
+                "."
+            ),
             catalogue_subtitle: "What the commons is asking for.",
             uncontributed: "Not contributed",
             uncontributed_size: "{size}",
@@ -1947,8 +1979,16 @@ pub fn monitor_screens_copy() -> MonitorScreensCopy {
             on_this_mac_line_one: "1 session waiting here. Nothing leaves until you send it.",
             on_this_mac_line: "{count} sessions waiting here. Nothing leaves until you send it.",
             in_the_library: "In the library",
-            in_the_library_line_one: "1 contribution sent from this Mac.",
-            in_the_library_line: "{count} contributions sent from this Mac.",
+            in_the_library_line_one: concat!(
+                "1 contribution sent from ",
+                crate::this_computer!(),
+                "."
+            ),
+            in_the_library_line: concat!(
+                "{count} contributions sent from ",
+                crate::this_computer!(),
+                "."
+            ),
             nothing_sent: "Nothing is sent from the rail.",
         },
         cli_tool: MonitorCliToolCopy {
@@ -2004,7 +2044,7 @@ pub fn windows_words_copy() -> WindowsWordsCopy {
         credit_icon_animation_toggle: CREDIT_ICON_ANIMATION_TOGGLE_TASKBAR,
         credit_icon_animation_caption: CREDIT_ICON_ANIMATION_CAPTION_TASKBAR,
         preview_window_title: "Look inside",
-        insights_credit_scope: "This week, from this PC",
+        insights_credit_scope: "This week, from this computer",
     }
 }
 
@@ -2073,7 +2113,7 @@ mod tests {
     fn the_windows_breakdown_note_names_this_pc() {
         assert_eq!(
             windows_words_copy().insights_credit_scope,
-            "This week, from this PC"
+            "This week, from this computer"
         );
     }
 
@@ -2342,7 +2382,7 @@ mod tests {
         assert_eq!(screens.view, "View options");
         assert_eq!(screens.previous, "Previous period");
         assert_eq!(screens.next, "Next period");
-        assert_eq!(screens.computer, "This computer");
+        assert_eq!(screens.computer, crate::this_computer_start!());
         assert_eq!(shell.show_map, "Show the flow map");
         assert!(shell.focus_tool.contains("{tool}"));
         assert!(shell.watching_tools.contains("{count}"));
@@ -2617,12 +2657,20 @@ mod tests {
         );
         assert_eq!(
             map.tool_watched,
-            "Watched: new traces are collected on this computer."
+            concat!(
+                "Watched: new traces are collected on ",
+                crate::this_computer!(),
+                "."
+            )
         );
         assert_eq!(
             map.library,
-            "{label} contributed from this machine. Folders set to contribute automatically \
+            concat!(
+                "{label} contributed from ",
+                crate::this_computer!(),
+                ". Folders set to contribute automatically \
              send scrubbed traces here; folders set to Ask wait for you."
+            )
         );
         // Watched sessions are queued unscrubbed until preview, and the
         // tools record them: the hub and a watched tool claim neither.

@@ -100,7 +100,11 @@ pub fn skill_learning_copy() -> SkillLearningCopy {
         reviewing: "Reviewing…",
         exact_package: "Exact installable package",
         digest: "SHA-256",
-        evaluation_disclosure: "Approving starts the disclosed NEAR AI Cloud requests. Every arm uses the same private model and output limit. Requests contain public repository fixtures and the exact skill package shown above. Source correction and evidence fields stay on this device; remove anything private you copied into the package before approving.",
+        evaluation_disclosure: concat!(
+            "Approving starts the disclosed NEAR AI Cloud requests. Every arm uses the same private model and output limit. Requests contain public repository fixtures and the exact skill package shown above. Source correction and evidence fields stay on ",
+            crate::this_computer!(),
+            "; remove anything private you copied into the package before approving."
+        ),
         review_budget_format: "%1$d model requests; %2$d output tokens per request; model owner must be %3$@.",
         approve_and_test: "Approve & test",
         edit_skill: "Edit skill",
@@ -131,7 +135,7 @@ pub fn skill_learning_copy() -> SkillLearningCopy {
         install_preview: "Installation preview",
         install_disclosure: concat!(
             crate::app_name!(),
-            " will create the directory and two persistent files shown below. It will refuse an occupied path and can roll back only while the installed files remain unchanged."
+            " will create the folder and two persistent files shown below. It will refuse an occupied path and can roll back only while the installed files remain unchanged."
         ),
         persistent_writes: "Persistent writes",
         target_path: "Target path",
@@ -150,11 +154,11 @@ pub fn skill_learning_copy() -> SkillLearningCopy {
             crate::app_name!(),
             " can verify the installed package has not changed."
         ),
-        rollback_incomplete: "The skill could not be removed. Inspect the installed directory before retrying.",
+        rollback_incomplete: "The skill could not be removed. Inspect the installed folder before retrying.",
         rollback_confirm_title: "Roll back this skill?",
         rollback_confirm_body: concat!(
             crate::app_name!(),
-            " removes the skill's directory and the two files it installed, so Codex no longer has this skill. If those files have changed since the install, nothing is removed."
+            " removes the skill's folder and the two files it installed, so Codex no longer has this skill. If those files have changed since the install, nothing is removed."
         ),
         rollback_keep: "Keep",
         unavailable: "Skill workflow could not complete. Retry this step.",
@@ -234,16 +238,16 @@ pub fn skill_learning_error_line(label: &str) -> &'static str {
         "skill-install-plan-unknown" => "The installation preview expired. Create a new preview.",
         "skill-install-modified" | "skill-install-extra-files" => {
             concat!(
-                "The installed directory changed. ",
+                "The installed folder changed. ",
                 crate::app_name!(),
                 " refused rollback to protect those changes."
             )
         }
         "skill-install-multiple-matches" => {
-            "More than one installed skill claims this trace. Inspect the Codex skills directory."
+            "More than one installed skill claims this trace. Inspect the Codex skills folder."
         }
         "skill-install-scan-limit" => {
-            "The Codex skills directory is too large to verify safely. Inspect it before retrying."
+            "The Codex skills folder is too large to verify safely. Inspect it before retrying."
         }
         "skill-install-not-owned" => {
             concat!(
@@ -258,10 +262,10 @@ pub fn skill_learning_error_line(label: &str) -> &'static str {
             )
         }
         "skill-home-unavailable" | "skill-install-root-invalid" => {
-            "Codex's local skills directory is unavailable."
+            "Codex's local skills folder is unavailable."
         }
         "skill-install-write-failed" => {
-            "The skill could not be written. Check the target directory permissions."
+            "The skill could not be written. Check the target folder permissions."
         }
         "skill-install-rollback-incomplete" => {
             "The install could not be fully rolled back. Inspect the installed skill before retrying."

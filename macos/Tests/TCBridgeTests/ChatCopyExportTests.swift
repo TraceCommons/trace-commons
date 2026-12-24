@@ -33,8 +33,7 @@ final class ChatCopyExportTests: XCTestCase {
         XCTAssertNotEqual(external, incognito)
 
         for line in [nearAi, external, incognito] {
-            XCTAssertTrue(line.contains("this computer"), line)
-            XCTAssertFalse(line.lowercased().contains("this mac"), line)
+            XCTAssertTrue(line.contains("this Mac"), line)
             XCTAssertFalse(line.lowercased().contains("private inference"), line)
         }
     }

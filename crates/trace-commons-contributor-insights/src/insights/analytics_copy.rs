@@ -274,7 +274,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // The same note where "this Mac" would be false (owner, 2026-11-21).
     (
         "analytics_credit_scope_near_ai_windows",
-        "Charged for NEAR AI calls from this PC.",
+        "Charged for NEAR AI calls from this computer.",
     ),
     (
         "analytics_credit_scope_near_ai_linux",
@@ -340,6 +340,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // The line is the trace count alone (owner, 2026-10-29); what is known
     // of them is behind its "i", one sentence per count that is not 0.
     ("analytics_coverage_line", "{n} traces"),
+    ("analytics_coverage_line_one", "{n} trace"),
     ("analytics_coverage_info_known", "Full details for {k}."),
     ("analytics_coverage_info_partial", "Some missing for {p}."),
     (
@@ -351,8 +352,16 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
         "{d} traces have no dates and aren't in any week.",
     ),
     (
+        "analytics_coverage_undated_one",
+        "{d} trace has no date and isn't in any week.",
+    ),
+    (
         "analytics_coverage_overlap",
         "{r} traces overlap an earlier import and are counted once.",
+    ),
+    (
+        "analytics_coverage_overlap_one",
+        "{r} trace overlaps an earlier import and is counted once.",
     ),
     (
         "analytics_coverage_too_few",
@@ -811,7 +820,11 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     // Behind Analyze's "i".
     (
         "analytics_analyze_intro",
-        "Analyze & save reads a watched trace on this device and keeps a dated snapshot of what it found. Nothing is uploaded. Analyze it again to refresh it.",
+        concat!(
+            "Analyze & save reads a watched trace on ",
+            trace_commons_contributor_platform::this_computer!(),
+            " and keeps a dated snapshot of what it found. Nothing is uploaded. Analyze it again to refresh it."
+        ),
     ),
     // In place of Analyze & save on a row the daemon says it can't analyze
     // (`analyzable: false`), and under the row when the daemon refuses it
@@ -856,8 +869,16 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
         "{n} traces · {p}% fewer tokens than last week",
     ),
     (
+        "analytics_recap_fewer_one",
+        "{n} trace · {p}% fewer tokens than last week",
+    ),
+    (
         "analytics_recap_more",
         "{n} traces · {p}% more tokens than last week",
+    ),
+    (
+        "analytics_recap_more_one",
+        "{n} trace · {p}% more tokens than last week",
     ),
     (
         "analytics_recap_best_cache",
@@ -870,6 +891,10 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     (
         "analytics_recap_threshold",
         "{n} traces passed your {threshold} threshold.",
+    ),
+    (
+        "analytics_recap_threshold_one",
+        "{n} trace passed your {threshold} threshold.",
     ),
     ("analytics_recap_open", "View week"),
     ("analytics_recap_turn_off", "Hide"),
@@ -937,6 +962,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ("analytics_bench_speed_detail", "Time per trace"),
     ("analytics_bench_weeks", "Last {n} weeks"),
     ("analytics_bench_traces", "{n} traces"),
+    ("analytics_bench_traces_one", "{n} trace"),
     ("analytics_bench_kept", "{p}% kept"),
     ("analytics_bench_per_trace", "{x} per trace"),
     ("analytics_bench_next", "Next: {label}, {x}"),
@@ -1006,16 +1032,20 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ),
     (
         "analytics_start_step_use_detail",
-        "This app picks up their sessions on this Mac.",
+        concat!(
+            "This app picks up their sessions on ",
+            trace_commons_contributor_platform::this_computer!(),
+            "."
+        ),
     ),
     ("analytics_start_step_share", "Choose what to share"),
     (
         "analytics_start_step_share_detail",
-        "In Traces, set each folder to Automatic or Ask.",
+        "In Traces, set each folder to Auto or Ask.",
     ),
     (
         "analytics_start_step_share_info",
-        "Automatic shares eligible traces without asking. Ask waits for you to approve each one.",
+        "Auto shares eligible traces without asking. Ask waits for you to approve each one.",
     ),
     ("analytics_start_choose", "Open Traces"),
     ("analytics_start_step_fill", "Check back soon"),
@@ -1025,7 +1055,7 @@ pub const ANALYTICS_COPY: &[(&str, &str)] = &[
     ),
     (
         "analytics_start_step_fill_info",
-        "With Automatic, a finished trace is shared after about 30 minutes of inactivity.",
+        "With Auto, a finished trace is shared after about 30 minutes of inactivity.",
     ),
     // The API-price note when only one tool was used this week.
     ("analytics_tile_api_prices_claude", "Claude at API prices"),
@@ -1054,7 +1084,7 @@ mod off_mac_wording_tests {
     fn windows_and_linux_never_name_the_mac_in_these_lines() {
         assert_eq!(
             word("analytics_credit_scope_near_ai_windows"),
-            "Charged for NEAR AI calls from this PC."
+            "Charged for NEAR AI calls from this computer."
         );
         assert_eq!(
             word("analytics_credit_scope_near_ai_linux"),

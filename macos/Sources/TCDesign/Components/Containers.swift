@@ -561,8 +561,8 @@ public struct GlassConsentBlock: View {
         Text(text)
             .glassType(GlassTokens.TypeScale.label.weight(.regular))
             .foregroundStyle(GlassColor.textPrimary)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
+            .padding(.vertical, GlassTokens.Space.s5)
+            .padding(.horizontal, GlassTokens.Space.s6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: GlassTokens.Radius.cardQuiet, style: .continuous)
@@ -616,7 +616,7 @@ public struct GlassLegendCell: View {
             }
         }
         .glassType(GlassTokens.TypeScale.label.weight(.regular))
-        .padding(.horizontal, 10)
+        .padding(.horizontal, GlassTokens.Space.s5)
         .frame(height: GlassTokens.Size.controlLarge)
         .glassTier(.well)
         .accessibilityElement(children: .combine)
@@ -743,8 +743,8 @@ public struct GlassTableHead<Content: View>: View {
         content
             .glassType(GlassTokens.TypeScale.eyebrow)
             .foregroundStyle(GlassColor.textTertiary)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
+            .padding(.vertical, GlassTokens.Space.s4)
+            .padding(.horizontal, GlassTokens.Space.s6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)

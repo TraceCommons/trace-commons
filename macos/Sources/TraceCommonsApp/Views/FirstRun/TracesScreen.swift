@@ -207,13 +207,13 @@ struct TracesScreen: View {
                             .foregroundStyle(GlassColor.textPrimary)
                             .scaleEffect(1.5)
                             .frame(height: 48)
-                        Text(copy.traces.onThisMac)
+                        Text(copy.traces.onThisMac(total: Int(total)))
                             .glassType(GlassTokens.TypeScale.caption)
                             .foregroundStyle(GlassColor.textSecondary)
                     }
                     .position(x: center.x, y: center.y + 8)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text("\(total.formatted()) \(copy.traces.onThisMac)"))
+                    .accessibilityLabel(Text("\(total.formatted()) \(copy.traces.onThisMac(total: Int(total)))"))
                 }
             }
             .onChange(of: counted >= 1) { _, done in
@@ -269,7 +269,7 @@ struct TracesScreen: View {
             earnsCredit: earnsCredit) {
             VStack(spacing: GlassTokens.Space.s1) {
                 Text(lines.headline)
-                    .glassType(GlassTokens.TypeScale.heading)
+                    .glassType(GlassTokens.TypeScale.title)
                     .foregroundStyle(GlassColor.textPrimary)
                 if let note = lines.note {
                     Text(note)

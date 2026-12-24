@@ -279,10 +279,11 @@ struct AttestationReceiptDrawer: View {
 
     private func disclosureHeader(title: String, expanded: Binding<Bool>) -> some View {
         Button {
-            expanded.wrappedValue.toggle()
+            withAnimation(GlassMotion.fast(GlassMotion.systemReducesMotion)) { expanded.wrappedValue.toggle() }
         } label: {
             HStack(spacing: GlassTokens.Space.s2) {
-                Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right")
+                Image(systemName: "chevron.right")
+                    .rotationEffect(.degrees(expanded.wrappedValue ? 90 : 0))
                     .glassGlyph(9, weight: .semibold)
                     .foregroundStyle(GlassColor.textTertiary)
                     .accessibilityHidden(true)

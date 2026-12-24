@@ -39,6 +39,8 @@ struct EdgeRailView: View {
         self.request = request
     }
 
+    /// The clicks read while the rail is held.
+    @State private var outside = EdgeRailClicks()
     /// Whether the pointer is over the rail.
     @State private var hovering = false
     /// Where the open rail is drawn in its panel (top-left origin).
@@ -61,7 +63,7 @@ struct EdgeRailView: View {
                 HStack(alignment: .center, spacing: GlassTokens.Space.edgeRailGap) {
                     EdgeRailPeekCard(
                         peek: peek, data: data, navigation: navigation, close: { setOpen(false) },
-                        pin: { state.pinned = $0 }, menuShown: { state.menuOpen = $0 })
+                        pin: { state.pinned = $0 }, outsideClicks: state.outsideClicks, menuShown: { state.menuOpen = $0 })
                         .frame(width: GlassTokens.Size.edgeRailPeekWidth)
                     icons
                 }
@@ -106,6 +108,13 @@ struct EdgeRailView: View {
         // come. While the rail is open and not held, the pointer is read
         // against where the rail is drawn.
         .task(id: Watch(open: state.open, pinned: state.pinned)) { await watchPointer() }
+        // Held, it stays until a click outside it (Ron, 2026-12-22), in
+        // this app or another.
+        .onChange(of: state.pinned, initial: true) { _, pinned in
+            guard pinned else { return outside.stop() }
+            outside.start { _ in if !pointerOnRail(NSEvent.mouseLocation) { state.outsideClicks += 1 } }
+        }
+        .onDisappear { outside.stop() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rail?.railLabel ?? "")
         .task(id: Reading(attachment: MonitorWindowView.Attachment(model), open: state.open)) {
@@ -207,13 +216,15 @@ struct EdgeRailView: View {
                 EdgeRailTile(
                     icon: tile.icon,
                     label: tile.name(nav: MonitorWords.table?.settingsNav, shell: MonitorWords.table?.shell),
-                    selected: peek == tile
+                    selected: peek == tile,
+                    held: state.pinned
                 ) { state.peek = tile }
             }
             GlassRailRule()
             GlassRailTile(selected: false) {
                 setOpen(false)
-                OpenMonitor.request(nil)
+                // The Gateway, whichever app draws the rail (Ron, 2026-12-22).
+                NearAISuite.open(.gateway)
             } label: {
                 // The NEAR AI mark in the brand blue (owner, 2026-10-22), in
                 // place of the app icon.
@@ -232,12 +243,39 @@ struct EdgeRailView: View {
     static let markSide: CGFloat = 20
 }
 
+/// Mouse-downs anywhere, in this app's windows and every other's, while
+/// started. It reads them and passes each on.
+@MainActor
+final class EdgeRailClicks {
+    private var monitors: [Any] = []
+
+    func start(_ clicked: @escaping @MainActor (NSEvent) -> Void) {
+        stop()
+        let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        let local = NSEvent.addLocalMonitorForEvents(matching: mask) { event in
+            MainActor.assumeIsolated { clicked(event) }
+            return event
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: mask) { event in
+            MainActor.assumeIsolated { clicked(event) }
+        }
+        monitors = [local, global].compactMap { $0 }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors = []
+    }
+}
+
 /// One icon on the rail (`GlassRailTile`). Hovering it shows its peek, as
-/// clicking does.
+/// clicking does; while the rail is held only a click does, so crossing the
+/// icons never takes the chat being typed in away.
 private struct EdgeRailTile: View {
     let icon: EdgeRailIcon
     let label: String
     let selected: Bool
+    let held: Bool
     let select: () -> Void
 
     var body: some View {
@@ -251,7 +289,7 @@ private struct EdgeRailTile: View {
                     .frame(width: EdgeRailView.markSide, height: EdgeRailView.markSide)
             }
         }
-        .onHover { if $0 { select() } }
+        .onHover { if $0, !held { select() } }
         .help(label)
         .accessibilityLabel(label)
     }
@@ -322,6 +360,7 @@ private struct EdgeRailPeekCard: View {
     let navigation: MainWindowNavigation?
     let close: () -> Void
     var pin: (Bool) -> Void = { _ in }
+    var outsideClicks = 0
     /// Says whether a folder row's menu is open, which may reach past the
     /// peek's own bounds (`EdgeRailState.menuOpen`).
     var menuShown: (Bool) -> Void = { _ in }
@@ -378,7 +417,7 @@ private struct EdgeRailPeekCard: View {
         case .traces: traces
         case .insights: EdgeRailUsagePeek(subscriptions: data.subscriptions)
         case .chat where NearAISuite.railHasMiniChat:
-            EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, close: close)
+            EdgeRailMiniChat(list: data.chat, navigation: navigation, pin: pin, outsideClicks: outsideClicks, close: close)
         case .chat:
             EdgeRailChatPeek(list: data.chat) { $0.perform(navigation: navigation, close: close) }
                 // Read again each time the peek is shown; the rail's open
@@ -556,14 +595,14 @@ struct EdgeRailFolderList: View {
     var body: some View {
         let folders = store.tree.folders.filter { $0.mode != .ignore }
         if let words = store.words, !folders.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                 Text(words.tree.treeTitle)
                     .glassType(GlassTokens.TypeScale.bodyStrong)
                     .foregroundStyle(GlassColor.textPrimary)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.bottom, GlassTokens.Space.s2)
                 ScrollView {
-                    LazyVStack(spacing: 2) {
+                    LazyVStack(spacing: GlassTokens.Space.s1) {
                         ForEach(Self.drawnRows(folders, expanded: expanded)) { drawn in
                             switch drawn {
                             case .folder(let folder): row(folder, words: words)

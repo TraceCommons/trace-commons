@@ -212,7 +212,9 @@ struct FirstRunScene: Scene {
                 .windowBreadcrumb(.firstRun)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 860, height: 760)
+        // Every app's first run opens at this one size (Ron, 2026-12-22);
+        // Chat's window takes it too (`SuiteFirstRunWindowSize`).
+        .defaultSize(width: FirstRunProgress.minimumSize.width, height: FirstRunProgress.minimumSize.height)
     }
 }
 

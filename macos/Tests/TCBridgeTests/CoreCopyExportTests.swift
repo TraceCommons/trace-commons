@@ -95,7 +95,7 @@ final class CoreCopyExportTests: XCTestCase {
     /// Settings' confirmation before Automatic, in Ron's #1146 words.
     func testTheSettingsConfirmationIsRons() throws {
         let copy = try armingCopy(0)
-        XCTAssertEqual(copy.settingsQuestion, "Set api to Automatic?")
+        XCTAssertEqual(copy.settingsQuestion, "Set api to Auto?")
         // Owner cut the subtitle 2026-11-04 (Settings copy pass 2, P127).
         XCTAssertEqual(copy.settingsDescription, "")
         XCTAssertEqual(copy.settingsDecline, "Ask")
@@ -226,11 +226,11 @@ final class CoreCopyExportTests: XCTestCase {
                 stopsCompute: compute, stopsPrivateAI: privateAI)))
         }
         XCTAssertEqual(prompts.map(\.body), [
-            "Quitting stops compute on this computer.",
-            "Quitting stops Private AI on this computer.",
-            "Quitting stops compute and Private AI on this computer.",
+            "Quitting stops compute on this Mac.",
+            "Quitting stops Private AI on this Mac.",
+            "Quitting stops compute and Private AI on this Mac.",
         ])
-        XCTAssertEqual(Set(prompts.map(\.title)), ["Quit Near AI Gateway?"])
+        XCTAssertEqual(Set(prompts.map(\.title)), ["Quit NEAR AI Gateway?"])
         XCTAssertEqual(Set(prompts.map(\.confirm)), ["Quit"])
         XCTAssertEqual(Set(prompts.map(\.cancel)), ["Cancel"])
     }

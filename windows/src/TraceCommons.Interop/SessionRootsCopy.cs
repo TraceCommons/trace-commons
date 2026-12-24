@@ -98,7 +98,7 @@ public static class SessionRootsCopy
 
         if (!candidate.Exists)
         {
-            return "This folder is not on this machine.";
+            return "This folder is not on this computer.";
         }
 
         if (candidate.SessionCount == 0)

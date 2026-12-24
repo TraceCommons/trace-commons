@@ -3,7 +3,7 @@ import SwiftUI
 import TCDesign
 import TCShellCore
 
-/// Primary Near AI Gateway Chat window (Phase 1 of chat-main-experience).
+/// Primary NEAR AI Gateway Chat window (Phase 1 of chat-main-experience).
 ///
 /// One window frame (`GlassFramedWindow`): the bar across the top, the
 /// collapsible sidebar on the backing, and the chat pane set into it, with
@@ -155,13 +155,8 @@ struct ChatWindowView: View {
                 busy: gatewayInstall.isRunning,
                 onCancel: { closeGatewayOffer() }
             ) {
-                GatewayOfferBody()
+                GlassModalBody { GatewayOfferBody() }
             }
-        }
-        .glassModalHost()
-        .environment(\.glassModalCloseLabel, MonitorWords.table?.close ?? "")
-        .onChange(of: gatewayInstall.state) { _, state in
-            if state == .installed { closeGatewayOffer() }
         }
         .glassModal(item: $threadPendingDelete) { thread in
             GlassModal(
@@ -179,10 +174,12 @@ struct ChatWindowView: View {
                 ],
                 onCancel: { threadPendingDelete = nil }
             ) {
-                Text(thread.temporary ? ChatWords.deleteConfirmTemporaryBody : ChatWords.deleteConfirmBody)
-                    .glassType(GlassTokens.TypeScale.body)
-                    .foregroundStyle(GlassColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                GlassModalBody {
+                    Text(thread.temporary ? ChatWords.deleteConfirmTemporaryBody : ChatWords.deleteConfirmBody)
+                        .glassType(GlassTokens.TypeScale.body)
+                        .foregroundStyle(GlassColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .glassModal(item: $threadPendingRename) { thread in
@@ -205,11 +202,18 @@ struct ChatWindowView: View {
                 ],
                 onCancel: { threadPendingRename = nil }
             ) {
-                GlassTextField(
-                    ChatWords.rename,
-                    text: $renameDraft,
-                    showsLabel: false)
+                GlassModalBody {
+                    GlassTextField(
+                        ChatWords.rename,
+                        text: $renameDraft,
+                        showsLabel: false)
+                }
             }
+        }
+        .glassModalHost()
+        .environment(\.glassModalCloseLabel, MonitorWords.table?.close ?? "")
+        .onChange(of: gatewayInstall.state) { _, state in
+            if state == .installed { closeGatewayOffer() }
         }
         .onAppear {
             model.refreshAll()

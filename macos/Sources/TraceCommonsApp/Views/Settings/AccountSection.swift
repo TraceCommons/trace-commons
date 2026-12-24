@@ -175,9 +175,7 @@ struct AccountLeaveCard: View {
                             // The account section's approved refusal ("Nothing
                             // changed. Try again."), as Set up again says it.
                             if model.signOutFailed, let failed = model.setUpAgainCopy?.failed {
-                                Text(failed)
-                                    .glassType(GlassTokens.TypeScale.caption)
-                                    .foregroundStyle(GlassColor.textSecondary)
+                                GlassAlert(failed)
                             }
                         }
                     }
@@ -238,8 +236,7 @@ struct ContributionAccountCard: View {
                     Text(model.contributionLine)
                         .glassType(GlassTokens.TypeScale.caption)
                         .accessibilityAddTraits(.updatesFrequently)
-                    Button(refresh) { Task { await model.updateContributionAccount() } }
-                        .buttonStyle(GlassButtonStyle(.glass))
+                    GlassRefreshButton(refresh) { Task { await model.updateContributionAccount() } }
                     GlassTextField(inviteLabel, text: $inviteCode, secure: true)
                         .accessibilityLabel(inviteLabel)
                     Button(redeem) {
@@ -296,10 +293,9 @@ struct AccountAttentionBlock: View {
     /// Runs only from the confirmation's own button.
     let setUpAgain: () -> Void
 
-    /// The lines under the title, in order: the reason, then Private AI,
-    /// then the refusal while the last attempt failed.
-    static func lines(_ attention: AccountAttention, failed: Bool = false) -> [String] {
-        [attention.body, attention.privateAI, failed ? attention.failed : nil].compactMap { $0 }
+    /// The lines under the title, in order: the reason, then Private AI.
+    static func lines(_ attention: AccountAttention) -> [String] {
+        [attention.body, attention.privateAI].compactMap { $0 }
     }
 
     var body: some View {
@@ -307,7 +303,7 @@ struct AccountAttentionBlock: View {
         // above it: the title once, not as eyebrow and heading both.
         GlassEyebrowCard(AccountSection.eyebrow, title: attention.title) {
             VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
-                ForEach(Self.lines(attention, failed: failed), id: \.self) { line in
+                ForEach(Self.lines(attention), id: \.self) { line in
                     Text(line)
                         .glassType(GlassTokens.TypeScale.caption)
                         .foregroundStyle(GlassColor.textSecondary)
@@ -317,6 +313,8 @@ struct AccountAttentionBlock: View {
                     action: attention.action, confirmTitle: attention.confirmTitle,
                     confirmBody: attention.confirmBody, confirmAction: attention.confirmAction,
                     confirmCancel: attention.confirmCancel, busy: busy, setUpAgain: setUpAgain)
+                // Its refusal, under the button that was refused.
+                if failed { GlassAlert(attention.failed) }
             }
         }
     }
@@ -339,11 +337,17 @@ struct SetUpAgainButton: View {
         Button(action) { confirming = true }
             .buttonStyle(GlassButtonStyle(.glass))
             .disabled(busy)
-            .alert(confirmTitle, isPresented: $confirming) {
-                Button(confirmAction, role: .destructive, action: setUpAgain)
-                Button(confirmCancel, role: .cancel) {}
-            } message: {
-                Text(confirmBody)
+            .glassModal(isPresented: $confirming) {
+                GlassConfirmation(
+                    title: confirmTitle, message: confirmBody,
+                    actions: [
+                        .cancel(confirmCancel) { confirming = false },
+                        .destructive(confirmAction) {
+                            confirming = false
+                            setUpAgain()
+                        },
+                    ],
+                    onCancel: { confirming = false })
             }
     }
 }
@@ -375,9 +379,7 @@ struct SetUpAgainControl: View {
                     }
                 }
                 if model.setUpAgainFailed {
-                    Text(copy.failed)
-                        .glassType(GlassTokens.TypeScale.caption)
-                        .foregroundStyle(GlassColor.textSecondary)
+                    GlassAlert(copy.failed)
                 }
             }
         }

@@ -133,7 +133,7 @@ public struct GlassTag: View {
             .glassType(GlassTokens.TypeScale.micro)
             .foregroundStyle(ink)
             .padding(.vertical, 3)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, GlassTokens.Space.s4)
             .background(Capsule().fill(fill.color))
             .overlay(Capsule().strokeBorder(ink, lineWidth: tone == .failed ? 1 : 0))
     }
@@ -911,8 +911,8 @@ public struct GlassNodeCard: View {
             Text(title).glassType(GlassTokens.TypeScale.bodyStrong).foregroundStyle(GlassColor.textPrimary)
             Text(detail).glassType(GlassTokens.TypeScale.label.weight(.regular)).foregroundStyle(GlassColor.textSecondary)
         }
-        .padding(.vertical, 12)
-        .padding(.horizontal, 14)
+        .padding(.vertical, GlassTokens.Space.s6)
+        .padding(.horizontal, GlassTokens.Space.s7)
         .frame(width: GlassTokens.Size.nodeCardWidth, alignment: .leading)
         .glassSurface(.nodeCard, floating: true)
         .accessibilityElement(children: .combine)

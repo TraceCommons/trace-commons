@@ -61,7 +61,7 @@ struct AccountDevicesView: View {
             }
             linking(surface)
             if let refusal = model.refusal {
-                GlassNotice(tone: .outside) { Text(surface.refusalLine(refusal)) }
+                GlassAlert(surface.refusalLine(refusal))
             }
         }
     }
@@ -69,7 +69,7 @@ struct AccountDevicesView: View {
     private func row(_ surface: AccountDevicesSurface, _ device: AccountDevice) -> some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                     HStack(spacing: GlassTokens.Space.s2) {
                         Text(surface.name(for: device))
                             .glassType(GlassTokens.TypeScale.body)
@@ -113,8 +113,8 @@ struct AccountDevicesView: View {
         case .idle, .minting:
             linkButton(surface)
         case .refused(let refusal):
-            GlassNotice(tone: .outside) { Text(surface.refusalLine(refusal)) }
             linkButton(surface)
+            GlassAlert(surface.refusalLine(refusal))
         case .waiting(let code):
             let command = surface.command(for: code)
             VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {

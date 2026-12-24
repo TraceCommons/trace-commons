@@ -224,7 +224,7 @@ struct InsightsView: View {
             GlassNotice(tone: .outside, title: storeCopy["insights_store_unavailable"] ?? "") {
                 Text(refusalMessage(refusal))
             }
-            .padding(24)
+            .padding(GlassTokens.Space.s10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         } else {
             tabs

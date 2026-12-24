@@ -12,7 +12,7 @@ namespace TraceCommons.Interop.Tests;
 public class ChangesLogWordsTests
 {
     [Theory]
-    [InlineData("armed-auto-upload", "repo-a", "Automatic turned on for repo-a")]
+    [InlineData("armed-auto-upload", "repo-a", "Auto turned on for repo-a")]
     [InlineData("consent-scopes-changed", null, "Data uses changed")]
     [InlineData("queue-bulk-approved", "", "Whole queue approved")]
     [InlineData("a-label-this-build-does-not-know", "repo-b", "Changed repo-b")]

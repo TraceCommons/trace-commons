@@ -1,5 +1,5 @@
 //! Local persistence (`chat.sqlite`) and RAM-only storage (`EphemeralStore`)
-//! for Near AI Gateway Chat.
+//! for NEAR AI Gateway Chat.
 //!
 //! Privacy and storage invariants:
 //! - Persistent threads live in `<state_dir>/chat.sqlite` (`0600` WAL,

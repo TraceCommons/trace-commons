@@ -77,12 +77,20 @@
 
 /// Approved 2026-10-06.
 /// Core-owned disclosure for configured activity missions with rewards disabled.
-pub const ACTIVITY_MISSIONS_DISCLOSURE: &str = "Matching stays on this Mac; no activity profile or match result is sent. Missions change no capture or contribution permissions and send no traces. Progress uses contributions made through your existing consent. Mission rewards are disabled, and no mission credit is available. Any future mission credit would remain pending and conditional until settlement.";
+pub const ACTIVITY_MISSIONS_DISCLOSURE: &str = concat!(
+    "Matching stays on ",
+    crate::this_computer!(),
+    "; no activity profile or match result is sent. Missions change no capture or contribution permissions and send no traces. Progress uses contributions made through your existing consent. Mission rewards are disabled, and no mission credit is available. Any future mission credit would remain pending and conditional until settlement."
+);
 
 /// Approved 2026-10-06.
 /// Core-owned disclosure for discovery, separate from daily activity mechanics.
 /// Skill awards do not become corpus credit or authorize a contribution.
-pub const MISSION_CATALOGUE_DISCLOSURE: &str = "These are published skill-evaluation tasks. Matching stays on this Mac; no activity profile or match result is sent. Viewing or selecting a mission changes no capture or contribution permissions and sends no traces. Contributions still require your existing consent. Corpus credit remains pending and conditional until settlement. Skill-evaluation awards are separate from corpus credit.";
+pub const MISSION_CATALOGUE_DISCLOSURE: &str = concat!(
+    "These are published skill-evaluation tasks. Matching stays on ",
+    crate::this_computer!(),
+    "; no activity profile or match result is sent. Viewing or selecting a mission changes no capture or contribution permissions and sends no traces. Contributions still require your existing consent. Corpus credit remains pending and conditional until settlement. Skill-evaluation awards are separate from corpus credit."
+);
 
 /// The sentence that replaced the acknowledgement checkbox.
 ///
@@ -98,7 +106,11 @@ pub const MISSION_CATALOGUE_DISCLOSURE: &str = "These are published skill-evalua
 /// pattern-based and may have missed something, and nothing in the app can
 /// tell whether anyone read anything. Do not shorten it for layout; change
 /// the layout.
-pub const GATE_STATEMENT: &str = "\"Exactly what would be sent\" is the exact text that would leave this machine. Pattern-based scrubbing may have missed something in it, and nothing here checks that you looked.";
+pub const GATE_STATEMENT: &str = concat!(
+    "\"Exactly what would be sent\" is the exact text that would leave ",
+    crate::this_computer!(),
+    ". Pattern-based scrubbing may have missed something in it, and nothing here checks that you looked."
+);
 
 /// The tooltip on an armed `Contribute`.
 ///
@@ -124,7 +136,10 @@ pub const GATE_READY_HELP: &str = "Sends this trace. Nothing else.";
 /// sentence in `UNENROLLED_PREVIEW`, so choosing it leaves one story rather
 /// than two. The macOS condition moved to match; see the migration plan's
 /// Task 7.
-pub const GATE_NOT_PINNED_HELP: &str = "This device isn't connected yet, so this preview was built without your identity and nothing here can be contributed.";
+pub const GATE_NOT_PINNED_HELP: &str = concat!(
+    crate::this_computer_start!(),
+    " isn't connected yet, so this preview was built without your identity and nothing here can be contributed."
+);
 
 /// What runs on every automatically contributed session, split by how
 /// far each half can be trusted.
@@ -280,7 +295,8 @@ pub const VOID_GRANT_BODY: &str = "It was turned on under settings that have sin
 /// How a project is armed again, and what that means. Shown beside
 /// [`VOID_REARM_ACTION`]: pressing that button is the fresh consent R6 asks
 /// for, and this is the sentence that says so.
-pub const VOID_PROJECT_REARM: &str = "You can turn automatic contributing back on for this project. Doing so agrees to the new settings.";
+pub const VOID_PROJECT_REARM: &str =
+    "You can turn Auto contributing back on for this project. Doing so agrees to the new settings.";
 
 /// The button on a project's void notice that arms the project again, under
 /// the terms now in force. A shell sends it as `set_project_mode` with the
@@ -339,13 +355,13 @@ pub const VOID_OVERRIDE_REARM: &str = concat!(
 /// The title of a void this build cannot place: a `kind` it does not know,
 /// or a project void without a label. It says what is certain -- automatic
 /// contributing stopped -- and does not guess for what.
-pub const VOID_UNPLACED_TITLE: &str = "Automatic contributing stopped";
+pub const VOID_UNPLACED_TITLE: &str = "Auto contributing stopped";
 
 /// What an unplaced void's notice says happened.
 pub const VOID_UNPLACED_BODY: &str = "Settings it was turned on under have since changed, so it now asks before contributing. Check your projects to see which now ask first.";
 
 /// How an unplaced void is turned back on.
-pub const VOID_UNPLACED_REARM: &str = "You can turn automatic contributing back on wherever you want it. Doing so agrees to the new settings.";
+pub const VOID_UNPLACED_REARM: &str = "You can turn Auto contributing back on wherever you want it. Doing so agrees to the new settings.";
 
 /// The sentence for a reason label this build does not know.
 ///
@@ -359,8 +375,8 @@ pub const VOID_REASON_UNKNOWN: &str = "Something else it was turned on under cha
 #[must_use]
 pub fn void_notice_title(project_label: Option<&str>) -> String {
     match project_label {
-        Some(label) => format!("Automatic contributing stopped for {label}"),
-        None => "Automatic contributing stopped for new projects".to_string(),
+        Some(label) => format!("Auto contributing stopped for {label}"),
+        None => "Auto contributing stopped for new projects".to_string(),
     }
 }
 
@@ -548,7 +564,7 @@ pub fn void_notice_for_wire(void: &serde_json::Value) -> Option<VoidNoticeCopy> 
 /// button opens the grant screens again (scope, path, both disclosures, the
 /// grant), because what changed is exactly what those screens disclose.
 /// Giving the grant again clears the notice (`ProjectPolicy::grant_automatic`).
-pub const VOID_GRANT_REGRANT: &str = "You can turn automatic contributing back on for new projects. You go through the same choices again, and doing so agrees to the new settings.";
+pub const VOID_GRANT_REGRANT: &str = "You can turn Auto contributing back on for new projects. You go through the same choices again, and doing so agrees to the new settings.";
 
 /// The button beside [`VOID_GRANT_REGRANT`]. It opens the grant screens; it
 /// gives nothing by itself.
@@ -654,7 +670,7 @@ pub const AUTO_PROJECT_DISCLOSURE_UNAVAILABLE: &str =
 ///
 /// Approved 2026-10-06. R7: the picker has no default, and a
 /// contributor who does not choose gets no grant and lands on Flow 2.
-pub const AUTO_SCOPE_REQUIRED: &str = "Automatic contributing needs your choice of how your traces may be used. Nothing is selected for you. If you don't choose, nothing is contributed automatically and each trace waits for you.";
+pub const AUTO_SCOPE_REQUIRED: &str = "Auto contributing needs your choice of how your traces may be used. Nothing is selected for you. If you don't choose, nothing is contributed automatically and each trace waits for you.";
 
 /// The automatic path, as the path question offers it.
 ///
@@ -665,7 +681,11 @@ pub const AUTO_SCOPE_REQUIRED: &str = "Automatic contributing needs your choice 
 /// projects with sessions on disk (`AutomaticGrant::projects_on_disk` in
 /// `daemon::policy`), so a folder that exists but holds no session yet is
 /// armed when its first one lands.
-pub const AUTO_PATH_AUTOMATIC: &str = "Contribute automatically from projects that first appear after you turn this on. Projects that already have traces on this computer keep asking first.";
+pub const AUTO_PATH_AUTOMATIC: &str = concat!(
+    "Contribute automatically from projects that first appear after you turn this on. Projects that already have traces on ",
+    crate::this_computer!(),
+    " keep asking first."
+);
 
 /// The automatic path's first line, which a shell shows on its own with
 /// [`AUTO_PATH_AUTOMATIC_DETAIL`] behind an info button.
@@ -682,7 +702,11 @@ pub const AUTO_PATH_AUTOMATIC_TITLE: &str =
 /// First sentence: approved 2026-10-08 -- written from the owner's example, to keep "after you turn this on" now that the title
 /// line drops it. Second sentence: [`AUTO_PATH_AUTOMATIC`]'s own, approved
 /// 2026-10-06.
-pub const AUTO_PATH_AUTOMATIC_DETAIL: &str = "Only projects that first appear after you turn this on. Projects that already have sessions on this computer keep asking first.";
+pub const AUTO_PATH_AUTOMATIC_DETAIL: &str = concat!(
+    "Only projects that first appear after you turn this on. Projects that already have traces on ",
+    crate::this_computer!(),
+    " keep asking first."
+);
 
 /// The ask-first path, as the path question offers it.
 ///
@@ -781,7 +805,7 @@ pub const SCRUB_CHECK_TITLE: &str = "Scrub check";
 /// Approved 2026-10-06. The Automatic choice (`scrub_check:
 /// "automatic"`). The default: a daemon where nothing was chosen reports
 /// `"automatic"` and holds as this says, so a shell renders it selected.
-pub const SCRUB_CHECK_AUTOMATIC_LABEL: &str = "Automatic";
+pub const SCRUB_CHECK_AUTOMATIC_LABEL: &str = "Auto";
 
 /// Approved 2026-10-06. What Automatic does. Names both second-look
 /// reasons and says what the check is not.
@@ -1134,12 +1158,18 @@ pub fn legacy_migration_refusal_line(label: &str) -> &'static str {
         // never granted to the account.
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P6).
         "legacy_migration_invite_not_linked" => {
-            "This device joined with a different invite, so it can't be moved. It keeps working."
+            concat!(
+                crate::this_computer_start!(),
+                " joined with a different invite, so it can't be moved. It keeps working."
+            )
         }
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P46).
         "legacy_migration_invite_revoked" => "This invite was revoked, so it can't be moved.",
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P20).
-        "legacy_migration_device_not_eligible" => "This device can't be moved. It keeps working.",
+        "legacy_migration_device_not_eligible" => concat!(
+            crate::this_computer_start!(),
+            " can't be moved. It keeps working."
+        ),
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P21).
         "legacy_migration_link_not_enabled" => {
             "Moving isn't offered yet. Your invite keeps working."
@@ -1230,8 +1260,11 @@ pub const MISSIONS_DISCLOSURE_TITLE: &str = "How missions work";
 
 /// Approved 2026-10-06. The first sentence is the spec's (M1, M4);
 /// the second is new.
-pub const MISSIONS_DISCLOSURE_MATCHING: &str =
-    "Matching happens on this Mac. What it looks at to find missions for you stays here.";
+pub const MISSIONS_DISCLOSURE_MATCHING: &str = concat!(
+    "Matching happens on ",
+    crate::this_computer!(),
+    ". What it looks at to find missions for you stays here."
+);
 
 /// Approved 2026-10-06. The first sentence is the spec's (M2, M4);
 /// the second is new, and says the same as M2's "a session counts toward a
@@ -1279,7 +1312,7 @@ pub fn missions_disclosure_copy() -> MissionsDisclosureCopy {
 /// Approved 2026-10-06. States the change and that the mode did not
 /// change -- "already-armed folders stay armed" -- before what the arming now
 /// means, which is the patterns-only disclosure word for word.
-pub const REWORDED_BODY: &str = "When you turned on automatic contributing here, we said its traces would be scrubbed. That said more than this app can confirm, so this is what it means now. Nothing about the project has changed: it still contributes automatically.";
+pub const REWORDED_BODY: &str = "When you turned on Auto contributing here, we said its traces would be scrubbed. That said more than this app can confirm, so this is what it means now. Nothing about the project has changed: it still contributes automatically.";
 
 /// The heading over the patterns-only sentences in a rewording notice.
 ///
@@ -1303,13 +1336,13 @@ pub const ASK_ME_FIRST_FAILED: &str =
 /// The title of a rewording notice this build cannot place: no label.
 ///
 /// Approved 2026-10-06.
-pub const REWORDED_UNPLACED_TITLE: &str = "What automatic contributing now means";
+pub const REWORDED_UNPLACED_TITLE: &str = "What Auto contributing now means";
 
 /// The title of a rewording notice.
 #[must_use]
 pub fn arming_reworded_title(project_label: Option<&str>) -> String {
     match project_label {
-        Some(label) => format!("What automatic contributing from {label} now means"),
+        Some(label) => format!("What Auto contributing from {label} now means"),
         None => REWORDED_UNPLACED_TITLE.to_string(),
     }
 }
@@ -1361,10 +1394,10 @@ pub fn arming_reworded_notice_for_wire(
     {
         return Some(ArmingRewordedNoticeCopy {
             title: label.map_or_else(
-                || "The Scrub check is now Automatic".to_string(),
-                |label| format!("The Scrub check is now Automatic for {label}"),
+                || "The Scrub check is now Auto".to_string(),
+                |label| format!("The Scrub check is now Auto for {label}"),
             ),
-            body: "Your Scrub check was previously unset. This update makes it Automatic. This folder stays set to share automatically, but more traces may now wait for your review.",
+            body: "Your Scrub check was previously unset. This update makes it Auto. This folder stays set to share automatically, but more traces may now wait for your review.",
             now_heading: "What happens now",
             scope: if object
                 .get("redaction_witness")
@@ -1402,7 +1435,7 @@ pub fn arming_reworded_notice_for_wire(
 /// The title of the held-folder notice.
 ///
 /// Approved 2026-10-06.
-pub const GATE_HELD_TITLE: &str = "Automatic contributing is on hold";
+pub const GATE_HELD_TITLE: &str = "Auto contributing is on hold";
 
 /// That nothing is sent while held, that nothing is lost, and that it
 /// releases on its own.
@@ -1440,7 +1473,7 @@ pub fn gate_held_reason_line(label: &str) -> &'static str {
             "Your account has reached what this commons accepts from it for now."
         }
         REASON_NO_SCOPE => "You have not chosen how your traces may be used.",
-        _ => "Something automatic contributing needs is not in place yet.",
+        _ => "Something Auto contributing needs is not in place yet.",
     }
 }
 
@@ -1584,8 +1617,11 @@ pub const DISCLOSURE_ROUTE_WITNESS_REFUSING: &str =
 /// removal. What an attached local filter receives is the next sentence's job.
 ///
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P192).
-pub const DISCLOSURE_ROUTE_LOCAL: &str =
-    "Traces are redacted on this computer, then the server removes more personal information.";
+pub const DISCLOSURE_ROUTE_LOCAL: &str = concat!(
+    "Traces are redacted on ",
+    crate::this_computer!(),
+    ", then the server removes more personal information."
+);
 
 /// The route line for a device that is not enrolled.
 ///
@@ -1662,11 +1698,16 @@ pub const DISCLOSURE_ORIGIN_CONNECTED_INFERENCE: &str =
 /// Origin: typed into Settings.
 ///
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P216).
-pub const DISCLOSURE_ORIGIN_SETTINGS: &str = "Entered in Settings on this computer.";
+pub const DISCLOSURE_ORIGIN_SETTINGS: &str =
+    concat!("Entered in Settings on ", crate::this_computer!(), ".");
 /// Origin: environment variables at enrollment.
 ///
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P201).
-pub const DISCLOSURE_ORIGIN_ENVIRONMENT: &str = "Set from this computer's environment settings.";
+pub const DISCLOSURE_ORIGIN_ENVIRONMENT: &str = concat!(
+    "Set from ",
+    crate::this_computer!(),
+    "'s environment settings."
+);
 /// Origin unknown: no record, or a record for a different witness.
 ///
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P176). Replaces the grant screens' earlier
@@ -1721,7 +1762,7 @@ pub const DISCLOSURE_ATTESTED_BODIES: &str = "Your witness may also get the last
 /// The per-session block's heading and labels.
 ///
 /// Approved 2026-10-06.
-pub const DISCLOSURE_SESSION_HEADING: &str = "What leaves this computer";
+pub const DISCLOSURE_SESSION_HEADING: &str = concat!("What leaves ", crate::this_computer!());
 /// Approved 2026-10-06.
 pub const DISCLOSURE_SESSION_BEFORE_LABEL: &str = "Before redaction";
 /// Approved 2026-10-06.
@@ -1730,7 +1771,8 @@ pub const DISCLOSURE_SESSION_AFTER_LABEL: &str = "After redaction";
 pub const DISCLOSURE_SESSION_BEFORE_WITNESS: &str =
     "Sent whole and unredacted to your witness, which redacts it in its enclave.";
 /// Approved 2026-10-06.
-pub const DISCLOSURE_SESSION_BEFORE_LOCAL: &str = "Stays on this computer.";
+pub const DISCLOSURE_SESSION_BEFORE_LOCAL: &str =
+    concat!("Stays on ", crate::this_computer!(), ".");
 /// Approved 2026-10-06.
 pub const DISCLOSURE_SESSION_NOTHING_SENT: &str = "Nothing is sent.";
 /// What the commons receives. "When it is contributed", not "when you
@@ -1996,7 +2038,7 @@ pub const INFERENCE_NONE_OFFERED: &str =
 /// Approved 2026-10-06. The IPC contract: no folder, trace,
 /// raw-session, consent-scope or standing contribution consent follows from
 /// selecting or installing, and no project mode changes.
-pub const INFERENCE_GRANTS_NOTHING: &str = "Connecting chooses no folders or traces, does not change how your traces may be used, and does not turn on automatic contributing.";
+pub const INFERENCE_GRANTS_NOTHING: &str = "Connecting chooses no folders or traces, does not change how your traces may be used, and does not turn on Auto contributing.";
 
 /// One installed device per account, said before selecting.
 ///
@@ -2016,25 +2058,39 @@ pub const INFERENCE_OTHER_DEVICE: &str = "Your account is connected on another d
 /// under R6, so the watcher's next sweep voids every armed project and the
 /// automatic grant given under the old terms, each with its own notice. The
 /// IPC contract asks a shell to say so before the contributor confirms.
-pub const INFERENCE_INSTALL: &str = "Using this connection's witness on this device is a separate step. It changes who reads your traces, so any automatic contributing already turned on here stops, and you are asked again before it restarts.";
+pub const INFERENCE_INSTALL: &str = concat!(
+    "Using this connection's witness on ",
+    crate::this_computer!(),
+    " is a separate step. It changes who reads your traces, so any Auto contributing already turned on here stops, and you are asked again before it restarts."
+);
 
 /// After install.
 ///
 /// Approved 2026-10-06.
-pub const INFERENCE_INSTALLED: &str =
-    "This device uses the witness from your inference connection.";
+pub const INFERENCE_INSTALLED: &str = concat!(
+    crate::this_computer_start!(),
+    " uses the witness from your inference connection."
+);
 
 /// After a select that removed this device's earlier connection's witness
 /// (`previous_witness_removed`).
 ///
 /// Approved 2026-10-06.
-pub const INFERENCE_PREVIOUS_REMOVED: &str = "The witness this device used before was removed, because choosing again ended that connection.";
+pub const INFERENCE_PREVIOUS_REMOVED: &str = concat!(
+    "The witness ",
+    crate::this_computer!(),
+    " used before was removed, because choosing again ended that connection."
+);
 
 /// The selection's revision was retired (`reselection_required`).
 ///
 /// Approved 2026-10-06. An installed witness from a retired revision
 /// stays installed until the contributor reselects or disconnects.
-pub const INFERENCE_RESELECT: &str = "The connection you chose is no longer offered in that form. Choose again to keep it current; until then, the witness already on this device stays.";
+pub const INFERENCE_RESELECT: &str = concat!(
+    "The connection you chose is no longer offered in that form. Choose again to keep it current; until then, the witness already on ",
+    crate::this_computer!(),
+    " stays."
+);
 
 /// A refused or failed select.
 ///
@@ -2042,25 +2098,39 @@ pub const INFERENCE_RESELECT: &str = "The connection you chose is no longer offe
 /// nothing on this device. It does not claim the account is unchanged: a
 /// response refused after the server recorded the choice would make that
 /// false.
-pub const INFERENCE_SELECT_FAILED: &str =
-    "The connection was not completed, and nothing was set up on this device.";
+pub const INFERENCE_SELECT_FAILED: &str = concat!(
+    "The connection was not completed, and nothing was set up on ",
+    crate::this_computer!(),
+    "."
+);
 
 /// A refused or failed install: every refusal writes nothing.
 ///
 /// Approved 2026-10-06.
-pub const INFERENCE_INSTALL_FAILED: &str =
-    "The witness was not set up on this device, and nothing was written.";
+pub const INFERENCE_INSTALL_FAILED: &str = concat!(
+    "The witness was not set up on ",
+    crate::this_computer!(),
+    ", and nothing was written."
+);
 
 /// What disconnecting does, in the daemon's order.
 ///
 /// Approved 2026-10-06.
-pub const INFERENCE_DISCONNECT: &str = "Disconnecting removes this connection's witness from this device, then ends the connection on your account.";
+pub const INFERENCE_DISCONNECT: &str = concat!(
+    "Disconnecting removes this connection's witness from ",
+    crate::this_computer!(),
+    ", then ends the connection on your account."
+);
 
 /// A disconnect whose server half is still owed (`server_disconnect:
 /// "pending"`): the local witness is already gone.
 ///
 /// Approved 2026-10-06.
-pub const INFERENCE_DISCONNECT_PENDING: &str = "The witness was removed from this device, but the connection on your account could not be ended yet. Sign in and disconnect again to finish.";
+pub const INFERENCE_DISCONNECT_PENDING: &str = concat!(
+    "The witness was removed from ",
+    crate::this_computer!(),
+    ", but the connection on your account could not be ended yet. Sign in and disconnect again to finish."
+);
 
 /// An offer whose `disclosure_version` this build has no words for.
 ///
@@ -2075,7 +2145,11 @@ pub const INFERENCE_UNKNOWN_DISCLOSURE: &str =
 /// address, pins) and, optionally, an inference receipt endpoint; the
 /// receipt sentence follows `void_reason_line("receipt-endpoint-changed")`.
 /// The server's own description text is never shown.
-pub const INFERENCE_DISCLOSURE_V1: &str = "The commons you joined publishes this connection. Once it is set up on this device, traces you contribute are sent unredacted to its witness first, which redacts them inside an enclave. If the connection includes a receipt address, your AI provider is also asked for a receipt for the last call in each of those traces, which tells it they are being contributed.";
+pub const INFERENCE_DISCLOSURE_V1: &str = concat!(
+    "The commons you joined publishes this connection. Once it is set up on ",
+    crate::this_computer!(),
+    ", traces you contribute are sent unredacted to its witness first, which redacts them inside an enclave. If the connection includes a receipt address, your AI provider is also asked for a receipt for the last call in each of those traces, which tells it they are being contributed."
+);
 
 /// The words for an offer's `disclosure_version`, or `None` for a version
 /// this build does not know. A shell that gets `None` does not offer the
@@ -2649,7 +2723,7 @@ pub fn payout_link_copy() -> PayoutLinkCopy {
 pub const ACCOUNT_DEVICES_TITLE: &str = "Devices";
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P22).
 pub const ACCOUNT_DEVICES_BODY: &str = "Computers and servers signed in to your account.";
-pub const ACCOUNT_DEVICES_THIS_DEVICE: &str = "This device";
+pub const ACCOUNT_DEVICES_THIS_DEVICE: &str = crate::this_computer_start!();
 pub const ACCOUNT_DEVICES_UNNAMED: &str = "Unnamed device";
 pub const ACCOUNT_DEVICES_LAST_SEEN: &str = "Last seen {when}";
 pub const ACCOUNT_DEVICES_LINK_BUTTON: &str = "Link a server";
@@ -2783,8 +2857,11 @@ pub const ACCOUNT_ATTENTION_ACTION: &str = "Set up again";
 /// Approved 2026-11-02. The confirmation before setting up again runs.
 pub const ACCOUNT_ATTENTION_CONFIRM_TITLE: &str = "Set up this app again?";
 /// Approved 2026-11-02. Under [`ACCOUNT_ATTENTION_CONFIRM_TITLE`].
-pub const ACCOUNT_ATTENTION_CONFIRM_BODY: &str =
-    "This signs out of NEAR AI on this computer. You'll sign in again to keep sending traces.";
+pub const ACCOUNT_ATTENTION_CONFIRM_BODY: &str = concat!(
+    "This signs out of NEAR AI on ",
+    crate::this_computer!(),
+    ". You'll sign in again to keep sending traces."
+);
 /// Approved 2026-11-02. The confirmation's button that goes ahead.
 pub const ACCOUNT_ATTENTION_CONFIRM_ACTION: &str = ACCOUNT_ATTENTION_ACTION;
 /// Approved 2026-11-02. The confirmation's button that changes nothing.
@@ -2968,13 +3045,20 @@ mod account_attention_tests {
         assert_eq!(copy.confirm_title, "Set up this app again?");
         assert_eq!(
             copy.confirm_body,
-            "This signs out of NEAR AI on this computer. You'll sign in again to keep sending traces."
+            concat!(
+                "This signs out of NEAR AI on ",
+                crate::this_computer!(),
+                ". You'll sign in again to keep sending traces."
+            )
         );
         assert_eq!(copy.confirm_action, "Set up again");
         assert_eq!(copy.confirm_cancel, "Cancel");
         assert_eq!(copy.failed, "Nothing changed.");
         for sentence in [copy.title, copy.body.unwrap(), copy.confirm_body] {
-            assert!(!sentence.contains("Mac"), "{sentence}");
+            assert!(
+                cfg!(target_os = "macos") || !sentence.contains("Mac"),
+                "{sentence}"
+            );
         }
     }
 
@@ -3113,7 +3197,11 @@ mod tests {
     #[test]
     fn the_missions_disclosure_says_the_three_things() {
         let copy = missions_disclosure_copy();
-        assert!(copy.matching.starts_with("Matching happens on this Mac."));
+        assert!(copy.matching.starts_with(concat!(
+            "Matching happens on ",
+            crate::this_computer!(),
+            "."
+        )));
         assert!(
             copy.nothing_sent
                 .starts_with("Nothing is sent because of a mission.")
@@ -3263,7 +3351,7 @@ mod tests {
             "was": "model_scrubbed", "now": "patterns_only",
         });
         let n = arming_reworded_notice_for_wire(&wire).expect("a notice");
-        assert_eq!(n.title, "What automatic contributing from api now means");
+        assert_eq!(n.title, "What Auto contributing from api now means");
         assert!(n.body.contains("still contributes automatically"));
         assert_eq!(n.scope, AUTO_PATTERNS_ONLY_SCOPE);
         assert_eq!(n.limit, AUTO_PATTERNS_ONLY_LIMIT);
@@ -3310,7 +3398,7 @@ mod tests {
             "scrub_check_defaulted": true
         }))
         .unwrap();
-        assert_eq!(copy.title, "The Scrub check is now Automatic for api");
+        assert_eq!(copy.title, "The Scrub check is now Auto for api");
         assert!(copy.body.contains("previously unset"));
         assert_eq!(copy.scope, SCRUB_CHECK_AUTOMATIC_HELP);
         assert_eq!(copy.no_review, "Held traces are not sent until you decide.");
@@ -3392,7 +3480,7 @@ mod tests {
         );
         assert_eq!(
             one.reasons,
-            vec!["Something automatic contributing needs is not in place yet."]
+            vec!["Something Auto contributing needs is not in place yet."]
         );
 
         for nothing in [
@@ -3740,7 +3828,7 @@ mod tests {
         // The exemption is for projects with sessions on disk at the grant,
         // not every folder that exists: an empty one is armed.
         assert!(AUTO_PATH_AUTOMATIC.contains("already have traces"));
-        assert!(!AUTO_PATH_AUTOMATIC.contains("already on this computer"));
+        assert!(!AUTO_PATH_AUTOMATIC.contains(concat!("already on ", crate::this_computer!())));
     }
 
     /// The split path answers (owner, 2026-10-08) lose nothing: the
@@ -3757,12 +3845,12 @@ mod tests {
         assert!(!AUTO_PATH_ASK_FIRST.contains("later"));
         assert!(AUTO_PATH_AUTOMATIC.starts_with(AUTO_PATH_AUTOMATIC_TITLE.trim_end_matches('.')));
         assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("after you turn this on"));
-        assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("already have sessions"));
-        assert!(
-            AUTO_PATH_AUTOMATIC_DETAIL.ends_with(
-                "Projects that already have sessions on this computer keep asking first."
-            )
-        );
+        assert!(AUTO_PATH_AUTOMATIC_DETAIL.contains("already have traces"));
+        assert!(AUTO_PATH_AUTOMATIC_DETAIL.ends_with(concat!(
+            "Projects that already have traces on ",
+            crate::this_computer!(),
+            " keep asking first."
+        )));
         let copy = automatic_grant_copy(crate::daemon::automatic_gate::Disclosure::PatternsOnly);
         assert_eq!(copy.path_ask_first_title, AUTO_PATH_ASK_FIRST_TITLE);
         assert_eq!(copy.path_ask_first_detail, AUTO_PATH_ASK_FIRST_DETAIL);
@@ -3786,7 +3874,11 @@ mod tests {
     fn the_consent_statement_is_exactly_what_was_agreed() {
         assert_eq!(
             GATE_STATEMENT,
-            "\"Exactly what would be sent\" is the exact text that would leave this machine. Pattern-based scrubbing may have missed something in it, and nothing here checks that you looked."
+            concat!(
+                "\"Exactly what would be sent\" is the exact text that would leave ",
+                crate::this_computer!(),
+                ". Pattern-based scrubbing may have missed something in it, and nothing here checks that you looked."
+            )
         );
     }
 
@@ -3873,11 +3965,11 @@ mod tests {
         // Approved 2026-10-12 (owner), word for word.
         assert_eq!(
             AUTO_SUMMARY_PATTERNS_ONLY,
-            "Near AI Gateway removes keys, emails, phone numbers and file paths, but names and anything written in plain text can still go out, and no one reviews traces before they're sent."
+            "NEAR AI Gateway removes keys, emails, phone numbers and file paths, but names and anything written in plain text can still go out, and no one reviews traces before they're sent."
         );
         assert_eq!(
             AUTO_SUMMARY_MODEL,
-            "Near AI Gateway removes keys, emails, phone numbers and file paths, and a privacy model catches most names, but some personal details can still go out, and no one reviews traces before they're sent."
+            "NEAR AI Gateway removes keys, emails, phone numbers and file paths, and a privacy model catches most names, but some personal details can still go out, and no one reviews traces before they're sent."
         );
     }
 
@@ -4091,7 +4183,7 @@ mod tests {
     #[test]
     fn a_project_notice_says_it_stopped_why_and_how_to_rearm() {
         let notice = void_notice(Some("api"), &["witness-measurement-admitted".to_string()]);
-        assert_eq!(notice.title, "Automatic contributing stopped for api");
+        assert_eq!(notice.title, "Auto contributing stopped for api");
         assert!(notice.body.contains("asks before contributing"));
         assert!(
             notice
@@ -4102,7 +4194,7 @@ mod tests {
             notice.reasons,
             vec![void_reason_line("witness-measurement-admitted")]
         );
-        assert!(notice.rearm.contains("turn automatic contributing back on"));
+        assert!(notice.rearm.contains("turn Auto contributing back on"));
         assert!(notice.rearm.contains("agrees to the new settings"));
         assert_eq!(notice.acknowledge, VOID_ACKNOWLEDGE);
         // The one-click re-arm: the button, and what to say if the daemon
@@ -4125,10 +4217,7 @@ mod tests {
     #[test]
     fn the_grant_notice_is_about_new_projects() {
         let notice = void_notice(None, &["destination-changed".to_string()]);
-        assert_eq!(
-            notice.title,
-            "Automatic contributing stopped for new projects"
-        );
+        assert_eq!(notice.title, "Auto contributing stopped for new projects");
         assert_eq!(notice.body, VOID_GRANT_BODY);
         assert_eq!(notice.rearm, VOID_GRANT_PROJECTS);
         // The shared notice is for every shell, and only Tauri can give the
@@ -4243,7 +4332,7 @@ mod tests {
                 "kind": "project", "project_id": id, "project_label": "api", "reasons": [],
             }))
             .unwrap();
-            assert_eq!(without.title, "Automatic contributing stopped for api");
+            assert_eq!(without.title, "Auto contributing stopped for api");
             assert_eq!(without.rearm_action, None, "{id}");
             assert_eq!(without.rearm_failed, None, "{id}");
         }
@@ -4524,7 +4613,7 @@ mod tests {
         assert!(copy.why.contains("optional"));
         assert!(copy.why.contains("witness"));
         // A selection grants no other consent.
-        for word in ["folders", "used", "automatic contributing"] {
+        for word in ["folders", "used", "Auto contributing"] {
             assert!(copy.grants_nothing.contains(word), "{word}");
         }
         // Installing changes the witness, which voids armed grants.

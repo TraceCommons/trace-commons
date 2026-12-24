@@ -35,22 +35,22 @@ struct AgentConfigurationScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
-            .background(GlassColor.textSecondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+            .background(GlassColor.textSecondary.opacity(0.06), in: RoundedRectangle(cornerRadius: GlassTokens.Radius.control, style: .continuous))
             HStack {
                 // Glass pills beside the one primary, Get started, so the way
                 // on is the action that stands out.
                 Button(copy.close, action: onClose)
                     .keyboardShortcut(.cancelAction)
-                    .buttonStyle(GlassButtonStyle(.glass))
+                    .buttonStyle(GlassButtonStyle(.glass, size: .stage))
                 Spacer()
                 Button(copied ? copy.copied : copy.copy) {
                     NSPasteboard.general.clearContents()
                     copied = NSPasteboard.general.setString(copy.prompt, forType: .string)
                 }
-                .buttonStyle(GlassButtonStyle(.glass))
+                .buttonStyle(GlassButtonStyle(.glass, size: .stage))
                 Button(start, action: onStart)
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(GlassButtonStyle(.primary))
+                    .buttonStyle(GlassButtonStyle(.primary, size: .stage))
             }
         }
         .padding(.horizontal, FirstRunFrameLayout.barInset)

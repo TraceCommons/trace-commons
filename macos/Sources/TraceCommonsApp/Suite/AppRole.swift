@@ -9,7 +9,7 @@ import Foundation
 /// point reads it and starts that app's scenes. A bundle with no key is the
 /// Gateway.
 enum AppRole: String, CaseIterable, Sendable {
-    /// Near AI Gateway: the Monitor, its menu-bar item and edge rail.
+    /// NEAR AI Gateway: the Monitor, its menu-bar item and edge rail.
     case gateway
     /// NEAR AI Chat: the chat window alone, and the only app with one.
     case chat
@@ -136,6 +136,19 @@ enum NearAISuite {
         case .gateway:
             return !(appsManagerInstalled ?? isInstalled(.appsManager))
         }
+    }
+
+    /// Whether this app may draw the edge rail: the app that draws the
+    /// shared surfaces, and only while the Gateway is on this Mac, since the
+    /// rail's peeks and its NEAR AI button are the Gateway's (Ron,
+    /// 2026-12-22).
+    static func drawsEdgeRail(
+        role: AppRole = AppRole.current,
+        appsManagerInstalled: Bool? = nil,
+        gatewayInstalled: Bool? = nil
+    ) -> Bool {
+        drawsSharedSurfaces(role: role, appsManagerInstalled: appsManagerInstalled)
+            && (gatewayInstalled ?? isInstalled(.gateway))
     }
 
     /// Whether this app hosts the NEAR AI launcher: the Apps window, the

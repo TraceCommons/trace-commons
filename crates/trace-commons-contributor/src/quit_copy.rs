@@ -21,16 +21,24 @@ pub const QUIT_TITLE: &str = concat!("Quit ", crate::app_name!(), "?");
 
 /// Compute work is running and quitting stops it.
 // Approved by the owner 2026-11-12.
-pub const QUIT_STOPS_COMPUTE: &str = "Quitting stops compute on this computer.";
+pub const QUIT_STOPS_COMPUTE: &str =
+    concat!("Quitting stops compute on ", crate::this_computer!(), ".");
 
 /// Private AI is answering model calls through this app and quitting stops it.
 // Approved by the owner 2026-11-12.
-pub const QUIT_STOPS_PRIVATE_AI: &str = "Quitting stops Private AI on this computer.";
+pub const QUIT_STOPS_PRIVATE_AI: &str = concat!(
+    "Quitting stops Private AI on ",
+    crate::this_computer!(),
+    "."
+);
 
 /// Both of the above at once.
 // Approved by the owner 2026-11-12.
-pub const QUIT_STOPS_COMPUTE_AND_PRIVATE_AI: &str =
-    "Quitting stops compute and Private AI on this computer.";
+pub const QUIT_STOPS_COMPUTE_AND_PRIVATE_AI: &str = concat!(
+    "Quitting stops compute and Private AI on ",
+    crate::this_computer!(),
+    "."
+);
 
 pub const QUIT_CONFIRM: &str = "Quit";
 pub const QUIT_CANCEL: &str = "Cancel";

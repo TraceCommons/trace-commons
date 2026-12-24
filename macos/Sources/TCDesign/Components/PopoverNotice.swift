@@ -16,6 +16,7 @@ public struct GlassPopoverNotice<Mark: View, Summary: View, Details: View, Actio
     private let closeLabel: String?
     private let onClose: (() -> Void)?
     private let refusal: String?
+    private let actionsInline: Bool
     private let mark: Mark
     private let summary: Summary
     private let details: Details
@@ -27,11 +28,13 @@ public struct GlassPopoverNotice<Mark: View, Summary: View, Details: View, Actio
     /// details are drawn open. `onClose` with `closeLabel` draws the X; a
     /// notice that goes only when its cause does has neither. `refusal` is
     /// a failed request's line, under the buttons it is about, as plain red
-    /// caption text (owner, 2026-10-09).
+    /// caption text (owner, 2026-10-09). `actionsInline` puts the buttons at
+    /// the end of the title's line, for a notice that is one line and one
+    /// button (Ron, 2026-12-22).
     public init(
         title: String, tag: String? = nil, tagTone: GlassTag.Tone = .neutral,
         detailsLabel: String? = nil, closeLabel: String? = nil, onClose: (() -> Void)? = nil,
-        refusal: String? = nil,
+        refusal: String? = nil, actionsInline: Bool = false,
         @ViewBuilder mark: () -> Mark,
         @ViewBuilder summary: () -> Summary,
         @ViewBuilder details: () -> Details,
@@ -44,6 +47,7 @@ public struct GlassPopoverNotice<Mark: View, Summary: View, Details: View, Actio
         self.closeLabel = closeLabel
         self.onClose = onClose
         self.refusal = refusal
+        self.actionsInline = actionsInline
         self.mark = mark()
         self.summary = summary()
         self.details = details()
@@ -57,7 +61,7 @@ public struct GlassPopoverNotice<Mark: View, Summary: View, Details: View, Actio
     private var hasActions: Bool { Actions.self != EmptyView.self }
 
     public var body: some View {
-        HStack(alignment: .top, spacing: GlassTokens.Space.s5) {
+        HStack(alignment: actionsInline ? .center : .top, spacing: GlassTokens.Space.s5) {
             mark
             VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
                 HStack(alignment: .firstTextBaseline, spacing: GlassTokens.Space.s4) {
@@ -84,11 +88,14 @@ public struct GlassPopoverNotice<Mark: View, Summary: View, Details: View, Actio
                         detailsBody
                     }
                 }
-                if hasActions {
+                if hasActions, !actionsInline {
                     HStack(spacing: GlassTokens.Space.s4) { actions }
                         .padding(.top, GlassTokens.Space.s2)
                 }
                 if let refusal, !refusal.isEmpty { GlassAlert(refusal) }
+            }
+            if hasActions, actionsInline {
+                HStack(spacing: GlassTokens.Space.s4) { actions }.fixedSize()
             }
             if let onClose, let closeLabel, !closeLabel.isEmpty {
                 GlassRoundButton(closeLabel, systemImage: "xmark", small: true, action: onClose)

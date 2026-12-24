@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The roots screen: which session folders this machine may watch.
+    The roots screen: which session folders this computer may watch.
 
     Reached from a refusal, not from a menu. The daemon will not start until
     both sources are declared, so until this is answered the app can do nothing

@@ -120,7 +120,7 @@ struct FirstRunSteps: View {
                         guard steps.indices.contains(picked) else { return }
                         runner.state = FirstRunNavigation.back(to: steps[picked], from: runner.state)
                     }
-                    .padding(.top, 14)
+                    .padding(.top, GlassTokens.Space.s7)
                     .transition(.opacity.combined(with: .offset(y: -10)))
                 }
             }
@@ -209,15 +209,16 @@ struct FirstRunSteps: View {
     }
 }
 
-/// The stage at its design size, scaled down to fit a smaller host (the
-/// Private AI tab's Tools step), and at the host's size otherwise.
+/// The stage at the host's size from the first-run window's up, its text at
+/// full size (Ron, 2026-12-22), and at its design size scaled down to fit a
+/// smaller host (the Private AI tab's Tools step).
 private struct FirstRunStageFit<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         GeometryReader { geometry in
             let canvas = FirstRunStageLayout.canvas
-            let scale = min(1, geometry.size.width / canvas.width, geometry.size.height / canvas.height)
+            let scale = FirstRunStageLayout.scale(in: geometry.size)
             if scale < 1 {
                 content
                     .frame(width: canvas.width, height: canvas.height)

@@ -90,7 +90,7 @@ struct ChatToolsSettingsSection: View {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
                     ForEach(folders) { folder in
                         HStack(spacing: GlassTokens.Space.s3) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                                 Text(verbatim: folder.displayName)
                                     .glassType(GlassTokens.TypeScale.body)
                                     .foregroundStyle(GlassColor.textPrimary)
@@ -110,7 +110,8 @@ struct ChatToolsSettingsSection: View {
                             }
                             .buttonStyle(GlassPressStyle())
                             .disabled(busy)
-                            .accessibilityLabel(ChatWords.delete)
+                            .accessibilityLabel("\(ChatWords.delete) \(folder.displayName)")
+                            .help(ChatWords.delete)
                         }
                     }
                 }
@@ -152,21 +153,17 @@ struct ChatToolsSettingsSection: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: GlassTokens.Space.s3) {
-                SecureField(ChatWords.settingsCredentialPlaceholder, text: input)
-                    .textFieldStyle(.roundedBorder)
+                GlassTextField(title, text: input, prompt: ChatWords.settingsCredentialPlaceholder,
+                               secure: true, showsLabel: false)
                     .disabled(busy || client == nil)
 
-                Button {
+                Button(ChatWords.settingsSave) {
                     let value = input.wrappedValue
                     input.wrappedValue = ""
                     Task { await setCredential(kind: kind, value: value) }
-                } label: {
-                    Image(systemName: "checkmark")
-                        .glassGlyph(11, weight: .semibold)
                 }
-                .buttonStyle(GlassButtonStyle(.primary, small: true))
+                .buttonStyle(GlassButtonStyle(.glass))
                 .disabled(busy || client == nil || input.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel(ChatWords.settingsSave)
             }
         }
     }

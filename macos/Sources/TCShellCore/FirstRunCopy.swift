@@ -279,6 +279,8 @@ public struct FirstRunCopy: Decodable, Equatable, Sendable {
         public let titleLight: String
         public let titleBold: String
         public let onThisMac: String
+        /// `onThisMac` under a count of 1; absent from an older core.
+        public let onThisMacOne: String?
         /// The line under the count, with no amount (owner, 2026-11-04).
         /// The core picks it (`tc_first_run_estimate_line`); a screen shows
         /// its answer.
@@ -286,6 +288,12 @@ public struct FirstRunCopy: Decodable, Equatable, Sendable {
         public let foundCouldCredit: String
         /// Under the line while the use that earns credit is on.
         public let creditDepends: String
+
+        /// The words after a count of traces. Chosen from the final count,
+        /// so they hold still while the number counts up to it.
+        public func onThisMac(total: Int) -> String {
+            total == 1 ? onThisMacOne ?? onThisMac : onThisMac
+        }
     }
 
     public struct PrivateAi: Decodable, Equatable, Sendable {

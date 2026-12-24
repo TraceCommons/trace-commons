@@ -83,7 +83,7 @@ final class MonitorTracesCopyExportTests: XCTestCase {
         XCTAssertEqual(copy.inspector.noRule, "This folder has no rule of its own yet.")
         XCTAssertEqual(copy.inspector.applyOutcome, "Apply one outcome to {count} eligible traces.")
         XCTAssertEqual(copy.summaryPanel.statistics, "Statistics")
-        XCTAssertEqual(copy.sessionReview.heading, "What would leave this computer")
+        XCTAssertEqual(copy.sessionReview.heading, "What would leave this Mac")
         XCTAssertEqual(copy.lookInside.witnessConfirmLine, "I understand and want to send this trace for review.")
         XCTAssertEqual(copy.undo.within, "Undo within {seconds}s before upload starts.")
         XCTAssertEqual(copy.optionalAutomation, "OPTIONAL AUTOMATION")

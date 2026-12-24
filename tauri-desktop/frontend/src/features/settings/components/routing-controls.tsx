@@ -100,7 +100,7 @@ export function RoutingControls({
           Token directory
           <Input
             {...form.register("tokenDir")}
-            placeholder="Optional absolute directory"
+            placeholder="Optional absolute folder path"
             disabled={busy || !enabled}
             aria-invalid={Boolean(tokenDirError)}
             aria-describedby={

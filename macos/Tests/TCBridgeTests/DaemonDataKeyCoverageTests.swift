@@ -454,14 +454,14 @@ final class DaemonDataKeyCoverageTests: XCTestCase {
         // Unconfirmed Automatic is refused before anything else.
         do {
             _ = try await client.setContributionOverride(mode: .autoUpload, confirm: false)
-            XCTFail("an unconfirmed Automatic answered")
+            XCTFail("an unconfirmed Auto answered")
         } catch {
             XCTAssertEqual(error as? DaemonDataError, .daemon(code: "bad_params", message: "confirm-required"))
         }
         // Confirmed, it is still refused here: no grant terms in force.
         do {
             _ = try await client.setContributionOverride(mode: .autoUpload, confirm: true)
-            XCTFail("Automatic without grant terms answered")
+            XCTFail("Auto without grant terms answered")
         } catch {
             XCTAssertEqual(error as? DaemonDataError, .daemon(code: "unavailable", message: "arming-terms-unavailable"))
         }

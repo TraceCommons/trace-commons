@@ -101,7 +101,7 @@ struct ReferralsSection: View {
 
     private func codeRow(_ surface: ReferralSurface, _ row: ReferralCodeRow) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: GlassTokens.Space.s3) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                 HStack(spacing: GlassTokens.Space.s2) {
                     Text(surface.shownCode(row))
                         .glassType(row.code == nil ? GlassTokens.TypeScale.caption : GlassTokens.TypeScale.mono)

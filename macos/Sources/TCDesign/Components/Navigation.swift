@@ -97,7 +97,7 @@ public struct GlassSegmentedTabs<Value: Hashable>: View {
     }
 
     public var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: GlassTokens.Space.s1) {
             ForEach(segments) { segment in
                 let selected = segment.value == selection
                 Button {
@@ -142,7 +142,7 @@ public struct GlassSegmentedTabs<Value: Hashable>: View {
                 .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(2)
+        .padding(GlassTokens.Space.s1)
         .frame(minHeight: floating ? nil : GlassTokens.Size.segmentedTrack)
         .glassSurface(floating ? .control : .well, floating: floating)
         .accessibilityElement(children: .contain)
@@ -561,8 +561,8 @@ public struct GlassStepProgress: View {
                     Capsule()
                         .fill(index <= current ? GlassTokens.Color.purpleSoft.color : GlassColor.ink(0.14))
                         .frame(height: 2)
-                        .padding(.horizontal, 6)
-                        .padding(.top, 6)
+                        .padding(.horizontal, GlassTokens.Space.s3)
+                        .padding(.top, GlassTokens.Space.s3)
                         .accessibilityHidden(true)
                 }
                 VStack(spacing: GlassTokens.Space.s3) {

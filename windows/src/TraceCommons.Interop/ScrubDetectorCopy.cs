@@ -31,7 +31,7 @@ public static class ScrubDetectorCopy
     /// Introduces the list without claiming to enumerate everything, because
     /// the concession below says plainly that it does not.
     /// </summary>
-    public const string Intro = "Before a trace leaves this machine, these are found and replaced:";
+    public const string Intro = "Before a trace leaves this computer, these are found and replaced:";
 
     /// <summary>
     /// The concession, shown beneath the list. A list of what is caught is not

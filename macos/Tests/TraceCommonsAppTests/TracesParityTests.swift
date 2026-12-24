@@ -188,7 +188,7 @@ final class TracesParityTests: XCTestCase {
         let sheet = try Self.text("Views/PreviewSheet.swift")
         for needle in [
             ".glassTier(.pane)",
-            "Divider().overlay(GlassColor.hairline)",
+            "GlassHairline()",
             "GlassSegmentedTabs(tab.title(words), selection: $tab,",
             "segments: Tab.allCases.map { item in GlassSegment(item.title(words), value: item) })",
             "Button(words.prepareAdmission) { preparingAdmission = true }\n"
@@ -282,7 +282,7 @@ final class TracesParityTests: XCTestCase {
                 + "        attributed[found].foregroundColor = GlassColor.textPrimary\n",
             "Button(\"Search\", action: commit)\n                    .buttonStyle(GlassButtonStyle(.glass))\n",
             "Button(term) { needle = term }\n                            .buttonStyle(GlassButtonStyle(.link))\n",
-            "GlassStatusLabel(outcome.sentence, status: Self.status(for: outcome.emphasis))",
+            "GlassStatusLabel(outcome.sentence(words: PreviewSheet.traces?.lookInside), status: Self.status(for: outcome.emphasis))",
             "GlassStatusLabel(\"0 matches\", status: .on)",
             "GlassStatusLabel(Self.matchCount(offsets!.count), status: .ask)",
             "GlassTextField(prompt, text: $needle, prompt: prompt, showsLabel: false, focus: $focused)",

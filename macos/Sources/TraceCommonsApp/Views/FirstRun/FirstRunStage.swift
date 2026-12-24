@@ -9,9 +9,18 @@ import TCShellCore
 /// The decisions are `FirstRunStageLayout`'s, apart from the views so they
 /// can be tested. Every word is the core's; nothing here writes one.
 enum FirstRunStageLayout {
-    /// The design's own canvas, the first-run window's default size. The
-    /// stage lays out in it and scales down to fit a smaller host.
+    /// The design's own canvas, which the graphics are placed in. A host
+    /// smaller than the first-run window gets it scaled down (`scale(in:)`).
     static let canvas = CGSize(width: 860, height: 760)
+
+    /// How far the stage scales down in a host: not at all from the
+    /// first-run window's own size up, where every step lays out at full
+    /// size. The half point is for a host a rounding short of it.
+    static func scale(in host: CGSize) -> CGFloat {
+        let full = FirstRunProgress.minimumSize
+        if host.width >= full.width - 0.5, host.height >= full.height - 0.5 { return 1 }
+        return min(1, host.width / canvas.width, host.height / canvas.height)
+    }
 
     /// The step thread's position of a step: nil on Welcome, which shows
     /// no thread.
@@ -212,7 +221,7 @@ struct FirstRunStepThread: View {
                 isCurrent ? GlassColor.textPrimary : index < current ? GlassColor.textSecondary : GlassColor.textTertiary)
             .shadow(color: isCurrent ? GlassTokens.Color.firstRunGlow.opacity(0.35).color : .clear, radius: 7)
             .animation(GlassMotion.timed(reduceMotion, duration: 0.3)?.delay(0.42), value: current)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, GlassTokens.Space.s5)
             .frame(height: 28)
         if index < current {
             Button { onSelect(index) } label: { text.contentShape(Rectangle()) }
@@ -423,7 +432,7 @@ struct FirstRunSegmented<Value: Hashable>: View {
     @State private var hovered: Value?
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: GlassTokens.Space.s1) {
             ForEach(options, id: \.value) { option in
                 let chosen = option.value == selection
                 Button {
@@ -432,7 +441,7 @@ struct FirstRunSegmented<Value: Hashable>: View {
                     Text(option.title)
                         .glassType(GlassTokens.TypeScale.caption.weight(.medium))
                         .foregroundStyle(chosen ? GlassTokens.Color.textOnAccent.color : GlassColor.textPrimary)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, GlassTokens.Space.s5)
                         .frame(height: 22)
                         .background(
                             Capsule().fill(
@@ -446,7 +455,7 @@ struct FirstRunSegmented<Value: Hashable>: View {
                 .animation(GlassMotion.timed(reduceMotion, duration: 0.15), value: chosen)
             }
         }
-        .padding(2)
+        .padding(GlassTokens.Space.s1)
         .background(Capsule().fill(GlassTokens.Color.wellFill.color))
         .fixedSize()
         .accessibilityElement(children: .contain)
@@ -470,7 +479,7 @@ private struct FirstRunSwitch: View {
 
     var body: some View {
         let on = configuration.isOn
-        HStack(spacing: 10) {
+        HStack(spacing: GlassTokens.Space.s5) {
             Button {
                 withAnimation(GlassMotion.timed(reduceMotion, duration: 0.2)) { configuration.isOn.toggle() }
             } label: {
@@ -480,7 +489,7 @@ private struct FirstRunSwitch: View {
                     Circle()
                         .fill((on ? GlassTokens.Color.textOnAccent : GlassTokens.Color.toggleKnobOff).color)
                         .frame(width: 14, height: 14)
-                        .padding(2)
+                        .padding(GlassTokens.Space.s1)
                 }
                 .frame(width: 30, height: 18)
             }

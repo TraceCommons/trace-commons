@@ -240,7 +240,7 @@ final class SettingsParityTests: XCTestCase {
         XCTAssertTrue(SettingsLegacyWords.appliesFromNow.hasPrefix("Changes apply to traces sent from now on."))
         XCTAssertEqual(SettingsLegacyWords.sessionFinishedAfter(30), "A trace counts as finished after 30 seconds of quiet.")
         XCTAssertEqual(SettingsLegacyWords.auditSentence("armed-auto-upload", project: "demo"),
-                       "Automatic turned on for demo")
+                       "Auto turned on for demo")
         XCTAssertEqual(SettingsLegacyWords.auditSentence("a-future-action", project: nil), "Changed")
         XCTAssertEqual(PublicProfileCopy.heading, "Public profile")
         XCTAssertEqual(PublicProfileCopy.saveProfile, "Save")
@@ -248,7 +248,7 @@ final class SettingsParityTests: XCTestCase {
         XCTAssertEqual(PublicProfileCopy.onRosterSince("May 1"), "On the roster since May 1")
         XCTAssertEqual(PublicProfileCopy.failureSentence("handle-too-short"),
                        "Handle must be at least 3 characters. Profile was not published.")
-        XCTAssertTrue(PublicProfileCopy.leaveFailureSentence("not-logged-in").hasPrefix("This computer isn't connected"))
+        XCTAssertTrue(PublicProfileCopy.leaveFailureSentence("not-logged-in").hasPrefix("This Mac isn't connected"))
         XCTAssertEqual(PublicProfileCopyCheck.failures(), [])
     }
 

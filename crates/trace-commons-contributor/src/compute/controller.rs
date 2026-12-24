@@ -79,7 +79,11 @@ impl Default for ComputeCopy {
             subtitle: "Contribute compute independently of your traces.",
             retry: "Try again",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P311).
-            introduction: "Lend this computer's compute to Holonear. It gets no access to your traces, and the pilot promises no pay.",
+            introduction: concat!(
+                "Lend ",
+                crate::this_computer!(),
+                "'s compute to Holonear. It gets no access to your traces, and the pilot promises no pay."
+            ),
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P338).
             allowance_label: "RAM allowance (GiB)",
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P317).

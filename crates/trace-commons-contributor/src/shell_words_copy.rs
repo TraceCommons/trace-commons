@@ -244,7 +244,7 @@ pub struct PublicProfileWords {
 #[must_use]
 pub fn public_profile_words() -> PublicProfileWords {
     // Approved by the owner 2026-11-04 (Settings copy pass 2, P165). Approved by the owner 2026-11-04 (Settings copy pass 2, P166).
-    let not_connected = "This computer isn't connected.";
+    let not_connected = concat!(crate::this_computer_start!(), " isn't connected.");
     PublicProfileWords {
         heading: "Public profile",
         list_handle_publicly: "List my handle publicly",
@@ -285,7 +285,11 @@ pub fn public_profile_words() -> PublicProfileWords {
         left_roster: "You've left the roster.",
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P141).
         left_roster_not_cached: concat!(
-            "You've left the roster. This computer may still show your old handle for a ",
+            concat!(
+                "You've left the roster. ",
+                crate::this_computer_start!(),
+                " may still show your old handle for a "
+            ),
             "while."
         ),
         failure: "{reason} Profile was not published.",
@@ -515,7 +519,7 @@ pub fn settings_words() -> SettingsWords {
         could_not_turn_on: "Couldn't turn this on: {message}",
         could_not_turn_off: "Couldn't turn this off: {message}",
         version: "Version",
-        check_now: "Check Now",
+        check_now: "Check now",
         copy: "Copy",
         checks_daily: "Checks daily",
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P259).
@@ -555,9 +559,9 @@ pub fn settings_words() -> SettingsWords {
         project_mode_failed: "Couldn't change this folder's setting.",
         audit_actions: BTreeMap::from([
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P170).
-            ("armed-auto-upload", "Automatic turned on for"),
+            ("armed-auto-upload", "Auto turned on for"),
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P171).
-            ("disarmed-auto-upload", "Automatic turned off for"),
+            ("disarmed-auto-upload", "Auto turned off for"),
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P167).
             ("queue-bulk-approved", "Whole queue approved"),
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P172).

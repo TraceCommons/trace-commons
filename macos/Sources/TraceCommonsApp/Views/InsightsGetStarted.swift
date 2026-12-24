@@ -82,7 +82,7 @@ struct InsightsSampleBanner: View {
                 .glassGlyph(14, weight: .semibold)
                 .foregroundStyle(GlassStatus.ask.textColor)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: GlassTokens.Space.s1) {
                 Text(copy["analytics_sample_banner"] ?? "")
                     .glassType(GlassTokens.TypeScale.label.weight(.semibold))
                     .foregroundStyle(GlassColor.textPrimary)

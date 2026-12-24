@@ -214,8 +214,10 @@ pub(crate) async fn enroll_core(
 
 /// The refusal every enrollment route gives a device that already has a
 /// config. Nothing is overwritten; `logout` first to re-enroll.
-pub(crate) const ALREADY_ENROLLED: &str =
-    "this device is already enrolled; run `logout` first if you intend to re-enroll";
+pub(crate) const ALREADY_ENROLLED: &str = concat!(
+    crate::this_computer!(),
+    " is already enrolled; run `logout` first if you intend to re-enroll"
+);
 
 /// Which enrollment route a `login` takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -837,7 +839,11 @@ pub(crate) fn logout_inventory(store: &ConfigStore) -> LogoutInventory {
 /// The summary a contributor confirms before `logout` wipes anything.
 pub(crate) fn logout_summary_lines(inv: &LogoutInventory) -> Vec<String> {
     let device_key = if inv.device_key {
-        "deleted; this device's enrollment cannot be recovered afterwards"
+        concat!(
+            "deleted; ",
+            crate::this_computer!(),
+            "'s enrollment cannot be recovered afterwards"
+        )
     } else {
         "none stored"
     };
@@ -852,9 +858,9 @@ pub(crate) fn logout_summary_lines(inv: &LogoutInventory) -> Vec<String> {
             .unwrap_or_else(|| "unknown (unreadable state)".to_string())
     };
     vec![
-        concat!("about to log out and delete this device's local ", crate::app_name!(), " state:").to_string(),
+        concat!(concat!("about to log out and delete ", crate::this_computer!(), "'s local "), crate::app_name!(), " state:").to_string(),
         format!(
-            "  receipts   : {} receipt(s), the local record of what this device submitted",
+            concat!("  receipts   : {} receipt(s), the local record of what ", crate::this_computer!(), " submitted"),
             inv.receipts
         ),
         format!(
@@ -2091,10 +2097,12 @@ pub async fn profile(
         } else {
             println!("public attribution withdrawn; the row goes at the next snapshot");
             if !cache_written {
-                println!(
-                    "note: withdrawn on the server, but this machine's local copy could not \
+                println!(concat!(
+                    "note: withdrawn on the server, but ",
+                    crate::this_computer!(),
+                    "'s local copy could not \
                      be updated"
-                );
+                ));
             }
         }
         return Ok(());
@@ -2144,10 +2152,12 @@ pub async fn profile(
         println!("your handle appears once an accepted submission lands in the window");
         if !cache_written {
             // Published either way; only the local read-back is missing.
-            println!(
-                "note: published, but this machine could not record it, so the desktop app \
+            println!(concat!(
+                "note: published, but ",
+                crate::this_computer!(),
+                " could not record it, so the desktop app \
                  will not show your community standing until you run this again"
-            );
+            ));
         }
     }
     Ok(())
@@ -3699,9 +3709,10 @@ async fn enroll_with_invite_core(
         .context("loading contributor config")?
         .is_some()
     {
-        anyhow::bail!(
-            "this device is already enrolled; redeeming an invite would spend one of its uses              for nothing. Run `logout` first if you intend to re-enroll."
-        );
+        anyhow::bail!(concat!(
+            crate::this_computer!(),
+            " is already enrolled; redeeming an invite would spend one of its uses              for nothing. Run `logout` first if you intend to re-enroll."
+        ));
     }
 
     let req = TraceOnboardRequest {
@@ -6036,7 +6047,11 @@ pub fn unenroll(store: &ConfigStore, yes: bool, json: bool) -> Result<()> {
 /// words for this, so these follow `logout`'s summary.
 pub(crate) fn unenroll_summary_lines() -> [&'static str; 3] {
     [
-        "about to unenroll this Mac: its contributor config, device key and account session are deleted here.",
+        concat!(
+            "about to unenroll ",
+            crate::this_computer!(),
+            ": its contributor config, device key and account session are deleted here."
+        ),
         "nothing is sent to the server: the account stays, and submitted traces stay where they are.",
         "approved sessions not yet sent go back to waiting; history, receipts, settings and folder rules stay.",
     ]
@@ -6055,7 +6070,11 @@ pub(crate) fn unenroll_with(
         for line in unenroll_summary_lines() {
             writeln!(writer, "{line}").context("writing unenroll summary")?;
         }
-        if !read_yes_no("unenroll this Mac? [y/N] ", reader, writer)? {
+        if !read_yes_no(
+            concat!("unenroll ", crate::this_computer!(), "? [y/N] "),
+            reader,
+            writer,
+        )? {
             writeln!(writer, "unenroll cancelled; nothing removed")
                 .context("writing unenroll outcome")?;
             anyhow::bail!("unenroll cancelled; nothing removed");
@@ -6064,7 +6083,14 @@ pub(crate) fn unenroll_with(
     let resp = call("unenroll", serde_json::json!({}))?;
     render_into(resp, json, writer, |v, w| {
         if v["removed"] == true {
-            writeln!(w, "unenrolled; this Mac is no longer enrolled")?;
+            writeln!(
+                w,
+                concat!(
+                    "unenrolled; ",
+                    crate::this_computer!(),
+                    " is no longer enrolled"
+                )
+            )?;
             let returned = v["approvals_returned"].as_u64().unwrap_or(0);
             if returned > 0 {
                 writeln!(w, "{returned} approved session(s) went back to waiting")?;

@@ -159,11 +159,11 @@ export function useOnboarding(alreadyEnrolled: boolean) {
       : consentMutation.isError
         ? "Consent choices were not saved. Nothing proceeds until the app confirms them."
         : grantMutation.isError
-          ? "Automatic contributing was not turned on. Nothing changed."
+          ? "Auto contributing was not turned on. Nothing changed."
           : withdrawMutation.isError
-            ? "Automatic contributing was not turned off. Try again here or from Settings, under Automatic contributing."
+            ? "Auto contributing was not turned off. Try again here or from Settings, under Auto contributing."
             : withdrawMutation.data === "still_granted"
-              ? "Automatic contributing is still on. Try again here or from Settings, under Automatic contributing."
+              ? "Auto contributing is still on. Try again here or from Settings, under Auto contributing."
               : null;
   const startRoots = () => {
     startMutation.reset();

@@ -9,8 +9,8 @@
     <!-- The exe's version resource: FileDescription (from AssemblyTitle), which
          Settings > Apps > Startup shows, and ProductName. brand.rs APP_NAME,
          pinned by ManifestBrandTests; the assembly name stays (W10-D1 (a)). -->
-    <AssemblyTitle>Near AI Gateway</AssemblyTitle>
-    <Product>Near AI Gateway</Product>
+    <AssemblyTitle>NEAR AI Gateway</AssemblyTitle>
+    <Product>NEAR AI Gateway</Product>
     <!-- CompanyName, the publisher Settings > Apps > Startup shows beside
          the name; unset, the SDK writes the assembly name ("TraceCommons").
          The manifest's PublisherDisplayName, pinned by ManifestBrandTests. -->

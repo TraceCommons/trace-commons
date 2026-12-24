@@ -138,7 +138,11 @@ pub const OFFER_WHAT: &str = "Your connected tools send AI requests through this
 /// card splits these sentences into a lead and the rest it discloses (owner,
 /// 2026-10-08). It was [`OFFER_WHAT`]'s text until the Settings pass
 /// shortened that one (P178).
-pub const OFFER_WHAT_FIRST_RUN: &str = "Lets your tools send AI requests through this app, answered by NEAR AI once you sign in. No tool switches over until you connect it. Requests are logged on this computer.";
+pub const OFFER_WHAT_FIRST_RUN: &str = concat!(
+    "Lets your tools send AI requests through this app, answered by NEAR AI once you sign in. No tool switches over until you connect it. Requests are logged on ",
+    crate::this_computer!(),
+    "."
+);
 
 /// What turning it on exposes. **Required, not optional.**
 ///
@@ -149,15 +153,22 @@ pub const OFFER_WHAT_FIRST_RUN: &str = "Lets your tools send AI requests through
 /// build box are answering different questions, and this is the sentence that
 /// lets them tell which one they are.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P204).
-pub const OFFER_EXPOSURE: &str = "While it's on, anything else running on this computer, including other users on a shared one, can send requests charged to your accounts.";
+pub const OFFER_EXPOSURE: &str = concat!(
+    "While it's on, anything else running on ",
+    crate::this_computer!(),
+    ", including other users on a shared one, can send requests charged to your accounts."
+);
 
 /// [`OFFER_EXPOSURE`] in one line, for the offer card, which shows only its
 /// first paragraph and this until the contributor opens "Learn more" (owner,
 /// 2026-10-08). It keeps both facts a shared machine turns on -- other
 /// software can send through it, and it is charged to these accounts -- in
 /// sight at the moment of the decision; the full sentence is one press away.
-pub const OFFER_EXPOSURE_SHORT: &str =
-    "While it's on, other apps on this computer can use it too, charged to your accounts.";
+pub const OFFER_EXPOSURE_SHORT: &str = concat!(
+    "While it's on, other apps on ",
+    crate::this_computer!(),
+    " can use it too, charged to your accounts."
+);
 
 /// The link on the offer card that shows the rest of the offer's paragraphs.
 pub const OFFER_LEARN_MORE: &str = "Learn more";
@@ -178,7 +189,7 @@ pub const OFFER_EXPOSURE_SHARED: &str =
     "On a shared computer, anyone who can log in can use it too.";
 
 /// [`OFFER_WHAT`]'s last sentence alone, for the notice's Details.
-pub const OFFER_LOGGED: &str = "Requests are logged on this computer.";
+pub const OFFER_LOGGED: &str = concat!("Requests are logged on ", crate::this_computer!(), ".");
 
 /// Saying yes to this is not saying yes to repointing a tool.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P187).
@@ -1256,10 +1267,10 @@ pub fn harness_spend_line(micros: Option<u64>) -> String {
         // Too small to show, and not nothing. Rounding it down into the
         // sentence a day with no calls gets would say something false about
         // a day that had them.
-        return "Today on this computer: under $0.01".to_string();
+        return concat!("Today on ", crate::this_computer!(), ": under $0.01").to_string();
     }
     format!(
-        "Today on this computer: ${}.{:02}",
+        concat!("Today on ", crate::this_computer!(), ": ${}.{:02}"),
         cents / 100,
         cents % 100
     )
@@ -1374,8 +1385,11 @@ pub const CREDENTIAL_FORGET: &str = "Forget";
 /// and wording, 2026-11-02). The revoke is best effort, so this sentence is
 /// paired with [`CREDENTIAL_FORGET_NOT_REVOKED`], which a shell draws only
 /// when `handle_forget` answers `removed: true, revoked: false`.
-pub const CREDENTIAL_FORGET_EXPLAINS: &str =
-    "Removes the key from this computer and revokes it at NEAR AI.";
+pub const CREDENTIAL_FORGET_EXPLAINS: &str = concat!(
+    "Removes the key from ",
+    crate::this_computer!(),
+    " and revokes it at NEAR AI."
+);
 
 /// Drawn only after a forget whose revoke at NEAR AI did not happen
 /// (`removed: true, revoked: false`): the key may still work, and the
@@ -1625,8 +1639,12 @@ pub const ELIGIBILITY_UNKNOWN: &str = "Whether this trace can be sent has not be
 ///
 /// The case the whole surface exists for: everything a contributor recorded
 /// before they started having their model calls answered here.
-pub const ELIGIBILITY_REASON_NO_CALL: &str = "No model call was answered on this computer while this trace ran, so \
-     there is nothing recorded to send with it.";
+pub const ELIGIBILITY_REASON_NO_CALL: &str = concat!(
+    "No model call was answered on ",
+    crate::this_computer!(),
+    " while this trace ran, so \
+     there is nothing recorded to send with it."
+);
 
 /// `capture_off`.
 pub const ELIGIBILITY_REASON_CAPTURE_OFF: &str = "The last model call in this trace was answered without keeping a copy \
@@ -1650,8 +1668,12 @@ pub const ELIGIBILITY_REASON_REFERENCE_MALFORMED: &str = "The note saying where 
      computer could have written.";
 
 /// `bodies_unreadable`.
-pub const ELIGIBILITY_REASON_BODIES_UNREADABLE: &str = "The kept copy of this trace's last model call could not be read back \
-     from this computer.";
+pub const ELIGIBILITY_REASON_BODIES_UNREADABLE: &str = concat!(
+    "The kept copy of this trace's last model call could not be read back \
+     from ",
+    crate::this_computer!(),
+    "."
+);
 
 /// `body_not_utf8`.
 pub const ELIGIBILITY_REASON_BODY_NOT_UTF8: &str = "The kept copy of this trace's last model call is not text this app can \
@@ -1665,8 +1687,11 @@ pub const ELIGIBILITY_REASON_BODY_TOO_LARGE: &str =
 ///
 /// The one reason that is about the machine rather than about this session,
 /// and it names the setting for the same reason `capture_off` does.
-pub const ELIGIBILITY_REASON_EVIDENCE_CAPTURE_OFF: &str = "This computer keeps no copy of the model calls it answers, so no trace \
-     recorded here has one to send. That is a setting you can change.";
+pub const ELIGIBILITY_REASON_EVIDENCE_CAPTURE_OFF: &str = concat!(
+    crate::this_computer_start!(),
+    " keeps no copy of the model calls it answers, so no trace \
+     recorded here has one to send. That is a setting you can change."
+);
 
 /// `marker_absent`.
 ///
@@ -2066,7 +2091,11 @@ pub fn funding_message(
 /// Not #1146's caption ("Account balance requires retained session
 /// authority. ..."): it drops the figure's scope, which
 /// `the_balance_row_carries_its_own_words` holds this sentence to.
-pub const BALANCE_WHAT: &str = "Your whole account, not just this computer.";
+pub const BALANCE_WHAT: &str = concat!(
+    "Your whole account, not just ",
+    crate::this_computer!(),
+    "."
+);
 
 /// `no_session`.
 ///
@@ -2911,8 +2940,12 @@ pub const ATTESTATION_UNKNOWN: &str = "Whether this trace carries a copy of its 
 /// The commonest answer by far, and the one the mark exists to say kindly:
 /// everything recorded before the contributor started having their model
 /// calls answered here.
-pub const ATTESTATION_REASON_NO_CALL: &str = "No model call was answered on this computer while this trace ran, so \
-     there is nothing to attach to it.";
+pub const ATTESTATION_REASON_NO_CALL: &str = concat!(
+    "No model call was answered on ",
+    crate::this_computer!(),
+    " while this trace ran, so \
+     there is nothing to attach to it."
+);
 
 /// `capture_off`.
 pub const ATTESTATION_REASON_CAPTURE_OFF: &str = "The last model call in this trace was answered without keeping a copy \
@@ -2936,8 +2969,12 @@ pub const ATTESTATION_REASON_REFERENCE_MALFORMED: &str = "The note saying where 
      computer could have written.";
 
 /// `bodies_unreadable`.
-pub const ATTESTATION_REASON_BODIES_UNREADABLE: &str = "The kept copy of this trace's last model call could not be read back \
-     from this computer.";
+pub const ATTESTATION_REASON_BODIES_UNREADABLE: &str = concat!(
+    "The kept copy of this trace's last model call could not be read back \
+     from ",
+    crate::this_computer!(),
+    "."
+);
 
 /// `body_not_utf8`.
 pub const ATTESTATION_REASON_BODY_NOT_UTF8: &str = "The kept copy of this trace's last model call is not text this app can \
@@ -2954,8 +2991,11 @@ pub const ATTESTATION_REASON_BODY_TOO_LARGE: &str = "The kept copy of this trace
 ///
 /// The one reason about the machine rather than about this session, and it
 /// names the setting for the same reason `capture_off` does.
-pub const ATTESTATION_REASON_EVIDENCE_CAPTURE_OFF: &str = "This computer keeps no copy of the model calls it answers, so no trace \
-     recorded here has one to carry. That is a setting you can change.";
+pub const ATTESTATION_REASON_EVIDENCE_CAPTURE_OFF: &str = concat!(
+    crate::this_computer_start!(),
+    " keeps no copy of the model calls it answers, so no trace \
+     recorded here has one to carry. That is a setting you can change."
+);
 
 /// `marker_absent`.
 ///
@@ -3084,13 +3124,17 @@ pub const NEAR_AI_ENROLL_NEEDS_LOGIN: &str = "Sign in to NEAR AI, then choose th
 pub const NEAR_AI_ENROLL_WORKING: &str = "Joining with your NEAR AI account...";
 
 /// After it lands.
-pub const NEAR_AI_ENROLL_DONE: &str =
-    "This device is joined. Check your contribution status before sending traces.";
+pub const NEAR_AI_ENROLL_DONE: &str = concat!(
+    crate::this_computer_start!(),
+    " is joined. Check your contribution status before sending traces."
+);
 
 /// `already_enrolled`. Not a failure a contributor caused or can fix by
 /// retrying, and it must not read as one.
-pub const NEAR_AI_ENROLL_ALREADY_ENROLLED_LINE: &str =
-    "This device has already joined a commons, so there is nothing to do here.";
+pub const NEAR_AI_ENROLL_ALREADY_ENROLLED_LINE: &str = concat!(
+    crate::this_computer_start!(),
+    " has already joined a commons, so there is nothing to do here."
+);
 
 /// `no_session`. The first of the three refusals that happen before anything
 /// is spent, and the one most easily mistaken for a network problem.
@@ -3142,7 +3186,11 @@ pub const NEAR_AI_ENROLL_INVALID_LINE: &str =
     "The join request was not accepted. Nothing was sent from your account.";
 
 /// `verification_failed`. The commons declined to bind this device.
-pub const NEAR_AI_ENROLL_VERIFICATION_FAILED_LINE: &str = "The commons could not confirm this device. Nothing was joined; try again, and sign in again if it repeats.";
+pub const NEAR_AI_ENROLL_VERIFICATION_FAILED_LINE: &str = concat!(
+    "The commons could not confirm ",
+    crate::this_computer!(),
+    ". Nothing was joined; try again, and sign in again if it repeats."
+);
 
 /// Anything this build has never heard of, including a label from a newer
 /// daemon. Claims nothing specific rather than borrowing another refusal's
@@ -3821,7 +3869,7 @@ mod tests {
         assert_eq!(state_line(LABEL_OFF), STATE_OFF);
         assert_eq!(state_line(LABEL_STOPPING), STATE_STOPPING);
         assert_eq!(state_tone(LABEL_STOPPING), PrivateInferenceTone::Held);
-        assert!(!STATE_OFF.contains("Nothing on this computer"));
+        assert!(!STATE_OFF.contains(concat!("Nothing on ", crate::this_computer!())));
         assert!(!STATE_RUNNING_ELSEWHERE.contains("already answering"));
         assert!(!serving_line(Some(8463)).contains("Answering"));
     }
@@ -4369,7 +4417,11 @@ mod tests {
         let copy = private_inference_copy();
         assert_eq!(
             copy.credential_forget_explains,
-            "Removes the key from this computer and revokes it at NEAR AI."
+            concat!(
+                "Removes the key from ",
+                crate::this_computer!(),
+                " and revokes it at NEAR AI."
+            )
         );
         assert_eq!(
             copy.credential_forget_not_revoked,

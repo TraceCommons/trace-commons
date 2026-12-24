@@ -159,7 +159,7 @@ fi
 # terminal app a launch opens. Both channels carry the owner's approved line,
 # read with a strict parser.
 
-events_line="Near AI Gateway opens Private AI sessions in Terminal."
+events_line="NEAR AI Gateway opens Private AI sessions in Terminal."
 for channel in production staging; do
   if render TC_CHANNEL="$channel" >"$scratch/events-$channel.plist" 2>/dev/null \
     && python3 -I -c '
@@ -181,7 +181,7 @@ done
 # install carries. Each channel names itself; the base names do not move.
 
 strings_script="$repo/macos/scripts/info-plist-strings.sh"
-for pair in "production|Near AI Gateway|Near.ai" "staging|Near AI Gateway Staging|Near.ai Staging"; do
+for pair in "production|NEAR AI Gateway|Near.ai" "staging|NEAR AI Gateway Staging|Near.ai Staging"; do
   IFS='|' read -r channel display base <<<"$pair"
   expected="$(printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";' "$display" "$display")"
   if strings="$(env -u TC_CHANNEL TC_CHANNEL="$channel" bash "$strings_script" 2>/dev/null)" \

@@ -115,7 +115,7 @@ struct TermsReader: View {
                 Link(copy.terms, destination: copy.termsUrl)
                 Link(copy.privacy, destination: copy.privacyUrl)
             }
-            .glassType(GlassTokens.TypeScale.caption)
+            .buttonStyle(GlassButtonStyle(.link))
         }
         .frame(maxWidth: TermsReaderLayout.width)
         .task {
@@ -144,7 +144,7 @@ struct TermsReader: View {
         switch loader.state {
         case .loading:
             VStack(spacing: GlassTokens.Space.s4) {
-                ProgressView().controlSize(.small)
+                GlassSpinner()
                 Text(copy.loading)
                     .glassType(GlassTokens.TypeScale.caption)
                     .foregroundStyle(GlassColor.textSecondary)
@@ -281,7 +281,7 @@ struct TermsBlockView: View {
                             .foregroundStyle(GlassColor.textPrimary)
                     }
                 }
-                Divider()
+                GlassHairline()
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, cell in

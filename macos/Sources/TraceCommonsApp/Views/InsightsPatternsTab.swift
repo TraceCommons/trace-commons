@@ -61,7 +61,7 @@ struct InsightsPatternsTab: View {
             } else if model.failed {
                 Text(text("analytics_unavailable")).insightsError()
             }
-            if model.busy { GlassSpinner() }
+            if model.busy { GlassSpinner(standalone: true).frame(maxWidth: .infinity) }
         }
     }
 

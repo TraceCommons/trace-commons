@@ -18,7 +18,7 @@ export const EmptyQueue: Story = {
 export const WatcherStopped: Story = {
   args: {
     title: "The watcher isn't running.",
-    body: "It didn't answer. Nothing is being noticed or sent while it's stopped, and traces already waiting stay on this machine.",
+    body: "It didn't answer. Nothing is being noticed or sent while it's stopped, and traces already waiting stay on this computer.",
   },
 };
 export const PreviewChanged: Story = {

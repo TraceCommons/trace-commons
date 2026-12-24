@@ -165,12 +165,12 @@ public class TracesTreeRowsTests
     public void AFolderSaysItsModeAndCountOrThatItIsIgnored()
     {
         // TracesViews.swift:944-953, with the core's words.
-        static string Label(string mode) => mode == MapModes.Ask ? "Ask" : mode == MapModes.AutoUpload ? "Automatic" : "Never";
+        static string Label(string mode) => mode == MapModes.Ask ? "Ask" : mode == MapModes.AutoUpload ? "Auto" : "Never";
         var one = new TracesTree.FolderNode("p", "P", MapModes.Ask, new[] { Entry("e1") });
         Assert.Equal("Ask · " + Words.Count("sessions_waiting_one"), TracesTreeRows.FolderSub(one, Words, Label));
         Assert.Equal("Ask · 1 trace waiting", TracesTreeRows.FolderSub(one, Words, Label));
         var three = one with { Mode = MapModes.AutoUpload, Sessions = new[] { Entry("e1"), Entry("e2"), Entry("e3") } };
-        Assert.Equal("Automatic · 3 traces waiting", TracesTreeRows.FolderSub(three, Words, Label));
+        Assert.Equal("Auto · 3 traces waiting", TracesTreeRows.FolderSub(three, Words, Label));
         // A folder the core does not list has no mode word.
         Assert.Equal("1 trace waiting", TracesTreeRows.FolderSub(one with { Mode = null }, Words, Label));
         Assert.Equal(Words["ignored_folder"], TracesTreeRows.FolderSub(one with { Mode = MapModes.Ignore }, Words, Label));

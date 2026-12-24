@@ -68,7 +68,7 @@ pub const ARMING_OFFER_DECLINE: &str = "Not now";
 /// mode names stay [`FOLDER_MODE_LABELS`]'. It names the mode, Automatic.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P135).
 pub fn settings_arming_question(project_label: &str) -> String {
-    format!("Set {project_label} to Automatic?")
+    format!("Set {project_label} to Auto?")
 }
 /// The confirmation's subtitle, cut: the question and the body say it.
 /// Approved by the owner 2026-11-04 (Settings copy pass 2, P127).
@@ -170,15 +170,27 @@ pub struct CustomizeCopy {
 pub fn customize_copy() -> CustomizeCopy {
     CustomizeCopy {
         share_automatically_rule: "New traces from this folder are contributed without asking you.",
-        backlog_rule: "Traces already on this Mac keep waiting until you pick them below.",
+        backlog_rule: concat!(
+            "Traces already on ",
+            crate::this_computer!(),
+            " keep waiting until you pick them below."
+        ),
         picker_heading: "Past traces, by folder",
-        picker_explainer: "Tick the traces already on this Mac that you want to include. \
-             Anything you leave unticked keeps waiting for you.",
+        picker_explainer: concat!(
+            "Tick the traces already on ",
+            crate::this_computer!(),
+            " that you want to include. \
+             Anything you leave unticked keeps waiting for you."
+        ),
         picker_include: "Include selected",
         keep: "Keep",
-        kept_confirmation: "Kept on this Mac. It won't be sent, and it won't expire. You can \
-             offer it again later.",
-        kept_heading: "Kept on this Mac",
+        kept_confirmation: concat!(
+            "Kept on ",
+            crate::this_computer!(),
+            ". It won't be sent, and it won't expire. You can \
+             offer it again later."
+        ),
+        kept_heading: concat!("Kept on ", crate::this_computer!()),
         undo_keep: "Undo",
         undo_keep_queue_full: "Too many traces are waiting. Decide some of them first, then \
              offer this one again.",
@@ -236,9 +248,9 @@ pub fn bulk_projects_name(labels: &[&str]) -> String {
 #[must_use]
 pub fn bulk_turns_off_automatic(count: usize) -> String {
     if count == 1 {
-        "This turns off Automatic for 1 project.".to_string()
+        "This turns off Auto for 1 project.".to_string()
     } else {
-        format!("This turns off Automatic for {count} projects.")
+        format!("This turns off Auto for {count} projects.")
     }
 }
 
@@ -370,7 +382,7 @@ pub const CONTRIBUTION_MODE_MIXED: &str = "Mixed";
 /// can be built with `concat!` and still have one spelling.
 macro_rules! folder_mode_auto_label {
     () => {
-        "Automatic"
+        "Auto"
     };
 }
 pub(crate) use folder_mode_auto_label;
@@ -477,12 +489,16 @@ pub const CONTRIBUTION_OVERRIDE_AUTO_TITLE: &str = "Contribute automatically fro
 /// now (nothing already on disk is sent unattended), Never folders stay off,
 /// the settle window, and what turning it off does. Its second paragraph is
 /// [`ARMING_BODY`]'s, unchanged.
-pub const CONTRIBUTION_OVERRIDE_AUTO_BODY: &str = "Traces from every folder will be scrubbed \
+pub const CONTRIBUTION_OVERRIDE_AUTO_BODY: &str = concat!(
+    "Traces from every folder will be scrubbed \
      and contributed without asking you, from now on, until you turn this off. You won't review \
-     them first. Traces already on this Mac keep waiting for you to pick them, and folders set \
+     them first. Traces already on ",
+    crate::this_computer!(),
+    " keep waiting for you to pick them, and folders set \
      to Never stay off.\n\nNo trace is sent until it has been quiet for a day.\n\nTurning this \
      off puts each folder back on its own setting. Anything it hasn't sent yet from a folder \
-     that asks first goes back to waiting for you, and anything already sent stays sent.";
+     that asks first goes back to waiting for you, and anything already sent stays sent."
+);
 /// The confirm button: the arming offer's own ([`ARMING_OFFER_CONFIRM`]).
 pub const CONTRIBUTION_OVERRIDE_AUTO_CONFIRM: &str = ARMING_OFFER_CONFIRM;
 
@@ -638,7 +654,11 @@ pub fn contribution_override_clear_confirm_copy() -> ContributionOverrideConfirm
 /// recorded and no folder changed.
 pub const CONTRIBUTION_OVERRIDE_REFUSED_NO_TERMS: &str = concat!(
     folder_mode_auto_label!(),
-    " can't be turned on until this Mac is set up to contribute. Nothing changed."
+    concat!(
+        " can't be turned on until ",
+        crate::this_computer!(),
+        " is set up to contribute. Nothing changed."
+    )
 );
 
 /// Approved 2026-10-06. Every other refused or failed override write:
@@ -671,7 +691,7 @@ mod settings_arming_copy_tests {
     #[test]
     fn the_settings_arming_confirmation_is_rons_over_the_arming_body() {
         let copy = arming_offer_copy("api", 0);
-        assert_eq!(copy.settings_question, "Set api to Automatic?");
+        assert_eq!(copy.settings_question, "Set api to Auto?");
         assert_eq!(copy.body, ARMING_BODY);
         // Owner dropped the subtitle 2026-11-04 (Settings copy pass 2, P127).
         assert_eq!(copy.settings_description, "");
@@ -732,7 +752,7 @@ mod contribution_override_copy_tests {
                 CONTRIBUTION_MODE_AUTO_LABEL,
                 CONTRIBUTION_MODE_NEVER_LABEL,
             ],
-            ["Ask", "Automatic", "Never"]
+            ["Ask", "Auto", "Never"]
         );
         assert_eq!(
             FOLDER_MODE_LABELS,

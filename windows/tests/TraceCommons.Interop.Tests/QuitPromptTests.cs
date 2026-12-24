@@ -47,7 +47,7 @@ public sealed class QuitPromptTests
 
         Assert.Equal(QuitDecision.Ask, decision);
         Assert.Equal(body, prompt!.Body);
-        Assert.Equal("Quit Near AI Gateway?", prompt.Title);
+        Assert.Equal("Quit NEAR AI Gateway?", prompt.Title);
         Assert.Equal("Quit", prompt.Confirm);
         Assert.Equal("Cancel", prompt.Cancel);
     }
@@ -59,7 +59,7 @@ public sealed class QuitPromptTests
             AppContext.BaseDirectory, "shell-source", "TraceCommons.App", "MainWindow.xaml.cs.txt"));
 
         Assert.DoesNotContain("Quitting stops", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"Quit Near AI Gateway?\"", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Quit NEAR AI Gateway?\"", source, StringComparison.Ordinal);
         Assert.Contains("QuitPrompt.Decide(", source, StringComparison.Ordinal);
     }
 }

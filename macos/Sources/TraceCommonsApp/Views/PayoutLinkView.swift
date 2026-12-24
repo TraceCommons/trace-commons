@@ -91,7 +91,7 @@ struct PayoutLinkView: View {
                 picker(surface)
             }
             if let refusal = model.refusal {
-                GlassNotice(tone: .outside) { Text(surface.refusalLine(refusal)) }
+                GlassAlert(surface.refusalLine(refusal))
             }
         }
     }
@@ -106,11 +106,11 @@ struct PayoutLinkView: View {
                 .glassType(GlassTokens.TypeScale.caption)
                 .foregroundStyle(GlassColor.textSecondary)
         case .choosing, .working:
-            VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
-                ForEach(model.picker.rows) { org in
-                    row(org)
-                }
-            }
+            GlassRadioGroup(
+                surface.copy.changeAccessibilityName,
+                selection: Binding(get: { model.picker.selectedId ?? "" }, set: { model.select($0) }),
+                options: model.picker.rows.map { GlassRadioOption($0.name, value: $0.id) })
+                .disabled(model.busy)
             if let consent = model.picker.consent(copy: surface.copy) {
                 VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
                     Text(consent.scope)
@@ -128,23 +128,5 @@ struct PayoutLinkView: View {
                 }
             }
         }
-    }
-
-    private func row(_ org: PayoutOrganization) -> some View {
-        let selected = model.picker.selectedId == org.id
-        return Button {
-            model.select(org.id)
-        } label: {
-            HStack {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle")
-                    .accessibilityHidden(true)
-                Text(org.name)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .disabled(model.busy)
     }
 }

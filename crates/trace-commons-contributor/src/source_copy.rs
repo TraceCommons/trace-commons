@@ -342,9 +342,9 @@ pub fn source_settings_copy() -> SourceSettingsCopy {
         // Approved by the owner 2026-11-04 (Settings copy pass 2, P80).
         choose_folder: "Choose folder…",
         tool_action_accessibility_name: "{tool}: {action}",
-        retry: "Retry",
+        retry: "Try again",
         evidence: SourceEvidenceCopy {
-            missing: "Not found on this machine",
+            missing: concat!("Not found on ", crate::this_computer!()),
             // Approved by the owner 2026-11-04 (Settings copy pass 2, P81).
             empty: "Found, no traces yet",
             count_one: "1 trace",

@@ -187,10 +187,10 @@ public struct GlassModal<Content: View>: View {
                         .disabled(!cancellable)
                 }
             }
-            .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.top, GlassTokens.Space.s7)
+            .padding(.bottom, GlassTokens.Space.s5)
             .padding(.leading, 18)
-            .padding(.trailing, 16)
+            .padding(.trailing, GlassTokens.Space.s8)
             .overlay(alignment: .bottom) { GlassModalRule() }
 
             content
@@ -212,10 +212,10 @@ public struct GlassModal<Content: View>: View {
                             .helpIfAny(action.help ?? "")
                     }
                 }
-                .padding(.top, 10)
-                .padding(.bottom, 14)
+                .padding(.top, GlassTokens.Space.s5)
+                .padding(.bottom, GlassTokens.Space.s7)
                 .padding(.leading, 18)
-                .padding(.trailing, 16)
+                .padding(.trailing, GlassTokens.Space.s8)
                 .overlay(alignment: .top) { GlassModalRule() }
             }
         }

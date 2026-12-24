@@ -238,7 +238,7 @@ struct ManagedFolderHandoff: View {
         return ZStack(alignment: .top) {
             shape.fill(GlassColor.ink(0.06))
             VStack(spacing: 0) {
-                HStack(spacing: 4) {
+                HStack(spacing: GlassTokens.Space.s2) {
                     ForEach(0..<3, id: \.self) { _ in
                         Circle().fill(GlassColor.ink(0.18)).frame(width: 6, height: 6)
                     }

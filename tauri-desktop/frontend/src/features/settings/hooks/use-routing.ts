@@ -71,7 +71,7 @@ export function useRouting() {
     error: discoveryQuery.isError
       ? lines.readUnavailable
       : checkMutation.isError
-        ? "Routing check unavailable. Verify port and token directory."
+        ? "Routing check unavailable. Verify port and token folder."
         : configureMutation.isError
           ? "Routing declaration was not changed."
           : null,

@@ -28,11 +28,11 @@ public class WindowsWordsTests
         Assert.Equal("Look inside", WindowsWords.PreviewWindowTitle);
     }
 
-    /// <summary>The owner's words for Insights' breakdown note on a PC (2026-11-21).</summary>
+    /// <summary>Insights' breakdown note says this computer, as all copy off the Mac does (owner, 2026-12-22).</summary>
     [Fact]
-    public void TheBreakdownNoteSaysThisPc()
+    public void TheBreakdownNoteSaysThisComputer()
     {
-        Assert.Equal("This week, from this PC", WindowsWords.InsightsCreditScope);
+        Assert.Equal("This week, from this computer", WindowsWords.InsightsCreditScope);
     }
 
     [Fact]

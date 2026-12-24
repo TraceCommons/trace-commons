@@ -66,7 +66,7 @@ the version; the MSIX version is stamped from the tag at build time.
    note (`docs/announcements/DRAFT-windows-app-parity.md`) is trimmed to it
    and approved.
 2. #2209 (W10) has landed: the three manifest display names equal `APP_NAME`
-   ("Near AI Gateway"), and the tiles carry the NEAR AI N. Its invite protocol
+   ("NEAR AI Gateway"), and the tiles carry the NEAR AI N. Its invite protocol
    name (`<uap:DisplayName>`) still reads "Near.ai invite" on #2209's head at
    6ce0202c; W10-D2 (a) says it becomes `APP_NAME` alone.
 3. The physical Windows 11 PC sign-off (parity spec, test matrix), and a
@@ -114,7 +114,7 @@ the version; the MSIX version is stamped from the tag at build time.
 ## Fixed on 2026-11-20 (this branch)
 
 - The `publish` job's release notes opened with "Trace Commons contributor
-  apps." They now open with the app's name, `APP_NAME` ("Near AI Gateway."),
+  apps." They now open with the app's name, `APP_NAME` ("NEAR AI Gateway."),
   pinned by `release_notes_open_with_the_app_name`.
 - `windows/scripts/make-msix.ps1` used a three-argument `Join-Path`, which
   Windows PowerShell 5.1 rejects. It now runs under 5.1 and 7 (both proved
@@ -163,7 +163,7 @@ in LocalMachine TrustedPeople for the trial and deleted afterwards):
 | signtool sign and `verify /pa` | both succeeded |
 | `make-appinstaller.ps1` (Windows PowerShell 5.1) | valid 2017/2 feed; MainPackage name, publisher and version equal the package's |
 | `Add-AppxPackage` as a new local standard (non-admin) user | registered `Iqlusion.TraceCommons_1.0.11.0_x64`, `MinVersion` 10.0.19041.0 |
-| Launch from `shell:AppsFolder` | window "Near AI Gateway" alive after 25 s |
+| Launch from `shell:AppsFolder` | window "NEAR AI Gateway" alive after 25 s |
 | Run at login | startup task `TraceCommonsStartup` registered, state 0 (disabled) after launch; no HKCU Run value written |
 | URL protocol | `tracecommons` registered by the deployment (HKCU stub with no `shell\open\command`, so not the unpackaged runtime writer); removed with the package |
 | `Remove-AppxPackage` | clean: no package, no protocol key, no Run value |

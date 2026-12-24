@@ -33,6 +33,7 @@ pub mod os_secret_store;
 #[cfg(windows)]
 #[doc(hidden)]
 pub mod windows;
+mod words;
 
 #[cfg(unix)]
 #[doc(hidden)]

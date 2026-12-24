@@ -36,7 +36,7 @@ export function ScrubDisclosure({
     >
       <div className="grid gap-4 pb-4">
         <p className="text-sm text-muted-foreground">
-          Before anything leaves this machine, local scrubbing looks for these
+          Before anything leaves this computer, local scrubbing looks for these
           named secret categories. Names are shown; detector patterns stay
           private.
         </p>

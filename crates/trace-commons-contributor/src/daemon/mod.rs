@@ -5808,7 +5808,7 @@ mod tests {
         assert_eq!(
             h.shared.settings.lock().unwrap().scrub_check,
             settings::ScrubCheck::Automatic,
-            "the default is Automatic"
+            "the default is Auto"
         );
         h.add_session("9e9e9e9e-9e9e-9e9e-9e9e-9e9e9e9e9e9e", "tidy the lexer")
             .await;

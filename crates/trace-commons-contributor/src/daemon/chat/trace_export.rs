@@ -1,4 +1,4 @@
-//! Opt-in Letta Trajectory v1 JSONL exporter for Near AI Gateway Chat.
+//! Opt-in Letta Trajectory v1 JSONL exporter for NEAR AI Gateway Chat.
 //!
 //! Privacy invariants:
 //! - `collect_trace` is strictly opt-in (`false` by default on every thread).

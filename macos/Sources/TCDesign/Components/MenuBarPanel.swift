@@ -243,7 +243,7 @@ public struct GlassDayGraph: View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s3) {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
-                    HStack(alignment: .bottom, spacing: 2) {
+                    HStack(alignment: .bottom, spacing: GlassTokens.Space.s1) {
                         ForEach(columns) { column in
                             UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
                                 .fill(paused ? GlassTokens.Color.menuBarsPaused.color : GlassTokens.Color.dataShared.color)
@@ -253,7 +253,7 @@ public struct GlassDayGraph: View {
                     }
                     .frame(height: Self.plotHeight / 2, alignment: .bottom)
                     Rectangle().fill(GlassColor.ink(0.14)).frame(height: 1)
-                    HStack(alignment: .top, spacing: 2) {
+                    HStack(alignment: .top, spacing: GlassTokens.Space.s1) {
                         ForEach(columns) { column in
                             UnevenRoundedRectangle(bottomLeadingRadius: 2, bottomTrailingRadius: 2)
                                 .fill(paused ? GlassTokens.Color.menuBarsPaused.color : GlassTokens.Color.dataKept.color)

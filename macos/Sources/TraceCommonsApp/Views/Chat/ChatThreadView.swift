@@ -421,10 +421,11 @@ private struct ChatToolCallLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: GlassTokens.Space.s2) {
             Button {
-                expanded.toggle()
+                withAnimation(GlassMotion.fast(GlassMotion.systemReducesMotion)) { expanded.toggle() }
             } label: {
                 HStack(spacing: GlassTokens.Space.s2) {
-                    Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
                         .glassGlyph(9, weight: .semibold)
                         .foregroundStyle(GlassColor.textTertiary)
                         .accessibilityHidden(true)

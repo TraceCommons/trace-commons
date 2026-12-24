@@ -408,6 +408,7 @@ private struct ChatThreadRow: View {
                     }
                     .buttonStyle(GlassPressStyle())
                     .accessibilityLabel(ChatWords.pinChatLabel(title: thread.title, pinned: thread.pinned))
+                    .help(ChatWords.pinChatLabel(title: thread.title, pinned: thread.pinned))
 
                     Button(action: onDelete) {
                         Image(systemName: "trash")
@@ -416,6 +417,7 @@ private struct ChatThreadRow: View {
                     }
                     .buttonStyle(GlassPressStyle())
                     .accessibilityLabel(ChatWords.deleteChatLabel(title: thread.title))
+                    .help(ChatWords.deleteChatLabel(title: thread.title))
                 }
             } else {
                 GlassStatusDot(ChatTierTone.dotStatus(tier: thread.tier), size: 6)

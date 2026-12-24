@@ -29,8 +29,11 @@ use crate::daemon::history::{HistoryCache, HistoryRecord};
 pub const CHECK_HEADING: &str = "Local credit estimate check (nothing was sent)";
 /// DRAFT, NEEDS APPROVAL. `{scored}` scored history rows, `{joined}` found
 /// on this machine with the same content.
-pub const CHECK_JOINED: &str =
-    "Scored sessions in history: {scored}; found unchanged on this machine: {joined}";
+pub const CHECK_JOINED: &str = concat!(
+    "Scored sessions in history: {scored}; found unchanged on ",
+    crate::this_computer!(),
+    ": {joined}"
+);
 /// DRAFT, NEEDS APPROVAL. `{withheld}` rows displayed as 0 (repeats and
 /// holds), which the estimate's band leaves out.
 pub const CHECK_WITHHELD: &str = "Given 0 credit (left out of the band): {withheld}";

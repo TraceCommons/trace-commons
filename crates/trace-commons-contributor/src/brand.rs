@@ -27,7 +27,7 @@
 #[macro_export]
 macro_rules! app_name {
     () => {
-        "Near AI Gateway"
+        "NEAR AI Gateway"
     };
 }
 
@@ -40,7 +40,7 @@ pub const APP_NAME: &str = crate::app_name!();
 /// install updated in place keeps its old bundle filename, and files and
 /// links an older version made still carry the old name. Code that
 /// recognises its own earlier output checks these too. Nothing writes them.
-pub const FORMER_APP_NAMES: &[&str] = &["Near.ai"];
+pub const FORMER_APP_NAMES: &[&str] = &["Near AI Gateway", "Near.ai"];
 
 /// Whether `name` is this app's current or a former name.
 pub fn is_app_name(name: &str) -> bool {

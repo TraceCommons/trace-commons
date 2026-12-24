@@ -70,7 +70,7 @@ export function WaitingPage({ status }: { status: CoreStatus | null }) {
         <StatCard
           label="Privacy boundary"
           value="Local"
-          detail="Content stays on this machine"
+          detail="Content stays on this computer"
           tone="blue"
         />
         <StatCard
@@ -143,7 +143,7 @@ export function WaitingPage({ status }: { status: CoreStatus | null }) {
         {waiting.state === "error" && (
           <CenteredNotice
             title="The watcher isn't running."
-            body="It didn't answer. Nothing is being noticed or sent while it's stopped, and traces already waiting stay on this machine."
+            body="It didn't answer. Nothing is being noticed or sent while it's stopped, and traces already waiting stay on this computer."
           />
         )}
         {waiting.state === "ready" && entries.length === 0 && (

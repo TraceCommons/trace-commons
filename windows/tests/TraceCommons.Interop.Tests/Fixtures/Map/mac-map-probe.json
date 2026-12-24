@@ -5090,7 +5090,7 @@
        380
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/infra. Rule: Automatic. 3 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/infra. Rule: Auto. 3 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_ef69f3bb08fc3e8e",
       "kind": "folder:autoUpload",
@@ -5192,7 +5192,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -5517,7 +5517,7 @@
        380
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/infra. Rule: Automatic. 3 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/infra. Rule: Auto. 3 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_ef69f3bb08fc3e8e",
       "kind": "folder:autoUpload",
@@ -5619,7 +5619,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -5766,7 +5766,7 @@
        392.14677215181933
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/infra. Rule: Automatic. 3 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/infra. Rule: Auto. 3 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_ef69f3bb08fc3e8e",
       "kind": "folder:autoUpload",
@@ -5868,7 +5868,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -6015,7 +6015,7 @@
        380
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/infra. Rule: Automatic. 3 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/infra. Rule: Auto. 3 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_ef69f3bb08fc3e8e",
       "kind": "folder:autoUpload",
@@ -6117,7 +6117,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -6490,7 +6490,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -6991,7 +6991,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -7314,7 +7314,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -7637,7 +7637,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -7938,7 +7938,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -8198,7 +8198,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -8410,7 +8410,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -8622,7 +8622,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -8862,7 +8862,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "0 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "0 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -9252,7 +9252,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "0 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "0 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -9464,7 +9464,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "0 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "0 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -9676,7 +9676,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "0 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "0 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:false",
@@ -9871,7 +9871,7 @@
        363
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/api. Rule: Automatic. 2 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/api. Rule: Auto. 2 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_f521cc304a06c2a9",
       "kind": "folder:autoUpload",
@@ -9888,7 +9888,7 @@
        397
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/web. Rule: Automatic. 2 traces waiting, 2 contributed.",
+      "detail": "/Users/sample/src/web. Rule: Auto. 2 traces waiting, 2 contributed.",
       "dim": 1,
       "id": "folder:proj_9c3104d8d0e56788",
       "kind": "folder:autoUpload",
@@ -9990,7 +9990,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -10335,7 +10335,7 @@
        363
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/api. Rule: Automatic. 2 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/api. Rule: Auto. 2 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_f521cc304a06c2a9",
       "kind": "folder:autoUpload",
@@ -10352,7 +10352,7 @@
        397
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/web. Rule: Automatic. 2 traces waiting, 2 contributed.",
+      "detail": "/Users/sample/src/web. Rule: Auto. 2 traces waiting, 2 contributed.",
       "dim": 1,
       "id": "folder:proj_9c3104d8d0e56788",
       "kind": "folder:autoUpload",
@@ -10454,7 +10454,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -10621,7 +10621,7 @@
        375.14677215181933
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/api. Rule: Automatic. 2 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/api. Rule: Auto. 2 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_f521cc304a06c2a9",
       "kind": "folder:autoUpload",
@@ -10638,7 +10638,7 @@
        409.14677215181933
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/web. Rule: Automatic. 2 traces waiting, 2 contributed.",
+      "detail": "/Users/sample/src/web. Rule: Auto. 2 traces waiting, 2 contributed.",
       "dim": 1,
       "id": "folder:proj_9c3104d8d0e56788",
       "kind": "folder:autoUpload",
@@ -10740,7 +10740,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -10907,7 +10907,7 @@
        363
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/api. Rule: Automatic. 2 traces waiting, 1 contributed.",
+      "detail": "/Users/sample/src/api. Rule: Auto. 2 traces waiting, 1 contributed.",
       "dim": 1,
       "id": "folder:proj_f521cc304a06c2a9",
       "kind": "folder:autoUpload",
@@ -10924,7 +10924,7 @@
        397
       ],
       "dashed": false,
-      "detail": "/Users/sample/src/web. Rule: Automatic. 2 traces waiting, 2 contributed.",
+      "detail": "/Users/sample/src/web. Rule: Auto. 2 traces waiting, 2 contributed.",
       "dim": 1,
       "id": "folder:proj_9c3104d8d0e56788",
       "kind": "folder:autoUpload",
@@ -11026,7 +11026,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -11377,7 +11377,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -11841,7 +11841,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -12127,7 +12127,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -12413,7 +12413,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -12763,7 +12763,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -13227,7 +13227,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -13513,7 +13513,7 @@
        133.3299025316186
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -13799,7 +13799,7 @@
        129.2
       ],
       "dashed": false,
-      "detail": "4 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+      "detail": "4 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
       "dim": 1,
       "id": "library",
       "kind": "library:true",
@@ -14823,7 +14823,7 @@
      129.2
     ],
     "dashed": false,
-    "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+    "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
     "dim": 1,
     "id": "library",
     "kind": "library:false",
@@ -15860,7 +15860,7 @@
      129.2
     ],
     "dashed": false,
-    "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+    "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
     "dim": 1,
     "id": "library",
     "kind": "library:false",
@@ -17008,7 +17008,7 @@
      131.4054054054054
     ],
     "dashed": false,
-    "detail": "\u2014 traces contributed from this machine. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
+    "detail": "\u2014 traces contributed from this computer. Folders set to contribute automatically send scrubbed traces here; folders set to Ask wait for you.",
     "dim": 1,
     "id": "library",
     "kind": "library:false",

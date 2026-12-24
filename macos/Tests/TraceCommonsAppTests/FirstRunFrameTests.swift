@@ -196,6 +196,18 @@ final class FirstRunFrameTests: XCTestCase {
         XCTAssertEqual(FirstRunStageLayout.canvas, CGSize(width: 860, height: 760))
     }
 
+    /// The steps draw at full size in the first-run window and anything
+    /// larger (Ron, 2026-12-22), and scale down only in a smaller host.
+    func test_theStageScalesOnlyBelowTheFirstRunWindow() {
+        // The window's content, under its title bar.
+        let window = FirstRunProgress.minimumSize
+        XCTAssertEqual(window, CGSize(width: 760, height: 640))
+        XCTAssertEqual(FirstRunStageLayout.scale(in: window), 1)
+        XCTAssertEqual(FirstRunStageLayout.scale(in: CGSize(width: 1160, height: 760)), 1)
+        XCTAssertEqual(FirstRunStageLayout.scale(in: CGSize(width: 430, height: 760)), 0.5, accuracy: 0.001)
+        XCTAssertEqual(FirstRunStageLayout.scale(in: CGSize(width: 860, height: 380)), 0.5, accuracy: 0.001)
+    }
+
     /// Ron's review of #1235, item 15, as it still applies: the add box is
     /// dashed and turns the accent while a folder is dragged over it, the
     /// required use reads "required" inline in the on colour, and Start

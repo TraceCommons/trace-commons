@@ -17,8 +17,6 @@ enum WelcomeScreenLayout {
     static let bodyDelay: Double = 1.45
     static let buttonDelay: Double = 1.8
     static let riseDuration: Double = 0.76
-    /// The hero title over the type scale's largest step (44 over 26).
-    static let heroScale: CGFloat = 44.0 / 26
 
     /// How much of the mark is inked, `elapsed` seconds after Welcome opens.
     static func drawn(after elapsed: Double, reduceMotion: Bool) -> Double {
@@ -164,13 +162,9 @@ struct WelcomeScreen: View {
                         after: elapsed, delay: delay, reduceMotion: reduceMotion)))
             }
         }
-        // The canvas's 44pt hero is the largest step of the type scale
-        // drawn larger, so it still follows the system text size; the frame
-        // holds the room the larger line takes.
+        // The type scale's largest step, as drawn (Ron, 2026-12-22).
         .glassType(GlassTokens.TypeScale.number)
         .foregroundStyle(GlassColor.textPrimary)
-        .scaleEffect(WelcomeScreenLayout.heroScale)
-        .frame(height: GlassTokens.TypeScale.number.lineHeight * WelcomeScreenLayout.heroScale)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(copy.welcome.title)
         .accessibilityAddTraits(.isHeader)

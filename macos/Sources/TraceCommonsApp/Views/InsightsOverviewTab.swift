@@ -100,7 +100,7 @@ struct InsightsOverviewTab: View {
             if model.shown == nil, model.failed {
                 Text(text("analytics_unavailable")).insightsError()
             }
-            if model.busy { GlassSpinner() }
+            if model.busy { GlassSpinner(standalone: true).frame(maxWidth: .infinity) }
         }
     }
 
@@ -121,11 +121,11 @@ struct InsightsOverviewTab: View {
     private func headerInfo(_ overview: InsightsWeekOverview) -> [String] {
         var lines: [String] = []
         if overview.undated_sessions > 0 {
-            lines.append(InsightsOverviewWords.fill(text("analytics_coverage_undated"),
+            lines.append(InsightsOverviewWords.fill(InsightsOverviewWords.counted("analytics_coverage_undated", UInt64(overview.undated_sessions), copy: copy),
                                                     ["d": String(overview.undated_sessions)]))
         }
         if let overlap = overview.coverage.reasons["reimport_overlap"], overlap > 0 {
-            lines.append(InsightsOverviewWords.fill(text("analytics_coverage_overlap"), ["r": String(overlap)]))
+            lines.append(InsightsOverviewWords.fill(InsightsOverviewWords.counted("analytics_coverage_overlap", UInt64(overlap), copy: copy), ["r": String(overlap)]))
         }
         lines += InsightsOverviewWords.feedLines(overview.feed, copy: copy)
         if overview.feed == "saved", let notice { lines.append(notice) }

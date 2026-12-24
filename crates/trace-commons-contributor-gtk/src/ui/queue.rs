@@ -2576,7 +2576,7 @@ mod tests {
             "pub const UNDO_BODY:",
             "pub const NOT_THIS_ONE_TOOLTIP:",
             "pub const LET_IT_SEND:",
-            "Still on this machine.",
+            "Still on this computer.",
         ] {
             assert!(!source.contains(gone), "{gone}");
         }

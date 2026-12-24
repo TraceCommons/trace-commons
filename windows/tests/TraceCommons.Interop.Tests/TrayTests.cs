@@ -217,7 +217,7 @@ public class TrayModelTests
         // sentence that drops it lets a contributor believe approved
         // sessions are still going out.
         TrayModel model = TrayModel.Compute(0, isPaused: true, isHealthy: true);
-        Assert.Equal("Near AI Gateway — Paused. Nothing is being queued or sent.", model.Tooltip);
+        Assert.Equal("NEAR AI Gateway — Paused. Nothing is being queued or sent.", model.Tooltip);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public class TrayModelTests
     {
         TrayModel model = TrayModel.Compute(0, isPaused: false, isHealthy: true);
         Assert.Equal(TrayIconState.Idle, model.State);
-        Assert.Equal("Near AI Gateway — Watching. Nothing waiting.", model.Tooltip);
+        Assert.Equal("NEAR AI Gateway — Watching. Nothing waiting.", model.Tooltip);
     }
 
     [Fact]
@@ -233,14 +233,14 @@ public class TrayModelTests
     {
         TrayModel model = TrayModel.Compute(3, isPaused: false, isHealthy: true);
         Assert.Equal(3, model.DecisionsOwed);
-        Assert.Equal("Near AI Gateway — 3 traces waiting for review.", model.Tooltip);
+        Assert.Equal("NEAR AI Gateway — 3 traces waiting for review.", model.Tooltip);
     }
 
     [Fact]
     public void OneDecisionIsSingular()
     {
         Assert.Equal(
-            "Near AI Gateway — 1 trace waiting for review.",
+            "NEAR AI Gateway — 1 trace waiting for review.",
             TrayModel.Compute(1, isPaused: false, isHealthy: true).Tooltip);
     }
 
@@ -251,7 +251,7 @@ public class TrayModelTests
         // contributor approve three sessions believing the watcher is
         // running.
         Assert.Equal(
-            "Near AI Gateway — 3 traces waiting for review. Paused.",
+            "NEAR AI Gateway — 3 traces waiting for review. Paused.",
             TrayModel.Compute(3, isPaused: true, isHealthy: true).Tooltip);
     }
 
@@ -259,7 +259,7 @@ public class TrayModelTests
     public void AttentionStillSaysWhenItIsAlsoUnhealthy()
     {
         Assert.Equal(
-            "Near AI Gateway — 2 traces waiting for review. Needs attention.",
+            "NEAR AI Gateway — 2 traces waiting for review. Needs attention.",
             TrayModel.Compute(2, isPaused: false, isHealthy: false).Tooltip);
     }
 
@@ -539,7 +539,7 @@ public class AutostartCommandTests
         // The app's name from brand.rs (tc_app_name), what every other
         // surface Windows shows calls it; the commons' name never (owner
         // rules 2026-11-02 and 2026-11-20).
-        Assert.Equal("Near AI Gateway", AutostartCommand.ValueName);
+        Assert.Equal("NEAR AI Gateway", AutostartCommand.ValueName);
         Assert.Equal(Shell.MonitorWords.AppName, AutostartCommand.ValueName);
     }
 

@@ -2,8 +2,8 @@ import { Button } from "@/components/ui/button";
 import type { AuditEntry } from "../api/audit-api";
 
 const actionLabels: Record<string, string> = {
-  "armed-auto-upload": "Automatic contributing turned on for",
-  "disarmed-auto-upload": "Automatic contributing turned off for",
+  "armed-auto-upload": "Auto contributing turned on for",
+  "disarmed-auto-upload": "Auto contributing turned off for",
   "queue-bulk-approved": "The whole queue was approved",
   "consent-scopes-changed": "Permissions changed",
   "near-ai-notice-acknowledged": "The extra privacy scan was confirmed",

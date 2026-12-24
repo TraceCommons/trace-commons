@@ -739,7 +739,10 @@ mod tests {
     fn the_total_line_is_about_or_up_to() {
         assert_eq!(
             settlement_total_line(&total(3_500_000, 9_000_000)),
-            "About $3.50 to $9 of inference in traces on this Mac"
+            concat!(
+                "About $3.50 to $9 of inference in traces on ",
+                crate::this_computer!()
+            )
         );
         assert!(settlement_total_line(&total(0, 500_000)).starts_with("Up to $0.50"));
     }
@@ -763,7 +766,11 @@ mod tests {
         assert_eq!(n.title, copy::NOTIFY_SETTLEMENT_TITLE);
         assert_eq!(
             n.body,
-            "About $3.50 to $9 of inference, estimated on this Mac."
+            concat!(
+                "About $3.50 to $9 of inference, estimated on ",
+                crate::this_computer!(),
+                "."
+            )
         );
         let ids: Vec<&str> = n.actions.iter().map(|a| a.id).collect();
         assert_eq!(ids, ["review", "not_now"]);
@@ -771,7 +778,14 @@ mod tests {
         assert!(p.body.starts_with("Pricing changed."), "{}", p.body);
         assert!(p.body.contains("$3.50 to $9"));
         let up = settlement_notification(&total(0, 500_000), false);
-        assert_eq!(up.body, "Up to $0.50 of inference, estimated on this Mac.");
+        assert_eq!(
+            up.body,
+            concat!(
+                "Up to $0.50 of inference, estimated on ",
+                crate::this_computer!(),
+                "."
+            )
+        );
     }
 
     /// A pricing change whose rounded low end is $0 reads "up to", never
