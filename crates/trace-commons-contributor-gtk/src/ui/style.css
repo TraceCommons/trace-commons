@@ -1212,6 +1212,21 @@ switch.tc-tree-switch {
   color: @tc_ink;
 }
 
+/* Welcome's title: the type scale's largest step, `number` (Ron,
+   2026-12-22). */
+.tc-flow-hero {
+  font-size: 26px;
+  font-weight: 700;
+  color: @tc_ink;
+}
+
+/* Traces' headline: the type scale's `title`. */
+.tc-flow-headline {
+  font-size: 15px;
+  font-weight: 600;
+  color: @tc_ink;
+}
+
 .tc-flow-body {
   font-size: 13px;
   font-weight: 500;

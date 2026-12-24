@@ -15,17 +15,17 @@ public sealed class FirstRunWindowFrameTests
 {
     public static IEnumerable<object[]> Frames() => new[]
     {
-        // The test box, 2026-11-20: Windows put the 862x762 window at y = 26
-        // on a 1024x768 display whose work area ends at 720 (the taskbar).
-        new object[] { new LayoutRect(81, 26, 862, 762), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1024, 720), new LayoutRect(81, 0, 862, 720) },
+        // A 1024x768 display whose work area ends at 720 (the taskbar), the
+        // window opened at y = 60: it fits whole, moved up to stay on.
+        new object[] { new LayoutRect(81, 60, 762, 674), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1024, 720), new LayoutRect(81, 46, 762, 674) },
         // 1920x1080: room enough, so the Mac's size where Windows put it.
-        new object[] { new LayoutRect(529, 135, 862, 762), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1920, 1032), new LayoutRect(529, 135, 862, 762) },
-        // Windows' first size is not the canvas: the frame takes the canvas size.
-        new object[] { new LayoutRect(200, 100, 640, 480), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1920, 1032), new LayoutRect(200, 100, 862, 762) },
-        // 1024x768 at 125%: 1077 by 952 is held to the work area both ways.
-        new object[] { new LayoutRect(40, 20, 1077, 952), 1.25, 2.0, 2.0, new LayoutRect(0, 0, 1024, 720), new LayoutRect(0, 0, 1024, 720) },
+        new object[] { new LayoutRect(529, 135, 762, 674), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1920, 1032), new LayoutRect(529, 135, 762, 674) },
+        // Windows' first size is not the first run's: the frame takes that size.
+        new object[] { new LayoutRect(200, 100, 640, 480), 1.0, 2.0, 2.0, new LayoutRect(0, 0, 1920, 1032), new LayoutRect(200, 100, 762, 674) },
+        // 1024x768 at 125%: 952 by 842 is held to the work area's height.
+        new object[] { new LayoutRect(40, 20, 952, 842), 1.25, 2.0, 2.0, new LayoutRect(0, 0, 1024, 720), new LayoutRect(40, 0, 952, 720) },
         // A second monitor below the first: its own work area's origin counts.
-        new object[] { new LayoutRect(100, 1400, 862, 762), 1.0, 2.0, 2.0, new LayoutRect(0, 1080, 1920, 1032), new LayoutRect(100, 1350, 862, 762) },
+        new object[] { new LayoutRect(100, 1500, 762, 674), 1.0, 2.0, 2.0, new LayoutRect(0, 1080, 1920, 1032), new LayoutRect(100, 1438, 762, 674) },
     };
 
     [Theory]
@@ -36,9 +36,9 @@ public sealed class FirstRunWindowFrameTests
     }
 
     [Theory]
-    // Room enough: the Mac's minimum, 760 by 640, plus the frame.
-    [InlineData(1.0, 1920, 1032, 762, 642)]
-    // 1024x768 at 125%: 952 tall would put the window past the 720 work area.
+    // Room enough: the Mac's minimum, 760 by 640, its title bar and the frame.
+    [InlineData(1.0, 1920, 1032, 762, 674)]
+    // 1024x768 at 125%: 842 tall would put the window past the 720 work area.
     [InlineData(1.25, 1024, 720, 952, 720)]
     public void TheMinimumNeverExceedsTheWorkArea(double scale, double workWidth, double workHeight, int width, int height)
     {
@@ -52,5 +52,11 @@ public sealed class FirstRunWindowFrameTests
         string source = File.ReadAllText(path);
         Assert.Contains("FirstRunStageLayout.FirstWindowFrame(", source);
         Assert.Contains("FirstRunStageLayout.MinimumWindow(", source);
+
+        // The stage starts below the title bar in the layout, the drawing and the size alike.
+        string xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "shell-source", "TraceCommons.App/FirstRunWindow.xaml.txt"));
+        Assert.Contains($"x:Name=\"DragStrip\" Height=\"{FirstRunStageLayout.TitleBar}\"", xaml);
+        Assert.Contains($"VerticalAlignment=\"Center\" Margin=\"0,{FirstRunStageLayout.TitleBar},0,0\"", xaml);
+        Assert.Contains("topInset: FirstRunStageLayout.TitleBar", source);
     }
 }

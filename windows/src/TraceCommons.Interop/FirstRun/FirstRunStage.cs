@@ -22,52 +22,68 @@ public readonly record struct StagePoint(double X, double Y);
 /// </remarks>
 public static class FirstRunStageLayout
 {
-    /// <summary>The design's canvas, the Mac's first-run window size (FirstRunStage.swift:14).</summary>
+    /// <summary>
+    /// The design's own canvas, which the graphics are placed in
+    /// (FirstRunStage.swift:14). A window smaller than the first run's gets it
+    /// scaled down (<see cref="FitScale"/>).
+    /// </summary>
     public const double CanvasWidth = 860, CanvasHeight = 760;
 
     /// <summary>
-    /// The smallest first-run window, in client units: the Mac's
-    /// <c>FirstRunProgress.minimumSize</c> (FirstRunViews.swift:122). Below the
-    /// canvas the stage scales down to fit.
+    /// The first run's stage as its window opens, and its smallest, in client
+    /// units: the Mac's <c>FirstRunProgress.minimumSize</c>
+    /// (FirstRunViews.swift). Every app's first run opens at this one size with
+    /// its text at full size (Ron, 2026-12-22).
     /// </summary>
     public const double MinimumWidth = 760, MinimumHeight = 640;
 
     /// <summary>
-    /// The first-run window's first frame, in physical pixels: the canvas at
+    /// The title bar over the stage: the scene runs under it and the caption
+    /// buttons, and the stage starts below it, as the Mac's does.
+    /// </summary>
+    public const double TitleBar = 32;
+
+    /// <summary>
+    /// The first-run window's first frame, in physical pixels: the stage and
+    /// its title bar at
     /// <paramref name="scale"/> plus the window's frame round it
     /// (<paramref name="extraWidth"/>, <paramref name="extraHeight"/>), placed
     /// as the main window's first frame is (<see cref="MonitorPaneLayout.FirstFrame"/>),
-    /// wholly on the work area. On a short display (1024x768, test box
-    /// 2026-11-20) the 862 by 762 window at y = 26 ran past the 720 work area;
-    /// held to it, the stage scales down (<see cref="FitScale"/>) and keeps the
-    /// Mac's proportions. Where the screen has room it is the Mac's size.
+    /// wholly on the work area. On a display too short for it the window is
+    /// held to the work area, and the stage scales down (<see cref="FitScale"/>)
+    /// and keeps the Mac's proportions.
     /// </summary>
     public static LayoutRect FirstWindowFrame(LayoutRect frame, double scale, double extraWidth, double extraHeight, LayoutRect workArea)
     {
-        double width = Math.Round(CanvasWidth * scale) + extraWidth;
-        double height = Math.Round(CanvasHeight * scale) + extraHeight;
+        double width = Math.Round(MinimumWidth * scale) + extraWidth;
+        double height = Math.Round((MinimumHeight + TitleBar) * scale) + extraHeight;
         return MonitorPaneLayout.FirstFrame(frame, width, height, workArea);
     }
 
     /// <summary>
     /// The smallest first-run window in physical pixels: the Mac's minimum
-    /// (<see cref="MinimumWidth"/>, <see cref="MinimumHeight"/>) and the frame,
+    /// (<see cref="MinimumWidth"/>, <see cref="MinimumHeight"/>), the title bar
+    /// and the frame,
     /// never larger than the work area, so the minimum cannot push the window
     /// back off a short display.
     /// </summary>
     public static (int Width, int Height) MinimumWindow(double scale, double extraWidth, double extraHeight, LayoutRect workArea)
     {
         double width = Math.Ceiling(MinimumWidth * scale) + extraWidth;
-        double height = Math.Ceiling(MinimumHeight * scale) + extraHeight;
+        double height = Math.Ceiling((MinimumHeight + TitleBar) * scale) + extraHeight;
         return ((int)Math.Min(width, workArea.Width), (int)Math.Min(height, workArea.Height));
     }
 
     /// <summary>
-    /// The scale the canvas is drawn at in a host: never larger than the
-    /// design (<c>FirstRunStageFit</c>, OnboardingCoordinatorView.swift:209-222).
+    /// How far the stage scales down in a host: not at all from the first-run
+    /// window's own size up, where every step lays out at full size
+    /// (<c>FirstRunStageLayout.scale(in:)</c>, FirstRunStage.swift). The half
+    /// point is for a host a rounding short of it.
     /// </summary>
     public static double FitScale(double width, double height) =>
-        Math.Min(1, Math.Min(width / CanvasWidth, height / CanvasHeight));
+        width >= MinimumWidth - 0.5 && height >= MinimumHeight - 0.5
+            ? 1
+            : Math.Min(1, Math.Min(width / CanvasWidth, height / CanvasHeight));
 
     /// <summary>The step thread's position of a step; null on Welcome (FirstRunStage.swift:18-20).</summary>
     public static int? ThreadIndex(FirstRunStep step)
@@ -277,9 +293,6 @@ public static class WelcomeMotion
 
     /// <summary>The words' delays (WelcomeScreen.swift:16).</summary>
     public static readonly IReadOnlyList<double> WordDelays = new[] { 1.05, 1.14, 1.23 };
-
-    /// <summary>The hero title over the type scale's largest step (WelcomeScreen.swift:21).</summary>
-    public const double HeroScale = 44.0 / 26;
 
     /// <summary>How far below its place a line starts (<c>Rise</c>, WelcomeScreen.swift:176).</summary>
     public const double RiseLift = 18;
@@ -515,6 +528,12 @@ public static class SceneMotion
 /// <summary>The Tools ring (ToolsScreen.swift:345-410, :411-587).</summary>
 public static class ToolsRing
 {
+    /// <summary>
+    /// The least the graphic shrinks to, whole, to leave a long list its room
+    /// in the first-run window (<c>ToolsRingLayout.minimumHeight</c>).
+    /// </summary>
+    public const double MinimumHeight = 150;
+
     public const double Height = 300, CenterY = 158, LooseRadius = 130, TightRadius = 118, Tile = 52, Hub = 64, GoneRadius = 470;
 
     /// <summary>Where a tile is as the scan runs, or settled when <paramref name="elapsed"/> is null (ToolsScreen.swift:365-391).</summary>

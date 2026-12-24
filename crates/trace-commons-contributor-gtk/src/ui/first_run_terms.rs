@@ -232,6 +232,8 @@ fn at_end(value: f64, upper: f64, page: f64) -> bool {
 
 pub(super) struct TermsPage {
     pub root: gtk::Box,
+    /// Continue, not in `root`: the window puts it where its way on goes.
+    pub next: gtk::Button,
     pub accepted: Rc<RefCell<Option<Accepted>>>,
 }
 
@@ -417,7 +419,6 @@ impl TermsPage {
         next.add_css_class("suggested-action");
         next.set_halign(gtk::Align::End);
         next.set_sensitive(false);
-        root.append(&next);
         let accepted = Rc::new(RefCell::new(None));
         let reader = Rc::new(Reader {
             root: root.downgrade(),
@@ -517,7 +518,11 @@ impl TermsPage {
                 reader.scroll.vadjustment().connect_changed(measure);
             }
         }
-        Self { root, accepted }
+        Self {
+            root,
+            next,
+            accepted,
+        }
     }
 }
 
@@ -672,11 +677,8 @@ mod mounted_tests {
             .expect("title label first");
         assert!(heading.has_css_class("tc-flow-title"));
         assert_eq!(heading.label(), title());
-        let next = page
-            .root
-            .last_child()
-            .and_then(|w| w.downcast::<gtk::Button>().ok())
-            .expect("continue last");
-        assert_eq!(next.halign(), gtk::Align::End);
+        // Continue is the window's to place: the first run's bottom bar.
+        assert!(page.next.parent().is_none());
+        assert_eq!(page.next.halign(), gtk::Align::End);
     }
 }

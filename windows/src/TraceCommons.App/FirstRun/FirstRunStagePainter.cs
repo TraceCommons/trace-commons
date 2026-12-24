@@ -75,30 +75,29 @@ public sealed class FirstRunStagePainter : IDisposable
         VerticalAlignment = CanvasVerticalAlignment.Center,
     };
 
-    public void Draw(CanvasDrawingSession ds, ICanvasResourceCreator rc, FirstRunStageModel model, double now, double width, double height, string? tracesCountText = null, string? tracesCaption = null, string? privateAIPill = null, IReadOnlyList<string>? usesCaptions = null, StageBackdrop backdrop = StageBackdrop.Full)
+    /// <summary>
+    /// One frame in a <paramref name="width"/> by <paramref name="height"/>
+    /// window: the scene over all of it, and the stage below
+    /// <paramref name="topInset"/>, the window's title bar.
+    /// </summary>
+    public void Draw(CanvasDrawingSession ds, ICanvasResourceCreator rc, FirstRunStageModel model, double now, double width, double height, string? tracesCountText = null, string? tracesCaption = null, string? privateAIPill = null, IReadOnlyList<string>? usesCaptions = null, StageBackdrop backdrop = StageBackdrop.Full, double topInset = 0)
     {
         Prepare(rc);
         model.Tick(now);
         StageSnapshot s = model.Snapshot(now);
         bool reduce = s.ReduceMotion;
-        double scale = FirstRunStageLayout.FitScale(width, height);
+        double room = height - topInset;
+        double scale = FirstRunStageLayout.FitScale(width, room);
         double stageWidth = scale < 1 ? FirstRunStageLayout.CanvasWidth : width;
-        double stageHeight = scale < 1 ? FirstRunStageLayout.CanvasHeight : height;
+        double stageHeight = scale < 1 ? FirstRunStageLayout.CanvasHeight : room;
         double left = (stageWidth - FirstRunStageLayout.CanvasWidth) / 2;
-        Matrix3x2 fit = scale < 1
-            ? Matrix3x2.CreateScale((float)scale) * Matrix3x2.CreateTranslation((float)((width - stageWidth * scale) / 2), (float)((height - stageHeight * scale) / 2))
-            : Matrix3x2.Identity;
-        if (scale < 1)
-        {
-            // The scene at the window's size behind the scaled stage, as the
-            // Mac's window draws FirstRunBackdrop under FirstRunStageFit
-            // (FirstRunViews.swift:28-29): no unpainted bands at the sides.
-            ds.Transform = Matrix3x2.Identity;
-            Backdrop(ds, rc, width, height, now, reduce, backdrop);
-        }
-
-        ds.Transform = fit;
-        Backdrop(ds, rc, stageWidth, stageHeight, now, reduce, backdrop);
+        Matrix3x2 fit = Matrix3x2.CreateScale((float)scale)
+            * Matrix3x2.CreateTranslation((float)((width - stageWidth * scale) / 2), (float)(topInset + (room - stageHeight * scale) / 2));
+        // The scene at the window's size behind the stage, title bar and all,
+        // as the Mac's window draws FirstRunBackdrop under FirstRunStageFit
+        // (FirstRunViews.swift): no unpainted bands and no seam round it.
+        ds.Transform = Matrix3x2.Identity;
+        Backdrop(ds, rc, width, height, now, reduce, backdrop);
         Matrix3x2 graphic = Matrix3x2.CreateTranslation((float)left, 0) * fit;
         ds.Transform = graphic;
         double top = s.GraphicTop;
@@ -428,6 +427,11 @@ public sealed class FirstRunStagePainter : IDisposable
             ringScale = 1;
         }
 
+        // The ring shrinks whole about its top centre for a long list; the
+        // tiles and the N are placed shrunk already (FirstRunStageModel.Snapshot).
+        double shrink = s.GraphicScale;
+        Matrix3x2 unshrunk = ds.Transform;
+        ds.Transform = Matrix3x2.CreateScale((float)shrink, V(FirstRunStageLayout.CanvasWidth / 2, top)) * unshrunk;
         using (var dash = Dashes(ToolsRing.RingDash, ToolsRing.RingLine))
         using (ds.CreateLayer((float)ToolsRing.RingOpacity(elapsed)))
         {
@@ -472,20 +476,21 @@ public sealed class FirstRunStagePainter : IDisposable
             }
         }
 
+        ds.Transform = unshrunk;
         drawHub();
         foreach (StageTile tile in s.Tiles)
         {
             int index = IndexOf(model.Rows, tile.Source);
             RingPlacement place = ToolsRing.Placement(index, exists, elapsed);
-            double bob = reduce ? 0 : ToolsRing.Bob(tile.Source, time);
+            double bob = reduce ? 0 : ToolsRing.Bob(tile.Source, time) * shrink;
             var scaled = new StageFrame(tile.Frame.Center, tile.Frame.Side * place.Scale);
             Tile(ds, rc, tile.Source, scaled, tile.Lit, place.Opacity, bob * place.Scale);
             if (ToolsRing.Flash(index, model.Rows.Count, elapsed) is double flash)
             {
                 var (k, o) = ToolsRing.FlashLook(flash);
-                double side = (ToolsRing.Tile + 14) * k * place.Scale;
+                double side = (ToolsRing.Tile + 14) * k * place.Scale * shrink;
                 var r = new Rect(tile.Frame.Center.X - side / 2, tile.Frame.Center.Y + bob * place.Scale - side / 2, side, side);
-                float corner = (float)(19 * k * place.Scale);
+                float corner = (float)(19 * k * place.Scale * shrink);
                 using (ds.CreateLayer((float)(o * place.Opacity)))
                 {
                     ds.DrawRoundedRectangle(r, corner, corner, Argb(FirstRunTokens.FirstRunGlow), 2);

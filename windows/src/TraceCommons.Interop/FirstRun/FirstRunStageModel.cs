@@ -21,7 +21,7 @@ namespace TraceCommons.Interop.FirstRun;
 /// </remarks>
 public sealed class FirstRunStageModel
 {
-    private readonly Dictionary<FirstRunStep, double> _graphicTop = new();
+    private readonly Dictionary<FirstRunStep, (double Top, double Scale)> _graphicAt = new();
     private readonly Dictionary<string, (double From, double To, double At)> _beams = new(StringComparer.Ordinal);
     private Dictionary<string, StageFrame> _tilesFrom = new(StringComparer.Ordinal);
     private StageFrame _hubFrom;
@@ -74,17 +74,23 @@ public sealed class FirstRunStageModel
         }
     }
 
-    /// <summary>Where the step's graphic starts down the canvas, measured by the window's layout.</summary>
-    public void SetGraphicTop(FirstRunStep step, double top)
+    /// <summary>
+    /// Where the step's graphic starts down the canvas, measured by the
+    /// window's layout, and how far it shrinks whole about its top centre:
+    /// Tools' ring gives way to a long list (ToolsScreen.swift, <c>ToolsRing</c>).
+    /// </summary>
+    public void SetGraphicTop(FirstRunStep step, double top, double scale = 1)
     {
-        if (!_graphicTop.TryGetValue(step, out double was) || Math.Abs(was - top) > 0.01)
+        if (!_graphicAt.TryGetValue(step, out var was) || Math.Abs(was.Top - top) > 0.01 || Math.Abs(was.Scale - scale) > 0.0001)
         {
-            _graphicTop[step] = top;
+            _graphicAt[step] = (top, scale);
             Changed?.Invoke();
         }
     }
 
-    public double GraphicTop(FirstRunStep step) => _graphicTop.TryGetValue(step, out double t) ? t : 0;
+    public double GraphicTop(FirstRunStep step) => _graphicAt.TryGetValue(step, out var at) ? at.Top : 0;
+
+    public double GraphicScale(FirstRunStep step) => _graphicAt.TryGetValue(step, out var at) ? at.Scale : 1;
 
     public void SetStep(FirstRunStep step, double now)
     {
@@ -254,11 +260,12 @@ public sealed class FirstRunStageModel
     {
         double since = now - StepChangedAt;
         double top = GraphicTop(Step);
-        StageFrame Abs(StageFrame f, double t) => new(new StagePoint(f.Center.X, f.Center.Y + t), f.Side);
+        double scale = GraphicScale(Step);
+        StageFrame Abs(StageFrame f, double t) => new(Placed(f.Center, t, scale), f.Side * scale);
         StageFrame hubTo = Abs(StageActors.Hub(Step), top);
         StageFrame hub = PreviousStep is null ? hubTo : FirstRunMotion.Actor(_hubFrom, hubTo, since, ReduceMotion);
         var tiles = new List<StageTile>();
-        foreach (var (source, exists) in Rows)
+        foreach (var (source, _) in Rows)
         {
             StageFrame? to = Step == FirstRunStep.Tools ? null : StageActors.Tile(Step, source, Rows, Watched, Connectable);
             if (to is StageFrame f)
@@ -271,21 +278,28 @@ public sealed class FirstRunStageModel
             }
             else if (Step == FirstRunStep.Tools)
             {
-                tiles.Add(new StageTile(source, ToolsTile(source, exists, now, top), Watched.Contains(source)));
+                tiles.Add(new StageTile(source, ToolsTile(source, now, top, scale), Watched.Contains(source)));
             }
         }
 
-        return new StageSnapshot(Step, now, since, top, hub, tiles, ReduceMotion);
+        return new StageSnapshot(Step, now, since, top, scale, hub, tiles, ReduceMotion);
+    }
+
+    /// <summary>A graphic's point on the canvas: the graphic shrunk about its top centre, <paramref name="top"/> down.</summary>
+    private static StagePoint Placed(StagePoint p, double top, double scale)
+    {
+        const double mid = FirstRunStageLayout.CanvasWidth / 2;
+        return new(mid + (p.X - mid) * scale, top + p.Y * scale);
     }
 
     /// <summary>A tile on the Tools ring, drawn where the scan puts it, before the bob and the placement's scale.</summary>
-    private StageFrame ToolsTile(string source, bool exists, double now, double top)
+    private StageFrame ToolsTile(string source, double now, double top, double scale)
     {
         var flags = Rows.Select(r => r.Exists).ToArray();
         int index = Rows.ToList().FindIndex(r => r.Source == source);
         RingPlacement p = ToolsRing.Placement(index, flags, ScanElapsed(now));
-        StagePoint c = FirstRunStageLayout.Point(new StagePoint(FirstRunStageLayout.CanvasWidth / 2, ToolsRing.CenterY + top), p.Radius, p.Angle);
-        StageFrame frame = new(c, ToolsRing.Tile);
+        StagePoint c = FirstRunStageLayout.Point(new StagePoint(FirstRunStageLayout.CanvasWidth / 2, ToolsRing.CenterY), p.Radius, p.Angle);
+        StageFrame frame = new(Placed(c, top, scale), ToolsRing.Tile * scale);
         if (_tilesFrom.TryGetValue(source, out StageFrame from) && PreviousStep is not null && ScanStartedAt is null)
         {
             frame = FirstRunMotion.Actor(from, frame, now - StepChangedAt, ReduceMotion);
@@ -300,4 +314,4 @@ public readonly record struct StageTile(string Source, StageFrame Frame, bool Li
 
 /// <summary>One frame of the stage, in canvas points.</summary>
 public sealed record StageSnapshot(
-    FirstRunStep Step, double Now, double SinceStep, double GraphicTop, StageFrame Hub, IReadOnlyList<StageTile> Tiles, bool ReduceMotion);
+    FirstRunStep Step, double Now, double SinceStep, double GraphicTop, double GraphicScale, StageFrame Hub, IReadOnlyList<StageTile> Tiles, bool ReduceMotion);

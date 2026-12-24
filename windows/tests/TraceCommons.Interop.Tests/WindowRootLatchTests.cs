@@ -123,7 +123,7 @@ public class WindowRootLatchTests
         string source = Shell("FirstRunWindow.xaml.cs");
 
         Assert.Matches(@"private void UpdateDragRegions\(\)\s*\{\s*if \(_closed \|\| OpenRoot is null\)", source);
-        Assert.Matches(@"private void SizeToCanvas\(\)\s*\{\s*if \(_closed\)", source);
+        Assert.Matches(@"private void SizeToStage\(\)\s*\{\s*if \(_closed\)", source);
 
         // The close disposes the painter; a draw already queued must not use it.
         Assert.Matches(@"private void OnDraw\([^)]*\)\s*\{\s*if \(_closed\)", source);

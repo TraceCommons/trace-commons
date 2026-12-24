@@ -54,6 +54,43 @@ public class FirstRunFrameLayoutTests
         Assert.Equal(0, split.CardExtra);
     }
 
+    /// <summary>ToolsRing (ToolsScreen.swift): full height while there is room, then smaller, to no less than half.</summary>
+    [Theory]
+    [InlineData(500, 120, 300, 200)]
+    [InlineData(409, 120, 289, 120)]
+    [InlineData(409, 236, 173, 236)]
+    [InlineData(409, 300, 150, 259)]
+    [InlineData(100, 300, 150, 0)]
+    public void TheRingGivesWayToALongListAndTheListScrollsPastThat(double height, double card, double graphic, double most)
+    {
+        Assert.Equal((graphic, most), FirstRunFrameLayout.Fit(FirstRunStep.Tools, height, card));
+    }
+
+    [Theory]
+    [InlineData(FirstRunStep.PrivateAI)]
+    [InlineData(FirstRunStep.Traces)]
+    [InlineData(FirstRunStep.Terms)]
+    public void EveryOtherGraphicKeepsItsHeightAndTheCardTakesTheRest(FirstRunStep step)
+    {
+        double graphic = StageActors.GraphicHeight(step);
+        Assert.Equal((graphic, 409 - graphic), FirstRunFrameLayout.Fit(step, 409, 1000));
+    }
+
+    [Theory]
+    [InlineData(400, 100, 1)] // Room for all of it.
+    [InlineData(0, 0, 0.5)] // Never under half.
+    public void TheTermsDocumentKeepsItsHeightWhereItFits(double most, double rest, double of)
+    {
+        Assert.Equal(TermsReaderLayout.Viewport * of, FirstRunFrameLayout.TermsViewport(most, rest));
+    }
+
+    [Fact]
+    public void TheTermsDocumentGivesWayToTheLinesUnderIt()
+    {
+        double rest = 100, most = TermsReaderLayout.Viewport + rest - 20;
+        Assert.Equal(most, FirstRunFrameLayout.TermsViewport(most, rest) + rest);
+    }
+
     [Fact]
     public void TheRowsAreTheMacsOrder()
     {

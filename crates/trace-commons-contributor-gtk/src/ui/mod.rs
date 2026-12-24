@@ -20,6 +20,7 @@ mod feature_flag_reads;
 mod first_run;
 mod first_run_fade;
 mod first_run_marker_check;
+mod first_run_room;
 mod first_run_screens;
 mod first_run_stage;
 mod first_run_stage_paint;
