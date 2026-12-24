@@ -106,6 +106,20 @@ public sealed class EdgeRailHover
     /// <summary>Whether the rail holds the keyboard: only after a click inside it.</summary>
     public bool HoldsKeyboard { get; private set; }
 
+    /// <summary>The Chat search keeps its peek until a click elsewhere or an explicit close.</summary>
+    public bool SearchHeld { get; private set; }
+
+    public void HoldSearch()
+    {
+        if (Open && HoldsKeyboard)
+        {
+            SearchHeld = true;
+            _closeAt = null;
+        }
+    }
+
+    public void ReleaseSearch() => SearchHeld = false;
+
     /// <summary>When a pending close falls due, if one is pending.</summary>
     public DateTimeOffset? CloseAt => _closeAt;
 
@@ -158,7 +172,7 @@ public sealed class EdgeRailHover
         }
 
         _awaitingLeave = false;
-        if (Open)
+        if (Open && !SearchHeld)
         {
             _closeAt = now + CloseDelay;
         }
@@ -213,6 +227,7 @@ public sealed class EdgeRailHover
 
         Open = false;
         HoldsKeyboard = false;
+        ReleaseSearch();
         return EdgeRailStep.CloseThenShrink;
     }
 
@@ -265,9 +280,9 @@ public sealed class EdgeRailFocus
     }
 
     /// <summary>The window to give the keyboard back to as the rail closes, once.</summary>
-    public IntPtr HandBack()
+    public IntPtr HandBack(bool restoreFocus = true)
     {
-        IntPtr back = _noted;
+        IntPtr back = restoreFocus ? _noted : IntPtr.Zero;
         _noted = IntPtr.Zero;
         return back;
     }

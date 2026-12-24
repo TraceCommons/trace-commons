@@ -720,12 +720,15 @@ public static class PrivateAIDiagram
             return count;
         }
 
-        if (elapsed < 0.9)
+        if (count == 0 || double.IsNaN(elapsed) || elapsed < 0.9)
         {
             return 0;
         }
 
-        return Math.Min(count, 1 + (int)((elapsed - 0.9) / 0.24));
+        // A rebuilt card has already counted and receives positive infinity.
+        // Clamp before converting to int so it stays on its final frame.
+        double steps = (elapsed - 0.9) / 0.24;
+        return steps >= count - 1 ? count : 1 + (int)steps;
     }
 
     /// <summary>The dashes' phase: -22 points per 1.1 s (PrivateAIScreen.swift:97, :111).</summary>

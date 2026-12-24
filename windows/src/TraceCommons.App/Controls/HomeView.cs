@@ -145,8 +145,8 @@ public sealed class HomeView : UserControl
     /// <summary>Where a tile or a hero leads; the window opens it.</summary>
     public event Action<HomeLink>? LinkRequested;
 
-    /// <summary>The campaign hero's X: closes it as it is now.</summary>
-    public event Action? CampaignClosed;
+    /// <summary>The close button identifies which Home card to dismiss.</summary>
+    public event Action<HomeGround>? HeroClosed;
 
     /// <summary>Whether Home is the page on screen; set by the window as the page changes.</summary>
     public bool Showing
@@ -567,7 +567,7 @@ public sealed class HomeView : UserControl
     /// A hero card (<c>GlassHeroCard</c>, TCDesign/Components/HeroCard.swift):
     /// a solid navy ground, the pixel glyph tilted -12 degrees and running
     /// past the trailing and bottom edges, the title, the line, the white
-    /// pill, and for the campaign the X.
+    /// pill, and a close button on the campaign and Insights.
     /// </summary>
     private FrameworkElement BuildHero(HomeHero hero, HomeOverviewModel model)
     {
@@ -734,7 +734,20 @@ public sealed class HomeView : UserControl
         ToolTipService.SetToolTip(close, closeWord);
         close.PointerEntered += (_, _) => glyphInk.Opacity = HeroCard.CloseInkHover;
         close.PointerExited += (_, _) => glyphInk.Opacity = HeroCard.CloseInk;
-        close.Click += (_, _) => CampaignClosed?.Invoke();
+        // GlassHeroClose (HeroCard.swift): reveal on hover or keyboard focus.
+        // Touchscreens have no hover, so keep the close button discoverable there.
+        if (!highContrast && new Windows.Devices.Input.TouchCapabilities().TouchPresent == 0)
+        {
+            bool overCard = false;
+            close.Opacity = 0;
+            void UpdateClose() => Fade(close, overCard || close.FocusState != FocusState.Unfocused ? 1 : 0);
+            outer.PointerEntered += (_, _) => { overCard = true; UpdateClose(); };
+            outer.PointerExited += (_, _) => { overCard = false; UpdateClose(); };
+            close.GotFocus += (_, _) => UpdateClose();
+            close.LostFocus += (_, _) => UpdateClose();
+        }
+
+        close.Click += (_, _) => HeroClosed?.Invoke(hero.Ground);
         outer.Children.Add(close);
         return outer;
     }

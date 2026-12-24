@@ -11,8 +11,8 @@ namespace TraceCommons.Interop.Shell;
 /// app's other local state. The Mac keeps the same keys in its defaults:
 /// <c>CreditIconAnimationEnabled</c> (BalanceArrival.swift:140, on unless
 /// turned off), <c>edge_rail_enabled</c> (TCShellCore/EdgeRail.swift:7, off
-/// until turned on), <c>home.closedCampaignFingerprint</c> and
-/// <c>home.showsPromotions</c> (HomeViews.swift:126-129), and the Balance
+/// until turned on), <c>home.closedCampaignFingerprint</c>, <c>home.insightsCardClosed</c> and
+/// <c>home.showsPromotions</c> (HomeViews.swift:133-144), and the Balance
 /// tile's last-shown reading (BalanceArrivalFlourish.swift:115-116). None of
 /// them is a daemon setting: the core does nothing differently for them.
 /// </summary>
@@ -63,6 +63,23 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
     {
         get => _values.ClosedCampaign ?? string.Empty;
         set => Write(v => v with { ClosedCampaign = value });
+    }
+
+    /// <summary>The Insights promotion stays closed on this computer. Its tab stays available.</summary>
+    public bool InsightsCardClosed => _values.InsightsCardClosed;
+
+    /// <summary>A campaign returns when its contents change. Insights has its own permanent switch.</summary>
+    public void CloseHomeCard(HomeGround ground, Campaign? campaign)
+    {
+        switch (ground)
+        {
+            case HomeGround.Campaign when campaign is not null:
+                ClosedCampaign = HomeFacts.CampaignFingerprint(campaign);
+                break;
+            case HomeGround.Insights:
+                Write(v => v with { InsightsCardClosed = true });
+                break;
+        }
     }
 
     /// <summary>Whether the user dismissed the Red Team setup instructions in Private AI.</summary>
@@ -306,6 +323,9 @@ public sealed class ShellPreferences : TraceCommons.Interop.Chat.IChatPreference
 
         [JsonPropertyName("closed_campaign")]
         public string? ClosedCampaign { get; init; }
+
+        [JsonPropertyName("insights_card_closed")]
+        public bool InsightsCardClosed { get; init; }
 
         [JsonPropertyName("red_team_setup_dismissed")]
         public bool RedTeamSetupDismissed { get; init; }

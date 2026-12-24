@@ -413,7 +413,7 @@ public class NearAiCredentialTests
 
         // And forgetting says what it does: removed here, revoked at NEAR AI;
         // a failed revoke sends the contributor to their own account.
-        Assert.Contains("from this computer", copy.CredentialForgetExplains, StringComparison.Ordinal);
+        Assert.Contains(NativeCopyExpectation.ForHost("from this computer"), copy.CredentialForgetExplains, StringComparison.Ordinal);
         Assert.Contains("revokes it at NEAR AI", copy.CredentialForgetExplains, StringComparison.Ordinal);
         Assert.Contains("account", copy.CredentialForgetNotRevoked, StringComparison.Ordinal);
     }

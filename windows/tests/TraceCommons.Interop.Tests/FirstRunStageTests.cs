@@ -271,6 +271,18 @@ public class FirstRunStageTests
         Assert.Equal(new[] { 101.0, 21, 181, 21, 101, 181 }, new[] { (0, 1), (0, 2), (1, 2), (0, 3), (1, 3), (2, 3) }.Select(p => PrivateAIDiagram.RowY(p.Item1, p.Item2)));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void PrivateAiCountSettlesWhenTheCardIsRebuilt(int connectable)
+    {
+        // FirstRunWindow marks a previously counted card as opened at negative infinity.
+        double elapsed = 1.0 - double.NegativeInfinity;
+        Assert.Equal(connectable, PrivateAIDiagram.Counted(connectable, elapsed, false));
+        Assert.Equal(connectable, PrivateAIDiagram.Counted(connectable, double.MaxValue, false));
+    }
+
     [Fact]
     public void TracesCountAndStreamAsTheMacs()
     {

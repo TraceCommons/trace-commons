@@ -76,7 +76,7 @@
     <Application Id="App" Executable="TraceCommons.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="NEAR AI Gateway"
-        Description="Review and contribute agent traces from this machine."
+        Description="Review and contribute agent traces from this computer."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />

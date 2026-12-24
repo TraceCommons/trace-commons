@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using TraceCommons.App.Look;
+using TraceCommons.Interop;
 using TraceCommons.Interop.Chat;
 using TraceCommons.Interop.Shell;
 using Windows.Graphics;
@@ -31,6 +32,8 @@ public sealed class ChatWindow : Window
     private readonly ChatStore _store;
     private readonly ChatWords _words;
     private readonly IChatHost _host;
+    private readonly ChatFunding _funding;
+    private readonly SpendOrganizationModel _spending;
     private readonly ChatViewContext _context;
     private readonly Grid _root = new();
     private readonly ChatSidebar _sidebar;
@@ -54,11 +57,13 @@ public sealed class ChatWindow : Window
 
     private (bool Running, bool Starting) _attachment;
 
-    public ChatWindow(ChatStore store, ChatWords words, IChatHost host)
+    public ChatWindow(ChatStore store, ChatWords words, IChatHost host, ChatFunding funding, SpendOrganizationModel spending)
     {
         _store = store;
         _words = words;
         _host = host;
+        _funding = funding;
+        _spending = spending;
         Title = WindowTitles.Chat;
         WindowClocks.Watch(this);
         _context = new ChatViewContext(store, words, host, this);
@@ -87,6 +92,8 @@ public sealed class ChatWindow : Window
 
         _store.PropertyChanged += OnStoreChanged;
         _host.SnapshotChanged += OnHostChanged;
+        _spending.PropertyChanged += OnSpendingChanged;
+        _funding.Changed += _composer.Refresh;
         _offeredSignIn = _host.Snapshot.OffersNearAiSignIn;
         ThemeBrushes.RedrawOnChange(_root, RedrawAll);
 
@@ -125,32 +132,27 @@ public sealed class ChatWindow : Window
         _sidebar.Root.Visibility = ChatLook.Shown(_sidebarShown);
         _drawerShown = _store.ReceiptMessageId is not null;
         _drawer.Root.Visibility = ChatLook.Shown(_drawerShown);
+        UpdateFunding();
         RedrawAll();
     }
 
     /// <summary>The window's root, where the routing lane hangs the window's accelerators.</summary>
     public FrameworkElement Root => _root;
 
-    /// <summary>
-    /// The Add funds word (<c>copy.balanceAddFunds</c>, FundingRow
-    /// <c>.addFunds</c>), which the composer's recovery bar shows when the
-    /// balance is too low. Set by the host from <c>NearAiFunding.AddFundsLabel</c>;
-    /// empty draws no button.
-    /// </summary>
-    public string AddFundsLabel
+    public string AddFundsLabel => _funding.Label;
+
+    internal Task AddFundsAsync() => _funding.AddFundsAsync();
+
+    private void OnSpendingChanged(object? sender, PropertyChangedEventArgs args) => UpdateFunding();
+
+    private void UpdateFunding()
     {
-        get => _addFundsLabel;
-        set
+        if (!_closed)
         {
-            _addFundsLabel = value ?? string.Empty;
-            if (!_closed)
-            {
-                _composer.Refresh();
-            }
+            _ = Observed.Run(_funding.UpdateAsync(_store.ErrorLabel, _host.Snapshot,
+                _spending.Credential.Busy || _spending.Switching), "chat-funding");
         }
     }
-
-    private string _addFundsLabel = string.Empty;
 
     /// <summary>The window has not closed.</summary>
     public bool IsOpen => !_closed;
@@ -273,6 +275,11 @@ public sealed class ChatWindow : Window
             return;
         }
 
+        if (e.PropertyName == nameof(ChatStore.ErrorLabel))
+        {
+            UpdateFunding();
+        }
+
         switch (e.PropertyName)
         {
             case nameof(ChatStore.Threads):
@@ -372,6 +379,7 @@ public sealed class ChatWindow : Window
         }
 
         _offeredSignIn = offers;
+        UpdateFunding();
         ChatHostSnapshot snapshot = _host.Snapshot;
         if (_loaded && (snapshot.CoreAvailable, !snapshot.CoreAvailable && snapshot.StartupRefusedLine is null) != _attachment)
         {
@@ -602,6 +610,9 @@ public sealed class ChatWindow : Window
         _closed = true;
         _store.PropertyChanged -= OnStoreChanged;
         _host.SnapshotChanged -= OnHostChanged;
+        _spending.PropertyChanged -= OnSpendingChanged;
+        _funding.Changed -= _composer.Refresh;
+        _funding.Hide();
         _sidebar.Detach();
         _composer.Detach();
         _ = _store.DiscardTemporaryChatOnCloseAsync();

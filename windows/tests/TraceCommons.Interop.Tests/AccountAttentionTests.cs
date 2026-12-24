@@ -115,7 +115,7 @@ public sealed class AccountAttentionTests
         AccountAttention attention = Assert.IsType<AccountAttention>(AccountAttentions.For(Unreadable));
         Assert.Equal("Set up this app again?", attention.ConfirmTitle);
         Assert.Equal(
-            "This signs out of NEAR AI on this computer. You'll sign in again to keep sending traces.",
+            NativeCopyExpectation.ForHost("This signs out of NEAR AI on this computer. You'll sign in again to keep sending traces."),
             attention.ConfirmBody);
         Assert.Equal("Set up again", attention.ConfirmAction);
         Assert.Equal("Cancel", attention.ConfirmCancel);

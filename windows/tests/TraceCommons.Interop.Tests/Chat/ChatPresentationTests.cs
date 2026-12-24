@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -60,6 +61,131 @@ public sealed class ChatPresentationTests
         Assert.False(ChatPresentation.StarterEnabled(prompt, coreUnavailable: true));
         Assert.True(ChatPresentation.StarterEnabled(prompt, coreUnavailable: false));
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(ChatStore.SignInRequiredLabel, false)]
+    [InlineData(ChatStore.BalanceTooLowLabel, true)]
+    [InlineData("chat-upstream-failed", true)]
+    public void SignInTakesPriorityOverAnyStaleError(string? error, bool offered)
+    {
+        Assert.Equal(
+            new ChatRecoveryNotice(ChatStore.SignInRequiredLabel, ChatRecovery.SignIn),
+            ChatPresentation.RecoveryNotice(error, offered, canAddFunds: true));
+        Assert.True(ChatPresentation.InputDisabled(false, error, offered));
+    }
+
+    [Theory]
+    [InlineData(true, ChatRecovery.Funding)]
+    [InlineData(false, ChatRecovery.None)]
+    public void LowBalanceNoticeSurvivesAMissingFundingAction(bool canAddFunds, ChatRecovery action)
+    {
+        Assert.Equal(
+            new ChatRecoveryNotice(ChatStore.BalanceTooLowLabel, action),
+            ChatPresentation.RecoveryNotice(ChatStore.BalanceTooLowLabel, false, canAddFunds));
+        Assert.False(ChatPresentation.InputDisabled(false, ChatStore.BalanceTooLowLabel, false));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("chat-upstream-failed")]
+    public void ClearedAndOrdinaryErrorsShowNoAccountNotice(string? error)
+    {
+        Assert.Null(ChatPresentation.RecoveryNotice(error, offersNearAiSignIn: false, canAddFunds: true));
+    }
+
+    [Theory]
+    [InlineData("org-a", true)]
+    [InlineData("org-b", false)]
+    public async Task ChatFundingOpensOnlyTheDestinationTheUserClicked(string organizationOnClick, bool opens)
+    {
+        var calls = new List<string>();
+        var opened = new List<Uri>();
+        var funding = new ChatFunding(new NearAiFunding(
+            new PrivateInferenceCopy { BalanceAddFunds = "test-label" },
+            parameters =>
+            {
+                calls.Add(parameters);
+                return Task.FromResult(FundingReply(calls.Count == 1 ? "org-a" : organizationOnClick));
+            },
+            () => true, uri => { opened.Add(uri); return Task.FromResult(true); }, () => 1));
+        ChatHostSnapshot host = ChatHostSnapshot.Unknown with { CoreAvailable = true };
+        const string error = ChatStore.BalanceTooLowLabel;
+        await funding.UpdateAsync(error, host, accountBusy: true);
+        await funding.UpdateAsync(error, host with { OffersNearAiSignIn = true }, accountBusy: false);
+        await funding.UpdateAsync(error, host with { SigningIn = true }, accountBusy: false);
+        await funding.UpdateAsync(error, ChatHostSnapshot.Unknown, accountBusy: false);
+        await funding.AddFundsAsync();
+        Assert.Empty(calls);
+        Assert.Empty(funding.Label);
+
+        await funding.UpdateAsync(error, host, accountBusy: false);
+        await funding.UpdateAsync(error, host, accountBusy: false);
+        Assert.Equal("{}", Assert.Single(calls));
+        Assert.Equal("test-label", funding.Label);
+        Assert.Empty(opened);
+
+        await funding.AddFundsAsync();
+        Assert.Equal(2, calls.Count);
+        using JsonDocument request = JsonDocument.Parse(calls[1]);
+        Assert.Equal("org-a", request.RootElement.GetProperty("expected_organization_id").GetString());
+        Assert.Equal(new string('a', 64), request.RootElement.GetProperty("expected_connection_revision").GetString());
+        if (opens)
+        {
+            Assert.Equal("https://cloud.near.ai/dashboard/organizations/org-a/credits", Assert.Single(opened).AbsoluteUri);
+        }
+        else
+        {
+            Assert.Empty(opened);
+            Assert.Empty(funding.Label);
+        }
+    }
+
+    [Theory]
+    [InlineData("credential")]
+    [InlineData("cleared")]
+    [InlineData("closed")]
+    public async Task ChatFundingRejectsStaleBrowserOpens(string change)
+    {
+        var held = new TaskCompletionSource<DaemonResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool opened = false;
+        var funding = new ChatFunding(new NearAiFunding(
+            new PrivateInferenceCopy { BalanceAddFunds = "test-label" },
+            parameters => parameters == "{}" ? Task.FromResult(FundingReply("org-a")) : held.Task,
+            () => true, _ => { opened = true; return Task.FromResult(true); }, () => 1));
+        ChatHostSnapshot host = ChatHostSnapshot.Unknown with { CoreAvailable = true };
+        await funding.UpdateAsync(ChatStore.BalanceTooLowLabel, host, accountBusy: false);
+        Assert.NotEmpty(funding.Label);
+        Task click = funding.AddFundsAsync();
+        Assert.False(click.IsCompleted);
+        if (change == "closed")
+        {
+            funding.Hide();
+        }
+        else
+        {
+            bool busy = change == "credential";
+            await funding.UpdateAsync(busy ? ChatStore.BalanceTooLowLabel : null, host, accountBusy: busy);
+        }
+
+        held.SetResult(FundingReply("org-a"));
+        await click;
+        Assert.False(opened);
+        Assert.Empty(funding.Label);
+    }
+
+    private static DaemonResponse FundingReply(string organization) => new()
+    {
+        Result = JsonSerializer.SerializeToElement(new
+        {
+            state = "ready",
+            view = new { message = "test-message" },
+            organization_id = organization,
+            connection_revision = new string('a', 64),
+            browser_url = "https://cloud.near.ai/dashboard/organizations/" + organization + "/credits",
+        }),
+    };
 
     /// <summary>The picker's groups (ChatModelPickerView.swift:22-41) and the receipt's usage line (AttestationReceiptDrawer.swift:186-209).</summary>
     [Fact]

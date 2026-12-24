@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -13,23 +12,23 @@ namespace TraceCommons.App;
 
 /// <summary>
 /// Home (W11) and the credit arrival (W12): the window's half. Home's reads,
-/// its links, the campaign's X, and the one place a live credit arrival is
+/// its links, card dismissals, and the one place a live credit arrival is
 /// noticed and celebrated on the tray and the taskbar.
 /// </summary>
 public sealed partial class MainWindow
 {
+    // HomeViews.swift:56-63. The heading comes from the core's fixed words,
+    // so even a sample can show the card without opening the Insights store.
+    private static readonly Lazy<string?> HomeInsightsHeading = new(() => LocalInsights.CoreCopy().GetValueOrDefault("title"));
     private readonly HomeView _home = new();
     private readonly ShellPreferences _prefs = ShellPreferences.Shared;
     private BalanceArrival.Tracker _creditTracker = new();
     private string? _creditScope;
     private readonly CreditCelebration.Player _creditPlayer = new();
-    private readonly LocalInsights _homeInsights = new();
     private DispatcherQueueTimer? _creditTimer;
     private TaskbarCredit? _taskbarCredit;
     private bool _homeLoading;
     private bool _homeAccountReadFinished;
-    private string? _insightsHeading;
-    private string? _insightsIntro;
     private CommonsCredit? _homeCredit;
     private NearAiBalance? _homeBalance;
     private JsonElement? _homeGlance;
@@ -53,14 +52,7 @@ public sealed partial class MainWindow
         SystemSettingWatch.Install(WinRT.Interop.WindowNative.GetWindowHandle(this));
         SystemSettingWatch.Changed += () => _tray.RedrawForSettings();
         _home.LinkRequested += OnHomeLink;
-        _home.CampaignClosed += () =>
-        {
-            if (_campaign is Campaign campaign)
-            {
-                _prefs.ClosedCampaign = HomeFacts.CampaignFingerprint(campaign);
-                ShowHome();
-            }
-        };
+        _home.HeroClosed += ground => _prefs.CloseHomeCard(ground, _campaign);
         ViewModel.PropertyChanged += (_, change) =>
         {
             if (change.PropertyName == nameof(ViewModels.MainViewModel.ShowingHome))
@@ -101,8 +93,7 @@ public sealed partial class MainWindow
 
             ApplyEdgeRail();
 
-            // Home reads the promotions switch, so it changes at once
-            // (GeneralSection.swift:18-20).
+            // Redraw when a card is closed or the promotions switch changes.
             if (ViewModel.ShowingHome)
             {
                 ShowHome();
@@ -181,8 +172,8 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// Home's own reads, beside the status and rollup the tray already holds:
-    /// the commons' credit, the NEAR AI balance, today's Insights glance and
-    /// the Insights heading. A failed read is null, so Home shows a dash and
+    /// the commons' credit, the NEAR AI balance and today's Insights
+    /// glance. A failed read is null, so Home shows a dash and
     /// never an earlier reply as current.
     /// </summary>
     private async Task RefreshHomeAsync()
@@ -242,26 +233,6 @@ public sealed partial class MainWindow
                 ObserveCreditFinal(settled.CreditFinal);
             }
 
-            // A sample launch reads only the recorded set: never the local
-            // Insights store (Program.IsSampleLaunch).
-            if (_insightsHeading is null && !Program.IsSampleLaunch)
-            {
-                try
-                {
-                    JsonElement copy = await _homeInsights.CallAsync(new { type = "copy" }, CancellationToken.None).ConfigureAwait(true);
-                    if (copy.TryGetProperty("copy", out JsonElement words))
-                    {
-                        _insightsHeading = words.TryGetProperty("title", out JsonElement t) ? t.GetString() : null;
-                        _insightsIntro = words.TryGetProperty("intro", out JsonElement i) ? i.GetString() : null;
-                    }
-                }
-                catch (Exception)
-                {
-                    // No heading yet: the Insights hero is not drawn (HomeViews.swift:207).
-                }
-            }
-
-            ShowHome();
             _ = RefreshSentTrainingLineAsync();
         }
         finally
@@ -317,8 +288,8 @@ public sealed partial class MainWindow
             HomeFacts.ShowsCampaign(fingerprint, _prefs.ClosedCampaign, _prefs.ShowsPromotions),
             ViewModel.MissionsShown,
             null,
-            _insightsHeading,
-            _insightsIntro,
+            HomeInsightsHeading.Value,
+            _prefs.InsightsCardClosed,
             ViewModel.MissionsShown && MissionCatalogueRead(),
             _homeManaged,
             _homeNetwork,

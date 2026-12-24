@@ -715,10 +715,19 @@ public sealed class ChatStore : INotifyPropertyChanged
     }
 
     /// <summary>Opens a thread: its model is shown, the default kept (:491-528).</summary>
-    public async Task OpenThreadAsync(string threadId)
+    public Task OpenThreadAsync(string threadId) => ReadThreadAsync(threadId, null);
+
+    /// <summary>A sibling request expires if its account or composer changes during the read.</summary>
+    public Task OpenSavedThreadAsync(string threadId, Func<bool> stillCurrent)
+    {
+        ArgumentNullException.ThrowIfNull(stillCurrent);
+        return ReadThreadAsync(threadId, stillCurrent);
+    }
+
+    private async Task ReadThreadAsync(string threadId, Func<bool>? stillCurrent)
     {
         ArgumentNullException.ThrowIfNull(threadId);
-        if (SendPending || (_activeThread?.Id == threadId && IsStreaming))
+        if (SendPending || (_activeThread?.Id == threadId && IsStreaming) || stillCurrent?.Invoke() == false)
         {
             return;
         }
@@ -736,7 +745,8 @@ public sealed class ChatStore : INotifyPropertyChanged
         try
         {
             ChatThread loaded = await _client.GetThreadAsync(threadId).ConfigureAwait(true);
-            if (mine != _generation || requestId != _threadLoadId || SendPending)
+            if (mine != _generation || requestId != _threadLoadId || SendPending
+                || (stillCurrent is not null && (loaded.Thread.Temporary || loaded.Thread.Id != threadId || !stillCurrent())))
             {
                 return;
             }
@@ -765,7 +775,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         }
         catch (ChatCallException error)
         {
-            if (mine != _generation || requestId != _threadLoadId)
+            if (mine != _generation || requestId != _threadLoadId || stillCurrent?.Invoke() == false)
             {
                 return;
             }

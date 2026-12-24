@@ -37,19 +37,8 @@ public sealed partial class MainWindow
                 () => _homeModel?.AccountTiles ?? Array.Empty<HomeTile>(),
                 () => _homeModel?.TraceTiles ?? Array.Empty<HomeTile>(),
                 CreateSubscriptionUsageModel(),
-                tab =>
-                {
-                    // The app's tile (tab null) is OpenMonitor.request(nil): Chat.
-                    if (tab is MonitorTab t)
-                    {
-                        BringForward();
-                        OpenTab(t);
-                    }
-                    else
-                    {
-                        OpenApp(null);
-                    }
-                },
+                // The brand tile always opens the Gateway, preserving its current tab.
+                openGateway: BringForward,
                 ShowSettingsWindow,
                 RailChatList,
                 () => _chatWords ??= ChatWords.Load(),

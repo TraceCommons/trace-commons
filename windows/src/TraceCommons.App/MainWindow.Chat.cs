@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -17,7 +19,7 @@ namespace TraceCommons.App;
 
 /// <summary>
 /// Gateway Chat's routing: the Chat window's lifetime, the generic open that
-/// goes to Chat (the tray, the tray flyout, the edge rail's app tile), Chat's
+/// goes to Chat (the tray, the tray flyout), Chat's
 /// keys, the "Return to Chat" button on the Monitor, split view, the close
 /// rules between the two main windows, Chat's events and their declaration,
 /// and the edge rail's Chat peek.
@@ -328,7 +330,7 @@ public sealed partial class MainWindow
 
         if (destination is AppDestination.Chat)
         {
-            _ = Observed.Run(OpenChatAppAsync(), "open-chat-app");
+            _ = Observed.Run(OpenChatAppAsync(destination.ChatThreadId), "open-chat-app");
         }
         else
         {
@@ -338,31 +340,100 @@ public sealed partial class MainWindow
         return true;
     }
 
-    /// <summary>
-    /// Launches the Chat app's entry. A thread or a new chat that was asked
-    /// for has no carrier to it on Windows (the Mac's <c>ChatHandoff</c> is
-    /// not ported), so Chat opens as it was. A refused launch opens this
-    /// window's own Chat, the thread included (recorded label-only by
-    /// <see cref="SiblingApp"/>).
-    /// </summary>
-    private async Task OpenChatAppAsync()
+    private NamedPipeServerStream? _chatOffer;
+    private int _chatLaunch;
+    private int _chatReceipt;
+
+    /// <summary>Open the sibling, falling back to this window's own Chat on a refused launch.</summary>
+    private async Task OpenChatAppAsync(string? threadId)
     {
-        if (await SiblingApp.LaunchAsync(AppRoles.ChatPackageName).ConfigureAwait(true))
+        int launch = ++_chatLaunch;
+        long account = _host.Account.Current;
+        var request = ChatHandoff.For(threadId, _newChatSeen != _chatNavigation.NewChatRequests);
+        // A later click supersedes an unanswered offer, including one left
+        // waiting for an older Chat that does not know about the pipe.
+        _chatOffer?.Dispose();
+        using var deadline = new CancellationTokenSource(ChatHandoffPipe.Lifetime);
+        using var pipe = _chatOffer = request is null || Program.IsSampleLaunch
+            ? null
+            : ChatHandoffPipe.Offer(_host.ConfigDir);
+        bool opened = await SiblingApp.LaunchAsync(AppRoles.ChatPackageName).ConfigureAwait(true);
+        if (_closed || launch != _chatLaunch)
         {
-            _chatNavigation.PendingChatThreadId = null;
-            _newChatSeen = _chatNavigation.NewChatRequests;
             return;
         }
 
-        if (_closed)
+        if (!opened)
+        {
+            if (!ShowChat())
+            {
+                BringForward();
+            }
+
+            return;
+        }
+
+        _chatNavigation.PendingChatThreadId = null;
+        _newChatSeen = _chatNavigation.NewChatRequests;
+        if (request is not null && pipe is not null && await ChatAccountScopeAsync() is { } scope
+            && !deadline.IsCancellationRequested && !_closed && launch == _chatLaunch && _host.Account.IsCurrent(account))
+        {
+            await ChatHandoffPipe.AnswerAsync(pipe, request, scope, SiblingApp.IsEntry, deadline.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<string?> ChatAccountScopeAsync()
+    {
+        DaemonResponse status = await _host.CallAsync(DaemonProtocol.Methods.Status);
+        return !status.IsError && status.ResultAs<DaemonStatus>()?.AccountScope is { Length: > 0 } scope ? scope : null;
+    }
+
+    /// <summary>
+    /// Both cold and redirected launches open Chat normally. Only a pending,
+    /// verified Gateway request can then navigate, never activation arguments.
+    /// Wait for the cold core to attach and list this account's saved chats.
+    /// </summary>
+    internal async Task ReceiveChatHandoffAsync()
+    {
+        if (_closed || !IsChatApp || Program.IsSampleLaunch || !PackageIdentity.IsPackaged()
+            || _chatStore is not { } store || _chatWindow is not { } window)
         {
             return;
         }
 
-        if (!ShowChat())
+        Guid composer = store.ComposerId;
+        long account = _host.Account.Current;
+        Guid challenge = Guid.NewGuid();
+        using var deadline = new CancellationTokenSource(ChatHandoffPipe.Lifetime);
+        byte[]? answer = await ChatHandoffPipe.ReadAsync(_host.ConfigDir, challenge, SiblingApp.IsEntry, deadline.Token).ConfigureAwait(true);
+        if (answer is null)
         {
-            BringForward();
+            return;
         }
+
+        int receipt = ++_chatReceipt;
+        while (!deadline.IsCancellationRequested && !_closed && receipt == _chatReceipt && store.ThreadsPhase == ChatPhase.Awaiting)
+        {
+            await Task.Delay(50).ConfigureAwait(true);
+        }
+
+        long connection = _host.ConnectionGeneration;
+        bool Current() => !_closed && window.IsOpen && !deadline.IsCancellationRequested && receipt == _chatReceipt
+            && _host.ConnectionGeneration == connection && _host.Account.IsCurrent(account)
+            && store.ThreadsPhase == ChatPhase.Loaded && ChatHandoff.CanApply(store, composer);
+
+        if (!Current())
+        {
+            return;
+        }
+
+        string? scope = await ChatAccountScopeAsync();
+        if (!Current() || ChatHandoff.Resolve(challenge, answer, scope, store.Threads) is not { } route)
+        {
+            return;
+        }
+
+        await (route.ThreadId is string id ? store.OpenSavedThreadAsync(id, Current) : window.StartNewChatAsync()).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -425,13 +496,12 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The Chat app's Add funds: the Private AI tab's funding row
-    /// (<see cref="NearAiFunding.AddFundsAsync"/>), read first, since that
-    /// page has not been shown in this app.
+    /// Re-check the organization and connection the notice was drawn for.
+    /// A fresh, unbound read here could open a different account.
     /// </summary>
     private async Task AddFundsFromChatAppAsync()
     {
-        if (_chatAddFundsRunning)
+        if (_chatAddFundsRunning || _chatWindow is not { } window)
         {
             return;
         }
@@ -439,10 +509,7 @@ public sealed partial class MainWindow
         _chatAddFundsRunning = true;
         try
         {
-            Controls.PrivateInferenceView page = EnsurePrivateInferencePage();
-            await page.ViewModel.LoadCredentialAsync();
-            await page.ViewModel.Funding.RefreshAsync();
-            await page.ViewModel.Funding.AddFundsAsync();
+            await window.AddFundsAsync();
         }
         finally
         {
@@ -475,10 +542,18 @@ public sealed partial class MainWindow
             _chatHost ??= new ChatHostBridge(this);
             _chatStore = new ChatStore(
                 (method, json) => _host.CallAsync(method, json), _prefs, _chatClock, ChatAttachmentReader.Read);
-            var window = new ChatWindow(_chatStore, _chatWords, _chatHost);
+            var funding = new ChatFunding(new NearAiFunding(
+                PrivateInferenceSurface.Copy(),
+                parameters => _host.CallAsync(NearAiFunding.Method, parameters),
+                () => _host.IsRunning,
+                async uri => await Windows.System.Launcher.LaunchUriAsync(uri),
+                () => _host.ConnectionGeneration));
+            var window = new ChatWindow(_chatStore, _chatWords, _chatHost, funding, SpendOrganizations);
+            _host.Account.Changed += funding.Hide;
             window.AppWindow.Closing += OnChatWindowClosing;
             window.Closed += (_, _) =>
             {
+                _host.Account.Changed -= funding.Hide;
                 if (ReferenceEquals(_chatWindow, window))
                 {
                     _chatWindow = null;
@@ -770,6 +845,7 @@ public sealed partial class MainWindow
 
     private void CloseChatWindow()
     {
+        _chatOffer?.Dispose();
         ChatWindow? chat = _chatWindow;
         _chatWindow = null;
         _chatStore = null;

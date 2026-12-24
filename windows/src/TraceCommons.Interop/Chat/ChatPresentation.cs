@@ -52,6 +52,9 @@ public enum ChatRecovery
     Plain,
 }
 
+/// <summary>An account notice above the composer. Funding can be unavailable while the notice remains.</summary>
+public sealed record ChatRecoveryNotice(string ErrorLabel, ChatRecovery Action);
+
 /// <summary>
 /// The Monitor badge (<c>GlassBadge</c>/<c>GlassTag</c>): a subtle dot, a
 /// count, or the paused tag; null draws nothing.
@@ -144,6 +147,19 @@ public static class ChatPresentation
         : errorLabel == ChatStore.BalanceTooLowLabel ? ChatRecovery.Funding
         : !string.IsNullOrEmpty(errorLabel) ? ChatRecovery.Plain
         : ChatRecovery.None;
+
+    /// <summary>
+    /// ChatComposerView's inline notice goes away only when the cause clears.
+    /// A sign-in offer takes precedence even over a previous balance error.
+    /// A missing funding action never hides the balance message.
+    /// </summary>
+    public static ChatRecoveryNotice? RecoveryNotice(string? errorLabel, bool offersNearAiSignIn, bool canAddFunds) =>
+        Recovery(errorLabel, offersNearAiSignIn) switch
+        {
+            ChatRecovery.SignIn => new(ChatStore.SignInRequiredLabel, ChatRecovery.SignIn),
+            ChatRecovery.Funding => new(ChatStore.BalanceTooLowLabel, canAddFunds ? ChatRecovery.Funding : ChatRecovery.None),
+            _ => null,
+        };
 
     /// <summary><c>isInputDisabled</c> (ChatComposerView.swift:32-34): core unavailable, or sign-in needed.</summary>
     public static bool InputDisabled(bool coreUnavailable, string? errorLabel, bool offersNearAiSignIn) =>

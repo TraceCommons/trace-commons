@@ -4,40 +4,30 @@
   },
   "macos/Sources/TCDesign/Components/Containers.swift": {
     "font": 1,
-    "space": 8
+    "space": 3
   },
   "macos/Sources/TCDesign/Components/Controls.swift": {
-    "radius": 2,
-    "space": 6
+    "radius": 2
   },
   "macos/Sources/TCDesign/Components/Forms.swift": {
-    "space": 5
+    "space": 4
   },
   "macos/Sources/TCDesign/Components/HeroCard.swift": {
-    "space": 2
+    "space": 1
   },
   "macos/Sources/TCDesign/Components/Indicators.swift": {
     "motion": 1,
-    "space": 14
+    "space": 11
   },
   "macos/Sources/TCDesign/Components/LibraryStation.swift": {
     "color": 1
   },
-  "macos/Sources/TCDesign/Components/ListRow.swift": {
-    "space": 1
-  },
   "macos/Sources/TCDesign/Components/MenuBarPanel.swift": {
     "color": 4,
     "radius": 3,
-    "space": 5
+    "space": 3
   },
   "macos/Sources/TCDesign/Components/Modal.swift": {
-    "space": 9
-  },
-  "macos/Sources/TCDesign/Components/Navigation.swift": {
-    "space": 4
-  },
-  "macos/Sources/TCDesign/Components/StatCard.swift": {
     "space": 3
   },
   "macos/Sources/TCDesign/Components/Surfaces.swift": {
@@ -60,19 +50,12 @@
     "color": 2,
     "font": 2
   },
-  "macos/Sources/TraceCommonsApp/Suite/GatewayInstall.swift": {
-    "font": 1
-  },
   "macos/Sources/TraceCommonsApp/Suite/SuiteFirstRun.swift": {
     "motion": 1
   },
-  "macos/Sources/TraceCommonsApp/Views/AccountDevicesView.swift": {
-    "space": 1
-  },
   "macos/Sources/TraceCommonsApp/Views/Chat/ChatComposerView.swift": {
     "color": 1,
-    "font": 1,
-    "space": 2
+    "font": 1
   },
   "macos/Sources/TraceCommonsApp/Views/Chat/ChatModelPickerView.swift": {
     "space": 1
@@ -86,14 +69,7 @@
   "macos/Sources/TraceCommonsApp/Views/ClaudeDesktopSetup.swift": {
     "space": 2
   },
-  "macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailChat.swift": {
-    "space": 1
-  },
-  "macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailView.swift": {
-    "space": 2
-  },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/AgentConfigurationScreen.swift": {
-    "radius": 1,
     "space": 1
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/FirstRunFrame.swift": {
@@ -101,8 +77,7 @@
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/FirstRunStage.swift": {
     "motion": 4,
-    "radius": 3,
-    "space": 6
+    "radius": 3
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/JoinScreen.swift": {
     "radius": 1,
@@ -111,24 +86,20 @@
   "macos/Sources/TraceCommonsApp/Views/FirstRun/ToolsScreen.swift": {
     "motion": 4,
     "radius": 5,
-    "space": 4
+    "space": 3
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/TracesScreen.swift": {
     "motion": 1
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/UsesScreen.swift": {
     "motion": 1,
-    "radius": 1,
-    "space": 1
+    "radius": 1
   },
   "macos/Sources/TraceCommonsApp/Views/FirstRun/WelcomeScreen.swift": {
     "space": 2
   },
   "macos/Sources/TraceCommonsApp/Views/HarnessListView.swift": {
     "space": 3
-  },
-  "macos/Sources/TraceCommonsApp/Views/InsightsGetStarted.swift": {
-    "space": 1
   },
   "macos/Sources/TraceCommonsApp/Views/InsightsOverviewTab.swift": {
     "radius": 1
@@ -143,17 +114,11 @@
   "macos/Sources/TraceCommonsApp/Views/InsightsSkillsTab.swift": {
     "radius": 2
   },
-  "macos/Sources/TraceCommonsApp/Views/InsightsView.swift": {
-    "space": 1
-  },
   "macos/Sources/TraceCommonsApp/Views/ManagedFolderExplainer.swift": {
-    "space": 2
+    "space": 1
   },
   "macos/Sources/TraceCommonsApp/Views/ManagedSessionsView.swift": {
     "space": 1
-  },
-  "macos/Sources/TraceCommonsApp/Views/MissionDraftsView.swift": {
-    "space": 8
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/ArmingOfferMotion.swift": {
     "motion": 1
@@ -170,13 +135,9 @@
     "space": 1
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/HomeInsightsVisual.swift": {
-    "radius": 1,
-    "space": 1
+    "radius": 1
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/HomeViews.swift": {
-    "space": 7
-  },
-  "macos/Sources/TraceCommonsApp/Views/Monitor/InferenceAccount.swift": {
     "space": 2
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/InferenceViews.swift": {
@@ -192,8 +153,7 @@
     "space": 1
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/MonitorShell.swift": {
-    "motion": 1,
-    "space": 1
+    "motion": 1
   },
   "macos/Sources/TraceCommonsApp/Views/Monitor/PromptQuote.swift": {
     "radius": 1
@@ -205,35 +165,19 @@
     "font": 2,
     "radius": 1
   },
-  "macos/Sources/TraceCommonsApp/Views/Monitor/TracesViews.swift": {
-    "space": 5
-  },
   "macos/Sources/TraceCommonsApp/Views/MonitorWindowView.swift": {
     "motion": 1
   },
-  "macos/Sources/TraceCommonsApp/Views/OnboardingCoordinatorView.swift": {
-    "space": 1
-  },
   "macos/Sources/TraceCommonsApp/Views/PreviewSheet.swift": {
-    "font": 2,
-    "space": 2
+    "font": 2
   },
   "macos/Sources/TraceCommonsApp/Views/RedTeamSetup.swift": {
     "space": 2
   },
-  "macos/Sources/TraceCommonsApp/Views/Settings/ChatToolsSettingsSection.swift": {
-    "space": 1
-  },
   "macos/Sources/TraceCommonsApp/Views/Settings/ProjectsSection.swift": {
     "space": 5
   },
-  "macos/Sources/TraceCommonsApp/Views/Settings/ReferralsSection.swift": {
-    "space": 1
-  },
   "macos/Sources/TraceCommonsApp/Views/Settings/SavedAccountsSection.swift": {
-    "space": 1
-  },
-  "macos/Sources/TraceCommonsApp/Views/Settings/ToolsSection.swift": {
     "space": 1
   },
   "windows/src/TraceCommons.App/Controls/HistoryView.xaml": {
