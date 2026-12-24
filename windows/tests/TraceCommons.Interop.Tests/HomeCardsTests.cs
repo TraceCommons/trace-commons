@@ -21,7 +21,7 @@ public class HomeCardsTests
 
     private static HomeOverviewModel Build(DaemonStatus? status, bool missionsOn = false, bool catalogueRead = false) =>
         HomeOverviewModel.From(
-            new HomeOverviewModel.Reads(status, null, null, null, null, null, null, false, missionsOn, null, null, null, catalogueRead),
+            new HomeOverviewModel.Reads(status, null, null, null, null, null, null, false, missionsOn, null, null, CatalogueRead: catalogueRead),
             MonitorShellCopy.Top, Home, string.Empty, Figures);
 
     /// <summary>NoCreditNotice.showsOnHome: signed in and without the model-training use, the core's line and Open Settings.</summary>
@@ -84,7 +84,7 @@ public class HomePrivateAITests
 
     private static HomeOverviewModel Build(DaemonStatus? status, ManagedSnapshot? managed, NetworkInferenceSummary? network = null) =>
         HomeOverviewModel.From(
-            new HomeOverviewModel.Reads(status, null, null, null, null, null, null, false, false, null, null, null, false, managed, network),
+            new HomeOverviewModel.Reads(status, null, null, null, null, null, null, false, false, null, null, Managed: managed, Network: network),
             MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), string.Empty, Figures);
 
     [Fact]
@@ -149,7 +149,7 @@ public class HomeAccountSignInTests
 
     private static HomeOverviewModel Build(NearAiBalance? balance, ManagedSnapshot? managed = null, CommonsCredit? credit = null, bool accountReadPending = false) =>
         HomeOverviewModel.From(
-            new HomeOverviewModel.Reads(new DaemonStatus(), null, credit, balance, null, null, null, false, false, null, null, null, false, managed ?? Managed, AccountReadPending: accountReadPending),
+            new HomeOverviewModel.Reads(new DaemonStatus(), null, credit, balance, null, null, null, false, false, null, null, Managed: managed ?? Managed, AccountReadPending: accountReadPending),
             MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), "Balance", Figures);
 
     [Fact]
@@ -207,7 +207,7 @@ public class HomeAccountSignInTests
         var bare = Managed with { Copy = new Dictionary<string, string>() };
         Assert.Null(Build(Balance("no_session"), bare).AccountSignIn);
         Assert.Null(HomeOverviewModel.From(
-            new HomeOverviewModel.Reads(new DaemonStatus(), null, null, Balance("no_session"), null, null, null, false, false, null, null, null, false, null),
+            new HomeOverviewModel.Reads(new DaemonStatus(), null, null, Balance("no_session"), null, null, null, false, false, null, null),
             MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), "Balance", Figures).AccountSignIn);
     }
 

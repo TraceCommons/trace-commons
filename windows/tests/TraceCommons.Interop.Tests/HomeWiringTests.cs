@@ -74,6 +74,7 @@ public class HomeWiringTests
             Assert.False(prefs.EdgeRail);
             Assert.True(prefs.ShowsPromotions);
             Assert.Equal(string.Empty, prefs.ClosedCampaign);
+            Assert.False(prefs.InsightsCardClosed);
             Assert.Null(prefs.BalanceShown);
             int changes = 0;
             prefs.Changed += () => changes++;
@@ -120,12 +121,14 @@ public class HomeWiringTests
             gateway.ShowsPromotions = false;
             chat.GatewayOfferSeen = true;
             gateway.ClosedCampaign = "campaign";
+            gateway.CloseHomeCard(HomeGround.Insights, null);
             chat.SidebarShown = false;
 
             var reopened = new ShellPreferences(path);
             Assert.True(reopened.EdgeRail);
             Assert.False(reopened.ShowsPromotions);
             Assert.Equal("campaign", reopened.ClosedCampaign);
+            Assert.True(reopened.InsightsCardClosed);
             Assert.Equal("model-a", reopened.SelectedModelId);
             Assert.True(reopened.GatewayOfferSeen);
             Assert.False(reopened.SidebarShown);
@@ -212,7 +215,7 @@ public class HomeWiringTests
         Campaign campaign = Campaign.Compiled()!;
         var reads = new HomeOverviewModel.Reads(
             status, rollup, CommonsCredit.Parse(credit.RootElement), null, Array.Empty<QueueEntry>(), null,
-            campaign, CampaignShown: true, MissionsOn: false, MissionDrafts: null, InsightsHeading: null, InsightsIntro: null);
+            campaign, CampaignShown: true, MissionsOn: false, MissionDrafts: null, InsightsHeading: null);
         HomeOverviewModel model = HomeOverviewModel.From(reads, MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), "NEAR AI balance", Figures);
 
         Assert.Equal(new[] { MonitorShellCopy.Top("waiting"), MonitorShellCopy.Top("contributed") }, model.TraceTiles.Select(t => t.Label));
@@ -227,14 +230,76 @@ public class HomeWiringTests
         Assert.True(model.Heroes[0].Closes);
 
         HomeOverviewModel more = HomeOverviewModel.From(
-            reads with { CampaignShown = false, MissionsOn = true, InsightsHeading = "Insights", InsightsIntro = "Intro." },
+            reads with { CampaignShown = false, MissionsOn = true, InsightsHeading = LocalInsights.CoreCopy().GetValueOrDefault("title") },
             MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), "NEAR AI balance", Figures);
         Assert.Equal(new[] { HomeGround.Missions, HomeGround.Insights }, more.Heroes.Select(h => h.Ground));
         Assert.Equal("scope", more.Heroes[0].Symbol);
+        Assert.Equal("Insights", more.Heroes[1].Title);
         Assert.Equal("chart.bar.xaxis", more.Heroes[1].Symbol);
-        Assert.Equal("Intro.", more.Heroes[1].Subtitle);
+        Assert.Equal(NativeCopyExpectation.ForHost("Patterns in how you use your agents, read on this computer."), more.Heroes[1].Subtitle);
         Assert.Equal(MonitorShellCopy.Section("home_history", "insights_teaser"), more.InsightsLine);
-        Assert.All(more.Heroes, h => Assert.False(h.Closes));
+        Assert.False(more.Heroes[0].Closes);
+        Assert.True(more.Heroes[1].Closes);
+    }
+
+    /// <summary>HomeViews.swift:321-338. The two close buttons have independent, local lifetimes.</summary>
+    [Fact]
+    public void ClosingInsightsSurvivesARestartAndLeavesTheCampaignAlone()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "tc-prefs-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(dir, "shell-preferences.json");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(path, """{"shows_promotions":true}""");
+            var prefs = new ShellPreferences(path);
+            Campaign campaign = Campaign.Compiled()!;
+            using JsonDocument glance = JsonDocument.Parse("""{"enabled":true,"tools":[{"tool":"a","tokens":50}]}""");
+            HomeOverviewModel Draw(ShellPreferences current) => HomeOverviewModel.From(
+                new HomeOverviewModel.Reads(null, null, null, null, null, glance.RootElement, campaign,
+                    HomeFacts.ShowsCampaign(HomeFacts.CampaignFingerprint(campaign), current.ClosedCampaign, current.ShowsPromotions),
+                    MissionsOn: false, MissionDrafts: null, InsightsHeading: "Insights", InsightsCardClosed: current.InsightsCardClosed),
+                MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), string.Empty, Figures);
+
+            HomeOverviewModel before = Draw(prefs);
+            Assert.Single(before.InsightsBars);
+            HomeHero insights = Assert.Single(before.Heroes, h => h.Ground == HomeGround.Insights);
+            Assert.True(insights.Closes);
+            Assert.Equal(HomeLink.Insights, insights.Link);
+            prefs.CloseHomeCard(insights.Ground, campaign);
+
+            var reopened = new ShellPreferences(path);
+            HomeOverviewModel after = Draw(reopened);
+            Assert.True(after.Same(Draw(prefs)));
+            Assert.False(before.Same(after));
+            Assert.Empty(after.InsightsBars);
+            Assert.Null(after.InsightsLine);
+            Assert.Equal(HomeGround.Campaign, Assert.Single(after.Heroes).Ground);
+            Assert.Equal(string.Empty, reopened.ClosedCampaign);
+            Assert.True(reopened.ShowsPromotions);
+
+            reopened.CloseHomeCard(HomeGround.Campaign, campaign);
+            Assert.Equal(HomeFacts.CampaignFingerprint(campaign), reopened.ClosedCampaign);
+            Assert.Empty(Draw(new ShellPreferences(path)).Heroes);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SampleDismissalsStayInMemoryAndCampaignDismissalLeavesInsightsAlone()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "tc-prefs-" + Guid.NewGuid().ToString("N") + ".json");
+        var sample = new ShellPreferences(path) { ReadOnly = true };
+        Campaign campaign = Campaign.Compiled()!;
+        sample.CloseHomeCard(HomeGround.Campaign, campaign);
+        Assert.False(sample.InsightsCardClosed);
+        sample.CloseHomeCard(HomeGround.Insights, campaign);
+        Assert.True(sample.InsightsCardClosed);
+        Assert.Equal(HomeFacts.CampaignFingerprint(campaign), sample.ClosedCampaign);
+        Assert.False(File.Exists(path));
     }
 
     /// <summary>Not contributed shows only while something waits that has not left (HomeViews.swift:1886-1897).</summary>
@@ -248,7 +313,7 @@ public class HomeWiringTests
             new() { State = "uploaded" },
             new() { State = "held" },
         };
-        var reads = new HomeOverviewModel.Reads(null, null, null, null, pending, null, null, false, false, null, null, null);
+        var reads = new HomeOverviewModel.Reads(null, null, null, null, pending, null, null, false, false, null, null);
         HomeOverviewModel model = HomeOverviewModel.From(reads, MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), string.Empty, Figures);
         Assert.Equal(3, model.TraceTiles.Count);
         Assert.Equal("Not contributed", model.TraceTiles[2].Label);
@@ -281,7 +346,7 @@ public class HomeWiringTests
     {
         var pending = new List<QueueEntry> { new() { State = "pending" } };
         HomeOverviewModel Build(int waiting) => HomeOverviewModel.From(
-            new HomeOverviewModel.Reads(new DaemonStatus { DecisionsOwed = waiting }, new HistoryRollup(), null, null, pending, null, Campaign.Compiled(), true, true, null, "Insights", "Intro."),
+            new HomeOverviewModel.Reads(new DaemonStatus { DecisionsOwed = waiting }, new HistoryRollup(), null, null, pending, null, Campaign.Compiled(), true, true, null, "Insights"),
             MonitorShellCopy.Top, k => MonitorShellCopy.Section("home_history", k), "Balance", Figures);
         Assert.True(Build(2).Same(Build(2)));
         Assert.False(Build(2).Same(Build(3)));

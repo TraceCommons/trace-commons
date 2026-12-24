@@ -42,11 +42,6 @@ internal sealed class ChatSidebar
     public ChatSidebar(ChatViewContext context)
     {
         _context = context;
-        for (int i = 0; i < 7; i++)
-        {
-            _stack.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        }
-
         _search.PlaceholderText = Words.Word("search_placeholder");
         AutomationProperties.SetName(_search, Words.Word("search_accessibility"));
         _search.TextChanged += (_, _) =>
@@ -63,13 +58,34 @@ internal sealed class ChatSidebar
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
 
-        Place(_header, 0);
-        Place(_newChat, 1);
-        Place(_search, 2);
-        Place(_scroller, 3);
-        Place(_launcher, 4);
-        Place(_rule, 5);
-        Place(_footer, 6);
+        Place(_header);
+        if (CurrentAppRole.Value == AppRole.Chat)
+        {
+            // The Chat app and the Chat peek share the compact search row.
+            // Keep the text field mounted during redraws so typing keeps focus.
+            var row = new Grid { ColumnSpacing = GlassTokens.Space.S3 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(_search);
+            Grid.SetColumn(_newChat, 1);
+            _newChat.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(_newChat);
+            Place(row);
+        }
+        else
+        {
+            Place(_newChat);
+            Place(_search);
+        }
+
+        Place(_scroller, fill: true);
+        Place(_launcher);
+        if (CurrentAppRole.Value != AppRole.Chat)
+        {
+            Place(_rule);
+        }
+
+        Place(_footer);
 
         Root = ChatLook.Pane(_stack, new Thickness(GlassTokens.Space.S5));
         Root.Width = GlassTokens.Size.ChatSidebarWidth;
@@ -105,7 +121,11 @@ internal sealed class ChatSidebar
         // the Gateway" while no Gateway is installed (spec 2026-12-17
         // section 4): Windows has no app menu, so this is the menu item.
         _launcher.Child = CurrentAppRole.Value == AppRole.Chat ? AddGatewayItem() : LauncherCard();
-        _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
+        if (CurrentAppRole.Value != AppRole.Chat)
+        {
+            _rule.Child = ChatLook.Hairline("TcGlassRuleBrush");
+        }
+
         _footer.Child = Footer();
 
         if (focusedThread is not null)
@@ -124,9 +144,10 @@ internal sealed class ChatSidebar
         }
     }
 
-    private void Place(FrameworkElement element, int row)
+    private void Place(FrameworkElement element, bool fill = false)
     {
-        Grid.SetRow(element, row);
+        Grid.SetRow(element, _stack.RowDefinitions.Count);
+        _stack.RowDefinitions.Add(new RowDefinition { Height = fill ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         _stack.Children.Add(element);
     }
 
@@ -173,11 +194,20 @@ internal sealed class ChatSidebar
         return row;
     }
 
-    /// <summary>New chat: plus at 11, the word, full width (ChatSidebarView.swift:82-96).</summary>
+    /// <summary>New chat is a round button in Chat and a full-width label in Gateway.</summary>
     private UIElement NewChatButton()
     {
+        string name = Words.Word("new_chat_accessibility");
+        void Start() => _ = _context.Store.StartNewChatAsync();
+        if (CurrentAppRole.Value == AppRole.Chat)
+        {
+            Button compact = ChatLook.RoundButton(name, ChatLook.NewChatGlyph(), small: false, Start);
+            compact.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            return compact;
+        }
+
         UIElement label = ChatLook.Label(ChatLook.Glyph("plus", 11, "TcInkPrimaryBrush"), ChatLook.Text(Words.Word("new_chat"), GlassTokens.Type.Label, "TcInkPrimaryBrush", weight: 600));
-        Button button = ChatLook.InlineButton(label, Words.Word("new_chat_accessibility"), () => _ = _context.Store.StartNewChatAsync());
+        Button button = ChatLook.InlineButton(label, name, Start);
         button.HorizontalAlignment = HorizontalAlignment.Stretch;
         button.HorizontalContentAlignment = HorizontalAlignment.Left;
         return button;

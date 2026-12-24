@@ -422,8 +422,8 @@ public sealed class ChatStoreTests
 
     /// <summary>
     /// The attachment limits (ChatStore.swift:68-70, :905-948) through the
-    /// real reader: 256 KiB a file, 8 files, 1 MiB a turn, UTF-8 only, no
-    /// links; each refusal with its label. Untrusted input, so kept.
+    /// real reader: 256 KiB a file, 8 files, 1 MiB a turn, UTF-8 only.
+    /// Each refusal carries its own label.
     /// </summary>
     [Fact]
     public async Task AttachmentsAreBoundedUtf8RegularFiles()
@@ -443,16 +443,12 @@ public sealed class ChatStoreTests
             string overCap = Write("over.txt", Text(ChatStore.MaxAttachmentBytes + 1));
             string binary = Write("bin.json", new byte[] { 0xC3, 0x28 });
             string small = Write("small.txt", Encoding.UTF8.GetBytes("ok"));
-            string link = Path.Combine(dir, "link.txt");
-            File.CreateSymbolicLink(link, small);
 
             var rig = new Rig();
             ChatStore store = rig.Store;
             Assert.False(await store.AddAttachmentAsync(overCap));
             Assert.Equal("chat-attachment-too-large", store.ErrorLabel);
             Assert.False(await store.AddAttachmentAsync(binary));
-            Assert.Equal("chat-attachment-invalid", store.ErrorLabel);
-            Assert.False(await store.AddAttachmentAsync(link));
             Assert.Equal("chat-attachment-invalid", store.ErrorLabel);
             Assert.False(await store.AddAttachmentAsync(Path.Combine(dir, "missing.txt")));
             Assert.Equal("chat-attachment-invalid", store.ErrorLabel);
@@ -483,6 +479,32 @@ public sealed class ChatStoreTests
             Assert.Equal("chat-attachment-too-large", store.ErrorLabel);
             Assert.Equal("text/plain", store.PendingAttachments[0].MediaType);
             Assert.Equal("ok", store.PendingAttachments[0].ContentText);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Creating a symlink needs a Windows privilege that ordinary users may lack.
+    /// Keep this check independent so the regular file checks still run there.
+    /// </summary>
+    [Fact]
+    public async Task AttachmentReaderRefusesSymbolicLinks()
+    {
+        string dir = Directory.CreateTempSubdirectory("tc-chat-link-").FullName;
+        try
+        {
+            string target = Path.Combine(dir, "small.txt");
+            File.WriteAllText(target, "ok");
+            string link = Path.Combine(dir, "link.txt");
+            File.CreateSymbolicLink(link, target);
+
+            ChatStore store = new Rig().Store;
+            Assert.False(await store.AddAttachmentAsync(link));
+            Assert.Equal("chat-attachment-invalid", store.ErrorLabel);
+            Assert.Empty(store.PendingAttachments);
         }
         finally
         {

@@ -9,6 +9,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using TraceCommons.Interop;
@@ -28,7 +29,8 @@ namespace TraceCommons.App;
 /// Closed, a 4 by 240 zone with its 3 by 72 handle on the primary screen's
 /// right edge; with the pointer on it, a 484 by 680 rail slides in from the
 /// trailing edge: a peek of the hovered tab beside a column of icons, the
-/// tabs' and then the app's N. It closes 300 ms after the pointer leaves.
+/// tabs' and then the app's N. It closes 300 ms after the pointer leaves,
+/// except while searching saved chats.
 /// </summary>
 /// <remarks>
 /// Hover never takes the keyboard; a click inside does, and it is given back
@@ -52,7 +54,7 @@ internal sealed class EdgeRailWindow : Window
     private readonly Func<IReadOnlyList<HomeTile>> _privateAITiles;
     private readonly Func<IReadOnlyList<HomeTile>> _tracesTiles;
     private readonly SubscriptionUsageModel _subscriptions;
-    private readonly Action<MonitorTab?> _openApp;
+    private readonly Action _openGateway;
     private readonly Action _openSettings;
     private readonly DispatcherQueueTimer _usageClock;
     private CancellationTokenSource? _usageObserve;
@@ -83,12 +85,13 @@ internal sealed class EdgeRailWindow : Window
     // trusted, so the rows are removed from the remembered holder instead.
     private Panel? _chatRowsHolder;
     private bool _chatListening;
+    private TextBox? _chatSearch;
 
     public EdgeRailWindow(
         Func<IReadOnlyList<HomeTile>> privateAITiles,
         Func<IReadOnlyList<HomeTile>> tracesTiles,
         SubscriptionUsageModel subscriptions,
-        Action<MonitorTab?> openApp,
+        Action openGateway,
         Action openSettings,
         EdgeRailChatList? chatList = null,
         Func<ChatWords?>? chatWords = null,
@@ -103,7 +106,7 @@ internal sealed class EdgeRailWindow : Window
         _privateAITiles = privateAITiles;
         _tracesTiles = tracesTiles;
         _subscriptions = subscriptions;
-        _openApp = openApp;
+        _openGateway = openGateway;
         Title = WindowTitles.EdgeRail;
         _hwnd = ToolWindows.Prepare(this, OnWindowMessage, transparent: true);
 
@@ -201,6 +204,14 @@ internal sealed class EdgeRailWindow : Window
             // ring, as a pointer click gives it.
             ToolWindows.FocusFirst(_open, FocusState.Pointer, () => _hover.HoldsKeyboard);
         };
+        Activated += (_, e) =>
+        {
+            if (!_windowClosed && e.WindowActivationState == WindowActivationState.Deactivated && _hover.SearchHeld)
+            {
+                // A click outside the rail chose another window. Leave the keyboard there.
+                Step(_hover.CloseNow(), restoreFocus: false);
+            }
+        };
         _root.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Escape)
@@ -237,7 +248,7 @@ internal sealed class EdgeRailWindow : Window
         ToolWindows.PlaceAndShow(this, EdgeRailGeometry.FramePixels(open, work, scale));
     }
 
-    private void Step(EdgeRailStep step)
+    private void Step(EdgeRailStep step, bool restoreFocus = true)
     {
         switch (step)
         {
@@ -263,7 +274,7 @@ internal sealed class EdgeRailWindow : Window
                 ToolWindows.ReleaseKeyboard(_hwnd);
                 // A closed rail reads nothing (EdgeRailView.swift:85-89).
                 ListenToChat(false);
-                _handBack = _focus.HandBack();
+                _handBack = _focus.HandBack(restoreFocus);
                 ToolWindows.ReturnFocus(_handBack);
                 StartSlide(opening: false);
                 SyncUsageObservation();
@@ -433,7 +444,7 @@ internal sealed class EdgeRailWindow : Window
         app.Click += (_, _) =>
         {
             Step(_hover.CloseNow());
-            _openApp(null);
+            _openGateway();
         };
         _icons.Children.Add(app);
     }
@@ -448,8 +459,20 @@ internal sealed class EdgeRailWindow : Window
         string name = PeekName(peek);
         AutomationProperties.SetName(button, name);
         ToolTipService.SetToolTip(button, name);
-        button.PointerEntered += (_, _) => ShowPeek(peek);
-        button.Click += (_, _) => ShowPeek(peek);
+        button.PointerEntered += (_, _) =>
+        {
+            if (_hover.Open && !_hover.SearchHeld)
+            {
+                ShowPeek(peek);
+            }
+        };
+        button.Click += (_, _) =>
+        {
+            if (_hover.Open && _peekSelected != peek)
+            {
+                ShowPeek(peek);
+            }
+        };
         return button;
     }
 
@@ -792,65 +815,72 @@ internal sealed class EdgeRailWindow : Window
         return track;
     }
 
-    // ---- The Chat peek (EdgeRailChat.swift:166-278) --------------------------
+    // ---- The Chat peek (EdgeRailChat.swift) ---------------------------------
 
-    /// <summary>
-    /// New chat, the recent saved chats, a rule, and Open Chat, spacing s3
-    /// (EdgeRailChat.swift:171). Every word is the core's. No badge, count or
-    /// dot: a way into Chat, not a notice. Read again each time it is shown
-    /// (:262-264); thread changes reload it only while it stays open.
-    /// </summary>
+    /// <summary>The Chat sidebar's search and New chat, followed by up to five saved matches.</summary>
     private UIElement ChatPeek()
     {
         var body = new StackPanel { Spacing = GlassTokens.Space.S3 };
+        var controls = new Grid { ColumnSpacing = GlassTokens.Space.S3 };
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        // New chat: glass, inline, a plus at 11 semibold (:172-184).
-        string newChat = ChatCopy.Word("new_chat");
-        var newChatLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = GlassTokens.Space.S2 };
-        newChatLabel.Children.Add(Glyph("plus", 11, Microsoft.UI.Text.FontWeights.SemiBold));
-        newChatLabel.Children.Add(new TextBlock { Text = newChat, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
-        var newChatButton = new Button
+        var search = new TextBox
         {
-            Content = newChatLabel,
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Style = (Style)Application.Current.Resources["TcSecondaryButtonStyle"],
+            PlaceholderText = ChatCopy.Word("search_placeholder"),
+            Text = _chatSearch?.Text ?? string.Empty,
         };
-        AutomationProperties.SetName(newChatButton, newChat);
-        newChatButton.Click += (_, _) => GoChat(new EdgeRailChatRoute.NewChat());
-        body.Children.Add(newChatButton);
+        _chatSearch = search;
+        AutomationProperties.SetName(search, ChatCopy.Word("search_accessibility"));
+        search.TextChanged += (_, _) =>
+        {
+            if (_chatSearch == search)
+            {
+                DrawChatRows();
+            }
+        };
+        // TextBox handles a pointer press itself. Take the keyboard here, before
+        // the rail's fallback can move focus to the first button in the peek.
+        search.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) =>
+        {
+            if (_chatSearch != search || !_hover.Open)
+            {
+                return;
+            }
+
+            if (!_hover.HoldsKeyboard)
+            {
+                _focus.Opening(ToolWindows.Foreground());
+                _hover.Clicked();
+                ToolWindows.TakeKeyboard(_hwnd);
+            }
+
+            _hover.HoldSearch();
+            _closeTimer.Stop();
+        }), true);
+        search.GotFocus += (_, _) =>
+        {
+            if (_chatSearch == search && _hover.HoldsKeyboard)
+            {
+                _hover.HoldSearch();
+                _closeTimer.Stop();
+            }
+        };
+        controls.Children.Add(search);
+        Button newChat = ChatLook.RoundButton(
+            ChatCopy.Word("new_chat_accessibility"), ChatLook.NewChatGlyph(), small: false,
+            () => GoChat(new EdgeRailChatRoute.NewChat()));
+        newChat.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        newChat.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(newChat, 1);
+        controls.Children.Add(newChat);
+        body.Children.Add(controls);
 
         // The rows region outlives each peek it is shown in.
         _chatRowsHolder?.Children.Remove(_chatRows);
         (_chatRows.Parent as Panel)?.Children.Remove(_chatRows);
         body.Children.Add(_chatRows);
         _chatRowsHolder = body;
-
-        // GlassHairline in the rule colour (:188).
-        var rule = new Rectangle { Height = 1, HorizontalAlignment = HorizontalAlignment.Stretch };
-        rule.SetValue(Shape.FillProperty, ThemeBrushes.Get("TcGlassRuleBrush"));
-        body.Children.Add(rule);
-
-        // Open Chat: the label, then arrow.up.forward.app at 11 medium in
-        // tertiary ink, padding s3 by s2 (:190-208).
-        string openChat = ChatCopy.Word("rail_open_chat");
-        var openGrid = new Grid { ColumnSpacing = GlassTokens.Space.S2 };
-        openGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        openGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        openGrid.Children.Add(new TextBlock
-        {
-            Text = openChat,
-            Style = (Style)Application.Current.Resources["TcBodyTextStyle"],
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            MaxLines = 1,
-        });
-        UIElement arrow = Glyph("arrow.up.forward.app", 11, Microsoft.UI.Text.FontWeights.Medium, "TcGlassInkTertiaryBrush");
-        Grid.SetColumn((FrameworkElement)arrow, 1);
-        openGrid.Children.Add(arrow);
-        Button openButton = RowButton(openGrid);
-        AutomationProperties.SetName(openButton, openChat);
-        openButton.Click += (_, _) => GoChat(new EdgeRailChatRoute.OpenChat());
-        body.Children.Add(openButton);
 
         ListenToChat(true);
         DrawChatRows();
@@ -873,6 +903,12 @@ internal sealed class EdgeRailWindow : Window
     /// <summary>Follows the list while the Chat peek is on the open rail, and only then (checklist P1, O2).</summary>
     private void ListenToChat(bool on)
     {
+        if (!on)
+        {
+            _hover.ReleaseSearch();
+            _chatSearch = null;
+        }
+
         if (_chatList is null || on == _chatListening)
         {
             return;
@@ -886,6 +922,7 @@ internal sealed class EdgeRailWindow : Window
         else
         {
             _chatList.PropertyChanged -= OnChatListChanged;
+            _chatList.Clear();
         }
     }
 
@@ -920,14 +957,14 @@ internal sealed class EdgeRailWindow : Window
                 return;
         }
 
-        IReadOnlyList<EdgeRailChatRow> rows = _chatList!.Rows;
+        IReadOnlyList<EdgeRailChatRow> rows = _chatList!.RowsMatching(_chatSearch?.Text ?? string.Empty);
         if (rows.Count == 0)
         {
-            _chatRows.Children.Add(Note(ChatCopy.Word("no_chats_yet")));
+            _chatRows.Children.Add(Note(ChatCopy.Word(_chatList.Rows.Count == 0 ? "no_chats_yet" : "no_matching_chats")));
             return;
         }
 
-        var list = new StackPanel { Spacing = 2 };
+        var list = new StackPanel { Spacing = GlassTokens.Space.S1 };
         foreach (EdgeRailChatRow row in rows)
         {
             list.Children.Add(ChatRow(row));
@@ -974,7 +1011,7 @@ internal sealed class EdgeRailWindow : Window
         Grid.SetColumn(when, 1);
         grid.Children.Add(when);
 
-        Button button = RowButton(grid, hoverWash: true);
+        Button button = RowButton(grid);
         AutomationProperties.SetName(button, row.Title);
         AutomationProperties.SetHelpText(button, bucket);
         string id = row.ThreadId;
@@ -982,16 +1019,13 @@ internal sealed class EdgeRailWindow : Window
         return button;
     }
 
-    /// <summary>A full-width row button with no fill of its own, padding s3 by s2; with a hover wash when asked.</summary>
-    private static Button RowButton(UIElement content, bool hoverWash = false)
+    /// <summary>A full-width row button with no fill of its own, padding s3 by s2; with a hover wash.</summary>
+    private static Button RowButton(UIElement content)
     {
         var host = new Grid();
-        if (hoverWash)
-        {
-            var wash = new Border { CornerRadius = new CornerRadius(GlassTokens.Radius.Control), IsHitTestVisible = false };
-            wash.SetValue(Border.BackgroundProperty, ThemeBrushes.Get("TcGlassRowHoverBrush"));
-            host.Children.Add(wash);
-        }
+        var wash = new Border { CornerRadius = new CornerRadius(GlassTokens.Radius.Control), IsHitTestVisible = false };
+        wash.SetValue(Border.BackgroundProperty, ThemeBrushes.Get("TcGlassRowHoverBrush"));
+        host.Children.Add(wash);
 
         var padded = new Border
         {
@@ -1008,32 +1042,9 @@ internal sealed class EdgeRailWindow : Window
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        if (hoverWash)
-        {
-            ChatMotion.HoverWash(button, host.Children[0]);
-        }
+        ChatMotion.HoverWash(button, wash);
 
         return button;
-    }
-
-    /// <summary>An SF Symbol's Segoe glyph at a size and weight, decorative.</summary>
-    private static UIElement Glyph(string symbol, double size, Windows.UI.Text.FontWeight weight, string? ink = null)
-    {
-        var icon = new FontIcon
-        {
-            Glyph = SymbolGlyphs.Table[symbol].Text,
-            FontFamily = new FontFamily(SymbolGlyphs.FontFamily),
-            FontSize = size,
-            FontWeight = weight,
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        if (ink is not null)
-        {
-            icon.SetValue(IconElement.ForegroundProperty, ThemeBrushes.Get(ink));
-        }
-
-        AutomationProperties.SetAccessibilityView(icon, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-        return icon;
     }
 
     private static bool ActualDark => ThemeBrushes.Key != "Light";

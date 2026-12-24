@@ -115,7 +115,12 @@ public partial class App : Application
         var window = new MainWindow();
         _window = window;
         window.ViewModel.Host.FollowCoreHost();
-        Program.ReceiveActivations(_ => window.DispatcherQueue.TryEnqueue(() => window.ReceiveActivation(null)));
+        Program.ReceiveActivations(activation => window.DispatcherQueue.TryEnqueue(() =>
+        {
+            window.ReceiveActivation(null);
+            _ = Observed.Run(window.ReceiveChatHandoffAsync(), "chat-handoff");
+        }));
         window.OpenChatAppAtLaunch();
+        _ = Observed.Run(window.ReceiveChatHandoffAsync(), "chat-handoff");
     }
 }

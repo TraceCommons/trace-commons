@@ -260,6 +260,14 @@ internal static class ChatLook
         return icon;
     }
 
+    // GlassNewChatGlyph in Controls.swift draws the bubble and plus on
+    // a 16-unit grid. The sidebar and the edge rail share the same icon.
+    private static readonly GlassGlyph NewChatIcon = new("newChat",
+        "M6,2H10A4.5,4.5,0,0,1,14.5,6.5V7.5A4.5,4.5,0,0,1,10,12H7L3,14.8Q1.9,12,1.5,8.5V6.5A4.5,4.5,0,0,1,6,2Z"
+        + "M5.6,7H10.4M8,4.6V9.4", 16, 16, 1.3, 17, 17);
+
+    public static FrameworkElement NewChatGlyph() => Glyph(NewChatIcon, "TcInkPrimaryBrush");
+
     /// <summary>One of the Mac's own exported glyphs (<see cref="GlassGlyphs"/>) at its drawn size.</summary>
     public static FrameworkElement Glyph(GlassGlyph glyph, string inkKey)
     {
@@ -274,6 +282,11 @@ internal static class ChatLook
             path.Stroke = ThemeBrushes.Get(inkKey);
             path.StrokeThickness = glyph.Stroke;
             path.StrokeLineJoin = PenLineJoin.Round;
+            if (glyph == NewChatIcon)
+            {
+                path.StrokeStartLineCap = PenLineCap.Round;
+                path.StrokeEndLineCap = PenLineCap.Round;
+            }
         }
         else
         {
@@ -528,6 +541,11 @@ internal static class ChatLook
             BorderThickness = new Thickness(0),
         };
         AutomationProperties.SetName(button, name);
+        if (content is FontIcon && !string.IsNullOrEmpty(name))
+        {
+            ToolTipService.SetToolTip(button, name);
+        }
+
         button.Click += (_, _) => action();
         return button;
     }

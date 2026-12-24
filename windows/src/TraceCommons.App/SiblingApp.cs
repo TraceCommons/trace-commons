@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 using TraceCommons.Interop.Shell;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Core;
@@ -99,6 +103,29 @@ internal static class SiblingApp
             return false;
         }
     }
+
+    // The pipe ACL alone only proves the user. Require the expected signed
+    // package from this publisher, its actual entry exe in the install folder
+    // (not a child that inherited package identity), and this desktop session.
+    internal static bool IsEntry(int pid, string name)
+    {
+        using Process peer = Process.GetProcessById(pid);
+        using Process self = Process.GetCurrentProcess();
+        if (peer.SessionId != self.SessionId || Find(name) is not Package expected)
+        {
+            return false;
+        }
+
+        var fullName = new char[256];
+        int length = fullName.Length;
+        return GetPackageFullName(peer.SafeHandle, ref length, fullName) == 0
+            && new string(fullName, 0, length - 1) == expected.Id.FullName
+            && string.Equals(peer.MainModule?.FileName, Path.Combine(expected.InstalledLocation.Path, "TraceCommons.exe"),
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int GetPackageFullName(SafeProcessHandle process, ref int length, [Out] char[] name);
 
     /// <summary>
     /// The sibling's package, or null. Looked up for the current user (an

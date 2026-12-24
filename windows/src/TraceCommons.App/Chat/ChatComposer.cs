@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -181,50 +182,76 @@ internal sealed class ChatComposer
         }
     }
 
-    /// <summary>
-    /// The recovery bar (:113-155): sign in when NEAR AI asks for it; else
-    /// add funds when the balance is too low; else the store's inline error.
-    /// </summary>
+    /// <summary>Account problems get a notice card. Other failures stay a plain caption.</summary>
     private void RefreshRecovery()
     {
-        ChatStore store = _context.Store;
-        var row = new Grid { ColumnSpacing = GlassTokens.Space.S4 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        ChatRecovery recovery = ChatPresentation.Recovery(store.ErrorLabel, _context.Snapshot.OffersNearAiSignIn);
-        if (recovery == ChatRecovery.SignIn)
+        string? error = _context.Store.ErrorLabel;
+        ChatHostSnapshot snapshot = _context.Snapshot;
+        string funds = _context.Window.AddFundsLabel;
+        ChatRecoveryNotice? notice = ChatPresentation.RecoveryNotice(error, snapshot.OffersNearAiSignIn, funds.Length > 0);
+        string? focused = ChatLook.FocusedName(_recovery);
+        if (notice is not null)
         {
-            row.Children.Add(ChatLook.Text(Words.ErrorMessage("chat-near-ai-sign-in-required"), GlassTokens.Type.Caption, "TcInkSecondaryBrush", wrap: true));
-            string title = _context.Host.ManagedText("sign_in_near_ai");
-            Button signIn = ChatLook.PrimaryButton(new TextBlock { Text = title }, _context.Host.ManagedText("sign_in_near_ai_accessibility"), _context.Host.StartNearAiSignIn);
-            signIn.IsEnabled = !_context.Snapshot.SigningIn;
-            Grid.SetColumn(signIn, 1);
-            row.Children.Add(signIn);
-        }
-        else if (recovery == ChatRecovery.Funding)
-        {
-            row.Children.Add(ChatLook.Text(Words.ErrorMessage("chat-near-ai-balance-too-low"), GlassTokens.Type.Caption, "TcStatusOutsideTextBrush", wrap: true));
-            string label = _context.Window.AddFundsLabel;
-            if (label.Length > 0)
+            Button? action = null;
+            if (notice.Action == ChatRecovery.SignIn)
             {
-                Button funds = ChatLook.InlineButton(new TextBlock { Text = label }, label, _context.Host.AddFunds);
-                Grid.SetColumn(funds, 1);
-                row.Children.Add(funds);
+                action = ChatLook.PrimaryButton(
+                    new TextBlock { Text = _context.Host.ManagedText("sign_in_near_ai") },
+                    _context.Host.ManagedText("sign_in_near_ai_accessibility"),
+                    _context.Host.StartNearAiSignIn);
+                action.IsEnabled = !snapshot.SigningIn;
             }
-        }
-        else if (recovery == ChatRecovery.Plain)
-        {
-            row.Children.Add(ChatLook.Text(Words.ErrorMessage(store.ErrorLabel), GlassTokens.Type.Caption, "TcStatusOutsideTextBrush", wrap: true));
+            else if (notice.Action == ChatRecovery.Funding)
+            {
+                action = ChatLook.InlineButton(new TextBlock { Text = funds }, funds, _context.Host.AddFunds);
+            }
+
+            _recovery.Child = RecoveryCard(Words.ErrorMessage(notice.ErrorLabel), action);
         }
         else
         {
-            _recovery.Child = null;
-            _recovery.Visibility = Visibility.Collapsed;
-            return;
+            _recovery.Child = string.IsNullOrEmpty(error)
+                ? null
+                : ChatLook.Text(Words.ErrorMessage(error), GlassTokens.Type.Caption, "TcStatusOutsideTextBrush", wrap: true);
         }
 
-        _recovery.Child = row;
-        _recovery.Visibility = Visibility.Visible;
+        _recovery.Visibility = ChatLook.Shown(_recovery.Child is not null);
+        ChatLook.Refocus(_recovery, focused);
+    }
+
+    /// <summary>
+    /// GlassPopoverNotice with an ask mark, a wrapping title and the action
+    /// at the end of the line. There is no dismiss control.
+    /// </summary>
+    private static Border RecoveryCard(string message, Button? action)
+    {
+        var row = new Grid { ColumnSpacing = GlassTokens.Space.S5 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(ChatLook.Glyph("exclamationmark.circle.fill", ArmingOfferMotion.MarkSide, "TcGlassStatusAskBrush"));
+
+        TextBlock title = ChatLook.Text(message, GlassTokens.Type.BodyStrong, "TcInkPrimaryBrush", wrap: true);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
+        Grid.SetColumn(title, 1);
+        row.Children.Add(title);
+        if (action is not null)
+        {
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(action, 2);
+            action.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(action);
+        }
+
+        return new Border
+        {
+            Padding = new Thickness(GlassTokens.Space.S6),
+            CornerRadius = new CornerRadius(GlassTokens.Radius.Card),
+            Background = ThemeBrushes.Get("TcSurfaceCardBrush"),
+            BorderBrush = ThemeBrushes.Get("TcHairlineBrush"),
+            BorderThickness = new Thickness(1),
+            Child = row,
+        };
     }
 
     /// <summary>The pending files as chips with a remove button (xmark at 9), spaced s2, scrolling across (:157-178).</summary>
@@ -373,6 +400,7 @@ internal sealed class ChatComposer
                 ChatLook.Label(new TextBlock { Text = Words.Word("send") }, ChatLook.Glyph("arrow.up", 11, "TcOnStatusBrush")),
                 Words.Word("send_accessibility"),
                 () => _ = store.SendAsync());
+            ToolTipService.SetToolTip(send, Words.Word("send_accessibility"));
             send.IsEnabled = _context.CanSend;
             _send = send;
             Add(send);

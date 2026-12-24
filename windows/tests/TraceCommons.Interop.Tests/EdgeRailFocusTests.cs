@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using TraceCommons.Interop.Shell;
 using Xunit;
 
@@ -33,6 +34,55 @@ public class EdgeRailFocusTests
         focus.Foreground(Editor);
         focus.Opening(foregroundNow: Editor);
         Assert.Equal(Editor, focus.HandBack());
+        Assert.Equal(IntPtr.Zero, focus.HandBack());
+    }
+
+    [Fact]
+    public void TheBrandTileOpensTheGatewayEvenWhenGenericOpenWouldStartChat()
+    {
+        string shell = Path.Combine(AppContext.BaseDirectory, "shell-source", "TraceCommons.App");
+        string wiring = File.ReadAllText(Path.Combine(shell, "MainWindow.Rail.cs.txt"));
+        string rail = File.ReadAllText(Path.Combine(shell, "EdgeRailWindow.cs.txt"));
+        Assert.Contains("openGateway: BringForward", wiring);
+        Assert.Contains("_openGateway();", rail);
+    }
+
+    [Fact]
+    public void ChatSearchHoldsOnlyAfterAPressAndEscapeAlwaysCloses()
+    {
+        var rail = new EdgeRailHover();
+        rail.PointerEntered();
+        rail.HoldSearch();
+        Assert.False(rail.SearchHeld);
+
+        rail.Pressed();
+        rail.PointerExited(DateTimeOffset.UnixEpoch);
+        Assert.NotNull(rail.CloseAt);
+        rail.HoldSearch();
+        Assert.True(rail.SearchHeld);
+        Assert.Null(rail.CloseAt);
+        rail.PointerExited(DateTimeOffset.UnixEpoch);
+        Assert.Equal(EdgeRailStep.None, rail.Tick(DateTimeOffset.UnixEpoch.AddSeconds(1)));
+        Assert.True(rail.Open);
+        Assert.Equal(EdgeRailStep.CloseThenShrink, rail.CloseNow());
+        Assert.False(rail.SearchHeld);
+        Assert.False(rail.HoldsKeyboard);
+    }
+
+    [Fact]
+    public void SwitchingPeeksReleasesSearchAndClickingOutsidePreservesTheNewForeground()
+    {
+        var rail = new EdgeRailHover();
+        rail.Pressed();
+        rail.HoldSearch();
+        rail.ReleaseSearch();
+        rail.PointerExited(DateTimeOffset.UnixEpoch);
+        Assert.Equal(EdgeRailStep.CloseThenShrink, rail.Tick(DateTimeOffset.UnixEpoch.AddSeconds(1)));
+
+        var focus = new EdgeRailFocus(Rail);
+        focus.Opening(Main);
+        focus.Foreground(Editor);
+        Assert.Equal(IntPtr.Zero, focus.HandBack(restoreFocus: false));
         Assert.Equal(IntPtr.Zero, focus.HandBack());
     }
 

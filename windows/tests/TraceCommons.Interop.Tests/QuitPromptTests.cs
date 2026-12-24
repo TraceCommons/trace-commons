@@ -46,7 +46,7 @@ public sealed class QuitPromptTests
         QuitDecision decision = QuitPrompt.Decide(compute, privateAI, out QuitPrompt? prompt);
 
         Assert.Equal(QuitDecision.Ask, decision);
-        Assert.Equal(body, prompt!.Body);
+        Assert.Equal(NativeCopyExpectation.ForHost(body), prompt!.Body);
         Assert.Equal("Quit NEAR AI Gateway?", prompt.Title);
         Assert.Equal("Quit", prompt.Confirm);
         Assert.Equal("Cancel", prompt.Cancel);

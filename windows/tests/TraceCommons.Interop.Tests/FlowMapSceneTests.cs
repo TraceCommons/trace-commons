@@ -263,8 +263,8 @@ public class FlowMapSceneTests
             Near(m.GetProperty("at")[1].GetDouble(), n.At.Y, where);
             Near(m.GetProperty("r").GetDouble(), n.Radius, where);
             Near(m.GetProperty("dim").GetDouble(), n.Dim, where);
-            Assert.Equal(m.GetProperty("label").GetString(), n.Label);
-            Assert.Equal(m.GetProperty("detail").GetString(), n.Detail);
+            Assert.Equal(NativeCopyExpectation.ForHost(m.GetProperty("label").GetString()!), n.Label);
+            Assert.Equal(NativeCopyExpectation.ForHost(m.GetProperty("detail").GetString()!), n.Detail);
             Assert.Equal(Str(m.GetProperty("title")), n.Title);
             Assert.Equal(Str(m.GetProperty("sublabel")), n.Sublabel);
             Assert.Equal(m.GetProperty("dashed").GetBoolean(), n.Dashed);

@@ -162,7 +162,7 @@ final class JoinBrowserSignInTests: XCTestCase {
         }
         let runner = FirstRunRunner(state: try joinState(), daemon: model)
         let copy = try XCTUnwrap(TCCoreCopy.firstRunCopyJSON().flatMap(FirstRunCopy.decode))
-        let size = FirstRunStageLayout.canvas
+        let size = FirstRunProgress.minimumSize
         let content = FirstRunSteps(copy: copy, runner: runner, onStep: nil, takesInvites: false, onComplete: {})
             .environmentObject(model)
             .frame(width: size.width, height: size.height)

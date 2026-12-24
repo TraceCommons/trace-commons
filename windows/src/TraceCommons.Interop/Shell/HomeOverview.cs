@@ -70,7 +70,7 @@ public enum HomeGround
 /// contributed while anything waits), the Account tiles (Credit earned with
 /// the account total under it, Credit pending, the NEAR AI balance), then the
 /// three hero cards on the Mac's solid navy grounds (the compiled campaign,
-/// Missions while missions are on, Insights once its heading has loaded).
+/// Missions while missions are on, Insights once its heading has loaded and until dismissed).
 /// Also the Private AI section first on Home, the no-credit line under the
 /// Traces heading, the mission catalogue's card and the Account heading's
 /// NEAR AI sign-in, ported with the Mac's
@@ -108,7 +108,7 @@ public sealed record HomeOverviewModel(
         bool MissionsOn,
         int? MissionDrafts,
         string? InsightsHeading,
-        string? InsightsIntro,
+        bool InsightsCardClosed = false,
         bool CatalogueRead = false,
         ManagedSnapshot? Managed = null,
         NetworkInferenceSummary? Network = null,
@@ -162,15 +162,13 @@ public sealed record HomeOverviewModel(
             heroes.Add(new HomeHero(HomeGround.Missions, missions, NonEmpty(home("missions_subtitle")), NonEmpty(home("missions_action")), HeroCard.MissionsSymbol, Closes: false, HomeLink.MissionDrafts));
         }
 
-        IReadOnlyList<GlanceBar> bars = HomeFacts.Bars(reads.Glance);
+        IReadOnlyList<GlanceBar> bars = Array.Empty<GlanceBar>();
         string? insightsLine = null;
-        if (HomeFacts.CardHeading(reads.InsightsHeading) is string insights)
+        if (!reads.InsightsCardClosed && HomeFacts.CardHeading(reads.InsightsHeading) is string insights)
         {
-            // The Mac's line under this heading says "read on this Mac"; this
-            // shell keeps Insights' own intro, which names no machine (the
-            // Linux port's choice, #2187), until the core has a "this
-            // computer" variant.
-            heroes.Add(new HomeHero(HomeGround.Insights, insights, NonEmpty(reads.InsightsIntro), NonEmpty(home("insights_action")), bars.Count == 0 ? HeroCard.InsightsSymbol : null, Closes: false, HomeLink.Insights));
+            // HomeViews.swift:321-338. Hidden bars must not trigger a redraw on a fresh glance.
+            bars = HomeFacts.Bars(reads.Glance);
+            heroes.Add(new HomeHero(HomeGround.Insights, insights, NonEmpty(home("insights_subtitle")), NonEmpty(home("insights_action")), bars.Count == 0 ? HeroCard.InsightsSymbol : null, Closes: true, HomeLink.Insights));
             insightsLine = bars.Count == 0
                 ? NonEmpty(home("insights_teaser"))
                 : NonEmpty(home("insights_today"))?.Replace("{total}", Compact(bars.Aggregate(0UL, (sum, b) => sum + b.Tokens)), StringComparison.Ordinal);

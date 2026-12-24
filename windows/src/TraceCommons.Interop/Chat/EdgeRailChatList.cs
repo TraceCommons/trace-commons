@@ -12,8 +12,8 @@ public sealed record EdgeRailChatRow(string ThreadId, string Title, ChatThreadBu
 /// <summary>
 /// The edge rail's Chat peek read (<c>EdgeRailChatList</c>,
 /// macos/Sources/TraceCommonsApp/Views/EdgeRail/EdgeRailChat.swift:10-136):
-/// the five most recently updated saved chats, every page read, reading only
-/// and never writing. A failed read is unknown, never an empty list.
+/// the five most recently updated matches across all saved chats. Searching
+/// is local and never includes temporary threads. A failed read is unknown, never an empty list.
 /// </summary>
 public sealed class EdgeRailChatList : INotifyPropertyChanged
 {
@@ -25,6 +25,7 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
     private bool _hasClient = true;
     private bool _awaiting;
     private int _generation;
+    private IReadOnlyList<ChatThreadSummary> _saved = Array.Empty<ChatThreadSummary>();
 
     public EdgeRailChatList(DaemonCall call, IChatClock clock)
     {
@@ -53,13 +54,32 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
             .ToList();
     }
 
+    /// <summary>Match title or model as the sidebar does, then order by recency without a pinned section.</summary>
+    public IReadOnlyList<EdgeRailChatRow> RowsMatching(string query)
+    {
+        if (Phase != ChatPhase.Loaded || string.IsNullOrWhiteSpace(query))
+        {
+            return Rows;
+        }
+
+        DateTimeOffset now = _clock.Now;
+        TimeZoneInfo zone = _clock.Zone;
+        return Recent(ChatThreadGrouping.Group(_saved, query, now, zone).SelectMany(section => section.Threads), now, zone);
+    }
+
     /// <summary>A new core, or none (:72-78); drops any read from an earlier one.</summary>
     public void Attach(bool awaiting = false, bool coreDown = false)
     {
         _hasClient = !(awaiting || coreDown);
         _awaiting = awaiting && !_hasClient;
+        Clear();
+    }
+
+    /// <summary>Drop the cached summaries and invalidate any in-flight read as the peek closes.</summary>
+    public void Clear()
+    {
         _generation++;
-        Set(_hasClient || _awaiting ? ChatPhase.Awaiting : ChatPhase.Unknown, Array.Empty<EdgeRailChatRow>());
+        Set(_hasClient || _awaiting ? ChatPhase.Awaiting : ChatPhase.Unknown);
     }
 
     /// <summary>Reads every page of <c>chat_list_threads</c> (:108-135).</summary>
@@ -72,11 +92,12 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
 
         if (!_hasClient)
         {
-            Set(ChatPhase.Unknown, Array.Empty<EdgeRailChatRow>());
+            Set(ChatPhase.Unknown);
             return;
         }
 
-        int mine = _generation;
+        // An older page arriving late must not put a deleted chat back into search.
+        int mine = ++_generation;
         try
         {
             var all = new List<ChatThreadSummary>();
@@ -92,7 +113,7 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
 
                 foreach (ChatThreadSummary thread in list.Threads)
                 {
-                    if (seen.Add(thread.Id))
+                    if (seen.Add(thread.Id) && !thread.Temporary)
                     {
                         all.Add(thread);
                     }
@@ -106,7 +127,7 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
                 cursor = next;
             }
 
-            Set(ChatPhase.Loaded, Recent(all, _clock.Now, _clock.Zone));
+            Set(ChatPhase.Loaded, all);
         }
         catch (ChatCallException)
         {
@@ -115,7 +136,7 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
                 return;
             }
 
-            Set(ChatPhase.Unknown, Array.Empty<EdgeRailChatRow>());
+            Set(ChatPhase.Unknown);
         }
     }
 
@@ -136,15 +157,21 @@ public sealed class EdgeRailChatList : INotifyPropertyChanged
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            Set(ChatPhase.Unknown, Array.Empty<EdgeRailChatRow>());
+            Set(ChatPhase.Unknown);
         }
     }
 
-    private void Set(ChatPhase phase, IReadOnlyList<EdgeRailChatRow> rows)
+    private void Set(ChatPhase phase, IReadOnlyList<ChatThreadSummary>? saved = null)
     {
+        saved ??= Array.Empty<ChatThreadSummary>();
+        IReadOnlyList<EdgeRailChatRow> rows = saved.Count == 0
+            ? Array.Empty<EdgeRailChatRow>()
+            : Recent(saved, _clock.Now, _clock.Zone);
         bool phaseChanged = Phase != phase;
-        bool rowsChanged = !Rows.SequenceEqual(rows);
+        // A rename beyond the five most recent rows can still change an active search.
+        bool rowsChanged = !Rows.SequenceEqual(rows) || !_saved.SequenceEqual(saved);
         Phase = phase;
+        _saved = saved;
         Rows = rows;
         if (phaseChanged)
         {
