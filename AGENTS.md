@@ -166,6 +166,27 @@ for the other shells (#1173 D1): no new Tauri work on macOS. GTK, Windows and
 Tauri match its terminology, states, flows and affordances. `CLAUDE.md` ("What
 this repo is") has the full statement.
 
+## Design work
+
+Before proposing or changing UI in any client, read
+[design/FOUNDATIONS.md](design/FOUNDATIONS.md) (fonts, type ramp, color,
+themes, styling, spacing, layout, motion),
+[design/CONVENTIONS.md](design/CONVENTIONS.md) (taste rules),
+[design/tokens.md](design/tokens.md),
+[design/DECISIONS.md](design/DECISIONS.md) and `design/refs/`, and read them
+again after a context compaction. The method is
+[the design continuity protocol](.claude/skills/design-continuity-protocol/SKILL.md),
+plain Markdown that any agent can follow.
+
+- Never invent a color, size, spacing or motion value. Values come from
+  `design-tokens/glass.tokens.json`; if one is missing, ask.
+- Run `python3 scripts/design-tokens/audit.py`: it fails on raw values added to
+  a view. Never raise its baseline to get a change through.
+- Log each design decision in `design/DECISIONS.md` in the change that makes
+  it, with the alternatives rejected.
+- Turn design feedback into a rule in `design/CONVENTIONS.md`, and confirm the
+  wording with whoever gave it.
+
 ## Product text
 
 When adding or changing user-facing UI text, follow

@@ -13,6 +13,18 @@
 - [ ] `RUSTFLAGS="-D warnings" cargo test -p trace-commons-server -p trace-commons-ingest`
 - [ ] `cargo clippy` with the repo allow-list
 
+## Design
+
+<!-- Only if this changes how an app looks or behaves. Otherwise delete it.
+     The rules are in design/FOUNDATIONS.md and design/CONVENTIONS.md. -->
+
+- [ ] Before and after screenshots, in Light and in Dark, with no accounts,
+      traces or folder names in them
+- [ ] `python3 scripts/design-tokens/audit.py`
+- [ ] Decisions logged in `design/DECISIONS.md`
+- [ ] No new font, type size, color, spacing step or button kind, or Ron
+      (`rdisandro`) agreed to it: link
+
 ## Licensing
 
 - [ ] I license this contribution under **MIT OR Apache-2.0**, per
