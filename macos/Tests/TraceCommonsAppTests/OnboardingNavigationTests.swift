@@ -176,9 +176,34 @@ final class OnboardingNavigationTests: XCTestCase {
         XCTAssertTrue(OnboardingNavigation.hostsFirstRun(
             startup: .running, requiresOnboarding: true, entered: false))
         XCTAssertFalse(OnboardingNavigation.hostsFirstRun(
-            startup: .starting, requiresOnboarding: true, entered: true))
+            startup: .starting, requiresOnboarding: true, entered: false))
         XCTAssertFalse(OnboardingNavigation.hostsFirstRun(
             startup: .running, requiresOnboarding: false, entered: true))
+    }
+
+    /// The core restarting under the first run (the Gateway takes it from
+    /// Chat, `CoreHandover`) used to drop the coordinator, and with it the
+    /// step and every answer. It stays, covered, until the core is back.
+    func test_aCoreRestartKeepsTheFirstRunAndItsAnswers() throws {
+        for startup: AppModel.Startup in [.running, .starting, .running, .starting, .needsRoots] {
+            XCTAssertTrue(OnboardingNavigation.hostsFirstRun(
+                startup: startup, requiresOnboarding: true, entered: true), "\(startup)")
+        }
+        XCTAssertFalse(OnboardingNavigation.hostsFirstRun(
+            startup: .starting, requiresOnboarding: false, entered: true))
+
+        // Chat's core ran without this Mac's folders; the one started in its
+        // place needs them, so the declaration starts it.
+        var state = OnboardingNavigation.initialState(startAt: .tools, daemonRunning: true, enrolled: false)
+        state.answer(.claudeCode, .off)
+        state.answer(.codex, .off)
+        state.startedSettingsJSON = state.sessionRoots.settingsJSON()
+        let kept = OnboardingNavigation.coreNeedsRoots(state)
+        XCTAssertEqual(kept.step, .tools)
+        XCTAssertEqual(kept.toolAnswers, state.toolAnswers)
+        XCTAssertTrue(FirstRunPlan.calls(for: kept, at: .leaveTools).contains {
+            if case .startDaemon = $0 { return true } else { return false }
+        })
     }
 
     /// An invite link fills Join's invite and leaves the step where it is:

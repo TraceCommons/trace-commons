@@ -368,10 +368,18 @@ public sealed class ChatPresentationTests
     {
         SynchronizationContext.SetSynchronizationContext(null);
         var fake = new ChatFakeDaemon(DateTimeOffset.FromUnixTimeSeconds(1_800_000_000));
+
+        // A version can be chosen only where a reply was regenerated.
+        DaemonResponse sent = await fake.Call(ChatMethods.SendMessage,
+            "{\"thread_id\":\"" + SampleChat.ThreadIncognitoId + "\",\"regenerate_message_id\":\"" + SampleChat.MessageIncognitoId + "\",\"content\":\"\"}");
+        string regenerated = sent.Result!.Value.GetProperty("assistant_message_id").GetString()!;
+        fake.Finish(SampleChat.ThreadIncognitoId, regenerated, "Again.");
         foreach (string method in ChatMethods.All)
         {
             string paramsJson = method switch
             {
+                ChatMethods.SelectVersion => ChatRequests.SelectVersion(SampleChat.ThreadIncognitoId, regenerated, 1),
+                ChatMethods.SetToolEnabled => "{\"group\":\"g\",\"enabled\":true}",
                 ChatMethods.GetThread or ChatMethods.UpdateThread or ChatMethods.DeleteThread => "{\"thread_id\":\"" + SampleChat.ThreadTeeId + "\"}",
                 ChatMethods.GetReceipt => "{\"message_id\":\"" + SampleChat.MessageTeeId + "\"}",
                 ChatMethods.CancelStream => "{\"stream_id\":\"s\"}",

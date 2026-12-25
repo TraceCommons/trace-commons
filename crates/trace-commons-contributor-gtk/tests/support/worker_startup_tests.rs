@@ -1,7 +1,7 @@
 //! Startup readiness yields while the backend waits, and failures allow retry.
 
 use std::future::Future;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::mpsc;
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
@@ -31,7 +31,7 @@ fn readiness_yields_while_backend_is_blocked_and_failure_allows_retry() {
     let (entered, entering) = mpsc::channel();
     let (release, released) = mpsc::channel();
     let caller = std::thread::current().id();
-    let mut start = Box::pin(Worker::start_with("unused".into(), move |_| {
+    let mut start = pin!(Worker::start_with("unused".into(), move |_| {
         assert_ne!(std::thread::current().id(), caller);
         entered.send(()).unwrap();
         released.recv_timeout(DEADLINE).unwrap();
@@ -50,7 +50,7 @@ fn readiness_yields_while_backend_is_blocked_and_failure_allows_retry() {
     assert_eq!(error.to_string(), "synthetic-start-failed");
 
     let dir = std::env::temp_dir().join(format!("tc-worker-{}", uuid::Uuid::new_v4()));
-    let mut retry = Box::pin(Worker::start_with(dir.clone(), |dir| {
+    let mut retry = pin!(Worker::start_with(dir.clone(), |dir| {
         // An attached backend with no socket cannot subscribe or read a
         // source. It exercises readiness and ownership without starting a
         // daemon or accessing the developer's real state.
@@ -141,7 +141,7 @@ fn a_reopen_replaces_the_backend_and_reports_the_attachment() {
     let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = std::sync::Arc::clone(&opens);
     let (first_c, second_c) = (first.clone(), second.clone());
-    let mut start = Box::pin(Worker::start_with(dir.clone(), move |_| {
+    let mut start = pin!(Worker::start_with(dir.clone(), move |_| {
         let n = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(Backend::Attached {
             socket: if n == 0 {
@@ -206,7 +206,7 @@ fn no_declaration_target_while_a_reopen_is_in_flight() {
     let opens = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counted = std::sync::Arc::clone(&opens);
     let released = std::sync::Mutex::new(released);
-    let mut start = Box::pin(Worker::start_with(dir.clone(), move |_| {
+    let mut start = pin!(Worker::start_with(dir.clone(), move |_| {
         if counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
             // The second open, from the reopen: held until released.
             entered.send(()).unwrap();

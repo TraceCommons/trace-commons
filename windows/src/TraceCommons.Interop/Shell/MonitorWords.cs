@@ -121,6 +121,9 @@ public static class MonitorWords
     /// </summary>
     public static string ProjectModeFailed => WordAt(ShellWordsJson.Value, "settings", "project_mode_failed");
 
+    /// <summary>An Undo the core did not answer (<c>undo.unconfirmed</c>, preview_copy.rs).</summary>
+    public static string UndoUnconfirmed => WordAt(TracesWordsJson.Value, "undo", "unconfirmed");
+
     private static string QueueWord(string key) => WordAt(ShellWordsJson.Value, "queue", key);
 
     private static string TracesWord(string key) => WordAt(TracesWordsJson.Value, null, key);

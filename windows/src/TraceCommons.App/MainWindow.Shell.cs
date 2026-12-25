@@ -1091,6 +1091,7 @@ public sealed partial class MainWindow
                 // This view's view model stops listening to the daemon; the next
                 // Settings window builds its own.
                 settings.Settings.Dispose();
+                settings.ViewModel.Dispose();
                 _settingsWindow = null;
                 _settingsView = null;
                 // A kind turned on in Settings ends its offer.

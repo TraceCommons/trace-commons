@@ -534,8 +534,29 @@ pub struct MonitorUndoCopy {
     pub held_for_review_one: &'static str,
     pub held_for_review: &'static str,
     pub undoing: &'static str,
+    /// The core did not answer an Undo, so nothing is known about it.
+    pub unconfirmed: &'static str,
     /// See [`REDACTION_BEGUN`].
     pub redaction_begun: &'static str,
+}
+
+const UNDO_UNCONFIRMED: &str = "Undo could not be checked.";
+
+/// What an Undo says about confirmed delivery. An uncertain result takes
+/// precedence over partial counts, even when some uploads are confirmed.
+#[must_use]
+pub fn undo_outcome_line(canceled: usize, sent: usize, unconfirmed: usize) -> Option<String> {
+    if unconfirmed != 0 {
+        return Some(UNDO_UNCONFIRMED.to_string());
+    }
+    match (canceled, sent) {
+        (_, 0) => None,
+        (0, _) => Some("Too late to undo. Already sent.".to_string()),
+        _ => Some(format!(
+            "{canceled} of {} undone. {sent} already sent.",
+            canceled + sent
+        )),
+    }
 }
 
 /// The queue's safeguards panel (`queue-status-panel.tsx`): the labels
@@ -791,6 +812,7 @@ pub fn monitor_traces_copy() -> MonitorTracesCopy {
             held_for_review_one: "1 trace needs individual review.",
             held_for_review: "{count} traces need individual review.",
             undoing: "Undoing\u{2026}",
+            unconfirmed: UNDO_UNCONFIRMED,
             redaction_begun: REDACTION_BEGUN,
         },
     }

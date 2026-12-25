@@ -122,6 +122,15 @@ pub(super) fn signup_runtime() -> Result<&'static tokio::runtime::Runtime> {
 fn attempts() -> &'static Mutex<HashMap<PathBuf, Attempt>> {
     ATTEMPTS.get_or_init(Default::default)
 }
+/// Whether a wallet sign-up for this directory is waiting on its browser.
+pub(super) fn in_progress(dir: &std::path::Path) -> bool {
+    attempts()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(dir)
+        .and_then(|attempt| attempt.abort.as_ref())
+        .is_some_and(|task| !task.is_finished())
+}
 pub(super) fn random() -> Result<String> {
     let mut bytes = [0; 32];
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)

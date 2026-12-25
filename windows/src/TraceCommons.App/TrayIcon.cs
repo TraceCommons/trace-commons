@@ -166,6 +166,7 @@ public sealed class TrayIcon : IDisposable
     private IntPtr _hIcon;
     private ushort _classAtom;
     private bool _added;
+    private bool _withdrawn;
     private TrayModel _model = TrayModel.Compute(null, isPaused: false, isHealthy: true);
 
     /// <summary>What the icon draws: the Mac's menu-bar strip without its bars (W12).</summary>
@@ -403,6 +404,38 @@ public sealed class TrayIcon : IDisposable
         return Shell_NotifyIcon(NIM_MODIFY, ref data);
     }
 
+    /// <summary>
+    /// Takes the icon out of the notification area, or puts it back: a quit
+    /// waiting for the Chat app has no icon (<see cref="QuitWait"/>).
+    /// </summary>
+    public void SetShown(bool shown)
+    {
+        if (_disposed || _hwnd == IntPtr.Zero || _withdrawn == !shown)
+        {
+            return;
+        }
+
+        _withdrawn = !shown;
+        if (_withdrawn)
+        {
+            if (_added)
+            {
+                var data = NewData();
+                Shell_NotifyIcon(NIM_DELETE, ref data);
+                _added = false;
+            }
+
+            return;
+        }
+
+        IntPtr previous = _hIcon;
+        _added = AddIcon();
+        if (previous != IntPtr.Zero && previous != _hIcon)
+        {
+            DestroyIcon(previous);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -512,7 +545,7 @@ public sealed class TrayIcon : IDisposable
 
     private IntPtr OnMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
-        if (_taskbarCreated != 0 && message == _taskbarCreated && !_disposed)
+        if (_taskbarCreated != 0 && message == _taskbarCreated && !_disposed && !_withdrawn)
         {
             // The new taskbar holds no icon of ours, whatever _added says.
             IntPtr previous = _hIcon;

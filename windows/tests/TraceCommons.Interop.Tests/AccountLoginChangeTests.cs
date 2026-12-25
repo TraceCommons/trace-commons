@@ -487,6 +487,74 @@ public sealed class AccountLoginChangeFlowTests
     }
 
     [Fact]
+    public async Task TheDialogCannotBeCancelledWhileTheSwitchRuns()
+    {
+        var reply = new TaskCompletionSource<DaemonResponse>();
+        var methods = new List<string>();
+        var flow = new AccountLoginChangeFlow(
+            (method, parameters) =>
+            {
+                methods.Add(method);
+                return parameters.Contains("\"confirm\"", StringComparison.Ordinal)
+                    ? reply.Task
+                    : Task.FromResult(DaemonResponse.Parse(Answer("confirm")));
+            },
+            _ => Task.FromResult(true),
+            Copy());
+        await flow.BeginAsync();
+        Assert.False(flow.Switching);
+
+        bool closableWhenClosed = false;
+        flow.Changed += (_, _) => closableWhenClosed = !flow.Presented;
+        Task press = flow.PrimaryAsync();
+        Assert.True(flow.Switching);
+        await flow.CancelAsync();
+        Assert.True(flow.Presented);
+        Assert.DoesNotContain(DaemonProtocol.Methods.AccountLoginChangeCancel, methods);
+
+        reply.SetResult(DaemonResponse.Parse(Answer("done")));
+        await press;
+        Assert.False(flow.Switching);
+        Assert.False(flow.Presented);
+        Assert.True(closableWhenClosed);
+    }
+
+    [Fact]
+    public async Task ASwitchWhoseAnswerWasLostIsFollowedToItsEnd()
+    {
+        var h = new Harness();
+        int finished = 0;
+        h.Flow.Finished += (_, _) => finished++;
+        h.Fake.Replies.Enqueue(Answer("confirm"));
+        await h.Flow.BeginAsync();
+
+        h.Fake.Replies.Enqueue("{\"id\":1,\"error\":{\"code\":\"unavailable\",\"message\":\"daemon-disconnected\"}}");
+        h.Fake.Replies.Enqueue(Answer("confirm", busy: true));
+        h.Fake.Replies.Enqueue(Answer("done"));
+        await h.Flow.PrimaryAsync();
+
+        Assert.Equal(1, finished);
+        Assert.False(h.Flow.Presented);
+        Assert.False(h.Flow.Switching);
+    }
+
+    [Fact]
+    public async Task ASwitchThatFailedCanBeCancelledAgain()
+    {
+        var h = new Harness();
+        h.Fake.Replies.Enqueue(Answer("confirm"));
+        await h.Flow.BeginAsync();
+        h.Fake.Replies.Enqueue(Answer("confirm"));
+        await h.Flow.PrimaryAsync();
+        Assert.True(h.Flow.Presented);
+        Assert.False(h.Flow.Switching);
+
+        h.Fake.Replies.Enqueue("{\"id\":1,\"result\":{\"cancelled\":true}}");
+        await h.Flow.CancelAsync();
+        Assert.False(h.Flow.Presented);
+    }
+
+    [Fact]
     public async Task SwitchConfirmsThenTheSheetClosesAndTheAccountIsReRead()
     {
         var h = new Harness();

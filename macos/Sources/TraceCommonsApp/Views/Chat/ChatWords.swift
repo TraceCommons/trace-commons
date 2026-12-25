@@ -68,6 +68,8 @@ enum ChatWords {
     static var copyResponseAccessibility: String { table?.copyResponseAccessibility ?? "" }
     static var regenerate: String { table?.regenerate ?? "" }
     static var regenerateAccessibility: String { table?.regenerateAccessibility ?? "" }
+    static var versionPrevious: String { table?.versionPrevious ?? "" }
+    static var versionNext: String { table?.versionNext ?? "" }
     static var pin: String { table?.pin ?? "" }
     static var unpin: String { table?.unpin ?? "" }
     static var rename: String { table?.rename ?? "" }
@@ -189,6 +191,10 @@ enum ChatWords {
 
     static func emptySubtitleText(model: String, tier: String, temporary: Bool) -> String {
         table?.emptySubtitleText(model: model, tier: tier, temporary: temporary) ?? ""
+    }
+
+    static func versionPositionText(index: Int, count: Int) -> String {
+        table?.versionPositionText(index: index, count: count) ?? ""
     }
 
     static func copyCodeLabel(language: String?) -> String {

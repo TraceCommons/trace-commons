@@ -82,7 +82,7 @@ public sealed partial class MainWindow
             _launchHolding = false;
         }
 
-        if (_closed)
+        if (Leaving)
         {
             return;
         }
@@ -243,7 +243,7 @@ public sealed partial class MainWindow
         AppDestination? destination = _heldDestination;
         _heldDestination = null;
         _openHeld = false;
-        if (_closed)
+        if (Leaving)
         {
             return;
         }

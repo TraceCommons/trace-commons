@@ -1,5 +1,7 @@
 using System;
 using System.Text.Json.Serialization;
+using System.Threading.Tasks;
+using TraceCommons.Interop.Shell;
 
 namespace TraceCommons.Interop;
 
@@ -83,6 +85,47 @@ public sealed class QuiesceOutcome
 /// </summary>
 public static class UpdateProtocol
 {
+    /// <summary>Reserve this app's idle core before parking its uploads.
+    /// An attached app must never park the service another app owns.</summary>
+    public static async Task<QuiesceOutcome> PrepareAsync(
+        Func<bool> stillHosting, Func<string, string, Task<DaemonResponse>> call, int timeoutSeconds)
+    {
+        var busy = new QuiesceOutcome(TcQuiesceOutcome.Busy, 0);
+        if (!stillHosting())
+        {
+            return busy;
+        }
+
+        Guid id = Guid.NewGuid();
+        bool committed = false;
+        try
+        {
+            DaemonResponse ready = await call(CoreHandover.ReadyMethod, $"{{\"reserve_quit\":\"{id:D}\"}}").ConfigureAwait(true);
+            if (!stillHosting() || !CoreHandover.ReadyFrom(ready))
+            {
+                return busy;
+            }
+
+            // Leave time for teardown within the core's 30-second reservation.
+            string drain = FormattableString.Invariant($"{{\"timeout_secs\":{Math.Min(timeoutSeconds, 15)}}}");
+            QuiesceOutcome outcome = ReadQuiesce(await call(DaemonProtocol.Methods.Quiesce, drain).ConfigureAwait(true));
+            if (!stillHosting())
+            {
+                return busy;
+            }
+
+            committed = outcome.CanUpdate;
+            return outcome;
+        }
+        finally
+        {
+            if (!committed && stillHosting())
+            {
+                await call(CoreHandover.ReadyMethod, $"{{\"cancel_quit\":\"{id:D}\"}}").ConfigureAwait(true);
+            }
+        }
+    }
+
     private sealed class QuiescePayload
     {
         [JsonPropertyName("quiesced")]

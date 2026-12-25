@@ -330,6 +330,9 @@ public sealed class DaemonHost : IAsyncDisposable
     /// <summary>Whether this app runs the core in process.</summary>
     public bool HostsCore => _daemon is { IsAttached: false };
 
+    /// <summary>Whether the Chat app is open on this state directory (<see cref="CoreHandoverSignals.ChatRunning"/>).</summary>
+    public bool ChatRunning => _signals?.ChatRunning == true;
+
     /// <summary>
     /// The Gateway's view of whether the core it is on has both session
     /// declarations: true once its own start succeeded (the C ABI refuses

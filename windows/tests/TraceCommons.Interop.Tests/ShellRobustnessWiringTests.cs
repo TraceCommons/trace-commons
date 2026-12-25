@@ -179,6 +179,44 @@ public sealed class ShellRobustnessWiringTests
         Assert.Matches(@"_host\.Dispatcher\.TryEnqueue\(async \(\) =>\s*\{\s*try\s*\{\s*await ConfirmQuitAsync\(\);\s*\}\s*catch \(Exception exception\)\s*\{\s*CrashGuard\.Log\.Record\(""tray-quit"", exception\);", window);
     }
 
+    /// <summary>
+    /// Every confirmed quit goes through the wait for the Chat app; opening
+    /// the app again cancels it, and a close the system asks for ends it.
+    /// </summary>
+    [Fact]
+    public void AConfirmedQuitWaitsForChatUnlessTheAppIsOpenedAgain()
+    {
+        string window = Code(Shell("MainWindow.xaml.cs"));
+        string confirm = Between(window, "private async Task ConfirmQuitAsync()", "public MainViewModel ViewModel");
+        Assert.DoesNotContain("Close();", confirm);
+        Assert.Equal(2, Regex.Matches(confirm, @"await FinishQuitAsync\(\);").Count);
+        Assert.Matches(@"internal void ReceiveActivation\(string\? invite\)\s*\{\s*if \(_closed\) return;\s*CancelQuitWait\(\);", window);
+        Assert.Matches(@"if \(Quitting\.Waiting\)\s*\{\s*_quitConfirmed = true;\s*return;\s*\}", window);
+
+        string wait = Code(Shell("MainWindow.QuitWait.cs"));
+        Assert.Contains("_host.HostsCore && _host.ChatRunning", wait);
+        Assert.Contains("_host.CallAsync(CoreHandover.ReadyMethod,", wait);
+        Assert.Contains("reserve_quit", wait);
+        Assert.Contains("cancel_quit", wait);
+        Assert.Contains("_tray.SetShown(false);", wait);
+        Assert.Contains("others.AddRange(_previews);", wait);
+        string closing = Between(window, "private async void OnClosed(", "await _host.DisposeAsync();");
+        Assert.Matches(@"foreach \(Window preview in _previews\.ToArray\(\)\)\s*\{\s*preview\.Close\(\);", closing);
+    }
+
+    /// <summary>
+    /// The folder answer saved to a core already running ends the wait for
+    /// folders, once that core says it has them.
+    /// </summary>
+    [Fact]
+    public void FoldersSavedToARunningCoreEndTheWaitForThem()
+    {
+        string window = Code(Shell("MainWindow.xaml.cs"));
+        Assert.Contains("onboarding.SourcesSaved += OnFirstRunSourcesSaved;", window);
+        Assert.Matches(@"private async void OnFirstRunSourcesSaved\(\)\s*\{\s*if \(ViewModel\.NeedsSessionRoots[\s\S]*?StartQuietlyAsync\(\(\) => _host\.StartAsync\(\)\)[\s\S]*?\{\s*OnSessionRootsDeclared\(\);", window);
+        Assert.Contains("daemon.SourcesSaved += () => SourcesSaved?.Invoke();", Code(Shell("FirstRunWindow.xaml.cs")));
+    }
+
     /// <summary>A History view made anywhere is the wired one (rows open).</summary>
     [Fact]
     public void EveryHistoryViewIsTheWiredOne()

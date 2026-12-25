@@ -34,7 +34,21 @@ public sealed partial class MainWindow
         view.ViewModel.OpenFolderRecords.CollectionChanged += OnHistoryRecordsChanged;
         ViewModel.PropertyChanged += OnHistoryShellChanged;
         Activated += OnHistoryWindowActivated;
+        _host.Account.Changed += OnHistoryAccountChanged;
         return view;
+    }
+
+    /// <summary>The opened trace is the last account's: its detail goes with the rows.</summary>
+    private void OnHistoryAccountChanged()
+    {
+        _openedSubmission = null;
+        _historyDetail = null;
+        if (_historyInspectorHost is not null)
+        {
+            _historyInspectorHost.Content = null;
+        }
+
+        ShowHistoryDetail();
     }
 
     /// <summary>
@@ -104,6 +118,12 @@ public sealed partial class MainWindow
         if (e.PropertyName == nameof(MainViewModel.ShowingHistory))
         {
             ShowHistoryDetail();
+
+            // The pane is kept once built, so opening it again reads again.
+            if (ViewModel.ShowingHistory && HistoryPane.Content is HistoryView view)
+            {
+                _ = Observed.Run(view.ViewModel.RefreshAsync(), "history-opened");
+            }
         }
     }
 

@@ -1567,6 +1567,38 @@ fn cancel_locked(dir: &std::path::Path, attempt_id: Option<&str>) -> Option<Stat
     Some(entry.state.clone())
 }
 
+/// Whether a sign-in for this directory is waiting on its browser.
+pub(crate) fn in_progress(dir: &std::path::Path) -> bool {
+    attempts()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(dir)
+        // The entry is visible before the background task supplies its
+        // abort handle. A handover in that gap would strand the callback.
+        .is_some_and(|attempt| {
+            attempt.state.status == "waiting_for_browser"
+                && attempt
+                    .abort
+                    .as_ref()
+                    .is_none_or(|task| !task.is_finished())
+        })
+}
+
+/// A successful change of login resolves the old wrong-account warning.
+/// A sign-in started in the other app meanwhile still owns its browser
+/// and must be allowed to finish.
+pub(crate) fn forget_login_mismatch(dir: &std::path::Path) {
+    let mut map = attempts()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if map
+        .get(dir)
+        .is_some_and(|a| a.state.status == STATUS_DIFFERENT_ACCOUNT)
+    {
+        map.remove(dir);
+    }
+}
+
 /// Forget this directory's sign-in attempt altogether: one still in flight
 /// is stopped first, and a finished one's outcome stops reading in
 /// [`attempt_status`]. Unenroll calls it, so a sign-in refused as another

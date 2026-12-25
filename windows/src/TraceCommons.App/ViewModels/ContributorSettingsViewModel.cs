@@ -19,7 +19,6 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
 {
     private readonly DaemonHost _host;
     private bool _disposed;
-    private readonly HashSet<string> _preservedScopes = new(StringComparer.Ordinal);
     private bool _isBusy;
     private bool _isLoaded;
     private bool _startAtLogin;
@@ -134,6 +133,7 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
         // opens, so one left subscribed would keep answering daemon events for a
         // window that is gone, and one more for every time Settings was opened.
         _host.StatusChanged += OnDaemonStatusChanged;
+        _host.Account.Changed += OnConsentAccountChanged;
 
         // F10: one driver for the three entry points, so they can never
         // disagree about whether a change is running. The daemon runs the
@@ -1336,6 +1336,7 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
 
     public async Task LoadAsync()
     {
+        long readUnder = _host.Account.Current;
         IsBusy = true;
         try
         {
@@ -1367,9 +1368,13 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
             DaemonResponse optionsResponse = await _host
                 .CallAsync(DaemonProtocol.Methods.ConsentOptions)
                 .ConfigureAwait(true);
-            FillConsent(
-                optionsResponse.ResultAs<ConsentOptionsPayload>(),
-                status?.ConsentScopes);
+            // Read before an account change: the change reads its own.
+            if (_host.Account.IsCurrent(readUnder))
+            {
+                FillConsent(
+                    optionsResponse.ResultAs<ConsentOptionsPayload>(),
+                    status?.ConsentScopes);
+            }
 
             await LoadAuditAsync().ConfigureAwait(true);
             if (RoutingDeclared)
@@ -1432,42 +1437,40 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
     }
 
     /// <summary>
-    /// Commits the visible choices and preserves grants this version cannot edit.
+    /// Commits the pressed box alone, against the scopes the daemon holds now
+    /// (<see cref="ConsentScopeChange"/>).
     /// </summary>
-    public async Task SaveConsentAsync()
+    public async Task SaveConsentAsync(ConsentScopeViewModel pressed)
     {
+        ArgumentNullException.ThrowIfNull(pressed);
         if (!IsLoaded || IsBusy || !ConsentReadAnswered)
         {
             return;
         }
 
-        var scopes = new List<string>(_preservedScopes);
-        foreach (ConsentScopeViewModel row in OptionalScopes.Concat(AttributionScopes))
-        {
-            if (row.IsSelected)
-            {
-                scopes.Add(row.Name);
-            }
-        }
-
         IsBusy = true;
         try
         {
-            string payload = JsonSerializer.Serialize(new { scopes });
-            DaemonResponse response = await _host
-                .CallAsync(DaemonProtocol.Methods.SetConsentScopes, payload)
+            ConsentScopeChange.Outcome outcome = await ConsentScopeChange.WriteAsync(
+                    (method, parameters) => _host.CallAsync(method, parameters),
+                    _host.Account,
+                    AlwaysIncluded.Select(row => row.Name).ToList(),
+                    pressed.Name,
+                    pressed.IsSelected)
                 .ConfigureAwait(true);
 
-            ConsentSaveFailed = response.IsError;
+            // The rows now belong to another account, which reads its own.
+            if (outcome.Overtaken)
+            {
+                return;
+            }
+
+            ConsentSaveFailed = outcome.Failed;
             ConsentReadChanged?.Invoke();
 
-            if (response.IsError)
+            if (outcome.Failed)
             {
-                foreach (ConsentScopeViewModel row in OptionalScopes.Concat(AttributionScopes))
-                {
-                    row.IsSelected = _reportedScopes.Contains(row.Name, StringComparer.Ordinal);
-                }
-
+                SelectConsentRows(_reportedScopes);
                 await ReloadConsentAsync().ConfigureAwait(true);
             }
             else
@@ -1475,11 +1478,11 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
                 // The scopes the daemon confirmed, against those it last
                 // reported: Train coding models turning on offers it on the
                 // traces already sent (AppModel.swift:3007-3017).
-                if (SentTracesTrainingState.ConfirmedScopes(response) is { } confirmed)
+                if (outcome.Confirmed is { } confirmed)
                 {
-                    IReadOnlyList<string> before = _reportedScopes;
                     _reportedScopes = confirmed;
-                    ConsentScopesConfirmed?.Invoke(before, confirmed);
+                    SelectConsentRows(confirmed);
+                    ConsentScopesConfirmed?.Invoke(outcome.Before, confirmed);
                 }
 
                 await LoadAuditAsync().ConfigureAwait(true);
@@ -1489,6 +1492,31 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
         {
             IsBusy = false;
         }
+    }
+
+    private void SelectConsentRows(IReadOnlyList<string> scopes)
+    {
+        foreach (ConsentScopeViewModel row in OptionalScopes.Concat(AttributionScopes))
+        {
+            row.IsSelected = scopes.Contains(row.Name, StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Another account, or none: its boxes are not the last one's, so those
+    /// go at once and the scopes are read again.
+    /// </summary>
+    private async void OnConsentAccountChanged()
+    {
+        _reportedScopes = Array.Empty<string>();
+        AlwaysIncluded.Clear();
+        OptionalScopes.Clear();
+        AttributionScopes.Clear();
+        ConsentReadAnswered = false;
+        ConsentReadFailed = false;
+        ConsentSaveFailed = false;
+        ConsentReadChanged?.Invoke();
+        await Observed.Run(ReloadConsentAsync(), nameof(OnConsentAccountChanged)).ConfigureAwait(true);
     }
 
     private void FillSettings(DaemonSettingsSnapshot? settings)
@@ -1522,15 +1550,12 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
         AlwaysIncluded.Clear();
         OptionalScopes.Clear();
         AttributionScopes.Clear();
-        _preservedScopes.Clear();
-        _preservedScopes.UnionWith(granted);
 
         var grantedSet = new HashSet<string>(granted, StringComparer.Ordinal);
         foreach (ConsentOption option in options.Scopes)
         {
             // Fail closed: a scope the core gave no title is not offered. One
-            // already granted is kept as it is, never revoked by a later
-            // write.
+            // already granted is kept as it is: a write changes one box.
             if (string.IsNullOrEmpty(option.Title))
             {
                 continue;
@@ -1544,17 +1569,14 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
 
             if (option.AlwaysOn)
             {
-                _preservedScopes.Remove(option.Name);
                 AlwaysIncluded.Add(row);
             }
             else if (option.GrantsDataUse)
             {
-                _preservedScopes.Remove(option.Name);
                 OptionalScopes.Add(row);
             }
             else
             {
-                _preservedScopes.Remove(option.Name);
                 AttributionScopes.Add(row);
             }
         }
@@ -1565,12 +1587,18 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
 
     public async Task ReloadConsentAsync()
     {
+        long readUnder = _host.Account.Current;
         DaemonResponse status = await _host
             .CallAsync(DaemonProtocol.Methods.Status)
             .ConfigureAwait(true);
         DaemonResponse options = await _host
             .CallAsync(DaemonProtocol.Methods.ConsentOptions)
             .ConfigureAwait(true);
+        if (!_host.Account.IsCurrent(readUnder))
+        {
+            return;
+        }
+
         FillConsent(
             options.ResultAs<ConsentOptionsPayload>(),
             status.ResultAs<DaemonStatus>()?.ConsentScopes);
@@ -2004,6 +2032,7 @@ public sealed class ContributorSettingsViewModel : INotifyPropertyChanged, IDisp
 
         _disposed = true;
         _host.StatusChanged -= OnDaemonStatusChanged;
+        _host.Account.Changed -= OnConsentAccountChanged;
     }
 
     /// <summary>

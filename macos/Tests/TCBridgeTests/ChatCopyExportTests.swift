@@ -45,6 +45,9 @@ final class ChatCopyExportTests: XCTestCase {
         XCTAssertTrue(copy.copyCodeLabel(language: "rust").contains("rust"))
         XCTAssertEqual(copy.copyCodeLabel(language: nil), copy.copyCodePlainAccessibility)
         XCTAssertTrue(copy.inspectReceiptLabel(proof: "Verified", model: "Qwen/Qwen3.8-27B").contains("Qwen/Qwen3.8-27B"))
+        let position = copy.versionPositionText(index: 2, count: 37)
+        XCTAssertTrue(position.contains("2") && position.contains("37"), position)
+        XCTAssertFalse(position.contains("{"), "a placeholder reached the screen: \(position)")
         XCTAssertEqual(copy.errorMessage(for: "chat-unknown-future-code"), copy.errorGeneric)
         XCTAssertNotEqual(copy.errorMessage(for: "chat-near-ai-balance-too-low"), copy.errorGeneric)
     }

@@ -1,5 +1,9 @@
 {
   "approved": 1,
+  "approved_ids": [
+    "23cb55e8-ad38-5a76-b61b-8feb18acdce2"
+  ],
+  "approved_at": "1970-01-01T00:00:00Z",
   "hold_secs": 10,
   "hold_until": "1970-01-01T00:00:00Z",
   "flagged": 1,

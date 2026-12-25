@@ -1248,6 +1248,126 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_regenerate_shows_the_old_reply_again_and_says_so() {
+        assert_restored((500, String::new()), None).await;
+    }
+
+    #[tokio::test]
+    async fn an_empty_completed_stream_is_not_a_new_version() {
+        assert_restored((200, "data: [DONE]\n\n".into()), None).await;
+        assert_restored((200, sse_text(" \n\t")), None).await;
+    }
+
+    #[tokio::test]
+    async fn a_storage_failure_cannot_commit_a_regeneration() {
+        // Refuse the final text, then independently refuse the write that
+        // would discard the fallback. Neither may report success.
+        for trigger in [
+            "BEFORE UPDATE OF status ON chat_messages WHEN NEW.status = 'complete'",
+            "BEFORE UPDATE OF restores ON chat_versions
+             WHEN OLD.restores IS NOT NULL AND NEW.restores IS NULL AND NEW.parked IS NULL",
+        ] {
+            assert_restored((200, sse_text("new reply")), Some(trigger)).await;
+        }
+    }
+
+    async fn assert_restored(response: (u16, String), reject_write: Option<&str>) {
+        let (dir, shared) = make_shared();
+        let (port, _) = spawn_fake_upstream(vec![response]).await;
+        let model = "Qwen/Qwen3.8-27B";
+        let db = shared.chat.persistent_store().unwrap();
+        let thread = db.create_thread(model, "near_ai", false).unwrap();
+        let (_, reply) = db
+            .append_turn(thread.id, Uuid::new_v4(), "q", &[], model, "near_ai")
+            .unwrap();
+        db.finalize_assistant_message(
+            thread.id,
+            reply,
+            "old reply",
+            super::super::store::ChatMessageStatus::Complete,
+            None,
+        )
+        .unwrap();
+        let turn_id = Uuid::new_v4();
+        let (_, new) = db
+            .prepare_regenerate(thread.id, turn_id, reply, model, "near_ai")
+            .unwrap();
+        if let Some(trigger) = reject_write {
+            rusqlite::Connection::open(dir.path().join(crate::config::DAEMON_CHAT_DB_FILE))
+                .unwrap()
+                .execute_batch(&format!(
+                    "CREATE TRIGGER reject_write {trigger} BEGIN SELECT RAISE(ABORT, 'test'); END;"
+                ))
+                .unwrap();
+        }
+        let (_, history) = db
+            .get_thread_with_attachment_contents(thread.id, &|_| "near_ai".into())
+            .unwrap()
+            .unwrap();
+        let (_tx, cancel_rx) = watch::channel(false);
+        let mut events = shared.chat_events.subscribe();
+        run_turn(
+            Arc::clone(&shared),
+            StreamJob {
+                stream_id: Uuid::new_v4(),
+                thread_id: thread.id,
+                turn_id,
+                assistant_message_id: new,
+                temporary: false,
+                model_id: model.into(),
+                tier: "near_ai".into(),
+                enabled_tools: Vec::new(),
+                route: ActiveChatRoute {
+                    port,
+                    attestor: None,
+                    home: std::path::PathBuf::new(),
+                },
+                messages: build_openai_messages(&history, new),
+                cancel_rx,
+            },
+        )
+        .await;
+        let ended = loop {
+            let event = events.try_recv().unwrap();
+            assert_ne!(event.event, super::super::EVENT_CHAT_STREAM_DONE);
+            if event.event == super::super::EVENT_CHAT_STREAM_ERROR {
+                break event.data;
+            }
+        };
+        assert_eq!(ended["restored"], true);
+        let (_, shown) = db
+            .get_thread(thread.id, &|_| "near_ai".into())
+            .unwrap()
+            .unwrap();
+        assert_eq!(shown[1].id, reply);
+        assert_eq!(shown[1].content, "old reply");
+        if reject_write.is_some() {
+            assert_eq!(
+                ended["error_label"],
+                super::super::store::ERR_CHAT_STORAGE_UNAVAILABLE
+            );
+            // The error write can still retain the streamed text as a
+            // partial version, without making it the shown reply.
+            db.select_version(thread.id, reply, 2).unwrap();
+            let (_, partial) = db
+                .get_thread(thread.id, &|_| "near_ai".into())
+                .unwrap()
+                .unwrap();
+            assert_eq!(partial[1].content, "new reply");
+            assert_eq!(
+                partial[1].status,
+                super::super::store::ChatMessageStatus::Error
+            );
+        } else {
+            assert_eq!(
+                ended["error_label"],
+                super::super::store::ERR_CHAT_UPSTREAM_FAILED
+            );
+            assert!(db.versions(thread.id).unwrap().is_empty());
+        }
+    }
+
+    #[tokio::test]
     async fn cancel_mid_round_leaves_replayable_history() {
         let (_dir, shared) = make_shared();
         let workspace = tempfile::tempdir().unwrap();

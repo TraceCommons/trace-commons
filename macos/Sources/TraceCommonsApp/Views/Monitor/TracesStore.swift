@@ -415,9 +415,14 @@ final class TracesStore {
     private(set) var lastContributed: Contributed?
 
     /// A folder's Submit all the core took, while its hold lets it be taken
-    /// back (`cancel` with the project id).
+    /// back (`cancel` with the entries that Submit approved).
     struct ContributedFolder: Equatable {
         let projectId: String
+        /// How many traces the Submit approved.
+        let approved: UInt64
+        /// The traces the Submit approved; nil from an older core.
+        let approvedIds: [String]?
+        let approvedAt: String?
         let toast: SubmitToast
         var label: String? = nil
         var at = Date()
@@ -1139,7 +1144,9 @@ final class TracesStore {
                 projectId: folder.id, verdict: verdict, filter: idleOnly ? .idleSessions : nil)
             guard mine == attachment else { return }
             lastContributedFolder = ContributedFolder(
-                projectId: folder.id, toast: response.toast(undoCopy: words?.undo), label: folder.label,
+                projectId: folder.id, approved: response.approved, approvedIds: response.approvedIDs,
+                approvedAt: response.approvedAt,
+                toast: response.toast(undoCopy: words?.undo), label: folder.label,
                 // A person pressed the folder's Submit: a foreground submission.
                 redactionBegun: redactionNotice.line(
                     .foreground, witnessReview: response.witnessReview == true, words: words?.undo))
@@ -1155,20 +1162,45 @@ final class TracesStore {
         await load()
     }
 
-    /// Takes a folder's Submit all back inside its hold. A refusal is kept
-    /// beside the folder and the contribution stands.
+    /// Takes a folder's Submit all back inside its hold: only the traces
+    /// that Submit approved, and what had already been sent is said in the
+    /// core's sentence. A refusal is kept beside the folder and the
+    /// contribution stands. With no answer nothing is known, which is said,
+    /// and the card stays so Undo can be pressed again.
     func undoFolder(_ projectId: String) async {
-        guard !writing.contains(projectId), let client else { return }
+        guard !writing.contains(projectId), let client,
+              let undone = lastContributedFolder, undone.projectId == projectId
+        else { return }
         let mine = attachment
         writing.insert(projectId)
         defer { if mine == attachment { writing.remove(projectId) } }
         writeErrors[projectId] = nil
+        folderNotice = nil
         do {
-            _ = try await client.cancelFolder(projectId: projectId)
-            guard mine == attachment else { return }
+            let notice: String?
+            if let ids = undone.approvedIds {
+                let result = try await client.cancel(entryIds: ids, approvedAt: undone.approvedAt)
+                guard mine == attachment, lastContributedFolder == undone else { return }
+                if (result.unconfirmed ?? 0) > 0 {
+                    // A claimed upload can still fail. Keep Undo available
+                    // until the service knows whether it left the device.
+                    folderNotice = words?.undo.unconfirmed ?? result.message
+                    await load()
+                    return
+                }
+                notice = result.message
+            } else {
+                // An older core counts what came back and cannot say what
+                // became of the rest.
+                let canceled = try await client.cancelFolder(projectId: projectId)
+                notice = canceled < undone.approved ? words?.undo.unconfirmed : nil
+            }
+            guard mine == attachment, lastContributedFolder == undone else { return }
+            folderNotice = notice
             lastContributedFolder = nil
         } catch {
-            guard mine == attachment else { return }
+            guard mine == attachment, lastContributedFolder == undone else { return }
+            folderNotice = words?.undo.unconfirmed
             refused(projectId, error, method: "cancel")
             return
         }

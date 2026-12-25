@@ -56,6 +56,18 @@ public sealed class SubmitUndoWiringTests
         Assert.Matches(@"ClearUndo\(\);\s*if \(!HasNotice\)\s*\{\s*Notice = ApprovedNoUndo;\s*\}", body);
     }
 
+    [Fact]
+    public void AnUnansweredUndoBringsItsCardBackUnlessANewerApprovalHasIt()
+    {
+        string body = MethodBody("UndoAsync");
+
+        Assert.Matches(
+            @"(?s)ClearUndo\(\);.*UndoApproval.*RunAsync\(.*hold\.ApprovedIds is not null, hold\.ApprovedAt\)"
+            + @".*_ => [\w.]*MonitorWords\.UndoUnconfirmed,"
+            + @".*if \(answer\.Outcome == UndoOutcome\.Unconfirmed && _undoHold is null && hold\.IsLive\([^)]*\)\)\s*\{\s*_undoHold = hold;",
+            body);
+    }
+
     private static string MethodBody(string method)
     {
         string source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MainViewModel.cs.txt"));

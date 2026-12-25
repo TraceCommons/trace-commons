@@ -92,6 +92,26 @@ private final class PublicProfileDaemon: DaemonCalling {
     func openPreview(entryID: String) throws -> TCPreview { throw TCDaemon.TCError.daemonGone }
 }
 
+/// Confirms or refuses the two calls that end an account on this Mac.
+private final class AccountEndDaemon: DaemonCalling {
+    let refuse: Bool
+    init(refuse: Bool) { self.refuse = refuse }
+
+    func call(_ method: String, params paramsJSON: String) -> String {
+        switch method {
+        case "hello": #"{"id":1,"result":{"methods":["account_sign_out","unenroll"]}}"#
+        case "account_sign_out" where !refuse:
+            #"{"id":1,"result":{"signed_out":true,"near_ai_cleared":true,"near_ai_revoked":true}}"#
+        case "unenroll" where !refuse:
+            #"{"id":1,"result":{"unenrolled":true,"near_ai_cleared":true,"near_ai_revoked":true}}"#
+        default: #"{"id":1,"error":{"code":"unavailable","message":"unexpected-test-method"}}"#
+        }
+    }
+
+    func searchOriginal(entryID: String, needle: String) -> Int? { nil }
+    func openPreview(entryID: String) throws -> TCPreview { throw TCDaemon.TCError.daemonGone }
+}
+
 /// G8 of #1229: the Settings window draws a fresh section view per section
 /// (`.id(section)`), so anything a section holds as `@State` is thrown away
 /// by switching section. A consent write in flight then lost its busy flag
@@ -233,6 +253,48 @@ final class SettingsSectionStateTests: XCTestCase {
         try await waitUntil { refused.profileOutcome != nil }
         XCTAssertEqual(refused.profileHandleDraft, "ada", "a refused save dropped the edit")
         XCTAssertEqual(refused.profileBioDraft, "hi", "a refused save dropped the edit")
+    }
+
+    /// The drafts belong to the account they were typed for. Another one, or
+    /// none, must not find them in its fields and publish them.
+    @MainActor
+    func testTheProfileDraftsGoWithTheAccount() async throws {
+        func account(_ scope: String) throws -> DaemonStatus {
+            try DaemonDecoding.decoder().decode(DaemonStatus.self, from: Data(
+                #"{"logged_in":true,"schema_version":"1","account_scope":"\#(scope)"}"#.utf8))
+        }
+        func edited(refuse: Bool) throws -> AppModel {
+            let model = AppModel()
+            model.setClientForTesting(DaemonClient(daemon: AccountEndDaemon(refuse: refuse)))
+            model.setStatusForTesting(try account("a"))
+            model.profileHandleDraft = "ada"
+            model.profileBioDraft = "hi"
+            return model
+        }
+
+        let switched = try edited(refuse: true)
+        switched.setStatusForTesting(try account("a"))
+        XCTAssertEqual(switched.profileHandleDraft, "ada", "the same account's status dropped the edit")
+        switched.setStatusForTesting(try account("b"))
+        XCTAssertNil(switched.profileHandleDraft)
+        XCTAssertNil(switched.profileBioDraft)
+
+        let signedOut = try edited(refuse: false)
+        let didSignOut = await signedOut.signOut()
+        XCTAssertTrue(didSignOut)
+        XCTAssertNil(signedOut.profileHandleDraft)
+        XCTAssertNil(signedOut.profileBioDraft)
+
+        let unenrolled = try edited(refuse: false)
+        let didUnenroll = await unenrolled.unenroll()
+        XCTAssertTrue(didUnenroll)
+        XCTAssertNil(unenrolled.profileHandleDraft)
+        XCTAssertNil(unenrolled.profileBioDraft)
+
+        let refused = try edited(refuse: true)
+        let refusedSignOut = await refused.signOut()
+        XCTAssertFalse(refusedSignOut)
+        XCTAssertEqual(refused.profileHandleDraft, "ada", "a refused sign-out dropped the edit")
     }
 
     /// A clear that succeeds drops the witness draft: there is no witness

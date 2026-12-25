@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="pele pele-state" viewBox="0 0 1234 959" width="1234" height="959" style="max-width:100%;height:auto;--_bg:var(--pele-bg,#fff);--_fg:var(--pele-fg,#1f1f1f);--_m:var(--pele-muted,#6e6e6e);--_l:var(--pele-line,#1f1f1f);--_s:var(--pele-surface,#f3f3f3);--_a:var(--pele-surface-alt,#e6e6e6);--_b:var(--pele-border,#8a8a8a);--_c:var(--pele-accent,#5b7bd5);color:var(--_fg);--_tw:var(--pele-title-weight,bold);--_fm:var(--pele-font-mono,monospace);font:16px sans-serif;letter-spacing:normal;word-spacing:normal;text-transform:none;direction:ltr;font-family:var(--pele-font,sans-serif)" fill="var(--_fg)" role="graphics-document document" aria-roledescription="state"><style>
+.pele {
+  --pele-bg: #ffffff;
+  --pele-fg: #1c1c1c;
+  --pele-muted: #656565;
+  --pele-line: #808080;
+  --pele-surface: #fcfcfc;
+  --pele-surface-alt: #f1f1f1;
+  --pele-border: #c9c9c9;
+}
+.pele .blue rect { fill: #c3e0ff; }
+.pele .orange rect { fill: #f0d3bf; }
+.pele .purple rect { fill: #e3d5ff; }
+.pele .yellow rect { fill: #f0dcbf; }
+.pele .teal rect { fill: #bfe3df; }
+.pele .tan rect { fill: #e5d9ce; }
+.pele .pink rect { fill: #ffcbe6; }
+.pele .breaks rect {
+  fill: #ffecee !important;
+  stroke: #e72e3b !important;
+  stroke-width: 2.5px !important;
+}
+.pele .breaks text {
+  fill: #cd2834 !important;
+}
+.pele .mayBreak rect {
+  fill: #fff3e6 !important;
+  stroke: #e8730c !important;
+  stroke-width: 2.5px !important;
+}
+.pele .mayBreak text {
+  fill: #b85a06 !important;
+}
+.pele .bugPath rect {
+  stroke: #1680f3 !important;
+  stroke-width: 2.5px !important;
+}
+.pele .repeats rect {
+  stroke: #9b35d6 !important;
+  stroke-width: 2.5px !important;
+  stroke-dasharray: 6 3;
+}
+@media (prefers-color-scheme: dark) {
+  .pele {
+    --pele-bg: #1f1f1f;
+    --pele-fg: #f5f5f5;
+    --pele-muted: #acacac;
+    --pele-line: #939393;
+    --pele-surface: #121212;
+    --pele-surface-alt: #2c2c2c;
+    --pele-border: #4e4e4e;
+  }
+  .pele .blue rect { fill: #1b3857; }
+  .pele .orange rect { fill: #573117; }
+  .pele .purple rect { fill: #3c2e57; }
+  .pele .yellow rect { fill: #573d17; }
+  .pele .teal rect { fill: #174641; }
+  .pele .tan rect { fill: #3d3127; }
+  .pele .pink rect { fill: #57233e; }
+  .pele .breaks rect {
+    fill: #2e2021 !important;
+    stroke: #cf2b35 !important;
+  }
+  .pele .breaks text {
+    fill: #ff6463 !important;
+  }
+  .pele .mayBreak rect {
+    fill: #2e2619 !important;
+    stroke: #d0700f !important;
+  }
+  .pele .mayBreak text {
+    fill: #ffa257 !important;
+  }
+  .pele .bugPath rect {
+    stroke: #116dd2 !important;
+  }
+  .pele .repeats rect {
+    stroke: #9a3fcf !important;
+  }
+}
+</style><text class="pele-title" font-weight="var(--_tw)" text-anchor="middle" xml:space="preserve"><tspan x="617" y="25.6">Undo after Submit all</tspan></text><g transform="translate(0,36)"><g class="pele-clusters"><g class="pele-cluster pele-state-composite" data-id="legend"><rect x="568.75" y="8" width="657.12" height="193" rx="10" fill="var(--_a)" fill-opacity="0.5" stroke="var(--_b)"/><path d="M568.75,44H1225.87" fill="none" stroke="var(--_b)"/><text class="pele-cluster-label" x="897.31" y="31.6" text-anchor="middle">Legend</text></g></g><g class="pele-edges" fill="none" stroke="var(--_l)" stroke-linecap="round"><g class="pele-edge pele-transition" data-id="edge0"><path d="M521.75,201C521.75,221 256.99,221 256.99,241L256.99,247"/><path class="pele-marker" d="M256.99,254L253.63,246L260.35,246Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge1"><path d="M521.75,201C521.75,215.36 789.41,217.64 789.41,232L789.41,238"/><path class="pele-marker" d="M789.41,245L786.05,237L792.77,237Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge2"><path d="M256.99,298L256.99,369"/><path class="pele-marker" d="M256.99,376L253.63,368L260.35,368Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge3"><path d="M789.41,307L789.41,369"/><path class="pele-marker" d="M789.41,376L786.05,368L792.77,368Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge4"><path d="M354.8,399C380.8,391 380.8,423 361.49,417.06"/><path class="pele-marker" d="M354.8,415L363.44,414.14L361.46,420.56Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge5"><path d="M211.17,438C211.17,447.25 122.27,447.25 122.27,456.5L122.27,510.5"/><path class="pele-marker" d="M122.27,517.5L118.91,509.5L125.63,509.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge6"><path d="M726.26,438C726.26,447.25 657.58,447.25 657.58,456.5L657.58,500"/><path class="pele-marker" d="M657.58,507L654.22,499L660.94,499Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge7"><path d="M302.8,438C302.8,447.25 391.7,447.25 391.7,456.5L391.7,510.5"/><path class="pele-marker" d="M391.7,517.5L388.34,509.5L395.06,509.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge8"><path d="M852.56,438C852.56,447.25 921.23,447.25 921.23,456.5L921.23,500"/><path class="pele-marker" d="M921.23,507L917.87,499L924.59,499Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge9"><path d="M328.54,579.5C328.54,594 278.1,594 278.1,608.5L278.1,682"/><path class="pele-marker" d="M278.1,689L274.74,681L281.46,681Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge10"><path d="M454.86,579.5C454.86,594 528.42,594 528.42,608.5L528.42,662.5"/><path class="pele-marker" d="M528.42,669.5L525.06,661.5L531.78,661.5Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge11"><path d="M860.3,590C860.3,599.25 784.52,599.25 784.52,608.5L784.52,673"/><path class="pele-marker" d="M784.52,680L781.16,672L787.88,672Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge12"><path d="M982.16,590C982.16,599.25 1050.62,599.25 1050.62,608.5L1050.62,652"/><path class="pele-marker" d="M1050.62,659L1047.26,651L1053.98,651Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge13"><path d="M278.1,733L278.1,825"/><path class="pele-marker" d="M278.1,832L274.74,824L281.46,824Z" fill="var(--_l)" stroke="none"/></g><g class="pele-edge pele-transition" data-id="edge14"><path d="M784.52,742L784.52,825"/><path class="pele-marker" d="M784.52,832L781.16,824L787.88,824Z" fill="var(--_l)" stroke="none"/></g></g><g class="pele-edge-labels" font-size="14"><g class="pele-edge-label" data-id="edge2"><rect x="191.14" y="327.5" width="131.7" height="21" rx="3" fill="var(--_bg)"/><text x="256.99" y="342.9" text-anchor="middle">you press submit all</text></g><g class="pele-edge-label" data-id="edge3"><rect x="723.56" y="327.5" width="131.7" height="21" rx="3" fill="var(--_bg)"/><text x="789.41" y="342.9" text-anchor="middle">you press submit all</text></g><g class="pele-edge-label" data-id="edge4"><rect x="386.8" y="396.5" width="92.06" height="21" rx="3" fill="var(--_bg)"/><text x="432.83" y="411.9" text-anchor="middle">the hold ends</text></g><g class="pele-edge-label" data-id="edge5"><rect x="33.84" y="458.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="122.27" y="473.9" text-anchor="middle">you press undo on the Mac</text></g><g class="pele-edge-label" data-id="edge6"><rect x="569.15" y="458.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="657.58" y="473.9" text-anchor="middle">you press undo on the Mac</text></g><g class="pele-edge-label" data-id="edge7"><rect x="339.85" y="458.5" width="103.72" height="21" rx="3" fill="var(--_bg)"/><text x="391.7" y="473.9" text-anchor="middle">a trace uploads</text></g><g class="pele-edge-label" data-id="edge8"><rect x="869.37" y="458.5" width="103.72" height="21" rx="3" fill="var(--_bg)"/><text x="921.23" y="473.9" text-anchor="middle">a trace uploads</text></g><g class="pele-edge-label" data-id="edge9"><rect x="226.24" y="610.5" width="103.72" height="21" rx="3" fill="var(--_bg)"/><text x="278.1" y="625.9" text-anchor="middle">a trace uploads</text></g><g class="pele-edge-label" data-id="edge10"><rect x="439.98" y="610.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="528.42" y="625.9" text-anchor="middle">you press undo on the Mac</text></g><g class="pele-edge-label" data-id="edge11"><rect x="732.66" y="610.5" width="103.72" height="21" rx="3" fill="var(--_bg)"/><text x="784.52" y="625.9" text-anchor="middle">a trace uploads</text></g><g class="pele-edge-label" data-id="edge12"><rect x="962.18" y="610.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="1050.62" y="625.9" text-anchor="middle">you press undo on the Mac</text></g><g class="pele-edge-label" data-id="edge13"><rect x="189.67" y="783.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="278.1" y="798.9" text-anchor="middle">you press undo on the Mac</text></g><g class="pele-edge-label" data-id="edge14"><rect x="696.09" y="783.5" width="176.87" height="21" rx="3" fill="var(--_bg)"/><text x="784.52" y="798.9" text-anchor="middle">you press undo on the Mac</text></g></g><g class="pele-nodes"><g class="pele-node pele-state bugPath" data-id="s0" transform="translate(256.99,276)"><rect x="-38.67" y="-22" width="77.34" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Folder</text></g><g class="pele-node pele-state" data-id="s1" transform="translate(789.41,276)"><rect x="-105.38" y="-31" width="210.75" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Folder, one trace held for</tspan><tspan x="0" y="16.1">review</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s2" transform="translate(256.99,407)"><rect x="-97.82" y="-31" width="195.63" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card, 2 waiting to</tspan><tspan x="0" y="16.1">send</tspan></text></g><g class="pele-node pele-state" data-id="s3" transform="translate(789.41,407)"><rect x="-115.15" y="-31" width="230.3" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card, one trace held</tspan><tspan x="0" y="16.1">for review, 2 waiting to send</tspan></text></g><g class="pele-node pele-state" data-id="s4" transform="translate(122.27,548.5)"><rect x="-114.27" y="-31" width="228.54" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card gone, 2 recalled,</tspan><tspan x="0" y="16.1">card closes, no message</tspan></text></g><g class="pele-node pele-state" data-id="s5" transform="translate(657.58,548.5)"><rect x="-110.72" y="-41.5" width="221.44" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Undo card gone, one trace</tspan><tspan x="0" y="5.6">held for review, 2 recalled,</tspan><tspan x="0" y="26.6">card closes, no message</tspan></text></g><g class="pele-node pele-state bugPath" data-id="s6" transform="translate(391.7,548.5)"><rect x="-115.16" y="-31" width="230.32" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card, 1 sent, 1 waiting</tspan><tspan x="0" y="16.1">to send</tspan></text></g><g class="pele-node pele-state" data-id="s7" transform="translate(921.23,548.5)"><rect x="-112.93" y="-41.5" width="225.86" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Undo card, one trace held</tspan><tspan x="0" y="5.6">for review, 1 sent, 1 waiting</tspan><tspan x="0" y="26.6">to send</tspan></text></g><g class="pele-node pele-state" data-id="s8" transform="translate(278.1,711)"><rect x="-79.14" y="-22" width="158.29" height="44" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" x="0" y="5.6" text-anchor="middle">Undo card, 2 sent</text></g><g class="pele-node pele-state" data-id="s9" transform="translate(784.52,711)"><rect x="-108.05" y="-31" width="216.1" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card, one trace held</tspan><tspan x="0" y="16.1">for review, 2 sent</tspan></text></g><g class="pele-node pele-state breaks bugPath" data-id="s10" transform="translate(528.42,711)"><rect x="-108.06" y="-41.5" width="216.11" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Undo card gone, 1 sent, 1</tspan><tspan x="0" y="5.6">recalled, card closes, no</tspan><tspan x="0" y="26.6">message</tspan></text></g><g class="pele-node pele-state breaks" data-id="s11" transform="translate(1050.62,711)"><rect x="-110.72" y="-52" width="221.44" height="104" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-25.9">Undo card gone, one trace</tspan><tspan x="0" y="-4.9">held for review, 1 sent, 1</tspan><tspan x="0" y="16.1">recalled, card closes, no</tspan><tspan x="0" y="37.1">message</tspan></text></g><g class="pele-node pele-state breaks" data-id="s12" transform="translate(278.1,863)"><rect x="-104.48" y="-31" width="208.96" height="62" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-4.9">Undo card gone, 2 sent,</tspan><tspan x="0" y="16.1">card closes, no message</tspan></text></g><g class="pele-node pele-state breaks" data-id="s13" transform="translate(784.52,873.5)"><rect x="-114.26" y="-41.5" width="228.53" height="83" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-15.4">Undo card gone, one trace</tspan><tspan x="0" y="5.6">held for review, 2 sent, card</tspan><tspan x="0" y="26.6">closes, no message</tspan></text></g><g class="pele-node pele-state-start" data-id="root_start" transform="translate(521.75,194)"><circle r="7" fill="var(--_l)"/></g><g class="pele-node pele-state breaks" data-id="lg0" transform="translate(731.03,122.5)"><rect x="-146.28" y="-52" width="292.56" height="104" rx="10" fill="var(--_s)" stroke="var(--_b)" style="fill:#ffecee;stroke:#e72e3b;stroke-width:2.5px;"/><text class="pele-label" style="fill:#cd2834;" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-25.9">Breaks</tspan><tspan x="0" y="-4.9">LooksUndoneOnlyIfNothingWasSent</tspan><tspan x="0" y="16.1">or</tspan><tspan x="0" y="37.1">SaysSoWhenOnlySomeCameBack</tspan></text></g><g class="pele-node pele-state bugPath" data-id="lg1" transform="translate(1063.59,122.5)"><rect x="-146.28" y="-62.5" width="292.56" height="125" rx="10" fill="var(--_s)" stroke="var(--_b)"/><text class="pele-label" text-anchor="middle" xml:space="preserve"><tspan x="0" y="-36.4">Path to the</tspan><tspan x="0" y="-15.4">LooksUndoneOnlyIfNothingWasSent</tspan><tspan x="0" y="5.6">or</tspan><tspan x="0" y="26.6">SaysSoWhenOnlySomeCameBack</tspan><tspan x="0" y="47.6">bug</tspan></text></g></g></g></svg>

@@ -1,0 +1,57 @@
+---
+title: "Switching the NEAR AI login"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks CancelStopsItOrTellsYou or NoWrongAccountMessageAfterTheSwitch
+    lg1: Path to the CancelStopsItOrTellsYou or NoWrongAccountMessageAfterTheSwitch bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Settings
+  s1: Confirm the switch
+  s2: Settings, wrong-account message shown
+  s3: Sheet closed
+  s4: Confirm the switch, wrong-account message shown
+  s5: Switching
+  s6: Sheet closed, switch still running
+  s7: Sheet closed, wrong-account message shown
+  s8: Switching, wrong-account message shown
+  s9: Sheet closed, switch still running, wrong-account message shown
+  s10: Switched
+  s11: Sheet closed, account moved but this computer has the old login
+  s12: Switched, wrong-account message shown
+  s13: Sheet closed, account moved but this computer has the old login, wrong-account message shown
+  [*] --> s0
+  s0 --> s1: you choose use a different account and prove both
+  s0 --> s2: you sign in with another login and are refused
+  s1 --> s3: you press cancel before switch
+  s1 --> s5: you press switch
+  s2 --> s4: you choose use a different account and prove both
+  s4 --> s7: you press cancel before switch
+  s4 --> s8: you press switch
+  s5 --> s1: the server refuses the move
+  s5 --> s6: you press cancel while it switches
+  s5 --> s5: the server moves the account
+  s6 --> s3: the server refuses the move
+  s5 --> s10: this computer stores the new login
+  s8 --> s4: the server refuses the move
+  s8 --> s9: you press cancel while it switches
+  s8 --> s8: the server moves the account
+  s6 --> s11: the service drops the new login
+  s9 --> s7: the server refuses the move
+  s8 --> s12: this computer stores the new login
+  s9 --> s13: the service drops the new login
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s8 bugPath
+  class s11 breaks
+  class s11 bugPath
+  class s12 breaks
+  class s12 bugPath
+  class s13 breaks

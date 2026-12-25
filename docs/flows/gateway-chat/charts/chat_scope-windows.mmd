@@ -1,0 +1,55 @@
+---
+title: "Which chat gets it"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks CollectsOnlyWhereYouTurnedItOn or MessageGoesToTheChatOnScreen or OnlyToolsYouTurnedOnInThisChat
+    lg1: Path to the CollectsOnlyWhereYouTurnedItOn or MessageGoesToTheChatOnScreen or OnlyToolsYouTurnedOnInThisChat bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Chat A on screen
+  s1: Chat A on screen, tool request out
+  s2: Chat A on screen, collect request out, next send collects
+  s3: New chat on screen
+  s4: Chat B on screen, collect request out
+  s5: Chat B on screen, tool request out
+  s6: Chat B on screen, messages go to Chat A
+  s7: Chat B on screen
+  s8: Chat B on screen, messages go to Chat A#59; sent to Chat A
+  s9: Chat B on screen, next send collects
+  s10: New chat on screen, old tools kept
+  s11: Chat B on screen, next send collects#59; sent to Chat B, collected
+  s12: The sent new chat on screen, old tools kept#59; sent to New chat, with tools
+  [*] --> s0
+  s0 --> s1: you toggle a tool in chat A
+  s0 --> s2: you turn on collect trace in chat A
+  s0 --> s3: you press new chat
+  s1 --> s5: you open chat B
+  s2 --> s4: you open chat B
+  s3 --> s3: you turn on a tool in the new chat
+  s4 --> s4: the service turns collection on for chat A
+  s5 --> s6: the tool reply for chat A arrives
+  s3 --> s7: you open chat B
+  s6 --> s8: you send a message
+  s7 --> s10: you press new chat
+  s4 --> s9: the collect trace reply for chat A arrives
+  s9 --> s11: you send a message
+  s10 --> s12: you send a message
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 bugPath
+  class s7 bugPath
+  class s8 breaks
+  class s8 bugPath
+  class s9 bugPath
+  class s10 bugPath
+  class s11 breaks
+  class s11 bugPath
+  class s12 breaks
+  class s12 bugPath

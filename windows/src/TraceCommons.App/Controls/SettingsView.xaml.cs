@@ -56,7 +56,7 @@ public sealed partial class SettingsView : UserControl
             MapStyleCard.Visibility = Visibility.Collapsed;
         }
 
-        ViewModel = new PublicProfileViewModel(host);
+        ViewModel = new PublicProfileViewModel((method, parameters) => host.CallAsync(method, parameters), host.Account);
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(ViewModel.ReadFailed) or nameof(ViewModel.ShowsReadNotice))
@@ -372,7 +372,10 @@ public sealed partial class SettingsView : UserControl
 
     private async void OnConsentChanged(object sender, RoutedEventArgs e)
     {
-        await Settings.SaveConsentAsync();
+        if (sender is FrameworkElement { Tag: ConsentScopeViewModel pressed })
+        {
+            await Settings.SaveConsentAsync(pressed);
+        }
     }
 
     /// <summary>

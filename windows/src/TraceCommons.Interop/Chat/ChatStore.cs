@@ -85,6 +85,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private List<ChatThreadSummary> _threads = new();
     private ChatThreadSummary? _activeThread;
     private List<ChatMessage> _messages = new();
+    private IReadOnlyList<ChatMessageVersion> _versions = Array.Empty<ChatMessageVersion>();
     private string? _selectedModelId;
     private string? _defaultModelId;
     private bool _temporaryChat;
@@ -102,7 +103,33 @@ public sealed class ChatStore : INotifyPropertyChanged
     private bool _isStopping;
     private ulong? _lastAppliedDeltaSeq;
     private bool _streamMissedDeltas;
+
+    /// <summary>The stream replaces a reply, so the thread the core holds is not the one drawn here until it is read again.</summary>
+    private bool _regenerating;
     private CancellationTokenSource? _stopTimeoutCts;
+
+    /// <summary>
+    /// Re-reads of the open thread asked for, and the last one a read has
+    /// answered. One that could not run (a send was out, the core was gone)
+    /// stays owed, and the next stream end or load runs it.
+    /// </summary>
+    private int _rereadsWanted;
+    private int _rereadsDone;
+    private int _refetches;
+    private int _refetchApplied;
+
+    /// <summary>Counts streams ended, so a read that raced one is not taken for the finished reply.</summary>
+    private int _streamsEnded;
+
+    /// <summary>The thread whose version is being changed.</summary>
+    private string? _selectingVersionIn;
+
+    /// <summary>
+    /// The re-read that shows the version last chosen. Until it is answered
+    /// the messages shown are the earlier branch, while the core would add a
+    /// follow-up to the chosen one.
+    /// </summary>
+    private int _versionReread;
 
     private string? _inlineErrorLabel;
     private string? _inspectedReceiptMessageId;
@@ -110,6 +137,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private IReadOnlyList<ChatReceipt> _inspectedEarlierRounds = Array.Empty<ChatReceipt>();
     private bool _receiptLoading;
     private ChatToolList? _toolList;
+    private int _toolsRequest;
     private readonly HashSet<string> _pendingEnabledTools = new(StringComparer.Ordinal);
     private readonly List<ChatToolCallStarted> _runningToolCalls = new();
     private readonly Dictionary<string, List<ChatToolApprovalRequest>> _pendingApprovalsByThread = new(StringComparer.Ordinal);
@@ -216,6 +244,20 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     public IReadOnlyList<ChatMessage> Messages => _messages.ToArray();
 
+    /// <summary>The regenerated parts of the open thread that keep more than one version.</summary>
+    public IReadOnlyList<ChatMessageVersion> Versions => _versions;
+
+    /// <summary>Not while a reply is written, here or by another window, and one change at a time.</summary>
+    public bool CanSelectVersion =>
+        _hasClient && !IsStreaming && !SelectingVersion && _messages.All(m => m.Status != ChatMessageStatus.Streaming);
+
+    private bool SelectingVersion => _selectingVersionIn is not null && _selectingVersionIn == _activeThread?.Id;
+
+    private bool VersionUnread => _rereadsDone < _versionReread;
+
+    /// <summary>A version is being changed, or was and its messages are not shown yet: nothing may be sent.</summary>
+    public bool WaitingForVersion => SelectingVersion || VersionUnread;
+
     public string Draft
     {
         get => _draft;
@@ -264,7 +306,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     /// <summary>Text or an attachment, nothing streaming, no sign-in owed (the host's half is <see cref="ChatPresentation.CanSend"/>).</summary>
     public bool CanSend =>
-        !IsStreaming && !IsSignInRequiredError && (_draft.Trim().Length > 0 || _pending.Count > 0);
+        !IsStreaming && !WaitingForVersion && !IsSignInRequiredError && (_draft.Trim().Length > 0 || _pending.Count > 0);
 
     public bool CanToggleTemporary => _activeThread is null && !IsStreaming;
 
@@ -409,6 +451,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         }
 
         Publish();
+        await RunOwedReread().ConfigureAwait(true);
     }
 
     public async Task LoadModelsAsync(bool cacheOnly)
@@ -543,6 +586,8 @@ public sealed class ChatStore : INotifyPropertyChanged
             _inlineErrorLabel = null;
         }
 
+        _toolList = null;
+        Track(LoadToolsAsync());
         Publish();
         if (_activeThread is not { } thread || !_hasClient)
         {
@@ -593,6 +638,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         }
 
         _threadLoadId = Guid.NewGuid();
+        string? previousModel = ActiveModelId;
         bool wasElsewhere = _activeThread is not null || Temporary;
         LeaveActiveThread();
         if (wasElsewhere)
@@ -608,6 +654,9 @@ public sealed class ChatStore : INotifyPropertyChanged
 
         _activeThread = null;
         _messages = new List<ChatMessage>();
+        _versions = Array.Empty<ChatMessageVersion>();
+        _rereadsDone = _rereadsWanted;
+        _pendingEnabledTools.Clear();
         _inspectedReceiptMessageId = null;
         _inspectedReceipt = null;
         _receiptLoading = false;
@@ -615,6 +664,12 @@ public sealed class ChatStore : INotifyPropertyChanged
         _collectTrace = false;
         _temporaryChat = temporary ?? false;
         _selectedModelId = _catalog is { } catalog ? ReconcileModelSelection(_defaultModelId, catalog) : _defaultModelId;
+        if (previousModel != ActiveModelId)
+        {
+            _toolList = null;
+            Track(LoadToolsAsync());
+        }
+
         Publish();
     }
 
@@ -628,6 +683,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
         _threadLoadId = Guid.NewGuid();
         SwitchDraft(null, on);
+        _pendingEnabledTools.Clear();
         _temporaryChat = on;
         if (on)
         {
@@ -698,11 +754,16 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
 
             ApplyUpdatedThread(updated);
-            _collectTrace = updated.CollectTrace;
+
+            // The composer's flag belongs to the chat now open.
+            if (_activeThread?.Id == thread.Id)
+            {
+                _collectTrace = updated.CollectTrace;
+            }
         }
         catch (ChatCallException error)
         {
-            if (mine != _generation)
+            if (mine != _generation || _activeThread?.Id != thread.Id)
             {
                 return;
             }
@@ -742,11 +803,12 @@ public sealed class ChatStore : INotifyPropertyChanged
         Guid requestId = Guid.NewGuid();
         _threadLoadId = requestId;
         int mine = _generation;
+        int ended = _streamsEnded;
+        bool Wanted() => mine == _generation && requestId == _threadLoadId && !SendPending && stillCurrent?.Invoke() != false;
         try
         {
-            ChatThread loaded = await _client.GetThreadAsync(threadId).ConfigureAwait(true);
-            if (mine != _generation || requestId != _threadLoadId || SendPending
-                || (stillCurrent is not null && (loaded.Thread.Temporary || loaded.Thread.Id != threadId || !stillCurrent())))
+            if (await _client.GetWholeThreadAsync(threadId, Wanted).ConfigureAwait(true) is not { } loaded
+                || (stillCurrent is not null && (loaded.Thread.Temporary || loaded.Thread.Id != threadId)))
             {
                 return;
             }
@@ -764,6 +826,8 @@ public sealed class ChatStore : INotifyPropertyChanged
             _failures.Remove(ChatMethods.GetThread);
             _activeThread = loaded.Thread;
             _messages = loaded.Messages.ToList();
+            _versions = KeptVersions(loaded);
+            _rereadsDone = _rereadsWanted;
             _temporaryChat = loaded.Thread.Temporary;
             _collectTrace = !loaded.Thread.Temporary && loaded.Thread.CollectTrace;
             _selectedModelId = loaded.Thread.ModelId;
@@ -771,7 +835,14 @@ public sealed class ChatStore : INotifyPropertyChanged
             _inspectedReceipt = null;
             _receiptLoading = false;
             _inlineErrorLabel = null;
+            _toolList = null;
             Track(LoadToolsAsync());
+            if (ended != _streamsEnded && _messages.Any(m => m.Status == ChatMessageStatus.Streaming))
+            {
+                // A reply finished while this was read, and its event found
+                // no chat here to finish.
+                RequestReread();
+            }
         }
         catch (ChatCallException error)
         {
@@ -796,7 +867,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     private async Task Send(string? promptOverride)
     {
         string trimmed = (promptOverride ?? _draft).Trim();
-        if (trimmed.Length == 0 && _pending.Count == 0)
+        if ((trimmed.Length == 0 && _pending.Count == 0) || WaitingForVersion)
         {
             return;
         }
@@ -851,8 +922,11 @@ public sealed class ChatStore : INotifyPropertyChanged
             IReadOnlyList<string>? initialTools = existingThreadId is null && _pendingEnabledTools.Count > 0
                 ? _pendingEnabledTools.OrderBy(x => x, StringComparer.Ordinal).ToArray()
                 : null;
+            // On a saved thread, sending a cached choice could undo another
+            // window's opt-out. Only an explicit toggle may change it.
             ChatSendAck ack = await _client.SendMessageAsync(
-                existingThreadId, modelId, temporary, collect, trimmed, toSend.Select(p => p.Input).ToArray(), null, initialTools).ConfigureAwait(true);
+                existingThreadId, modelId, temporary, existingThreadId is null ? collect : null,
+                trimmed, toSend.Select(p => p.Input).ToArray(), null, initialTools).ConfigureAwait(true);
             if (mine != _generation || _activeStreamMessageId != provisionalAssistant)
             {
                 await DiscardUnownedTurn(ack, temporary == true).ConfigureAwait(true);
@@ -884,15 +958,21 @@ public sealed class ChatStore : INotifyPropertyChanged
             {
                 _inlineErrorLabel = ExtractChatErrorLabel(error);
             }
+
+            RereadAfterUnfollowedEnd();
         }
 
         Publish();
     }
 
-    /// <summary>Asks again from <paramref name="messageId"/> on (:637-696).</summary>
+    /// <summary>
+    /// Asks again from <paramref name="messageId"/> on (:637-696). The part
+    /// replaced leaves the screen at once; the core keeps it as an earlier
+    /// version, and the thread is read again when the stream ends.
+    /// </summary>
     public async Task RegenerateAsync(string messageId)
     {
-        if (_activeThread is not { } thread || IsStreaming || !_hasClient)
+        if (_activeThread is not { } thread || IsStreaming || WaitingForVersion || !_hasClient)
         {
             return;
         }
@@ -915,6 +995,7 @@ public sealed class ChatStore : INotifyPropertyChanged
             provisionalAssistant, seq, "assistant", string.Empty, modelId, tierGuess, ChatMessageStatus.Streaming, null, _clock.Now,
             Array.Empty<ChatAttachment>()));
         _activeStreamMessageId = provisionalAssistant;
+        _regenerating = true;
         Publish();
 
         try
@@ -940,15 +1021,80 @@ public sealed class ChatStore : INotifyPropertyChanged
             ClearStreamState();
             if (error.Kind == ChatFailureKind.Unreachable)
             {
+                // The request may still have been taken: the next load reads the thread.
+                _rereadsWanted++;
                 SetPhase(ChatStorePhase.Failed, ChatFailureKind.Unreachable);
             }
             else
             {
                 _inlineErrorLabel = ExtractChatErrorLabel(error);
             }
+
+            RereadAfterUnfollowedEnd();
         }
 
         Publish();
+    }
+
+    /// <summary>
+    /// Shows version <paramref name="index"/> (1-based) of the regenerated
+    /// part that starts at <paramref name="messageId"/>, then reads the
+    /// thread again. The core refuses while the thread streams. After a
+    /// choice whose messages could not be read, only the read is tried again.
+    /// </summary>
+    public async Task SelectVersionAsync(string messageId, int index)
+    {
+        if (_activeThread is not { } thread || !CanSelectVersion
+            || _versions.FirstOrDefault(v => v.MessageId == messageId) is not { } version
+            || index < 1 || index > version.Count || index == version.Index)
+        {
+            return;
+        }
+
+        int mine = _generation;
+        _selectingVersionIn = thread.Id;
+        _inlineErrorLabel = null;
+        Publish();
+        try
+        {
+            bool chosen = VersionUnread;
+            if (!chosen)
+            {
+                await _client.SelectVersionAsync(thread.Id, messageId, index).ConfigureAwait(true);
+            }
+
+            if (mine == _generation && _activeThread?.Id == thread.Id)
+            {
+                int wanted = ++_rereadsWanted;
+                if (!chosen)
+                {
+                    _versionReread = wanted;
+                }
+
+                await RefetchActiveThread().ConfigureAwait(true);
+                if (mine == _generation && _activeThread?.Id == thread.Id && _rereadsDone < wanted)
+                {
+                    // Chosen, but the messages still shown are the old ones.
+                    _inlineErrorLabel = GenericErrorLabel;
+                }
+            }
+        }
+        catch (ChatCallException error)
+        {
+            if (mine == _generation && _activeThread?.Id == thread.Id)
+            {
+                _inlineErrorLabel = ExtractChatErrorLabel(error);
+            }
+        }
+        finally
+        {
+            if (_selectingVersionIn == thread.Id)
+            {
+                _selectingVersionIn = null;
+            }
+
+            Publish();
+        }
     }
 
     /// <summary>Stop: cancel the stream, and settle from the daemon after the timeout (:698-776).</summary>
@@ -1003,10 +1149,21 @@ public sealed class ChatStore : INotifyPropertyChanged
         int mine = _generation;
         try
         {
-            ChatThread loaded = await _client.GetThreadAsync(threadId).ConfigureAwait(true);
-            if (mine != _generation || _activeStreamId != streamId
-                || loaded.Messages.FirstOrDefault(m => m.Id == messageId) is not { } message
-                || message.Status == ChatMessageStatus.Streaming)
+            if (await _client.GetWholeThreadAsync(threadId, () => mine == _generation && _activeStreamId == streamId).ConfigureAwait(true) is not { } loaded)
+            {
+                return;
+            }
+
+            ChatMessage? message = loaded.Messages.FirstOrDefault(m => m.Id == messageId);
+            if (_regenerating && message?.Status != ChatMessageStatus.Streaming)
+            {
+                // Completed, or put back: either way the thread is the core's to tell.
+                ClearStreamState();
+                RequestReread();
+                return;
+            }
+
+            if (message is null || message.Status == ChatMessageStatus.Streaming)
             {
                 return;
             }
@@ -1077,8 +1234,8 @@ public sealed class ChatStore : INotifyPropertyChanged
         {
             try
             {
-                ChatThread loaded = await _client.GetThreadAsync(threadId).ConfigureAwait(true);
-                if (mine == _generation && _isStopping && _activeStreamMessageId == messageId
+                bool Wanted() => mine == _generation && _isStopping && _activeStreamMessageId == messageId;
+                if (await _client.GetWholeThreadAsync(threadId, Wanted).ConfigureAwait(true) is { } loaded
                     && loaded.Messages.FirstOrDefault(m => m.Id == messageId) is { } message
                     && message.Status != ChatMessageStatus.Streaming)
                 {
@@ -1101,6 +1258,7 @@ public sealed class ChatStore : INotifyPropertyChanged
         }
 
         MarkActiveStreamAborted();
+        await RunOwedReread().ConfigureAwait(true);
         Publish();
     }
 
@@ -1394,11 +1552,22 @@ public sealed class ChatStore : INotifyPropertyChanged
         }
 
         int mine = _generation;
+        int request = ++_toolsRequest;
+        string? threadId = _activeThread?.Id;
+        string? modelId = ActiveModelId;
         try
         {
-            ChatToolList loaded = await _client.ListToolsAsync(_activeThread?.Id, ActiveModelId).ConfigureAwait(true);
-            if (mine != _generation)
+            ChatToolList loaded = await _client.ListToolsAsync(threadId, modelId).ConfigureAwait(true);
+            if (mine != _generation || request != _toolsRequest)
             {
+                return;
+            }
+
+            // The first send or the initial model list may have resolved
+            // while we waited, without another tools request.
+            if (threadId != _activeThread?.Id || modelId != ActiveModelId)
+            {
+                await LoadToolsAsync().ConfigureAwait(true);
                 return;
             }
 
@@ -1429,18 +1598,23 @@ public sealed class ChatStore : INotifyPropertyChanged
                     return;
                 }
 
-                _activeThread = thread with { EnabledTools = updatedTools };
                 int tIdx = _threads.FindIndex(t => t.Id == thread.Id);
                 if (tIdx >= 0)
                 {
                     _threads[tIdx] = _threads[tIdx] with { EnabledTools = updatedTools };
                 }
 
-                await LoadToolsAsync().ConfigureAwait(true);
+                // The person may have opened another chat meanwhile: this
+                // reply is only about the one it was asked for.
+                if (_activeThread?.Id == thread.Id)
+                {
+                    _activeThread = _activeThread with { EnabledTools = updatedTools };
+                    await LoadToolsAsync().ConfigureAwait(true);
+                }
             }
             catch (ChatCallException error)
             {
-                if (mine != _generation)
+                if (mine != _generation || _activeThread?.Id != thread.Id)
                 {
                     return;
                 }
@@ -1683,6 +1857,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamDone(ChatStreamDone done)
     {
+        _streamsEnded++;
         ClearToolState(streamId => streamId == done.StreamId);
         int index = _messages.FindIndex(m => m.Id == done.MessageId);
         if (index < 0)
@@ -1691,7 +1866,19 @@ public sealed class ChatStore : INotifyPropertyChanged
             {
                 _bufferedDone[done.MessageId] = done;
             }
+            else if (_activeThread?.Id == done.ThreadId)
+            {
+                RequestReread();
+            }
 
+            return;
+        }
+
+        if (_activeStreamId != done.StreamId && _activeStreamMessageId != done.MessageId)
+        {
+            // A reply this window did not follow: its text was never applied,
+            // so it is not marked finished until it has been read.
+            RequestReread();
             return;
         }
 
@@ -1704,16 +1891,21 @@ public sealed class ChatStore : INotifyPropertyChanged
             };
         }
 
-        _messages[index] = message;
-        if (_activeStreamId == done.StreamId || _activeStreamMessageId == done.MessageId)
+        // Losing every delta leaves no sequence gap to detect. Keep the
+        // placeholder until we have the actual reply (or its tool calls).
+        bool missingText = done.Status == ChatMessageStatus.Complete && message.Content.Length == 0;
+        if (!missingText)
         {
-            bool missed = _streamMissedDeltas;
-            ClearStreamState();
-            if (missed)
-            {
-                Track(RefetchActiveThread());
-            }
+            _messages[index] = message;
         }
+
+        if (missingText || _streamMissedDeltas || _regenerating || done.Restored)
+        {
+            _rereadsWanted++;
+        }
+
+        ClearStreamState();
+        Track(RunOwedReread());
 
         DateTimeOffset now = _clock.Now;
         if (_activeThread?.Id == done.ThreadId)
@@ -1730,6 +1922,7 @@ public sealed class ChatStore : INotifyPropertyChanged
 
     private void ApplyStreamError(ChatStreamError error)
     {
+        _streamsEnded++;
         ClearToolState(streamId => streamId == error.StreamId);
         int index = _messages.FindIndex(m => m.Id == error.MessageId);
         if (index < 0)
@@ -1738,16 +1931,29 @@ public sealed class ChatStore : INotifyPropertyChanged
             {
                 _bufferedError[error.MessageId] = error;
             }
+            else if (_activeThread?.Id == error.ThreadId)
+            {
+                RequestReread();
+            }
 
             return;
         }
 
         _messages[index] = _messages[index] with { Status = ChatMessageStatus.Error, ErrorLabel = error.ErrorLabel };
         _inlineErrorLabel = error.ErrorLabel;
-        if (_activeStreamId == error.StreamId || _activeStreamMessageId == error.MessageId)
+        bool followed = _activeStreamId == error.StreamId || _activeStreamMessageId == error.MessageId;
+        if (!followed || _regenerating || error.Restored)
+        {
+            // The error stays above the composer while the thread is read.
+            _rereadsWanted++;
+        }
+
+        if (followed)
         {
             ClearStreamState();
         }
+
+        Track(RunOwedReread());
     }
 
     private async Task ApplyReceiptUpdated(ChatReceiptUpdated updated)
@@ -1844,6 +2050,9 @@ public sealed class ChatStore : INotifyPropertyChanged
     private void ReconcileAck(
         ChatSendAck ack, string? provisionalUser, string provisionalAssistant, string fallbackTitle, bool temporary, bool collectTrace)
     {
+        // Reads started before the ack do not contain this turn. Ignore
+        // those snapshots and honor any owed reread at stream end.
+        _threadLoadId = Guid.NewGuid();
         if (provisionalUser is not null)
         {
             int u = _messages.FindIndex(m => m.Id == provisionalUser);
@@ -1910,6 +2119,8 @@ public sealed class ChatStore : INotifyPropertyChanged
             Track(ApplyReceiptAndPublish(receipt));
         }
 
+        RereadAfterUnfollowedEnd();
+
         if (_isStopping && _activeStreamId == ack.StreamId && _hasClient)
         {
             Track(RequestStop(ack.StreamId));
@@ -1969,6 +2180,12 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
         }
 
+        if (_regenerating)
+        {
+            // The core puts the replaced reply back; this list still lacks it.
+            _rereadsWanted++;
+        }
+
         ClearStreamState();
     }
 
@@ -1979,10 +2196,44 @@ public sealed class ChatStore : INotifyPropertyChanged
         _isStopping = false;
         _lastAppliedDeltaSeq = null;
         _streamMissedDeltas = false;
+        _regenerating = false;
         CancelStopTimeout();
     }
 
-    /// <summary>Re-reads the open thread after events may have been lost (:1238-1262).</summary>
+    /// <summary>Only what there is a choice between.</summary>
+    private static IReadOnlyList<ChatMessageVersion> KeptVersions(ChatThread loaded) =>
+        loaded.Versions.Where(v => v.Count >= 2).ToArray();
+
+    private void RequestReread()
+    {
+        _rereadsWanted++;
+        Track(RunOwedReread());
+    }
+
+    private Task RunOwedReread() => _rereadsDone < _rereadsWanted ? RefetchActiveThread() : Task.CompletedTask;
+
+    /// <summary>
+    /// After a send is settled: an end event held for it that was about
+    /// another reply in this thread asks for the thread to be read again.
+    /// </summary>
+    private void RereadAfterUnfollowedEnd()
+    {
+        string? threadId = _activeThread?.Id;
+        bool unfollowed = threadId is not null
+            && (_bufferedDone.Values.Any(d => d.ThreadId == threadId) || _bufferedError.Values.Any(e => e.ThreadId == threadId));
+        _bufferedDone.Clear();
+        _bufferedError.Clear();
+        if (unfollowed)
+        {
+            RequestReread();
+        }
+    }
+
+    /// <summary>
+    /// Re-reads the open thread after events may have been lost
+    /// (:1238-1262), a reply was regenerated, or one finished that this
+    /// window did not follow.
+    /// </summary>
     private async Task RefetchActiveThread()
     {
         if (_activeThread?.Id is not { } threadId || !_hasClient || SendPending)
@@ -1992,17 +2243,22 @@ public sealed class ChatStore : INotifyPropertyChanged
 
         int mine = _generation;
         Guid requestId = _threadLoadId;
-        ChatThread loaded;
+        int answers = _rereadsWanted;
+        int serial = ++_refetches;
+        int ended = _streamsEnded;
+        bool Wanted() =>
+            mine == _generation && requestId == _threadLoadId && _activeThread?.Id == threadId && !SendPending && serial > _refetchApplied;
+        ChatThread? loaded;
         try
         {
-            loaded = await _client.GetThreadAsync(threadId).ConfigureAwait(true);
+            loaded = await _client.GetWholeThreadAsync(threadId, Wanted).ConfigureAwait(true);
         }
         catch (ChatCallException)
         {
             return;
         }
 
-        if (mine != _generation || requestId != _threadLoadId || _activeThread?.Id != threadId || SendPending)
+        if (loaded is null)
         {
             return;
         }
@@ -2011,8 +2267,10 @@ public sealed class ChatStore : INotifyPropertyChanged
         if (_activeStreamMessageId is { } streamingId)
         {
             int index = refreshed.FindIndex(m => m.Id == streamingId);
-            if (index >= 0 && refreshed[index].Status != ChatMessageStatus.Streaming)
+            if (index >= 0 ? refreshed[index].Status != ChatMessageStatus.Streaming : _regenerating)
             {
+                // Finished; or a regenerated reply that is no longer there,
+                // because the core put the earlier version back.
                 ClearStreamState();
             }
             else if (_messages.FirstOrDefault(m => m.Id == streamingId) is { } local)
@@ -2028,7 +2286,17 @@ public sealed class ChatStore : INotifyPropertyChanged
             }
         }
 
+        if (ended != _streamsEnded && refreshed.Any(m => m.Status == ChatMessageStatus.Streaming && m.Id != _activeStreamMessageId))
+        {
+            // Read before a reply finished that has finished since.
+            await RefetchActiveThread().ConfigureAwait(true);
+            return;
+        }
+
+        _refetchApplied = serial;
+        _rereadsDone = Math.Max(_rereadsDone, answers);
         _messages = refreshed;
+        _versions = KeptVersions(loaded);
         _activeThread = loaded.Thread;
         Publish();
     }
@@ -2088,7 +2356,7 @@ public sealed class ChatStore : INotifyPropertyChanged
     {
         nameof(Phase), nameof(IsCoreDown), nameof(Awaiting), nameof(ModelsPhase), nameof(ThreadsPhase), nameof(Catalog),
         nameof(SelectedModelId), nameof(DefaultModelId), nameof(Threads), nameof(SearchQuery), nameof(VisibleSections),
-        nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Draft), nameof(PendingAttachments),
+        nameof(ActiveThreadId), nameof(ActiveThread), nameof(Messages), nameof(Versions), nameof(CanSelectVersion), nameof(WaitingForVersion), nameof(Draft), nameof(PendingAttachments),
         nameof(ComposerId), nameof(Temporary), nameof(CollectTrace), nameof(IsStreaming), nameof(IsStopping),
         nameof(SendPending), nameof(ErrorLabel), nameof(IsSignInRequiredError), nameof(IsBalanceTooLow),
         nameof(ReceiptMessageId), nameof(Receipt), nameof(EarlierRounds), nameof(ReceiptLoading), nameof(CanSend), nameof(CanToggleTemporary),
@@ -2114,6 +2382,9 @@ public sealed class ChatStore : INotifyPropertyChanged
         values[nameof(ActiveThreadId)] = ActiveThreadId;
         values[nameof(ActiveThread)] = ActiveThread;
         values[nameof(Messages)] = Messages;
+        values[nameof(Versions)] = Versions;
+        values[nameof(CanSelectVersion)] = CanSelectVersion;
+        values[nameof(WaitingForVersion)] = WaitingForVersion;
         values[nameof(Draft)] = Draft;
         values[nameof(PendingAttachments)] = PendingAttachments;
         values[nameof(ComposerId)] = ComposerId;

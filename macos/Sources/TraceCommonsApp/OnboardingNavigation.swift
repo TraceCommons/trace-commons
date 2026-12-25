@@ -73,18 +73,30 @@ enum OnboardingNavigation {
     /// Whether a window shows the first run rather than the core's startup
     /// notice or its own content.
     ///
-    /// While the core is still starting, the notice. A refusal at launch,
-    /// before the first run was shown, is the notice's too. A refusal from
-    /// inside the first run (Folders or Tools started the daemon and it
+    /// While the core is still starting at launch, the notice. A refusal at
+    /// launch, before the first run was shown, is the notice's too. A refusal
+    /// from inside the first run (Folders or Tools started the daemon and it
     /// failed) keeps the first run on screen: that step shows the core's
-    /// watcher line and keeps every answer, the invite included.
+    /// watcher line and keeps every answer, the invite included. So does a
+    /// core that starts again under it (`CoreHandover`): the window covers it
+    /// meanwhile, and the person goes on from the same step.
     static func hostsFirstRun(startup: AppModel.Startup, requiresOnboarding: Bool, entered: Bool) -> Bool {
         guard requiresOnboarding else { return false }
         switch startup {
-        case .starting: return false
         case .needsRoots, .running: return true
-        case .refused: return entered
+        case .starting, .refused: return entered
         }
+    }
+
+    /// The first run's state once the core that was running is gone and the
+    /// one started in its place holds no folders: they are declared again,
+    /// and that core started, by the next step that needs it. Every answer
+    /// and the step are kept.
+    static func coreNeedsRoots(_ state: FirstRunState) -> FirstRunState {
+        var kept = state
+        kept.daemonStarted = false
+        kept.startedSettingsJSON = nil
+        return kept
     }
 
     /// What a host does with an invite link (`PendingInvite`).

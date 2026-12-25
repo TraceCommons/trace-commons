@@ -165,6 +165,7 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
             // notices once this window has gone (UsesScreen.swift:244-250).
             notice => Finished?.Invoke(_copy is null ? null : FirstRunNotices.Finished(notice, Copy.Uses)),
             async uri => await Windows.System.Launcher.LaunchUriAsync(uri));
+        daemon.SourcesSaved += () => SourcesSaved?.Invoke();
         daemon.ConsentScopesConfirmed += (before, confirmed) => ConsentScopesConfirmed?.Invoke(before, confirmed);
         _runner = previewAt is FirstRunStep step
             ? new FirstRunRunner(new FirstRunState { Step = step }, new RefusingFirstRunDaemon())
@@ -337,6 +338,9 @@ public sealed partial class FirstRunWindow : Window, IFirstRunSheets
 
     /// <summary>The Tools step started the daemon with the person's declaration.</summary>
     public event Action? DaemonStarted;
+
+    /// <summary>The Tools step saved the declaration to a daemon already running (<see cref="FirstRunDaemon.SourcesSaved"/>).</summary>
+    public event Action? SourcesSaved;
 
     /// <summary>The first run's consent write was confirmed: the scopes before it and after (<see cref="FirstRunDaemon.ConsentScopesConfirmed"/>).</summary>
     public event Action<IReadOnlyList<string>, IReadOnlyList<string>>? ConsentScopesConfirmed;

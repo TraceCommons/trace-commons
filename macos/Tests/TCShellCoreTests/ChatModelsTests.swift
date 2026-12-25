@@ -306,4 +306,117 @@ final class ChatModelsTests: XCTestCase {
         XCTAssertNil(ChatCopy.decode(fromJSON: "{}"))
         XCTAssertNil(ChatCopy.decode(fromJSON: "not-json"))
     }
+
+    func test_streamEndsSayWhenTheEarlierReplyIsBack() {
+        let done = #"{"event":"chat_stream_done","data":{"stream_id":"s1","thread_id":"t1","message_id":"m1","status":"cancelled","model_id":"m","tier":"near_ai","proof":"unrecorded","restored":true}}"#
+        guard case .chatStreamDone(let ended) = DaemonDataEventParser.parse(done) else { return XCTFail("done") }
+        XCTAssertEqual(ended.restored, true)
+        let error = #"{"event":"chat_stream_error","data":{"stream_id":"s1","thread_id":"t1","message_id":"m1","error_label":"chat-upstream-timeout","restored":true}}"#
+        guard case .chatStreamError(let failed) = DaemonDataEventParser.parse(error) else { return XCTFail("error") }
+        XCTAssertEqual(failed.restored, true)
+    }
+
+    private static let threadHead = #"{"id":"t1","title":"T","model_id":"m","tier":"near_ai","pinned":false,"collect_trace":false,"temporary":false,"message_count":3,"created_at":"2026-12-05T00:00:00Z","updated_at":"2026-12-05T00:00:00Z","last_proof":null}"#
+
+    private static func row(_ seq: Int, _ content: String, extra: String = "") -> String {
+        #"{"id":"m\#(seq)","seq":\#(seq),"role":"user","content":"\#(content)","status":"complete","created_at":"2026-12-05T00:00:00Z","attachments":[]\#(extra)}"#
+    }
+
+    private static func page(_ rows: [String], extra: String = "") -> String {
+        #"{"result":{"thread":\#(threadHead),"messages":[\#(rows.joined(separator: ","))]\#(extra)}}"#
+    }
+
+    /// A long chat comes over the socket in parts: older messages left out,
+    /// long ones cut. The thread is whole, or the read fails.
+    func test_aLongThreadIsReadWhole() async throws {
+        let transport = FakeTransport { _, params in
+            if params.contains(#""message_id":"m3""#) {
+                return params.contains(#""offset":3}"#) || params.contains(#""offset":3,"#)
+                    ? #"{"result":{"chunk":"two ","offset":3,"next_offset":7,"total_bytes":12}}"#
+                    : #"{"result":{"chunk":"three","offset":7,"next_offset":null,"total_bytes":12}}"#
+            }
+            // A page of older messages can itself be cut and incomplete.
+            if params.contains(#""message_id":"m2""#) {
+                return #"{"result":{"chunk":"b","offset":1,"next_offset":null,"total_bytes":2}}"#
+            }
+            if params.contains(#""before_seq":3"#) {
+                return Self.page(
+                    [Self.row(2, "a", extra: #","content_truncated":true,"content_total_bytes":2"#)],
+                    extra: #","messages_omitted":1"#)
+            }
+            if params.contains(#""before_seq":2"#) { return Self.page([Self.row(1, "first")]) }
+            // "\u00e9 " is three bytes: the offset counts UTF-8, not characters.
+            return Self.page(
+                [Self.row(3, "\u{e9} ", extra: #","content_truncated":true,"content_total_bytes":12"#)],
+                extra: #","messages_omitted":2,"versions":[{"message_id":"m3","index":1,"count":2}]"#)
+        }
+        let thread = try await LiveDaemonClient(transport: transport).chatGetThread(threadId: "t1")
+        XCTAssertEqual(thread.messages.map(\.content), ["first", "ab", "\u{e9} two three"])
+        XCTAssertTrue(thread.messages.allSatisfy { $0.contentTruncated == nil })
+        XCTAssertNil(thread.messagesOmitted)
+        XCTAssertEqual(thread.versions, [.init(messageId: "m3", index: 1, count: 2)])
+        XCTAssertEqual(transport.calls.count, 6)
+    }
+
+    /// A core that never gets further back or further on ends the read as a
+    /// failure, never as a loop or as a thread with a hole in it.
+    func test_aLongThreadThatCannotBeReadWholeFails() async {
+        let stuck: [@Sendable (String, String) -> String] = [
+            { _, _ in Self.page([Self.row(3, "x")], extra: #","messages_omitted":2"#) },
+            { _, _ in Self.page([], extra: #","messages_omitted":2"#) },
+            { _, params in
+                params.contains("offset")
+                    ? #"{"result":{"chunk":"","offset":1,"next_offset":1,"total_bytes":9}}"#
+                    : Self.page([Self.row(3, "x", extra: #","content_truncated":true,"content_total_bytes":9"#)])
+            },
+            { _, params in
+                params.contains("before_seq")
+                    ? #"{"error":{"code":"unavailable","message":"chat-storage-unavailable"}}"#
+                    : Self.page([Self.row(3, "x")], extra: #","messages_omitted":2"#)
+            },
+        ]
+        for answer in stuck {
+            let transport = FakeTransport(answer)
+            do {
+                _ = try await LiveDaemonClient(transport: transport).chatGetThread(threadId: "t1")
+                XCTFail("a thread with a part missing was returned as whole")
+            } catch {
+                XCTAssertTrue(error is DaemonDataError)
+            }
+            XCTAssertLessThanOrEqual(transport.calls.count, 2)
+        }
+    }
+
+    func test_aShortHistoryPageOrInconsistentUTF8ChunkIsNotAWholeChat() async {
+        let partial = Self.page([Self.row(3, "x")], extra: #","messages_omitted":2"#)
+        let cut = Self.page(
+            [Self.row(1, "x", extra: #","content_truncated":true,"content_total_bytes":4"#)])
+        for (initial, answer) in [
+            (partial, Self.page([])),
+            (partial, Self.page([Self.row(2, "y")])),
+            (cut, #"{"result":{"chunk":"é","offset":1,"next_offset":null,"total_bytes":4}}"#),
+            (cut, #"{"result":{"chunk":"é","offset":1,"next_offset":2,"total_bytes":4}}"#),
+            (cut, #"{"result":{"chunk":"é","offset":1,"next_offset":null,"total_bytes":3}}"#),
+        ] {
+            let transport = FakeTransport { _, params in
+                params.contains("before_seq") || params.contains("offset") ? answer : initial
+            }
+            do {
+                _ = try await LiveDaemonClient(transport: transport).chatGetThread(threadId: "t1")
+                XCTFail("An incomplete history must not replace the conversation")
+            } catch {
+                XCTAssertEqual(error as? DaemonDataError, .undecodable(method: "chat_get_thread"))
+            }
+            XCTAssertEqual(transport.calls.count, 2)
+        }
+    }
+
+    func test_selectVersionSendsTheMessageAndTheIndex() async throws {
+        let transport = FakeTransport(response: #"{"result":{"selected":true}}"#)
+        let selection = try await LiveDaemonClient(transport: transport)
+            .chatSelectVersion(threadId: "t1", messageId: "m1", index: 2)
+        XCTAssertTrue(selection.selected)
+        XCTAssertEqual(transport.calls.map(\.method), ["chat_select_version"])
+        XCTAssertEqual(transport.calls.map(\.params), [#"{"index":2,"message_id":"m1","thread_id":"t1"}"#])
+    }
 }

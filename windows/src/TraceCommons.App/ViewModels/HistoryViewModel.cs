@@ -6,7 +6,6 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using TraceCommons.Interop;
 
@@ -27,8 +26,9 @@ namespace TraceCommons.App.ViewModels;
 /// </summary>
 public sealed class HistoryViewModel : INotifyPropertyChanged
 {
-    private readonly DaemonHost _host;
-    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private readonly Func<string, string, Task<DaemonResponse>> _call;
+    private readonly AccountGeneration _account;
+    private readonly CoalescingRefresh _refreshes = new();
 
     /// <summary>
     /// What a withdrawal attempt did, by submission id.
@@ -64,9 +64,29 @@ public sealed class HistoryViewModel : INotifyPropertyChanged
     private bool _loaded;
     private string _notice = string.Empty;
 
-    public HistoryViewModel(DaemonHost host)
+    public HistoryViewModel(Func<string, string, Task<DaemonResponse>> call, AccountGeneration account)
     {
-        _host = host ?? throw new ArgumentNullException(nameof(host));
+        _call = call ?? throw new ArgumentNullException(nameof(call));
+        _account = account ?? throw new ArgumentNullException(nameof(account));
+        _account.Changed += OnAccountChanged;
+    }
+
+    /// <summary>
+    /// Another account, or none: the last one's traces and figures go at
+    /// once, then this account's are read.
+    /// </summary>
+    private async void OnAccountChanged()
+    {
+        _withdrawals.Clear();
+        _projectPaths.Clear();
+        _rollup = new HistoryRollup();
+        _location = QueueLocation.Root;
+        _loaded = false;
+        Notice = string.Empty;
+        ReplaceRecords(new List<HistoryRecord>());
+        ReplaceOutcomes(null);
+        RaiseEverything();
+        await RefreshAsync().ConfigureAwait(true);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -354,31 +374,32 @@ public sealed class HistoryViewModel : INotifyPropertyChanged
     /// produce flicker at best, and a refresh already in flight makes a second
     /// request redundant.
     /// </summary>
-    public async Task RefreshAsync()
-    {
-        if (!await _refreshGate.WaitAsync(0).ConfigureAwait(true))
-        {
-            return;
-        }
+    public Task RefreshAsync() => _refreshes.RunAsync(ReadAsync);
 
+    private async Task ReadAsync()
+    {
+        long readUnder = _account.Current;
         try
         {
             IsBusy = true;
 
-            DaemonResponse rollup = await _host
-                .CallAsync(DaemonProtocol.Methods.HistoryRollup)
+            DaemonResponse rollup = await _call(DaemonProtocol.Methods.HistoryRollup, "{}")
                 .ConfigureAwait(true);
-            DaemonResponse history = await _host
-                .CallAsync(
+            DaemonResponse history = await _call(
                     DaemonProtocol.Methods.ListHistory,
                     JsonSerializer.Serialize(new Dictionary<string, int> { ["limit"] = 200 }))
                 .ConfigureAwait(true);
-            DaemonResponse outcomes = await _host
-                .CallAsync(DaemonProtocol.Methods.QueueOutcomeCounts)
+            DaemonResponse outcomes = await _call(DaemonProtocol.Methods.QueueOutcomeCounts, "{}")
                 .ConfigureAwait(true);
-            DaemonResponse projects = await _host
-                .CallAsync(DaemonProtocol.Methods.ListProjects)
+            DaemonResponse projects = await _call(DaemonProtocol.Methods.ListProjects, "{}")
                 .ConfigureAwait(true);
+
+            // Another account's answers: its change asked for a fresh read,
+            // which runs next.
+            if (!_account.IsCurrent(readUnder))
+            {
+                return;
+            }
 
             // A failed read leaves the previous map rather than emptying it:
             // losing every folder path because one call failed would be a
@@ -419,7 +440,6 @@ public sealed class HistoryViewModel : INotifyPropertyChanged
         finally
         {
             IsBusy = false;
-            _refreshGate.Release();
         }
     }
 
@@ -436,9 +456,13 @@ public sealed class HistoryViewModel : INotifyPropertyChanged
     /// </remarks>
     public async Task CheckForUpdatesAsync()
     {
-        DaemonResponse response = await _host
-            .CallAsync(DaemonProtocol.Methods.RefreshHistory)
+        long pressedUnder = _account.Current;
+        DaemonResponse response = await _call(DaemonProtocol.Methods.RefreshHistory, "{}")
             .ConfigureAwait(true);
+        if (!_account.IsCurrent(pressedUnder))
+        {
+            return;
+        }
 
         Notice = response.IsError
             ? HistoryCopy.HistoryUnavailable
@@ -482,12 +506,16 @@ public sealed class HistoryViewModel : INotifyPropertyChanged
         _withdrawals[id] = WithdrawalAttempt.InFlight();
         RebuildRows();
 
-        DaemonResponse response = await _host
-            .CallAsync(
+        long pressedUnder = _account.Current;
+        DaemonResponse response = await _call(
                 DaemonProtocol.Methods.Withdraw,
                 JsonSerializer.Serialize(
                     new Dictionary<string, string> { ["submission_id"] = id }))
             .ConfigureAwait(true);
+        if (!_account.IsCurrent(pressedUnder))
+        {
+            return;
+        }
 
         if (response.IsError)
         {

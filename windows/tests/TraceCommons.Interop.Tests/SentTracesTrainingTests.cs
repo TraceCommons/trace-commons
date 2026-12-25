@@ -500,10 +500,10 @@ public class SentTracesTrainingTests
     public void AConfirmedTurnOnRaisesTheSheetInSettings()
     {
         string settings = Shell("TraceCommons.App/ViewModels/ContributorSettingsViewModel.cs");
-        int save = settings.IndexOf("public async Task SaveConsentAsync()", StringComparison.Ordinal);
-        int error = settings.IndexOf("if (response.IsError)", save, StringComparison.Ordinal);
-        int confirmed = settings.IndexOf("SentTracesTrainingState.ConfirmedScopes(response)", save, StringComparison.Ordinal);
-        int raised = settings.IndexOf("ConsentScopesConfirmed?.Invoke(before, confirmed);", save, StringComparison.Ordinal);
+        int save = settings.IndexOf("public async Task SaveConsentAsync(ConsentScopeViewModel pressed)", StringComparison.Ordinal);
+        int error = settings.IndexOf("if (outcome.Failed)", save, StringComparison.Ordinal);
+        int confirmed = settings.IndexOf("if (outcome.Confirmed is { } confirmed)", save, StringComparison.Ordinal);
+        int raised = settings.IndexOf("ConsentScopesConfirmed?.Invoke(outcome.Before, confirmed);", save, StringComparison.Ordinal);
         Assert.True(save > 0 && error > save && confirmed > error && raised > confirmed);
 
         string window = Shell("TraceCommons.App/MainWindow.SentTracesTraining.cs");

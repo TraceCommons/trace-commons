@@ -39,6 +39,7 @@ public sealed class ChatWords
         "empty_heading", "empty_subtitle", "empty_subtitle_temporary",
         "copy", "copied", "copy_response_accessibility", "copy_code_accessibility",
         "copy_code_plain_accessibility", "regenerate", "regenerate_accessibility",
+        "version_previous", "version_next", "version_position",
         "pin", "unpin", "pin_chat_accessibility", "unpin_chat_accessibility",
         "rename", "rename_chat_accessibility", "delete", "delete_chat_accessibility",
         "remove_attachment_accessibility", "inspect_receipt_accessibility",
@@ -306,6 +307,12 @@ public sealed class ChatWords
 
     public string InspectReceiptLabel(string proof, string model) =>
         Format(Word("inspect_receipt_accessibility"), ("proof", proof), ("model", model));
+
+    /// <summary>Which version of a regenerated part shows: "2 of 3".</summary>
+    public string VersionPosition(int index, int count) => Format(
+        Word("version_position"),
+        ("index", index.ToString(CultureInfo.InvariantCulture)),
+        ("count", count.ToString(CultureInfo.InvariantCulture)));
 
     public string ToolGroupLabel(string group) => group switch
     {

@@ -1,0 +1,135 @@
+---
+title: "A saved chat"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks AFinishedReplyIsNotBlank or ALongChatIsWholeOrSaysSo or LaterMessagesStay or TheOldReplyStaysUntilThereIsANewOne
+    lg1: Path to the AFinishedReplyIsNotBlank or ALongChatIsWholeOrSaysSo or LaterMessagesStay or TheOldReplyStaysUntilThereIsANewOne bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Chat window closed
+  s1: Chat window closed, long chat, other app runs the service
+  s2: Chat open, all of it shown
+  s3: Chat open, part missing, not said, long chat, other app runs the service
+  s4: Chat open, all of it shown, regenerating, first reply deleted, later messages deleted
+  s5: Chat open, all of it shown, reply being written
+  s6: Chat open, part missing, not said, long chat, other app runs the service, regenerating, first reply deleted, later messages deleted
+  s7: Chat open, part missing, not said, long chat, other app runs the service, reply being written
+  s8: Chat window closed, regenerating, first reply deleted, later messages deleted
+  s9: Chat window closed, reply being written
+  s10: Chat open, all of it shown, first reply deleted, later messages deleted
+  s11: Chat open, all of it shown, first reply replaced, later messages deleted
+  s12: Chat window closed, long chat, other app runs the service, regenerating, first reply deleted, later messages deleted
+  s13: Chat window closed, long chat, other app runs the service, reply being written
+  s14: Chat open, part missing, not said, long chat, other app runs the service, first reply deleted, later messages deleted
+  s15: Chat open, part missing, not said, long chat, other app runs the service, first reply replaced, later messages deleted
+  s16: Chat window closed, first reply deleted, later messages deleted
+  s17: Chat window closed, first reply replaced, later messages deleted
+  s18: Chat window closed, long chat, other app runs the service, first reply deleted, later messages deleted
+  s19: Chat window closed, long chat, other app runs the service, first reply replaced, later messages deleted
+  s20: Chat open, finished reply blank, first reply replaced, later messages deleted
+  s21: Chat open, finished reply blank
+  s22: Chat open, finished reply blank, long chat, other app runs the service, first reply replaced, later messages deleted
+  s23: Chat open, finished reply blank, long chat, other app runs the service
+  s24: Chat open, finished reply blank, regenerating, first reply deleted, later messages deleted
+  s25: Chat open, finished reply blank, reply being written
+  s26: Chat open, finished reply blank, long chat, other app runs the service, regenerating, first reply deleted, later messages deleted
+  s27: Chat open, finished reply blank, long chat, other app runs the service, reply being written
+  s28: Chat open, finished reply blank, first reply deleted, later messages deleted
+  s29: Chat open, finished reply blank, long chat, other app runs the service, first reply deleted, later messages deleted
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: you open the chat
+  s1 --> s3: you open the chat
+  s2 --> s0: you close the window
+  s2 --> s4: you regenerate the first reply
+  s2 --> s5: you ask the second question again
+  s3 --> s1: you close the window
+  s3 --> s6: you regenerate the first reply
+  s3 --> s7: you ask the second question again
+  s4 --> s8: you close the window
+  s4 --> s10: the new reply fails or you stop it
+  s4 --> s11: the new reply finishes
+  s5 --> s2: the new reply finishes
+  s5 --> s9: you close the window
+  s6 --> s12: you close the window
+  s6 --> s14: the new reply fails or you stop it
+  s6 --> s15: the new reply finishes
+  s7 --> s3: the new reply finishes
+  s7 --> s13: you close the window
+  s8 --> s16: the new reply fails or you stop it
+  s8 --> s17: the new reply finishes
+  s8 --> s4: you open the chat
+  s9 --> s0: the new reply finishes
+  s9 --> s5: you open the chat
+  s10 --> s16: you close the window
+  s11 --> s17: you close the window
+  s12 --> s18: the new reply fails or you stop it
+  s12 --> s19: the new reply finishes
+  s12 --> s6: you open the chat
+  s13 --> s1: the new reply finishes
+  s13 --> s7: you open the chat
+  s14 --> s18: you close the window
+  s15 --> s19: you close the window
+  s16 --> s10: you open the chat
+  s17 --> s11: you open the chat
+  s4 --> s20: the new reply finishes
+  s5 --> s21: the new reply finishes
+  s18 --> s14: you open the chat
+  s19 --> s15: you open the chat
+  s6 --> s22: the new reply finishes
+  s7 --> s23: the new reply finishes
+  s20 --> s17: you close the window
+  s21 --> s0: you close the window
+  s21 --> s24: you regenerate the first reply
+  s21 --> s25: you ask the second question again
+  s22 --> s19: you close the window
+  s23 --> s1: you close the window
+  s23 --> s26: you regenerate the first reply
+  s23 --> s27: you ask the second question again
+  s24 --> s20: the new reply finishes
+  s24 --> s8: you close the window
+  s24 --> s28: the new reply fails or you stop it
+  s25 --> s21: the new reply finishes
+  s25 --> s9: you close the window
+  s26 --> s22: the new reply finishes
+  s26 --> s12: you close the window
+  s26 --> s29: the new reply fails or you stop it
+  s27 --> s23: the new reply finishes
+  s27 --> s13: you close the window
+  s28 --> s16: you close the window
+  s29 --> s18: you close the window
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 breaks
+  class s3 bugPath
+  class s4 breaks
+  class s4 bugPath
+  class s6 breaks
+  class s7 breaks
+  class s8 breaks
+  class s8 bugPath
+  class s10 breaks
+  class s10 bugPath
+  class s11 breaks
+  class s12 breaks
+  class s14 breaks
+  class s15 breaks
+  class s16 breaks
+  class s17 breaks
+  class s18 breaks
+  class s19 breaks
+  class s20 breaks
+  class s20 bugPath
+  class s21 breaks
+  class s22 breaks
+  class s23 breaks
+  class s24 breaks
+  class s25 breaks
+  class s26 breaks
+  class s27 breaks
+  class s28 breaks
+  class s29 breaks

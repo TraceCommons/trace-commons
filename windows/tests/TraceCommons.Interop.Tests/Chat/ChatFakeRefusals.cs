@@ -23,6 +23,7 @@ internal static class ChatFakeRefusals
         "chat_cancel_stream" => true,
         "chat_delete_thread" => true,
         "chat_get_receipt" => true,
+        "chat_select_version" => true,
         "chat_list_tools" => true,
         "chat_set_tool_enabled" => true,
         "chat_resolve_tool_call" => true,

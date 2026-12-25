@@ -26,7 +26,7 @@ public sealed partial class MainWindow
         }
 
         // The Chat app has no rail, whatever the shared preference says.
-        if (_closed || IsChatApp)
+        if (Leaving || IsChatApp)
         {
             return;
         }

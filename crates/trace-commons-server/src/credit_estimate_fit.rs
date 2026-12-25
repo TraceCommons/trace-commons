@@ -276,7 +276,7 @@ pub fn fit_estimate_table(inputs: &[EstimateFitInput]) -> EstimateFitReport {
         .count();
     let fit_labelled = report.fit_withheld_rows + fit.len();
     report.withheld_share =
-        (fit_labelled > 0).then(|| report.fit_withheld_rows as f64 / fit_labelled as f64);
+        (fit_labelled > 0).then_some(report.fit_withheld_rows as f64 / fit_labelled as f64);
 
     if held.len() < MIN_ROWS_FOR_PERCENTILES {
         report.no_table_reason = Some("insufficient_held_out_rows");

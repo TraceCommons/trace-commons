@@ -296,6 +296,9 @@ public sealed class ChatWindow : Window
                 RefreshBody();
                 break;
             case nameof(ChatStore.Messages):
+            case nameof(ChatStore.Versions):
+            case nameof(ChatStore.CanSelectVersion):
+            case nameof(ChatStore.WaitingForVersion):
             case nameof(ChatStore.ActiveRunningToolCalls):
             case nameof(ChatStore.ActivePendingApprovals):
             case nameof(ChatStore.ResolvingToolCallIds):
@@ -491,7 +494,8 @@ public sealed class ChatWindow : Window
             _store.IsStreaming,
             _store.ReceiptMessageId,
             _store.ActiveRunningToolCalls,
-            _store.ActivePendingApprovals);
+            _store.ActivePendingApprovals,
+            _store.Versions);
     }
 
     private void RefreshDrawer()
@@ -679,7 +683,7 @@ internal sealed class ChatViewContext
     public bool IsInputDisabled => ChatPresentation.InputDisabled(IsCoreUnavailable, Store.ErrorLabel, Snapshot.OffersNearAiSignIn);
 
     /// <summary><c>canSend</c> (ChatComposerView.swift:36-40): the store's rule, held by the host's.</summary>
-    public bool CanSend => ChatPresentation.CanSend(IsInputDisabled, Store.IsStreaming, Store.Draft, Store.PendingAttachments.Count);
+    public bool CanSend => !Store.WaitingForVersion && ChatPresentation.CanSend(IsInputDisabled, Store.IsStreaming, Store.Draft, Store.PendingAttachments.Count);
 
     /// <summary>A proof's word, the Monitor's (<c>InferenceWords.proof</c>).</summary>
     public string ProofWord(TraceCommons.Interop.ProofLabel proof) =>

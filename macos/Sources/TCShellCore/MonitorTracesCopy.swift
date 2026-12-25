@@ -531,6 +531,8 @@ public struct MonitorUndoCopy: MonitorWordTable {
     public let heldForReviewOne: String
     public let heldForReview: String
     public let undoing: String
+    /// The core did not answer an Undo, so nothing is known about it.
+    public let unconfirmed: String
     /// "Data redaction has begun.": said once per app run, under the first
     /// Submit a person makes that goes to the privacy witness. See
     /// `RedactionBegunNotice`.
@@ -545,6 +547,7 @@ public struct MonitorUndoCopy: MonitorWordTable {
         case heldForReviewOne = "held_for_review_one"
         case heldForReview = "held_for_review"
         case undoing
+        case unconfirmed
         case redactionBegun = "redaction_begun"
     }
 

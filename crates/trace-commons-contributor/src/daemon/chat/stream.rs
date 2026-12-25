@@ -23,8 +23,9 @@ use uuid::Uuid;
 use super::route::{ActiveChatRoute, ChatLedger, read_ledger_receipt_details};
 use super::store::{
     ChatMessageStatus, ChatMessageWithAttachments, ChatReceipt, ERR_CHAT_BALANCE_TOO_LOW,
-    ERR_CHAT_SIGN_IN_REQUIRED, ERR_CHAT_UPSTREAM_FAILED, ERR_CHAT_UPSTREAM_RATE_LIMITED,
-    ERR_CHAT_UPSTREAM_TIMEOUT, format_user_content_with_attachments,
+    ERR_CHAT_SIGN_IN_REQUIRED, ERR_CHAT_STORAGE_UNAVAILABLE, ERR_CHAT_UPSTREAM_FAILED,
+    ERR_CHAT_UPSTREAM_RATE_LIMITED, ERR_CHAT_UPSTREAM_TIMEOUT,
+    format_user_content_with_attachments,
 };
 use super::{
     EVENT_CHAT_RECEIPT_UPDATED, EVENT_CHAT_STREAM_DELTA, EVENT_CHAT_STREAM_DONE,
@@ -340,7 +341,7 @@ pub(crate) struct ToolCallDelta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SseEvent {
     Done,
-    /// An in-band `data: {"error": ...}` frame. Its body is never read:
+    /// An unreadable data frame or an in-band `data: {"error": ...}` frame. Its body is never read:
     /// upstream error text may echo prompt content.
     Error,
     Chunk {
@@ -365,49 +366,44 @@ impl SseDecoder {
         let mut events = Vec::new();
         for &b in bytes {
             if b == b'\n' {
-                let mut line_bytes = std::mem::take(&mut self.buf);
-                if line_bytes.last() == Some(&b'\r') {
-                    line_bytes.pop();
+                if let Some(ev) = parse_sse_line(&self.buf) {
+                    events.push(ev);
                 }
-                if let Ok(line) = std::str::from_utf8(&line_bytes) {
-                    if let Some(ev) = parse_sse_line(line) {
-                        events.push(ev);
-                    }
-                }
+                self.buf.clear();
             } else if self.buf.len() < MAX_SSE_LINE_BYTES {
                 self.buf.push(b);
+            } else if self.buf.starts_with(b"data:") {
+                // Losing even one delta means a later [DONE] cannot certify
+                // the answer (or a tool's arguments) as complete.
+                self.buf.clear();
+                events.push(SseEvent::Error);
+                break;
             }
         }
         events
     }
 
     fn finish(&mut self) -> Vec<SseEvent> {
-        if self.buf.is_empty() {
-            return Vec::new();
-        }
-        let mut line_bytes = std::mem::take(&mut self.buf);
-        if line_bytes.last() == Some(&b'\r') {
-            line_bytes.pop();
-        }
-        if let Ok(line) = std::str::from_utf8(&line_bytes) {
-            if let Some(ev) = parse_sse_line(line) {
-                return vec![ev];
-            }
-        }
-        Vec::new()
+        let event = parse_sse_line(&self.buf);
+        self.buf.clear();
+        event.into_iter().collect()
     }
 }
 
-fn parse_sse_line(line: &str) -> Option<SseEvent> {
-    let payload = line.strip_prefix("data:")?;
-    let payload = payload.strip_prefix(' ').unwrap_or(payload).trim();
+fn parse_sse_line(line: &[u8]) -> Option<SseEvent> {
+    let Ok(payload) = std::str::from_utf8(line.strip_prefix(b"data:")?) else {
+        return Some(SseEvent::Error);
+    };
+    let payload = payload.trim();
     if payload.is_empty() {
         return None;
     }
     if payload == "[DONE]" {
         return Some(SseEvent::Done);
     }
-    let val: Value = serde_json::from_str(payload).ok()?;
+    let Ok(val) = serde_json::from_str::<Value>(payload) else {
+        return Some(SseEvent::Error);
+    };
     if val.get("error").is_some_and(|e| !e.is_null()) {
         return Some(SseEvent::Error);
     }
@@ -711,7 +707,7 @@ fn finalize_message(
     content: &str,
     status: ChatMessageStatus,
     error_label: Option<&str>,
-) {
+) -> bool {
     if job.temporary {
         shared.chat.ephemeral.finalize_assistant_message(
             job.thread_id,
@@ -719,15 +715,21 @@ fn finalize_message(
             content,
             status,
             error_label,
-        );
-    } else if let Ok(store) = shared.chat.persistent_store() {
-        let _ = store.finalize_assistant_message(
-            job.thread_id,
-            job.assistant_message_id,
-            content,
-            status,
-            error_label,
-        );
+        )
+    } else {
+        shared
+            .chat
+            .persistent_store()
+            .and_then(|store| {
+                store.finalize_assistant_message(
+                    job.thread_id,
+                    job.assistant_message_id,
+                    content,
+                    status,
+                    error_label,
+                )
+            })
+            .unwrap_or(false)
     }
 }
 
@@ -1029,6 +1031,14 @@ pub(crate) async fn run_round_trip(
         finish_reason: _,
     } = acc;
 
+    // Ignore blank partial replies too. SQLite's trim() only removes spaces,
+    // so a newline alone would otherwise survive as a selectable version.
+    let accumulated = if calls.is_empty() && accumulated.trim().is_empty() {
+        String::new()
+    } else {
+        accumulated
+    };
+
     if cancelled {
         tracing::debug!(
             thread = %thread_hash,
@@ -1041,8 +1051,12 @@ pub(crate) async fn run_round_trip(
         };
     }
 
-    let stream_error =
-        stream_error.or_else(|| (upstream_error || !done_seen).then_some(ERR_CHAT_UPSTREAM_FAILED));
+    // A bare [DONE] or reasoning-only stream is not a replacement reply.
+    // Tool calls, however, legitimately arrive without any assistant text.
+    let stream_error = stream_error.or_else(|| {
+        (upstream_error || !done_seen || (calls.is_empty() && accumulated.is_empty()))
+            .then_some(ERR_CHAT_UPSTREAM_FAILED)
+    });
     if let Some(label) = stream_error {
         tracing::warn!(
             thread = %thread_hash,
@@ -1147,13 +1161,16 @@ pub(crate) async fn settle_final_round(
     let thread_hash = hash_id(job.thread_id);
     let msg_hash = hash_id(job.assistant_message_id);
 
-    finalize_message(
+    if !finalize_message(
         &shared,
         &job,
         &accumulated,
         ChatMessageStatus::Complete,
         None,
-    );
+    ) {
+        finish_with_error(&shared, &job, &accumulated, ERR_CHAT_STORAGE_UNAVAILABLE);
+        return;
+    }
 
     let ledger: &Arc<ChatLedger> = shared.chat.ledger();
     ledger.refresh().await;
@@ -1458,8 +1475,24 @@ fn bind_and_publish_receipt(
     Some(receipt)
 }
 
+/// After a turn that ended without a finished reply: show again what a
+/// regenerate was replacing. True when it did, so the shells read the chat
+/// again.
+pub(crate) fn restore_unfinished(shared: &DaemonShared, thread_id: Uuid, temporary: bool) -> bool {
+    if temporary {
+        shared.chat.ephemeral.restore_unfinished(thread_id)
+    } else {
+        shared
+            .chat
+            .persistent_store()
+            .and_then(|store| store.restore_unfinished(thread_id))
+            .unwrap_or(false)
+    }
+}
+
 fn finish_cancelled(shared: &DaemonShared, job: &StreamJob, partial: &str) {
     finalize_message(shared, job, partial, ChatMessageStatus::Cancelled, None);
+    let restored = restore_unfinished(shared, job.thread_id, job.temporary);
     shared.chat.streams.unregister(job.stream_id);
     publish_chat_event(
         shared,
@@ -1475,12 +1508,14 @@ fn finish_cancelled(shared: &DaemonShared, job: &StreamJob, partial: &str) {
             "input_tokens": Value::Null,
             "output_tokens": Value::Null,
             "priced_micros": Value::Null,
+            "restored": restored,
         }),
     );
 }
 
 fn finish_with_error(shared: &DaemonShared, job: &StreamJob, partial: &str, label: &'static str) {
     finalize_message(shared, job, partial, ChatMessageStatus::Error, Some(label));
+    let restored = restore_unfinished(shared, job.thread_id, job.temporary);
     shared.chat.streams.unregister(job.stream_id);
     publish_chat_event(
         shared,
@@ -1490,6 +1525,7 @@ fn finish_with_error(shared: &DaemonShared, job: &StreamJob, partial: &str, labe
             "thread_id": job.thread_id,
             "message_id": job.assistant_message_id,
             "error_label": label,
+            "restored": restored,
         }),
     );
 }
@@ -1599,6 +1635,31 @@ mod tests {
             assert_eq!(acc.done_seen, *done, "{body:?}");
             assert_eq!(acc.upstream_error, *errored, "{body:?}");
             assert_eq!(acc.accumulated, "hi", "partial text kept: {body:?}");
+        }
+    }
+
+    #[test]
+    fn an_unreadable_delta_cannot_silently_shorten_a_reply() {
+        for bad_frame in [
+            b"data: {".to_vec(),
+            b"data: \xff".to_vec(),
+            format!("data: {}x", " ".repeat(MAX_SSE_LINE_BYTES - 6)).into_bytes(),
+        ] {
+            let mut decoder = SseDecoder::default();
+            let mut acc = StreamAccum::default();
+            let mut events =
+                decoder.push(b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n");
+            events.extend(decoder.push(&bad_frame));
+            events.extend(decoder.push(b"\n\ndata: [DONE]\n"));
+            for event in events {
+                let _ = acc.apply(event);
+                if acc.ended() {
+                    break;
+                }
+            }
+            assert!(acc.upstream_error);
+            assert!(!acc.done_seen);
+            assert_eq!(acc.accumulated, "hi");
         }
     }
 

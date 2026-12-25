@@ -276,13 +276,15 @@ final class AppModel: ObservableObject {
     ///
     /// One-click submit widened this from a single entry to a set: the row
     /// action approves one id, the project action can approve many, and
-    /// `cancel` has no bulk form -- `undoApproval` below drives it once per
-    /// id in `entryIDs`. `toastLine` and `offerUndo` are `SubmitToast`'s,
+    /// `undoApproval` below takes back exactly the ids in `entryIDs`. `toastLine` and `offerUndo` are `SubmitToast`'s,
     /// carried here rather than re-derived: this is the one sentence the
     /// contributor sees for what just happened, whether or not Undo is
     /// offered alongside it (see `ApproveResponse.toast`).
     struct Undo: Equatable {
         let entryIDs: [String]
+        /// The service's original approval, independent of our display clock.
+        var approvalStamp: String? = nil
+        var supportsBatchUndo = false
         let toastLine: String
         /// Whether the Undo control itself is shown. False for "Nothing
         /// approved" and fully-skipped responses -- the toast still needs to
@@ -374,6 +376,7 @@ final class AppModel: ObservableObject {
                 creditArrivalTracker = .stored(forScope: status.accountScope)
                 accountScopedReadsAwaitStatus = false
                 invalidateAccountScopedReads()
+                dropProfileDrafts()
                 refreshHistory()
                 refreshAutomaticGrant()
                 contributionLine = privateInferenceCopy?.accountContributionRefresh ?? ""
@@ -2245,6 +2248,26 @@ final class AppModel: ObservableObject {
         return await Task.detached { try? client.coreHandoverReady() }.value
     }
 
+    /// Whether quitting now would cut off a reply, a temporary chat or a
+    /// sign-in (`CoreHolding.holdsQuit`). False when this app does not host
+    /// the core, and when the core does not answer: nothing it could be
+    /// waited for is known, and a quit must not wait on a core that is gone.
+    func coreHoldsQuit(_ quit: UUID) async -> Bool {
+        guard hostsCore, let client else { return false }
+        let holds = await DaemonWork.run { (try? client.coreHolding(reserving: quit).holdsQuit) ?? false }
+        // Reopening can race the reply. Release after it as well, so the
+        // cancellation cannot arrive before the reservation and be lost.
+        if Task.isCancelled && !holds {
+            await DaemonWork.run { try? client.cancelQuit(quit) }
+        }
+        return holds
+    }
+
+    func cancelCoreQuit(_ quit: UUID) {
+        guard hostsCore, let client else { return }
+        Task { await DaemonWork.run { try? client.cancelQuit(quit) } }
+    }
+
     /// Stops the core this app hosts, for the Gateway to take
     /// (`CoreHandover`). True once it is stopping; false when there was none
     /// or teardown left it running (`.leaked`). Start again with
@@ -3274,6 +3297,12 @@ final class AppModel: ObservableObject {
     /// profile cannot rewrite what is being typed.
     @Published var profileHandleDraft: String?
     @Published var profileBioDraft: String?
+    /// The edits belong to the account they were made for: another one must
+    /// not find them in its fields, or publish them.
+    private func dropProfileDrafts() {
+        profileHandleDraft = nil
+        profileBioDraft = nil
+    }
 
     @Published private(set) var inferenceEvidenceBusy = false
     @Published private(set) var inferenceEvidenceSaveFailed = false
@@ -3858,10 +3887,8 @@ final class AppModel: ObservableObject {
     /// recovery affordance behind it.
     ///
     /// `attempted` is the set of ids the caller asked the daemon to approve
-    /// -- `response.approved` is only a count, so `ApproveResponse
-    /// .approvedEntryIDs` is what recovers which of `attempted` actually
-    /// went through, and that recovered set is what Undo drives `cancel`
-    /// with.
+    /// -- `ApproveResponse.approvedEntryIDs` says which of them actually
+    /// went through, and that set is what Undo drives `cancel` with.
     private func showToast(for response: ApproveResponse, attempted: [String]) {
         undoTask?.cancel()
         let toast = response.toast(undoCopy: Self.undoWords)
@@ -3869,6 +3896,8 @@ final class AppModel: ObservableObject {
         let startedAt = Date()
         undo = Undo(
             entryIDs: approvedIDs,
+            approvalStamp: response.approvedAt,
+            supportsBatchUndo: response.approvedIDs != nil,
             toastLine: toast.line,
             offerUndo: toast.offerUndo,
             approvedAt: startedAt,
@@ -3905,33 +3934,45 @@ final class AppModel: ObservableObject {
 
     /// Undo, and be honest when it is too late.
     ///
-    /// `cancel` takes one entry at a time and only works while that entry is
-    /// still `approved` -- the daemon's uploader can pick an approved entry
-    /// up immediately, observed in the self-test, where the entry had
-    /// already moved to `failed` before the five seconds elapsed -- so any
-    /// one of `undo.entryIDs` can lose the race independently of the rest.
-    /// This drives `cancel` once per id and reports honestly if any of them
-    /// were too late, rather than claiming a clean undo that some entries
-    /// did not get.
+    /// `cancel` only takes back entries still `approved`, and the daemon's
+    /// uploader can pick one up at any time, so any of `undo.entryIDs` can
+    /// lose the race independently of the rest. One request asks for them
+    /// all, and the core's own sentence says how many had already been sent.
+    /// When the core does not answer, nothing is known: that is said, and
+    /// the affordance comes back so Undo can be pressed again.
     func undoApproval() {
         guard let undo, undo.offerUndo else { return }
         undoTask?.cancel()
+        guard let client else {
+            lastActionError = Self.undoWords?.unconfirmed
+            return
+        }
         let ids = undo.entryIDs
+        let generation = accountReadGeneration
+        let scope = status.accountScope
         self.undo = nil
-        guard let client else { return }
         Task.detached(priority: .userInitiated) {
-            let tooLate = ids.reduce(into: 0) { count, id in
-                let outcome = Result { try client.cancel(entryID: id) }
-                if case .failure = outcome { count += 1 }
+            let outcome = Result { () throws -> DaemonData.CancelResult in
+                if undo.supportsBatchUndo {
+                    return try client.cancel(entryIDs: ids, approvedAt: undo.approvalStamp)
+                }
+                // An older service accepts one id at a time. A refusal
+                // alone cannot establish whether an upload was delivered.
+                var recalled = 0
+                for id in ids {
+                    do { try client.cancel(entryID: id); recalled += 1 } catch { continue }
+                }
+                return .init(canceled: recalled, sent: 0, unconfirmed: ids.count - recalled, message: nil)
             }
             await MainActor.run {
-                if tooLate == ids.count, ids.count == 1 {
-                    self.lastActionError = "Too late to undo -- this one had already left "
-                        + "the waiting list. History shows what happened to it."
-                } else if tooLate > 0 {
-                    self.lastActionError = "Too late to undo \(tooLate) of \(ids.count) -- "
-                        + "they had already left the waiting list. History shows what "
-                        + "happened to them."
+                guard self.accountReadIsCurrent(client, scope: scope, generation: generation),
+                      self.undo == nil else { return }
+                switch outcome {
+                case .success(let result) where (result.unconfirmed ?? 0) == 0:
+                    self.lastActionError = result.message
+                default:
+                    self.lastActionError = Self.undoWords?.unconfirmed
+                    self.undo = undo
                 }
                 self.refreshQueue()
                 self.refreshHistory()
@@ -5488,6 +5529,7 @@ extension AppModel: FirstRunDaemon {
         finishAccountReadBoundary(generation)
         guard case .success(let nearAi) = outcome else { return false }
         guard sameOwner else { return !status.loggedIn }
+        dropProfileDrafts()
         switch nearAi {
         case .notRevoked:
             lastActionError = privateInferenceCopy?.credentialForgetNotRevoked
@@ -5542,6 +5584,7 @@ extension AppModel: FirstRunDaemon {
             signOutFailed = true
             return false
         }
+        dropProfileDrafts()
         switch nearAi {
         case .notRevoked:
             lastActionError = privateInferenceCopy?.credentialForgetNotRevoked

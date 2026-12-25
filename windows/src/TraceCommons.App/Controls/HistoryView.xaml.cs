@@ -22,7 +22,7 @@ public sealed partial class HistoryView : UserControl
     {
         InitializeComponent();
 
-        ViewModel = new HistoryViewModel(host);
+        ViewModel = new HistoryViewModel((method, parameters) => host.CallAsync(method, parameters), host.Account);
         Loaded += OnFirstLoaded;
     }
 

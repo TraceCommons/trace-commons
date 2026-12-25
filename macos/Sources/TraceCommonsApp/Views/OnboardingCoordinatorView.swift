@@ -137,6 +137,10 @@ struct FirstRunSteps: View {
             if completed { onComplete() }
         }
         .onChange(of: model.status.loggedIn, initial: true) { _, _ in recordEnrolment() }
+        .onChange(of: model.startup) { _, startup in
+            guard startup == .needsRoots, runner.state.daemonStarted else { return }
+            runner.state = OnboardingNavigation.coreNeedsRoots(runner.state)
+        }
         // Enrollment can be published before the sign-in call returns. If
         // its reply is lost, check the account again once the runner is idle.
         .task(id: model.status.loggedIn && !runner.isCommitting ? [model.status.tenantID, model.status.accountScope] : []) {

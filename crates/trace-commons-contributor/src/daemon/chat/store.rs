@@ -30,6 +30,10 @@ use uuid::Uuid;
 use crate::config::{ConfigStore, DAEMON_CHAT_DB_FILE};
 use crate::daemon::chat::tools::ToolGroup;
 
+#[path = "versions.rs"]
+mod versions;
+pub use versions::ChatVersionView;
+
 /// Maximum UTF-8 byte length for a single chat attachment (256 KiB).
 pub const MAX_ATTACHMENT_BYTES: usize = 256 * 1024;
 /// Maximum combined UTF-8 byte length for all attachments in one turn (1 MiB).
@@ -729,6 +733,7 @@ impl ChatStore {
             SCHEMA_VERSION => {}
             _ => return Err(ChatStoreError::StorageUnavailable),
         }
+        conn.execute_batch(versions::VERSIONS_SQL)?;
 
         set_mode_0600_if_present(&canon_dir.join(format!("{DAEMON_CHAT_DB_FILE}-wal")))?;
         set_mode_0600_if_present(&canon_dir.join(format!("{DAEMON_CHAT_DB_FILE}-shm")))?;
@@ -751,13 +756,14 @@ impl ChatStore {
     }
 
     /// Mark any assistant messages left in `'streaming'` state from a previous
-    /// crash or abrupt shutdown as `'cancelled'`.
+    /// crash or abrupt shutdown as `'cancelled'`, and show again what an
+    /// unfinished regenerate was replacing.
     pub fn mark_orphaned_streaming_cancelled(&self) -> Result<usize, ChatStoreError> {
-        let conn = self.lock()?;
-        let updated = conn.execute(
+        let updated = self.lock()?.execute(
             "UPDATE chat_messages SET status = 'cancelled' WHERE status = 'streaming'",
             [],
         )?;
+        self.restore_all_unfinished()?;
         Ok(updated)
     }
 
@@ -1101,8 +1107,9 @@ impl ChatStore {
         Ok((user_id, assistant_id))
     }
 
-    /// Replace an assistant message (and any subsequent messages) with a fresh
-    /// `'streaming'` placeholder for regeneration.
+    /// Put a fresh `'streaming'` placeholder where an assistant message was.
+    /// That message and any after it become an earlier version of the chat
+    /// ([`versions`]).
     pub fn prepare_regenerate(
         &self,
         thread_id: Uuid,
@@ -1141,10 +1148,7 @@ impl ChatStore {
             .and_then(|s| Uuid::parse_str(&s).ok())
             .ok_or(ChatStoreError::InvalidParams)?;
 
-        tx.execute(
-            "DELETE FROM chat_messages WHERE thread_id = ?1 AND seq >= ?2",
-            params![thread_id.to_string(), target_seq],
-        )?;
+        versions::begin_regenerate(&tx, thread_id, target_seq)?;
 
         let assistant_id = Uuid::new_v4();
         let now = now_rfc3339();
@@ -1194,6 +1198,9 @@ impl ChatStore {
             ],
         )?;
         if updated > 0 {
+            if status == ChatMessageStatus::Complete {
+                versions::keep_regenerated(&tx, thread_id)?;
+            }
             let now = now_rfc3339();
             tx.execute(
                 "UPDATE chat_threads SET updated_at = ?1 WHERE id = ?2",
@@ -1424,10 +1431,27 @@ impl ChatStore {
     }
 
     /// Persist (insert or replace) an attestation receipt for a message.
-    /// Strips `quote_sha256` and `mrtd` unless `proof == "verified"`.
+    /// Strips `quote_sha256` and `mrtd` unless `proof == "verified"`. One that
+    /// settles after its message was replaced goes with that version.
     pub fn save_receipt(&self, receipt: &ChatReceipt) -> Result<(), ChatStoreError> {
         let clean = receipt.clone().sanitized();
-        let conn = self.lock()?;
+        let message_id = clean.message_id.to_string();
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let shown: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chat_messages WHERE id = ?1)",
+            params![message_id],
+            |row| row.get(0),
+        )?;
+        let insert = |tx: &rusqlite::Transaction<'_>| Self::insert_receipt(tx, &clean);
+        if shown || !versions::park_receipt(&tx, &message_id, insert)? {
+            insert(&tx)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn insert_receipt(conn: &Connection, clean: &ChatReceipt) -> rusqlite::Result<()> {
         conn.execute(
             "INSERT OR REPLACE INTO chat_receipts (
                 message_id, chat_id, ledger_row_id, model_id, tier, proof_status,
@@ -1777,6 +1801,7 @@ struct EphemeralThread {
     updated_at: String,
     next_seq: i64,
     messages: Vec<EphemeralMessage>,
+    versions: Vec<versions::EphemeralVersion>,
 }
 
 impl EphemeralThread {
@@ -1902,6 +1927,7 @@ impl EphemeralStore {
             updated_at: now,
             next_seq: 1,
             messages: Vec::new(),
+            versions: Vec::new(),
         };
         let summary = thread.summary();
         map.insert(id.to_string(), thread);
@@ -2092,7 +2118,7 @@ impl EphemeralStore {
             .map(|m| m.id)
             .ok_or(ChatStoreError::InvalidParams)?;
 
-        thread.messages.truncate(pos);
+        thread.begin_regenerate(pos);
         let assistant_id = Uuid::new_v4();
         let now = now_rfc3339();
         thread.messages.push(EphemeralMessage {
@@ -2137,6 +2163,9 @@ impl EphemeralStore {
         msg.content = content.to_string();
         msg.status = status;
         msg.error_label = error_label.map(str::to_string);
+        if status == ChatMessageStatus::Complete {
+            thread.keep_regenerated();
+        }
         thread.updated_at = now_rfc3339();
         true
     }
@@ -2291,11 +2320,15 @@ impl EphemeralStore {
         let Some(thread) = map.get_mut(&thread_id.to_string()) else {
             return false;
         };
-        let Some(msg) = thread
+        let shown = thread
             .messages
-            .iter_mut()
-            .find(|m| m.id == clean.message_id)
-        else {
+            .iter()
+            .position(|m| m.id == clean.message_id);
+        let msg = match shown {
+            Some(at) => Some(&mut thread.messages[at]),
+            None => thread.parked_message(clean.message_id),
+        };
+        let Some(msg) = msg else {
             return false;
         };
         msg.receipt = Some(clean);

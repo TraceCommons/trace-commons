@@ -28,6 +28,7 @@ pub const CHAT_PLACEHOLDERS: &[&str] = &[
     "proof",
     "tool",
     "target",
+    "index",
 ];
 
 /// Composer 1-line disclosure for [`ModelTier::NearAi`].
@@ -204,6 +205,11 @@ pub struct ChatCopy {
     pub regenerate: String,
     /// Accessible name for regenerating an assistant response. DRAFT, NEEDS APPROVAL.
     pub regenerate_accessibility: String,
+    /// The versions a regenerated reply keeps: previous, next, and which one
+    /// shows (`{index}` of `{count}`).
+    pub version_previous: String,
+    pub version_next: String,
+    pub version_position: String,
     /// Visible Pin button label. DRAFT, NEEDS APPROVAL.
     pub pin: String,
     /// Visible Unpin button label. DRAFT, NEEDS APPROVAL.
@@ -626,6 +632,9 @@ pub fn chat_copy() -> ChatCopy {
         regenerate: "Regenerate".to_owned(),
         // DRAFT, NEEDS APPROVAL
         regenerate_accessibility: "Regenerate response".to_owned(),
+        version_previous: "Previous version".to_owned(),
+        version_next: "Next version".to_owned(),
+        version_position: "{index} of {count}".to_owned(),
         // DRAFT, NEEDS APPROVAL
         pin: "Pin".to_owned(),
         // DRAFT, NEEDS APPROVAL

@@ -1,0 +1,119 @@
+---
+title: "Undo after Submit all"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: Breaks SaysGoneOnlyIfSomethingWasSent or SaysSoWhenOnlySomeCameBack
+    lg1: Path to the SaysGoneOnlyIfSomethingWasSent or SaysSoWhenOnlySomeCameBack bug
+  }
+  class lg0 breaks
+  class lg1 bugPath
+  s0: Folder
+  s1: Folder, one trace held for review
+  s2: Undo card, 2 waiting to send
+  s3: Undo card, one trace held for review, 2 waiting to send
+  s4: Undoing, 2 waiting to send
+  s5: Undoing, one trace held for review, 2 waiting to send
+  s6: Undo card, 1 sent, 1 waiting to send
+  s7: Undo card, one trace held for review, 1 sent, 1 waiting to send
+  s8: Undo card gone, 2 waiting to send, says already gone out
+  s9: Undo card gone, 2 waiting to send
+  s10: Undo card gone, one trace held for review, 2 waiting to send, says already gone out
+  s11: Undo card gone, one trace held for review, 2 waiting to send
+  s12: Undoing, 1 recalled, 1 waiting to send
+  s13: Undoing, one trace held for review, 1 recalled, 1 waiting to send
+  s14: Undo card, 2 sent
+  s15: Undo card, one trace held for review, 2 sent
+  s16: Undo card gone, 1 recalled, 1 waiting to send, says already gone out
+  s17: Undo card gone, 1 sent, 1 waiting to send
+  s18: Undo card gone, one trace held for review, 1 recalled, 1 waiting to send, says already gone out
+  s19: Undo card gone, one trace held for review, 1 sent, 1 waiting to send
+  s20: Undoing, 2 recalled
+  s21: Undoing, 1 sent, 1 waiting to send
+  s22: Undoing, one trace held for review, 2 recalled
+  s23: Undoing, one trace held for review, 1 sent, 1 waiting to send
+  s24: Undo card gone, 2 recalled, says Undone
+  s25: Undo card gone, 2 sent
+  s26: Undo card gone, 1 sent, 1 waiting to send, says already gone out
+  s27: Undo card gone, one trace held for review, 2 sent
+  s28: Undo card gone, one trace held for review, 1 sent, 1 waiting to send, says already gone out
+  s29: Undoing, 1 sent, 1 recalled
+  s30: Undoing, 2 sent
+  s31: Undoing, one trace held for review, 1 sent, 1 recalled
+  s32: Undoing, one trace held for review, 2 sent
+  s33: Undo card gone, 1 sent, 1 recalled, says already gone out
+  s34: Undo card gone, 2 sent, says already gone out
+  s35: Undo card gone, one trace held for review, 2 recalled, says already gone out
+  s36: Undo card gone, one trace held for review, 1 sent, 1 recalled, says already gone out
+  s37: Undo card gone, one trace held for review, 2 sent, says already gone out
+  [*] --> s0
+  [*] --> s1
+  s0 --> s2: you press submit all
+  s1 --> s3: you press submit all
+  s2 --> s2: the hold ends
+  s2 --> s4: you press undo on Windows
+  s3 --> s5: you press undo on Windows
+  s2 --> s6: a trace uploads
+  s2 --> s9: the undo card goes away
+  s3 --> s7: a trace uploads
+  s3 --> s11: the undo card goes away
+  s4 --> s8: the service does not answer the undo
+  s4 --> s12: a trace is recalled
+  s5 --> s10: the service does not answer the undo
+  s5 --> s13: a trace is recalled
+  s6 --> s14: a trace uploads
+  s6 --> s17: the undo card goes away
+  s6 --> s21: you press undo on Windows
+  s7 --> s15: a trace uploads
+  s7 --> s19: the undo card goes away
+  s7 --> s23: you press undo on Windows
+  s9 --> s17: a trace uploads
+  s11 --> s19: a trace uploads
+  s12 --> s16: the service does not answer the undo
+  s12 --> s20: a trace is recalled
+  s4 --> s21: a trace uploads
+  s13 --> s18: the service does not answer the undo
+  s13 --> s22: a trace is recalled
+  s5 --> s23: a trace uploads
+  s14 --> s25: the undo card goes away
+  s14 --> s30: you press undo on Windows
+  s15 --> s27: the undo card goes away
+  s15 --> s32: you press undo on Windows
+  s17 --> s25: a trace uploads
+  s8 --> s26: a trace uploads
+  s19 --> s27: a trace uploads
+  s10 --> s28: a trace uploads
+  s20 --> s24: the undo ends
+  s12 --> s29: a trace uploads
+  s21 --> s26: the service does not answer the undo
+  s21 --> s29: a trace is recalled
+  s21 --> s30: a trace uploads
+  s13 --> s31: a trace uploads
+  s23 --> s28: the service does not answer the undo
+  s23 --> s31: a trace is recalled
+  s23 --> s32: a trace uploads
+  s16 --> s33: a trace uploads
+  s26 --> s34: a trace uploads
+  s18 --> s36: a trace uploads
+  s28 --> s37: a trace uploads
+  s29 --> s33: the undo ends
+  s30 --> s34: the undo ends
+  s22 --> s35: the undo ends
+  s31 --> s36: the undo ends
+  s32 --> s37: the undo ends
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2.5px,color:#cd2834
+  class s0 bugPath
+  class s2 bugPath
+  class s4 bugPath
+  class s6 bugPath
+  class s8 breaks
+  class s8 bugPath
+  class s10 breaks
+  class s16 breaks
+  class s18 breaks
+  class s21 bugPath
+  class s29 bugPath
+  class s33 breaks
+  class s33 bugPath
+  class s35 breaks
+  class s36 breaks

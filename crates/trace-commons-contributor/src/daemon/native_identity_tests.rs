@@ -198,8 +198,9 @@ async fn a_second_sign_in_ends_the_wait_of_the_first() {
         .expect("the first wait ends at once")
         .expect("ended by the replacement");
 
-    super::sign_in_end(dir.path(), first);
-    let (_, mut third_ended) = super::sign_in_begin(dir.path());
+    drop(first);
+    assert!(super::sign_in_waiting(dir.path()));
+    let (third, mut third_ended) = super::sign_in_begin(dir.path());
     second_ended
         .try_recv()
         .expect("the second was still registered, so the third ended it");
@@ -209,7 +210,28 @@ async fn a_second_sign_in_ends_the_wait_of_the_first() {
     let other = tempfile::tempdir().unwrap();
     let (other_generation, mut other_ended) = super::sign_in_begin(other.path());
     assert!(other_ended.try_recv().is_err());
-    super::sign_in_end(other.path(), other_generation);
+    drop(other_generation);
+    assert!(!super::sign_in_waiting(other.path()));
+    assert!(super::sign_in_waiting(dir.path()));
+    drop(third);
+    assert!(!super::sign_in_waiting(dir.path()));
+}
+
+#[tokio::test]
+async fn aborting_a_sign_in_releases_its_handover_hold() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_owned();
+    let (ready, registered) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(async move {
+        let (_wait, superseded) = super::sign_in_begin(&path);
+        ready.send(()).unwrap();
+        let _ = superseded.await;
+    });
+    registered.await.unwrap();
+    assert!(super::sign_in_waiting(dir.path()));
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert!(!super::sign_in_waiting(dir.path()));
 }
 
 #[test]

@@ -689,13 +689,14 @@ pins. No account token, device key or PKCE verifier is returned to native views.
 | `preview_request` | `entry_id` | `entry_id`, `state`, and the fields that state carries | enqueues and returns immediately; the result arrives as a `preview_ready` event. See "Scheduled previews" below |
 | `preview_visible` | `entry_ids[]` | `visible: <count>` | replaces the on-screen set wholesale; decides preview **order**, never membership |
 | `preview_cancel` | `entry_id` | `entry_id`, `dropped` | drops a queued preview, or discards a running one's result; `dropped: false` is a no-op, not an error |
-| `approve` | `entry_id`, `all: true`, or `project_id`; `outcome` (optional); `correction` (optional, `entry_id` + `partly`/`failed` only); `filter` (optional, `all` or `project_id` only) | `approved: <count>`, `hold_secs`, `hold_until`, `flagged`, `redactions`, `skipped[]` | `all: true` no longer requires a terminal; `project_id` approves that project's `Pending` entries and no others, matched by the id `entry_value` publishes (never `project_label`, which is display text and unstable), and is refused with `project-id-unrecognized` if the daemon does not know that project; the three are mutually exclusive and `all` wins over `project_id` wins over `entry_id` when more than one is sent; refused with `contribution-override-never` while a Never contribution override is in force (#1208), and with `consent-scopes-not-chosen` in every form while the enrollment's scopes were never chosen (see "Sending needs chosen consent scopes"); `filter: "idle_sessions"` narrows a group to exactly what `list_pending {filter: "idle_sessions"}` lists, from the same function, so a folder's Submit under the idle filter sends what that list shows and nothing it hid; empty while that kind is off. Any other string is refused with `filter-unrecognized`, a non-string with `filter-invalid`, and a filter with only `entry_id` with `filter-needs-group`; see "The approval hold", "What `approve` reports" and "The `outcome` verdict" below |
+| `approve` | `entry_id`, `all: true`, or `project_id`; `outcome` (optional); `correction` (optional, `entry_id` + `partly`/`failed` only); `filter` (optional, `all` or `project_id` only) | `approved: <count>`, `approved_ids`, `approved_at`, `hold_secs`, `hold_until`, `flagged`, `redactions`, `skipped[]` | `all: true` no longer requires a terminal; `project_id` approves that project's `Pending` entries and no others, matched by the id `entry_value` publishes (never `project_label`, which is display text and unstable), and is refused with `project-id-unrecognized` if the daemon does not know that project; the three are mutually exclusive and `all` wins over `project_id` wins over `entry_id` when more than one is sent; refused with `contribution-override-never` while a Never contribution override is in force (#1208), and with `consent-scopes-not-chosen` in every form while the enrollment's scopes were never chosen (see "Sending needs chosen consent scopes"); `filter: "idle_sessions"` narrows a group to exactly what `list_pending {filter: "idle_sessions"}` lists, from the same function, so a folder's Submit under the idle filter sends what that list shows and nothing it hid; empty while that kind is off. Any other string is refused with `filter-unrecognized`, a non-string with `filter-invalid`, and a filter with only `entry_id` with `filter-needs-group`; see "The approval hold", "What `approve` reports" and "The `outcome` verdict" below |
 | `dismiss` | `entry_id` | `ok: true` | declines the **session**, not just this entry: the daemon never offers that session file again, however much it grows afterwards. See "`dismiss` is permanent" below |
 | `keep` | `entry_id` | `kept: true` | "Keep on this Mac": the **reversible** decline. The entry must be `pending`, or `approved` unattended, which the keep revokes (`not-pending` otherwise, `unknown-entry-id` if there is none). See "`keep`: Keep on this Mac" below |
 | `undo_keep` | `entry_id` | `kept: false` | returns a kept entry to `pending`, waiting for a person; `not-kept` for anything that is not kept, a dismissed entry included; `queue-full` at the queue cap; `project-ignored` if its folder is now Never. See "`keep`: Keep on this Mac" below |
 | `list_kept` | — | `kept[]` of queue entries | every kept entry, in the `list_pending` shape, so a shell can show them and offer the undo |
 | `list_past_sessions` | `project_id` (required) | `sessions[]` of past-session rows (the newest 500), `total`, `not_listed`, `project_mode` | the first-run past-session picker: one folder's past sessions, queued or never offered, each named by an opaque `session_id`, never a path; no session is loaded before the person chooses (only what each adapter's discovery already reads); `project_id-invalid` / `project-id-unrecognized`, never an empty list for an unknown folder. See "`list_past_sessions`" below |
 | `include_past_sessions` | `project_id`, `session_ids[]` (at most 500 ids, duplicates counted; at least one) | `approved`, `skipped[]` of `{session_id, label}`, `approved_entry_ids[]`, `hold_until` | the picker's Continue: a person's `approve` of exactly the sessions named, never `include_backlog`; the whole call is refused on one foreign id (`session-id-unrecognized`), a Never folder (`project-mode-never`), the Never override or the live-included limit (`included-sessions-limit`); writes `past-sessions-included` first. Async entry point only: the synchronous one answers `past-sessions-requires-async`. See "`include_past_sessions`" below |
+| `cancel` | `entry_ids`, optional `approved_at` | `canceled`, `sent`, `unconfirmed`, `message` | Undo a single approval. See “The approval hold” below. |
 | `cancel` | `entry_id` **or** `project_id` | `ok: true` (`entry_id`) or `canceled: <count>` (`project_id`) | returns matching `approved` entries to `pending` and clears their pin, so the next `approve` rebuilds; guaranteed to succeed for the whole hold; `project_id` undoes that project's `approved` entries and no others -- `pending` entries are left alone, matched by the id `entry_value` publishes (never `project_label`) -- and is refused with `project-id-unrecognized` if the daemon does not know that project; the two selectors are mutually exclusive and `project_id` wins if both are sent; a known project with nothing `approved` succeeds with `canceled: 0`; the single-`entry_id` form errors if that entry is not currently `approved`; see "The approval hold" below |
 | `pause` | `until` (optional RFC 3339 timestamp) | `paused: true`, `paused_until` | see "Pause semantics" below |
 | `resume` | — | `paused: false` | |
@@ -773,6 +774,23 @@ pins. No account token, device key or PKCE verifier is returned to native views.
 | `inference_connection_select` | `offer_id`, `provider_id`, `revision`, `config_digest`, `disclosure_version`, `confirmed: true` (all **required**, exactly as shown); `expected_current_version` (optional); `idempotency_key` (optional UUID) | `selected: true`, `connection_id`, `state_version`, `offer_id`, `revision`, `config_digest`, `disclosure_version`, `receipt_endpoint_offered`, `install_required: true`, `previous_witness_removed` | account session; installs nothing; see "Connecting inference" below |
 | `inference_connection_install` | `connection_id`, `config_digest`, `confirmed: true` (all **required**) | `installed: true`, `connection_id`, `state_version`, `receipt_endpoint_installed` | account session; the separate explicit step that writes the witness on this device; see "Connecting inference" below |
 | `inference_connection_disconnect` | `connection_id` (**required**) | `disconnected`, `connection_id`, `state_version` (or `null`), `local_witness_removed`, `server_disconnect` (`revoked` / `not-found` / `pending`), `server_refusal` (label or `null`) | removes the local witness first, with or without an account session; see "Connecting inference" below |
+
+### `core_handover_ready`
+
+A read-only socket probe reports `ready`, `streaming_replies`,
+`temporary_chats`, `coding_sessions` and `sign_ins`. A send or new chat
+holds the service from the start of preflight, including model selection
+and balance checks. A browser sign-in holds it through completion or
+cancellation. These fields contain no chat IDs or account details.
+
+Only the embedded host can reserve shutdown on a confirmed quit. It passes
+a fresh UUID as `reserve_quit` with its final probe. If Chat has no send,
+temporary chat or sign-in in progress, the service refuses new starts with
+`busy` and `core-stopping` while the host shuts down. Coding sessions alone
+hold a handover but do not hold a confirmed quit. If the quit is cancelled,
+the host sends `cancel_quit` with the same UUID. A stale cancellation cannot
+clear a newer reservation. Reservations expire after 30 seconds. Neither
+option changes a socket probe.
 
 ### `status`
 
@@ -3776,10 +3794,17 @@ Rules an application can rely on:
   and starts a fresh window. An undone approval leaves nothing on disk: the
   stored envelope is swept once the pin naming it is gone. `cancel:
   {"project_id": ...}` applies exactly this to every `approved` entry in
-  that project in one call, so an Undo offered on a batch `approve` is one
-  call with the same `project_id` argument rather than a shell deriving
-  "the ids I saw pending minus the ones reported skipped" and racing the
-  queue to cancel them individually.
+  that project in one call.
+- **Undo a specific approval** by passing its nonempty `approved_ids` as
+  `entry_ids` and echoing `approved_at` unchanged, including fractional
+  seconds. A retry cannot withdraw a later approval of the same entry.
+  Older replies may lack these fields. Never mix the list with another
+  selector or send duplicate IDs. With no approvals, `approved_at` is null.
+  `canceled` counts entries recalled by this request. `sent` counts confirmed
+  uploads. `unconfirmed` includes transfers still in flight, changed
+  approvals, and missing or otherwise uncertain entries. Already local
+  entries may contribute to none of the counts. Keep Undo available on
+  an uncertain result and show the service's `message` when provided.
 - **A standing `auto_upload` opt-in is not held.** Those entries are
   approved in advance, are separately audited, and no client is counting
   down for them; they upload on the next pass exactly as before. Only an

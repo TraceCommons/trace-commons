@@ -39,6 +39,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// already decided, so there is no one to ask.
     private var quitRequestedBySignal = false
     private var openedForInitialActivation = false
+    private let quitWait = QuitWait()
+    /// Set by a finished `quitWait` just before it asks to terminate again,
+    /// and consumed by the next `applicationShouldTerminate`: the person has
+    /// confirmed that quit already.
+    private var quitAlreadyConfirmed = false
+    /// Identifies a confirmed quit across the last readiness check, the
+    /// run-loop callback and compute shutdown. Reopening invalidates it.
+    private var pendingCoreQuit: UUID?
+    /// Out of sight for a quit that waits (`hideForQuit`).
+    private var hiddenForQuit = false
+    /// Puts the menu-bar item and the edge rail back. Set by the Gateway's
+    /// `Launcher`, which owns them.
+    var restoreSharedSurfaces: (() -> Void)?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         GlassWindowHeader.install()
 
@@ -97,24 +111,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A quit asked for by SIGTERM skips the confirmation and nothing else:
     /// a compute stop that does not confirm still keeps the app running.
     ///
+    /// A Gateway whose core Chat is using hides and quits when Chat is done
+    /// (`QuitWait`): the request is cancelled here and made again then. A
+    /// signal, a log out, a restart and a shutdown do not wait, and end a
+    /// wait that is on.
+    ///
     /// Confirmation is synchronous; compute stop runs on its background queue.
     /// Every pending request gets a reply, including the outer deadline, which
     /// keeps the app running if worker shutdown has not returned safe evidence.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let bySignal = quitRequestedBySignal
         quitRequestedBySignal = false
+        let alreadyConfirmed = quitAlreadyConfirmed
+        quitAlreadyConfirmed = false
+        let endsSession = QuitWait.endsSession(reason: Self.quitReason())
+        if quitWait.isWaiting, !bySignal, !endsSession { return .terminateCancel }
         let confirmed =
             bySignal
+            || alreadyConfirmed
+            || quitWait.isWaiting
             || quitCoordinator.isStopping
             || QuitConfirmation.granted(
                 stopsCompute: QuitPrompt.stopsCompute(compute?.snapshot),
                 stopsPrivateAI: model?.privateInferenceQuitStops ?? false
             )
+        if confirmed, !alreadyConfirmed, !quitCoordinator.isStopping,
+           QuitWait.applies(
+               isGateway: AppRole.current == .gateway, hostsCore: model?.hostsCore == true,
+               chatIsRunning: Self.chatIsRunning, bySignal: bySignal, endsSession: endsSession)
+        {
+            waitForChat()
+            return .terminateCancel
+        }
+        if confirmed { quitWait.cancel() }
         let decision = quitCoordinator.request(confirmed: confirmed, deadlineSeconds: 17, stop: { [weak self] in
             guard let compute = self?.compute else { return true }
             return await compute.shutdown(timeoutMilliseconds: 15_000)
         }, reply: { [weak self] stopped in
             if !stopped {
+                self?.releaseCoreQuit()
                 self?.compute?.noteQuitRefused()
                 OpenMonitor.request(.settings(.compute))
             }
@@ -123,12 +158,81 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return decision == .later ? .terminateLater : .terminateCancel
     }
 
+    // MARK: A quit that waits for Chat
+
+    private static var chatIsRunning: Bool {
+        guard let identifier = NearAISuite.identifier(for: .chat) else { return false }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty
+    }
+
+    /// Why the system asked this app to quit, when it said.
+    private static func quitReason() -> UInt32? {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+              QuitWait.isQuitEvent(eventClass: event.eventClass, eventID: event.eventID) else { return nil }
+        let reason = event.attributeDescriptor(forKeyword: QuitWait.quitReasonKey)
+            ?? event.paramDescriptor(forKeyword: QuitWait.quitReasonKey)
+        return reason?.enumCodeValue
+    }
+
+    private func releaseCoreQuit() {
+        if let pendingCoreQuit { model?.cancelCoreQuit(pendingCoreQuit) }
+        pendingCoreQuit = nil
+    }
+
+    private func waitForChat() {
+        let quit = UUID()
+        pendingCoreQuit = quit
+        quitWait.begin(holds: { [weak self] in
+            guard let model = self?.model, Self.chatIsRunning else { return false }
+            return await model.coreHoldsQuit(quit)
+        }, hide: { [weak self] in
+            self?.hideForQuit()
+        }, finish: { [weak self] in
+            // From the run loop, not from this main-actor job: a terminate
+            // answered `.terminateLater` runs the loop until compute has
+            // stopped, and that stop needs the main actor free.
+            guard let self else { return }
+            RunLoop.main.perform {
+                MainActor.assumeIsolated {
+                    guard self.pendingCoreQuit == quit else { return }
+                    self.quitAlreadyConfirmed = true
+                    NSApp.terminate(nil)
+                }
+            }
+        })
+    }
+
+    /// Every window, the Dock icon, the menu-bar item and the edge rail go,
+    /// as they would have on quitting.
+    private func hideForQuit() {
+        hiddenForQuit = true
+        EdgeRailController.shared.detach()
+        SuiteStatusItem.hideOwn()
+        NSApp.hide(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    /// The Gateway was opened again (the Dock, Finder, a link, a
+    /// notification), or its quit was refused: a waiting quit is given up
+    /// and everything `hideForQuit` took comes back. Called for every
+    /// `OpenMonitor` request; nothing to do in any other.
+    func showAgain() {
+        quitWait.cancel()
+        if !quitCoordinator.isStopping { releaseCoreQuit() }
+        guard hiddenForQuit else { return }
+        hiddenForQuit = false
+        NSApp.setActivationPolicy(.regular)
+        NSApp.unhide(nil)
+        restoreSharedSurfaces?()
+    }
+
     /// Clicking the Dock icon with no window open. Without this the click is
     /// swallowed and the app appears wedged.
     func applicationShouldHandleReopen(
         _ sender: NSApplication,
         hasVisibleWindows: Bool
     ) -> Bool {
+        showAgain()
         if !hasVisibleWindows { OpenMonitor.request() }
         return true
     }

@@ -540,6 +540,42 @@ final class DaemonDataContractWireTests: XCTestCase {
         XCTAssertEqual(transport.calls.map(\.params), [#"{"project_id":"proj_1"}"#, #"{"entry_id":"e1"}"#])
     }
 
+    /// Undo names the entries its own approval took, and reads what came
+    /// back, what was sent, and the core's sentence for it.
+    func testUndoSendsTheApprovedEntriesAndReadsWhatWasSent() async throws {
+        let transport = FakeTransport(response: #"{"id":0,"result":{"canceled":1,"sent":2,"message":"S"}}"#)
+        let result = try await LiveDaemonClient(transport: transport).cancel(entryIds: ["e1", "e2", "e3"])
+        XCTAssertEqual(result, DaemonData.CancelResult(canceled: 1, sent: 2, message: "S"))
+        XCTAssertEqual(transport.calls.map(\.params), [#"{"entry_ids":["e1","e2","e3"]}"#])
+        let clean = try await LiveDaemonClient(
+            transport: FakeTransport(response: #"{"id":0,"result":{"canceled":1,"sent":0,"message":null}}"#))
+            .cancel(entryIds: ["e1"])
+        XCTAssertNil(clean.message)
+    }
+
+    func testUndoKeepsUploadingSeparateFromSentAndRejectsImpossibleAnswers() async throws {
+        let pending = FakeTransport(response: frame(#"{"canceled":1,"sent":0,"unconfirmed":1}"#))
+        let reply = try await LiveDaemonClient(transport: pending).cancel(entryIds: ["first", "second"])
+        XCTAssertEqual(reply.unconfirmed, 1)
+        XCTAssertEqual(reply.sent, 0)
+
+        for raw in [
+            #"{"canceled":-1,"sent":0}"#,
+            #"{"canceled":1,"sent":0,"unconfirmed":9223372036854775807}"#,
+            #"{"canceled":0,"sent":1,"message":" "}"#,
+            #"{"canceled":0,"sent":1}"#,
+            #"{"canceled":1,"sent":1,"message":"too many"}"#,
+        ] {
+            do {
+                _ = try await LiveDaemonClient(transport: FakeTransport(response: frame(raw)))
+                    .cancel(entryIds: ["only"])
+                XCTFail("Invalid undo response accepted")
+            } catch {
+                XCTAssertEqual(error as? DaemonDataError, .undecodable(method: "cancel"))
+            }
+        }
+    }
+
     func testSampleRefusesACorrectionWithoutAPartlyOrFailedVerdict() async throws {
         let client = SampleDaemonClient(.normalDay)
         let pending = try await client.listPending(projectId: nil)
