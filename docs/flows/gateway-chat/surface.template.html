@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Gateway and Chat promises</title>
-<meta name="claude:search" content="Six promises for the Mac and Windows Gateway and Chat apps, each checked against a model of the current code. Shows which promises break, the steps that break them as drawn screens, the checked charts, and fixes to choose from with what each costs the person using the app.">
+<meta name="claude:search" content="Six promises for the Mac and Windows Gateway and Chat apps, and the breaks in 1.0.47 that release 1.0.48 fixed. For each break: what the app does now, what that costs the person using it, the old steps that broke it as drawn screens, and the checked charts of 1.0.47.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-/* Layout: one column of promises; each break is a sideways strip of drawn windows, then its fixes. */
+/* Layout: one column of promises; each break says what happens now, then shows the old path as a sideways strip of drawn windows. */
 :root { --bg: #f3f5f7; --card: #fff; --ink: #18222d; --muted: #586675; --line: #d5dce3; --accent: #1f5f99; --bad: #b3261e; --good: #22683f; --soft: #e8edf2;
   --body: "IBM Plex Sans", "Segoe UI", sans-serif; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #11171d; --card: #1a222a; --ink: #e7edf3; --muted: #9dabb9; --line: #33404c; --accent: #82b8ea; --bad: #ff9c92; --good: #83cf9f; --soft: #25303a; } }
@@ -27,7 +27,7 @@ th { font-size: 14px; color: var(--muted); font-weight: 600; }
 .bad { color: var(--bad); font-weight: 600; } .good { color: var(--good); font-weight: 600; }
 section { display: grid; gap: 28px; }
 article { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var(--line); }
-.where { font-weight: 600; color: var(--good); } .broken .where { color: var(--bad); }
+.where { font-weight: 600; color: var(--good); }
 .which { font-weight: 600; }
 .path { display: flex; gap: 10px; align-items: flex-start; overflow-x: auto; padding: 8px 2px 12px; }
 .frame { flex: none; width: 212px; margin: 0; display: grid; gap: 6px; }
@@ -45,7 +45,7 @@ article { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var
 .switch { display: flex; justify-content: space-between; gap: 8px; } .switch i { font-style: normal; color: var(--muted); } .switch .on { color: var(--accent); font-weight: 600; }
 .btns { display: flex; gap: 6px; flex-wrap: wrap; } .btn { border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 3px 9px; }
 .step { flex: none; width: 104px; padding-top: 78px; font-size: 13px; line-height: 1.3; color: var(--accent); } .step::after { content: " \2192"; }
-.fixes td:first-child { width: 56%; }
+ul { margin: 0; padding-left: 20px; max-width: 68ch; }
 .charts { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 .charts figure { margin: 0; display: grid; gap: 6px; min-width: 0; } .charts figcaption { font-size: 14px; color: var(--muted); }
 .chart { background: #fff; border: 1px solid var(--line); border-radius: 8px; max-height: 420px; overflow: auto; padding: 8px; } .chart img { display: block; max-width: none; }
@@ -55,9 +55,12 @@ article { display: grid; gap: 10px; padding-top: 18px; border-top: 1px solid var
 <main>
 <header>
   <h1>Gateway and Chat promises</h1>
-  <p>Six promises, checked against models of the Mac and Windows code at commit 1015051, before the fixes on this branch. The models were written by reading the code. The paths have not been played in the running apps.</p>
+  <p>Version 1.0.47 broke all six of these promises on Windows and five on the Mac. The fixes are in 1.0.48, from <a href="https://github.com/TraceCommons/trace-commons/pull/2435">pull request 2435</a>.</p>
   <table><thead><tr><th>Promise</th><th>Mac</th><th>Windows</th></tr></thead><tbody>{{TABLE}}</tbody></table>
-  <p>Each strip is the shortest path the checker found, with plain drawings instead of the real screens. A dashed line marks something true that the app does not show. With all the recommended fixes in the models, every promise holds on both.</p>
+  <p>“Fixed” means that the change is in the released code, automated tests cover the service and app changes, and every promise holds in the models with the fixes turned on. Those models describe the intended fixes; they were not redrawn from the new code.</p>
+  <h3>Listed in the pull request as not yet checked by hand</h3>
+  <ul><li>A live browser sign-in.</li><li>Undo on a folder when only some traces come back.</li><li>Quitting the Gateway while Chat is writing, then opening it again.</li><li>A real Windows app update.</li><li>The changed screens in light and dark.</li></ul>
+  <p class="muted">Each strip is the shortest path that broke 1.0.47 in the model, with plain drawings instead of the real screens. A dashed line marks something true that the app did not show.</p>
 </header>
 {{SECTIONS}}
 </main>

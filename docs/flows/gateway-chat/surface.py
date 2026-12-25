@@ -117,14 +117,14 @@ def draw(model, s):
     raise ValueError(model)
 
 
-def strip(model, path):
+def strip(model, path, where):
     h = ""
     for i, (step, state) in enumerate(path):
         if step: h += f'<div class="step">{e(step[0].upper() + step[1:])}</div>'
         title, body = draw(model, state)
         end = " end" if i == len(path) - 1 else ""
         h += f'<figure class="frame{end}"><div class="win"><div class="bar">{e(title)}</div><div class="body">{body}</div></div><figcaption>{e(state)}</figcaption></figure>'
-    return f'<div class="path" tabindex="0" role="region" aria-label="Steps that break it">{h}</div>'
+    return f'<div class="path" tabindex="0" role="region" aria-label="Steps that broke it in 1.0.47{where}">{h}</div>'
 
 
 shutil.rmtree(here / "charts", ignore_errors=True)
@@ -139,7 +139,7 @@ for n, (promise, parts) in enumerate(PROMISES, 1):
         broken = {p: paths(model, p) for p in PLATFORMS}
         for p in PLATFORMS:
             today, fixed = results[f"{model}-{p}-today"], results[f"{model}-{p}-fixed"]
-            assert today["exit"] in (0, 1) and fixed["exit"] == 0 and not today["unchecked"], (model, p)
+            assert today["exit"] in (0, 1) and fixed["exit"] == 0 and not today["unchecked"] and not fixed["unchecked"], (model, p)
             verdict[p] = verdict.get(p, 0) + sum(r in broken[p] for r in names)
             assert set(broken[p]) == set(today["breaks"])
             for ext in ("svg", "mmd"):
@@ -147,27 +147,23 @@ for n, (promise, parts) in enumerate(PROMISES, 1):
                 if f.exists(): shutil.copy(f, here / f"charts/{model}-{p}.{ext}")
         for r in names:
             on = [p for p in PLATFORMS if r in broken[p]]
-            where = " and ".join(PLATFORMS[p] for p in on)
-            body += f'<article class="{"broken" if on else "holds"}"><h3>{e(words[r])}</h3><p class="where">{"Breaks on " + where if on else "Holds on Mac and Windows"}</p>'
-            if on:
-                cause, *options = fixes[r]
-                body += f"<p>{e(cause)}</p>"
-                same = len(on) == 2 and broken["mac"][r] == broken["windows"][r]
-                for p in on[:1] if same else on:
-                    if len(on) == 2 and not same: body += f'<p class="which">{PLATFORMS[p]}</p>'
-                    body += strip(model, broken[p][r])
-                body += '<table class="fixes"><thead><tr><th>Fix</th><th>What it costs you</th></tr></thead><tbody>'
-                for k, (what, cost) in enumerate(options):
-                    body += f'<tr><td>{"<b>Recommended.</b> " if k == 0 else ""}{e(what)}</td><td>{e(cost)}</td></tr>'
-                body += "</tbody></table>"
+            assert on, r  # every rule here broke 1.0.47 somewhere
+            fix = fixes[r]
+            body += f'<article><h3>{e(words[r])}</h3><p class="where">Fixed in 1.0.48 on {" and ".join(PLATFORMS[p] for p in on)}</p><p><b>Now.</b> {e(fix["now"])}</p>'
+            if "cost" in fix: body += f'<p class="muted">Cost to you: {e(fix["cost"])}</p>'
+            body += f'<p><b>In 1.0.47.</b> {e(fix["before"])}</p>'
+            same = len(on) == 2 and broken["mac"][r] == broken["windows"][r]
+            for p in on[:1] if same else on:
+                if len(on) == 2 and not same: body += f'<p class="which">{PLATFORMS[p]}</p>'
+                body += strip(model, broken[p][r], "" if same else ", " + PLATFORMS[p])
             body += "</article>"
         body += '<div class="charts">'
         for p in PLATFORMS:
             if (here / f"charts/{model}-{p}.svg").exists():
-                states = results[f"{model}-{p}-today"]["states"]
-                body += f'<figure><figcaption>{PLATFORMS[p]}, {states} states checked</figcaption><div class="chart" tabindex="0" role="region" aria-label="{PLATFORMS[p]} chart"><img src="../charts/{model}-{p}.svg" alt="Checked chart, {PLATFORMS[p]}"></div></figure>'
+                states, after = (results[f"{model}-{p}-{v}"]["states"] for v in ("today", "fixed"))
+                body += f'<figure><figcaption>{PLATFORMS[p]}, 1.0.47: {states} states checked. With the fixes: {after} states, and nothing breaks.</figcaption><div class="chart" tabindex="0" role="region" aria-label="{PLATFORMS[p]}, 1.0.47, chart"><img src="../charts/{model}-{p}.svg" alt="Checked chart, {PLATFORMS[p]}, 1.0.47"></div></figure>'
         body += "</div>"
-    word = lambda p: f'<td class="{"bad" if verdict[p] else "good"}">{"Breaks" if verdict[p] else "Holds"}</td>'
+    word = lambda p: '<td><span class="bad">Broke</span> → <span class="good">Fixed</span></td>' if verdict[p] else '<td class="good">Held</td>'
     table += f'<tr><td><a href="#promise-{n}">{n}. {e(promise)}</a></td>{word("mac")}{word("windows")}</tr>'
     sections += f'<section id="promise-{n}"><h2>{n}. {e(promise)}</h2>{body}</section>'
 

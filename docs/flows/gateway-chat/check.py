@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check every model on Windows and the Mac, as the code is and with the candidate fix.
+"""Check every model on Windows and the Mac, as 1.0.47 was and with the fixes.
 
 Usage: check.py FLOW_PROMISES_SKILL_DIR NEW_OUTPUT_DIR [MODEL ...]
 Set TLA2TOOLS and JAVA when mise is not installed. The models are copied; only the two switches change.
