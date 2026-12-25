@@ -9,6 +9,10 @@ https://github.com/steipete/CodexBar/tree/897bff3
 Sources/CodexBarCore/KeychainNoUIQuery.swift
 Sources/CodexBarCore/KeychainAccessPreflight.swift
 
+Reading Claude Code's item through /usr/bin/security when the access list
+admits that tool and not this app follows CodexBar's shipped behaviour
+(its binary runs /usr/bin/security find-generic-password on the item).
+
 A read without UI carries both the UI-fail policy and an LAContext with
 interactionNotAllowed, and runs only after the item's decrypt access list is
 found to admit this process's code signature. No token refresh, ACL change or
