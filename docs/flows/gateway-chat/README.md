@@ -1,23 +1,23 @@
 # Gateway and Chat promises
 
-Six promises about the Mac and Windows Gateway and Chat apps, each checked against a model of the code at commit `1015051`.
-Open [mocks/index.html](mocks/index.html) for the broken paths drawn as screens, the charts, and the fixes to choose from.
+Six promises about the Mac and Windows Gateway and Chat apps, each checked against a model of version 1.0.47 (commit `1015051`).
+1.0.47 broke all six on Windows and five on the Mac. The recommended fix for each break is in 1.0.48, from #2435.
+Open [mocks/index.html](mocks/index.html) for what the apps do now, the old broken paths drawn as screens, and the charts of 1.0.47.
 
-This branch carries the recommended fix for each break. The table and the list below describe `1015051`, before the fixes.
-The fixed models show that the fixes are enough if the code does what the models say; the models have not been redrawn from the new code.
-Both apps built on macOS and Windows. Automated tests cover the service and client state changes.
-The live sign-in, upload and cross-app flows still need an end-to-end walkthrough.
+"Fixed" means that the change is in the released code, automated tests cover the service and app changes, and every promise holds in the models with the fixes turned on.
+Those models describe the intended fixes. They were not redrawn from the new code.
+#2435 lists a live browser sign-in, a partial folder Undo, quitting the Gateway while Chat is writing, a real Windows app update, and the changed screens in light and dark as not yet checked by hand.
 
 | Promise | Mac | Windows |
 |---|---|---|
-| 1. My message, files and settings apply only to the chat I'm looking at. | Breaks | Breaks |
-| 2. After an account change, nothing from the old account is shown or saved. | Breaks | Breaks |
-| 3. Undo always tells me truthfully what was recalled and what was sent. | Breaks | Breaks |
-| 4. Nothing the other app does makes me restart setup or lose what I was doing. | Breaks | Breaks |
-| 5. Cancel stops the action, or tells me it already happened. | Holds | Breaks |
-| 6. A saved chat never loses or hides messages unless I delete them. | Breaks | Breaks |
+| 1. My message, files and settings apply only to the chat I'm looking at. | Broke, fixed | Broke, fixed |
+| 2. After an account change, nothing from the old account is shown or saved. | Broke, fixed | Broke, fixed |
+| 3. Undo always tells me truthfully what was recalled and what was sent. | Broke, fixed | Broke, fixed |
+| 4. Nothing the other app does makes me restart setup or lose what I was doing. | Broke, fixed | Broke, fixed |
+| 5. Cancel stops the action, or tells me it already happened. | Held | Broke, fixed |
+| 6. A saved chat never loses or hides messages unless I delete them. | Broke, fixed | Broke, fixed |
 
-What breaks:
+What broke in 1.0.47:
 
 - 1, Mac: `OnlyFilesYouSeeAreSent`. Only the files I can see are sent.
 - 1, Mac and Windows: `CollectsOnlyWhereYouTurnedItOn`. A chat is collected only when I turned collection on in that chat.
@@ -42,11 +42,9 @@ What breaks:
 - 6, Mac and Windows: `TheOldReplyStaysUntilThereIsANewOne`. A reply I have is not gone when its replacement never came.
 - 6, Mac and Windows: `AFinishedReplyIsNotBlank`. A finished reply is not shown blank.
 
-With all the recommended fixes in the models, every promise holds on both platforms.
-
 ## Models
 
-Each model has two switches at the top. `WINDOWS` picks the platform. `FIXED` turns on the recommended fixes from `fixes.json`.
+Each model has two switches at the top. `WINDOWS` picks the platform. `FIXED` turns on the fixes. `fixes.json` says what each one changed, in the words the page uses.
 
 | Model | What it covers |
 |---|---|
@@ -59,14 +57,14 @@ Each model has two switches at the top. `WINDOWS` picks the platform. `FIXED` tu
 
 ## What the models leave out
 
-- The models come from reading the code. No path has been played in the running apps, so treat each break as a likely bug until someone does.
-- "Holds" covers only the actions in the model. For Cancel that is the login switch. Other Cancel buttons are not modelled. For Undo it is a folder, not a single trace.
-- Mac: a late tool reply can put one chat's tool list on another until the chat list reloads.
-- Mac: signing out in one app leaves the other showing Sign out until it reads the account again.
-- Windows: an update of the Gateway that stops part way can leave uploads on hold in Chat until Chat quits.
+- The models come from reading the code. No path has been played in the running apps, so each break was a likely bug, not an observed one.
+- "Held" and "fixed" cover only the actions in the model. For Cancel that is the login switch. Other Cancel buttons are not modelled. For Undo it is a folder, not a single trace.
+- Mac, 1.0.47: a late tool reply could put one chat's tool list on another until the chat list reloaded. #2435 changed this; it is not modelled.
+- Mac, 1.0.47: signing out in one app left the other showing Sign out until it read the account again. It has not been looked at since.
+- Windows, 1.0.47: an update of the Gateway that stopped part way could leave uploads on hold in Chat until Chat quit. #2435 changed this; it is not modelled.
 - Neither model covers a reply that waits for a tool approval when its window is reopened.
 - `two_apps` lets the service move at any time while both apps are open. In the apps the Gateway asks for 30 seconds after it connects.
-- The Mac profile bug needs a public profile on the new account before Save is offered.
+- The Mac profile bug needed a public profile on the new account before Save was offered.
 - Crashes, two people on one computer, and the Linux and Tauri apps are out of scope.
 
 ## Check again
@@ -74,5 +72,5 @@ Each model has two switches at the top. `WINDOWS` picks the platform. `FIXED` tu
     python3 check.py PATH_TO/flow-promises/flow-promises NEW_OUTPUT_DIR
     python3 surface.py NEW_OUTPUT_DIR
 
-The skill is at https://github.com/zmanian/flow-promises. `check.py` runs every model on both platforms, as the code is and with the fixes.
+The skill is at https://github.com/zmanian/flow-promises. `check.py` runs every model on both platforms, as 1.0.47 was (`today`) and with the fixes (`fixed`).
 `surface.py` copies the charts and redraws the page, and stops if a fixed model breaks. Do not edit `charts/` or `mocks/` by hand.
